@@ -27,10 +27,10 @@
   const API_KEY = "AIzaSyCUs7280PC83AUf9C1jsizetpcV82TE4Rc";
   const FOLDER = "application/vnd.google-apps.folder";
   const texts = {
-    de: { title: "Ordner in Google Drive wählen", loading: "Google Drive wird geöffnet…", pick: "Wähle den Ordner für deine Videos", failed: "Die Google-Auswahl konnte nicht geladen werden. Schließe dieses Fenster und versuche es erneut.", setup: "Die Google-Auswahl ist noch nicht eingerichtet. Schließe dieses Fenster.", invalid: "Öffne die Ordnerauswahl über die Einstellungen von OwnScreen." },
-    en: { title: "Choose a folder in Google Drive", loading: "Opening Google Drive…", pick: "Choose the folder for your videos", failed: "Google’s picker could not be loaded. Close this window and try again.", setup: "Google’s picker is not set up yet. Close this window.", invalid: "Open the folder chooser from the OwnScreen settings." },
-    fr: { title: "Choisir un dossier dans Google Drive", loading: "Ouverture de Google Drive…", pick: "Choisissez le dossier pour vos vidéos", failed: "Le sélecteur Google n’a pas pu être chargé. Fermez cette fenêtre et réessayez.", setup: "Le sélecteur Google n’est pas encore configuré. Fermez cette fenêtre.", invalid: "Ouvrez le choix du dossier depuis les paramètres d’OwnScreen." },
-    es: { title: "Elegir una carpeta en Google Drive", loading: "Abriendo Google Drive…", pick: "Elige la carpeta para tus vídeos", failed: "No se pudo cargar el selector de Google. Cierra esta ventana y vuelve a intentarlo.", setup: "El selector de Google aún no está configurado. Cierra esta ventana.", invalid: "Abre la selección de carpeta desde los ajustes de OwnScreen." },
+    de: { title: "Ordner in Google Drive wählen", loading: "Google Drive wird geöffnet…", pick: "Wähle den Ordner für deine Videos", myDrive: "Meine Ablage", sharedWithMe: "Für mich freigegeben", sharedDrives: "Geteilte Ablagen", failed: "Die Google-Auswahl konnte nicht geladen werden. Schließe dieses Fenster und versuche es erneut.", setup: "Die Google-Auswahl ist noch nicht eingerichtet. Schließe dieses Fenster.", invalid: "Öffne die Ordnerauswahl über die Einstellungen von OwnScreen." },
+    en: { title: "Choose a folder in Google Drive", loading: "Opening Google Drive…", pick: "Choose the folder for your videos", myDrive: "My Drive", sharedWithMe: "Shared with me", sharedDrives: "Shared drives", failed: "Google’s picker could not be loaded. Close this window and try again.", setup: "Google’s picker is not set up yet. Close this window.", invalid: "Open the folder chooser from the OwnScreen settings." },
+    fr: { title: "Choisir un dossier dans Google Drive", loading: "Ouverture de Google Drive…", pick: "Choisissez le dossier pour vos vidéos", myDrive: "Mon Drive", sharedWithMe: "Partagés avec moi", sharedDrives: "Drives partagés", failed: "Le sélecteur Google n’a pas pu être chargé. Fermez cette fenêtre et réessayez.", setup: "Le sélecteur Google n’est pas encore configuré. Fermez cette fenêtre.", invalid: "Ouvrez le choix du dossier depuis les paramètres d’OwnScreen." },
+    es: { title: "Elegir una carpeta en Google Drive", loading: "Abriendo Google Drive…", pick: "Elige la carpeta para tus vídeos", myDrive: "Mi unidad", sharedWithMe: "Compartido conmigo", sharedDrives: "Unidades compartidas", failed: "No se pudo cargar el selector de Google. Cierra esta ventana y vuelve a intentarlo.", setup: "El selector de Google aún no está configurado. Cierra esta ventana.", invalid: "Abre la selección de carpeta desde los ajustes de OwnScreen." },
   };
   const language = (navigator.language || "en").slice(0, 2).toLowerCase();
   const text = texts[language] || texts.en;
@@ -49,6 +49,8 @@
   const state = values.get("state");
   const redirect = values.get("redirect_uri") || "";
   const appId = values.get("app_id") || "";
+  // Older extension builds cannot save into shared drives.
+  const sharedDrives = values.get("drives") === "1";
   // Only hand results back to a Chrome extension, never to another website.
   if (!token || !state || !/^\d+$/.test(appId) || !/^https:\/\/[a-p]{32}\.chromiumapp\.org\/gdrive-folder$/.test(redirect)) {
     say(text.invalid, true);
@@ -63,10 +65,15 @@
   script.onerror = () => say(text.failed, true);
   script.onload = () => window.gapi.load("picker", { callback: () => {
     const { picker } = window.google;
-    const view = new picker.DocsView(picker.ViewId.FOLDERS)
+    // Start in My Drive with its folder tree, so the user can open subfolders.
+    // ViewId.FOLDERS would only show a flat list of every folder.
+    const folders = () => new picker.DocsView(picker.ViewId.DOCS)
       .setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes(FOLDER).setMode(picker.DocsViewMode.LIST);
-    new picker.PickerBuilder()
-      .addView(view)
+    const builder = new picker.PickerBuilder()
+      .addView(folders().setParent("root").setLabel(text.myDrive))
+      .addView(folders().setOwnedByMe(false).setLabel(text.sharedWithMe));
+    if (sharedDrives) builder.addView(folders().setEnableDrives(true).setLabel(text.sharedDrives));
+    builder
       .setOAuthToken(token).setDeveloperKey(API_KEY).setAppId(appId)
       .setLocale(document.documentElement.lang).setTitle(text.pick)
       .setSize(Math.min(innerWidth, 1051), Math.min(innerHeight, 650))
