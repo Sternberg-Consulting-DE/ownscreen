@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The web recorder and the portable recorder accept a shared screen in newer Firefox versions, which report its size only after its metadata. A source that never shows a picture asks to be chosen again instead of hanging or recording an empty video.
 - The post-recording review prompt now appears every ten finished recordings with a "Don't ask again" checkbox, a personal header with portrait and ISO consulting link, and direct Chrome Web Store and Google review buttons with icons.
 - Saved videos open again after their previous editor tab has closed.
 - The editor has a two-row header like the web app: My recordings, Feedback, Settings, the theme switch and New recording on top, then the title with its date and a "…" menu. After a recording, the player and its side panel stay centred on wide screens.

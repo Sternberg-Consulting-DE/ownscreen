@@ -85,6 +85,17 @@
     const { videoWidth, videoHeight } = $("preview");
     if (sourceLive() && videoWidth && videoHeight) $("viewport").style.aspectRatio = videoWidth + " / " + videoHeight;
   }
+  // Resolves once the preview knows its size, or after the time limit; the caller then checks the size.
+  function previewSize(video, timeoutMs = 5000) {
+    if (video.videoWidth && video.videoHeight) return Promise.resolve();
+    return new Promise(resolve => {
+      const done = () => { clearTimeout(timer); video.removeEventListener("resize", check); video.removeEventListener("loadedmetadata", check); resolve(); };
+      const check = () => { if (video.videoWidth && video.videoHeight) done(); };
+      const timer = setTimeout(done, timeoutMs);
+      video.addEventListener("resize", check);
+      video.addEventListener("loadedmetadata", check);
+    });
+  }
   async function chooseSource() {
     if (!supportsScreen || locked()) return;
     phase = "choosing";
@@ -104,7 +115,12 @@
       $("empty").hidden = true;
       preview.hidden = false;
       const ended = new Promise((_, reject) => track.addEventListener("ended", () => reject(new Error("Source ended")), { once: true }));
-      await Promise.race([preview.play(), ended]);
+      // Newer Firefox reports a shared screen's size only with a later resize event.
+      // The time limit runs from the start, so a source without any frame fails too.
+      const sized = previewSize(preview), playing = preview.play();
+      playing.catch(() => {});
+      await Promise.race([playing, sized, ended]);
+      await Promise.race([sized, ended]);
       if (!sourceLive() || !preview.videoWidth || !preview.videoHeight) throw new Error("Source preview is not ready");
       updatePreviewAspectRatio();
       phase = "selected";

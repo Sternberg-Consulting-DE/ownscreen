@@ -531,8 +531,7 @@ async function chooseSource() {
     watchCaptureTrack(videoTrack);
     videoTrack.addEventListener("ended", handleSourceEnded);
     els.previewVideo.srcObject = stream;
-    await els.previewVideo.play();
-    await waitForVideoMetadata(els.previewVideo);
+    await playUntilSized(els.previewVideo, videoTrack);
 
     state.sourceReady = true;
     updatePreviewFrameSize();
@@ -548,6 +547,13 @@ async function chooseSource() {
       await startRecording();
     }
   } catch (error) {
+    if (error?.name === "SourcePreviewError") {
+      // A source without a usable picture is let go, so sharing stops and Record stays off.
+      stopStream(state.displayStream);
+      state.displayStream = null;
+      state.sourceReady = false;
+      els.previewVideo.srcObject = null;
+    }
     setStatus(getMediaErrorMessage(error, "Could not start capture"));
     if (!isExpectedMediaError(error)) {
       console.error(error);
@@ -566,12 +572,46 @@ function handleSourceEnded() {
     setControls();
   }
 }
-function waitForVideoMetadata(video) {
+// Waits until the video knows its size. Newer Firefox fires loadedmetadata on a
+// shared screen before the size is known and reports it with a later resize
+// event. Ending the source, or no size within the time limit, rejects with a
+// SourcePreviewError, so the user can choose the source again.
+// Plays a live preview and waits for its size. The time limit runs from the start,
+// so a source that never delivers a frame (and never finishes play()) fails too.
+async function playUntilSized(video, track) {
+  const sized = waitForVideoMetadata(video, { track });
+  const playing = video.play();
+  sized.catch(() => {});
+  playing.catch(() => {});
+  await Promise.race([playing, sized]);
+  await sized;
+}
+
+function waitForVideoMetadata(video, { track, timeoutMs = 5000 } = {}) {
   if (video.videoWidth && video.videoHeight) {
     return Promise.resolve();
   }
-  return new Promise((resolve) => {
-    video.addEventListener("loadedmetadata", resolve, { once: true });
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      video.removeEventListener("loadedmetadata", check);
+      video.removeEventListener("resize", check);
+      track?.removeEventListener("ended", ended);
+    };
+    const check = () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      cleanup();
+      resolve();
+    };
+    const fail = (message) => {
+      cleanup();
+      reject(Object.assign(new Error(message), { name: "SourcePreviewError" }));
+    };
+    const ended = () => fail("Source ended. Choose a new source.");
+    const timer = setTimeout(() => fail("The source could not be previewed. Choose it again."), timeoutMs);
+    video.addEventListener("loadedmetadata", check);
+    video.addEventListener("resize", check);
+    track?.addEventListener("ended", ended);
   });
 }
 
@@ -646,6 +686,7 @@ function getSourceLabel(videoTrack) {
 
 function getMediaErrorMessage(error, fallback) {
   if (!error) return fallback;
+  if (error.name === "SourcePreviewError") return error.message;
   if (error.name === "NotAllowedError") return "Permission was cancelled";
   if (error.name === "AbortError") return "No source was selected";
   if (error.name === "NotReadableError")
@@ -725,6 +766,7 @@ function isExpectedMediaError(error) {
     "NotReadableError",
     "NotFoundError",
     "OverconstrainedError",
+    "SourcePreviewError",
   ].includes(error?.name);
 }
 
@@ -801,7 +843,7 @@ async function ensureCamera() {
     return state.cameraStream;
   }
 
-  state.cameraStream = await navigator.mediaDevices.getUserMedia({
+  const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
     video: {
       deviceId: getSelectedDeviceConstraint(els.cameraDeviceSelect),
@@ -810,11 +852,23 @@ async function ensureCamera() {
       frameRate: { ideal: 30, max: 30 },
     },
   });
-  els.cameraPreview.srcObject = state.cameraStream;
+  state.cameraStream = stream;
+  els.cameraPreview.srcObject = stream;
   els.cameraPreview.hidden = false;
   els.cameraDragHandle.hidden = false;
-  await els.cameraPreview.play();
-  await waitForVideoMetadata(els.cameraPreview);
+  try {
+    await playUntilSized(els.cameraPreview, stream.getVideoTracks()[0]);
+  } catch (error) {
+    // A camera without a picture is switched off completely, so its light goes out too.
+    stopStream(stream);
+    // A newer camera choice took over meanwhile: leave its stream, preview and switch alone.
+    if (state.cameraStream !== stream) return state.cameraStream;
+    state.cameraStream = null;
+    els.cameraPreview.srcObject = null;
+    els.cameraPreview.hidden = true;
+    els.cameraDragHandle.hidden = true;
+    throw error;
+  }
   await refreshDevices();
   updateCameraPreviewStyle();
   return state.cameraStream;
