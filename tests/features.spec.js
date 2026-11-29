@@ -496,3 +496,21 @@ test("transcript search, timestamp seeking and Word/subtitle links use existing 
     .toBeGreaterThanOrEqual(0.79);
   await expect(page.locator("#transcriptFormats a")).toHaveCount(4);
 });
+
+test("a screen whose size arrives after its metadata still becomes ready to record", async ({ page }) => {
+  // Newer Firefox fires loadedmetadata on a shared screen before it knows the size;
+  // the size follows with a resize event. Hide the size until then.
+  await page.evaluate(() => {
+    const video = document.getElementById("previewVideo");
+    for (const key of ["videoWidth", "videoHeight"]) {
+      const real = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, key).get;
+      Object.defineProperty(video, key, { configurable: true, get() { return window.__sizeKnown ? real.call(this) : 0; } });
+    }
+  });
+  await page.locator("#sourceButton").click();
+  await expect(page.locator("#previewVideo")).toHaveJSProperty("readyState", 4);
+  await page.waitForTimeout(300);
+  await expect(page.locator("#recordButton")).toBeDisabled();
+  await page.evaluate(() => { window.__sizeKnown = true; document.getElementById("previewVideo").dispatchEvent(new Event("resize")); });
+  await expect(page.locator("#recordButton")).toBeEnabled();
+});

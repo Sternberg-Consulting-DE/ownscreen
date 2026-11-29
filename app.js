@@ -566,12 +566,26 @@ function handleSourceEnded() {
     setControls();
   }
 }
-function waitForVideoMetadata(video) {
+// Waits until the video knows its size. Newer Firefox fires loadedmetadata on a
+// shared screen before the size is known and reports it with a later resize
+// event. After the time limit the source still opens rather than hang.
+function waitForVideoMetadata(video, timeoutMs = 5000) {
   if (video.videoWidth && video.videoHeight) {
     return Promise.resolve();
   }
   return new Promise((resolve) => {
-    video.addEventListener("loadedmetadata", resolve, { once: true });
+    const finish = () => {
+      clearTimeout(timer);
+      video.removeEventListener("loadedmetadata", check);
+      video.removeEventListener("resize", check);
+      resolve();
+    };
+    const check = () => {
+      if (video.videoWidth && video.videoHeight) finish();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    video.addEventListener("loadedmetadata", check);
+    video.addEventListener("resize", check);
   });
 }
 
