@@ -79,7 +79,7 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 
 /* ===== Video: the web app's after-recording layout (styles.css .workspace, .side-card, .result-*, .tile) ===== */
 .ico{display:inline-block;width:18px;height:18px;flex:0 0 auto;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
-.ico-check{--icon:url(icons/check.svg)}.ico-crop{--icon:url(icons/crop.svg)}.ico-sparkles{--icon:url(icons/sparkles.svg)}.ico-download{--icon:url(icons/download.svg)}.ico-trash{--icon:url(icons/trash-2.svg)}.ico-share{--icon:url(icons/share.svg)}.ico-pencil{--icon:url(icons/pen.svg)}
+.ico-check{--icon:url(icons/check.svg)}.ico-crop{--icon:url(icons/crop.svg)}.ico-sparkles{--icon:url(icons/sparkles.svg)}.ico-download{--icon:url(icons/download.svg)}.ico-trash{--icon:url(icons/trash-2.svg)}.ico-share{--icon:url(icons/share.svg)}.ico-pencil{--icon:url(icons/pen.svg)}.ico-library{--icon:url(icons/library.svg)}.ico-feedback{--icon:url(icons/message-square.svg)}.ico-settings{--icon:url(icons/settings.svg)}.ico-record{--icon:url(icons/circle-dot.svg)}.ico-ellipsis{--icon:url(icons/ellipsis.svg)}.ico-image{--icon:url(icons/image.svg)}.ico-keyboard{--icon:url(icons/keyboard.svg)}.ico-crop{--icon:url(icons/crop.svg)}.ico-sparkles{--icon:url(icons/sparkles.svg)}.ico-download{--icon:url(icons/download.svg)}.ico-trash{--icon:url(icons/trash-2.svg)}.ico-share{--icon:url(icons/share.svg)}
 .export-actions .ico{width:16px;height:16px}
 .ico-monitor{--icon:url(icons/monitor.svg)}.ico-sun{--icon:url(icons/sun.svg)}.ico-moon{--icon:url(icons/moon.svg)}
 .theme-switch{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--panel-2)}
@@ -90,7 +90,7 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .theme-switch label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:1px}
 .theme-switch .ico{width:16px;height:16px}
 .tile-hint{display:none}
-.video-result.workspace{max-width:none;margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:24px;align-items:start}
+.video-result.workspace{max-width:1144px;margin:10px auto 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:24px;align-items:start}
 .main-col,.side-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 .recorded-player{width:100%;border-radius:16px;overflow:hidden;background:#0f1115}
 .recorded-player .video-stage{max-width:none}
@@ -106,7 +106,9 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .result-tiles{display:flex;flex-direction:column;gap:8px}
 .result-tiles>button{width:100%;min-height:60px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:14px;font-weight:600;text-align:left;white-space:normal}
 .result-tiles>button:hover:not(:disabled){border-color:var(--field);background:var(--surface)}
-.result-tiles .ico{width:20px;height:20px;color:var(--muted)}.result-tiles #aiAssistantButton .ico{color:var(--accent)}
+.tile-icon{display:contents}
+.result-tiles .tile-icon{width:36px;height:36px;flex:0 0 auto;border-radius:10px;background:var(--panel-2);color:var(--text);display:inline-flex;align-items:center;justify-content:center}
+.result-tiles .ico{width:20px;height:20px}.result-tiles #aiAssistantButton .tile-icon{background:var(--accent-soft);color:var(--accent)}
 .tile-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .result-tiles .tile-hint{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -117,3 +119,31 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .title-row{display:flex;align-items:center;gap:4px;min-width:0}.title-row h1{min-width:0}
 .rename-button{display:inline-grid;place-items:center;width:26px;height:26px;flex:0 0 auto;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted)}.rename-button:hover{background:var(--panel-2);color:var(--text)}.rename-button .ico{width:14px;height:14px}
 #renameField{min-height:28px;padding:3px 7px;font-size:15px;font-weight:600;width:min(360px,100%)}
+.status:empty{display:none}
+
+/* ===== Header in two rows like the web app: app bar with the extension's pages, then the title row ===== */
+.topbar{display:block;padding:0}
+.app-bar,.title-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 28px}
+.app-bar{border-bottom:1px solid var(--line)}
+.title-bar{padding:14px 28px}
+.brand-name{font-size:15px;font-weight:600}
+.app-nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.app-nav .theme-switch{margin:0 4px}
+.nav-button,.more-list>button,.more-list>a{min-height:40px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.nav-button:hover,.more-list>button:hover,.more-list>a:hover{background:var(--panel-2);color:var(--text)}
+.title-bar .recording-heading{max-width:min(60%,720px)}
+.title-bar h1{font-size:20px;font-weight:650;letter-spacing:-.01em}
+.recording-date{color:var(--muted);font-size:13px;padding-right:12px;border-right:1px solid var(--line)}
+/* A video page centres both header rows at the player's width, like the content below them. */
+.editor-shell:has(#videoResult:not([hidden])) :is(.app-bar,.title-bar){max-width:1200px;margin:0 auto}
+.editor-shell:has(#videoResult:not([hidden])) .app-bar{border-bottom:0}
+.more-button .ico{width:20px;height:20px}
+.more-menu{position:relative}
+.more-button{list-style:none;width:44px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer}
+.more-button::-webkit-details-marker{display:none}
+.more-button:hover,.more-menu[open] .more-button{background:var(--panel-2)}
+.more-list{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:210px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 12px 32px var(--canvas-shadow);display:flex;flex-direction:column;gap:2px}
+.more-list>button,.more-list>a{justify-content:flex-start;color:var(--text);font-weight:500}
+.more-list .ico{color:var(--muted)}
+@media(max-width:1100px){.title-bar .recording-heading{max-width:none}}
+@media(max-width:800px){.app-bar,.title-bar{padding:10px 16px}.nav-button{padding:0 8px}}

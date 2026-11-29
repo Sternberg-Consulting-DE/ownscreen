@@ -417,20 +417,19 @@ test('the editor uses the web app design: brand header, tokens and primary butto
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-Light.png' });
 });
 
-test('a video saved in the recording folder says so in the info line and the status', async ({ page }) => {
+test('a video saved in the recording folder says so in the info line and the side panel', async ({ page }) => {
   await editor(page, { video: true, recording: { saveDestination: 'folder', folderSavedAt: Date.now() } });
   await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Aufnahmeordner gespeichert');
-  await expect(page.locator('#editorStatus')).toContainText('Video im Aufnahmeordner gespeichert.');
-  await expect(page.locator('#editorStatus')).not.toContainText('lokal');
+  await expect(page.locator('.result-heading p')).toHaveText('Video im Aufnahmeordner gespeichert.');
 });
 
-test('a video kept in the browser says so, and saving it to OneDrive updates the info line and the status', async ({ page }) => {
+test('a video kept in the browser says so, and saving it to OneDrive updates the info line and the side panel', async ({ page }) => {
   await editor(page, { video: true });
   await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Browser gespeichert');
-  await expect(page.locator('#editorStatus')).toContainText('Video im Browser gespeichert.');
+  await expect(page.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
   await page.getByRole('button', { name: 'In OneDrive speichern' }).click();
   await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · In OneDrive gespeichert');
-  await expect(page.locator('#editorStatus')).toContainText('Video in OneDrive gespeichert.');
+  await expect(page.locator('.result-heading p')).toHaveText('Video in OneDrive gespeichert.');
   expect(await page.evaluate(() => window.__messages.filter(message => message.type === 'UPLOAD_TO_CLOUD').map(message => message.provider))).toEqual(['onedrive']);
 });
 
@@ -445,7 +444,7 @@ test('saving to OneDrive without a chosen folder opens the folder choice instead
 test('a video already saved to Google Drive and the folder names both places', async ({ page }) => {
   await editor(page, { video: true, recording: { folderSavedAt: Date.now(), cloud: { gdrive: { itemId: 'file1', webUrl: 'https://drive.example/file1' } } } });
   await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Aufnahmeordner gespeichert · In Google Drive gespeichert');
-  await expect(page.locator('#editorStatus')).toContainText('Video in Google Drive gespeichert.');
+  await expect(page.locator('.result-heading p')).toHaveText('Video in Google Drive gespeichert.');
 });
 
 test('a video opens in the web app layout: the player beside a panel with its actions', async ({ page }) => {
@@ -454,6 +453,11 @@ test('a video opens in the web app layout: the player beside a panel with its ac
   const panel = page.locator('#videoSidePanel');
   await expect(panel).toBeVisible();
   await expect(panel.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
+  // The panel names the place, so no status line repeats it, and a video offers no image import.
+  await expect(page.locator('#editorStatus')).toBeHidden();
+  await expect(page.locator('#importImageButton')).toBeHidden();
+  // Trim or edit and the AI assistant come before the cloud buttons, as in the design.
+  expect((await panel.getByRole('button', { name: 'KI-Assistent', exact: true }).boundingBox()).y).toBeLessThan((await panel.getByRole('button', { name: 'In OneDrive speichern' }).boundingBox()).y);
   for (const id of ['openRecorderButton', 'downloadButton', 'aiAssistantButton', 'deleteRecordingButton']) {
     await expect(panel.locator('#' + id)).toBeVisible();
     await expect(page.locator('.topbar #' + id)).toHaveCount(0);
@@ -468,6 +472,11 @@ test('a video opens in the web app layout: the player beside a panel with its ac
   await expect(page.locator('#videoTrimStart')).toBeFocused();
   expect((await page.locator('.video-edit-controls').boundingBox()).y).toBeGreaterThan(player.y + player.height - 1);
   await page.screenshot({ path: 'artifacts/ScreenRecorder-VideoEditor-Light.png' });
+  // On a wide window the player and panel stay centred at the design's width instead of filling the screen.
+  await page.setViewportSize({ width: 2000, height: 1000 });
+  const wide = await page.locator('#videoResult').boundingBox();
+  expect(wide.width).toBeLessThanOrEqual(1144);
+  expect(Math.abs(wide.x + wide.width / 2 - 1000)).toBeLessThan(20);
   // On a narrow window the panel moves below the player.
   await page.setViewportSize({ width: 700, height: 900 });
   const narrowPlayer = await page.locator('#recordedVideo').boundingBox();
@@ -482,6 +491,35 @@ test('a video header shows the appearance icons and no image import', async ({ p
   for (const name of Object.values(themeNames)) await expect(appearance(page, name)).toHaveCount(1);
   await expect(page.locator('.topbar')).not.toContainText('Chrome');
   await page.locator('.topbar').screenshot({ path: 'test-results/editor-video-header.png' });
+});
+
+test('the header has the app bar with the extension pages and a title row with date and more menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page, { video: true, companion: 'https://recorder.example', recording: { createdAt: Date.UTC(2026, 10, 29, 9) } });
+  const bar = page.locator('.app-bar');
+  for (const name of ['Meine Aufnahmen', 'Feedback', 'Einstellungen', 'Neue Aufnahme']) await expect(bar.getByRole(name === 'Feedback' ? 'link' : 'button', { name, exact: true })).toBeVisible();
+  await expect(bar.getByRole('link', { name: 'Feedback' })).toHaveAttribute('href', /issues\/new/);
+  await bar.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_OPTIONS'))).toBe(true);
+  await bar.getByRole('button', { name: 'Meine Aufnahmen' }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_LIBRARY'))).toBe(true);
+  await bar.getByRole('button', { name: 'Neue Aufnahme' }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'SHOW_CONTROLS'))).toBe(true);
+  await expect(page.locator('#recordingDate')).toHaveText(/2026/);
+  // On a video page the title row lines up with the player below it.
+  expect(Math.abs((await page.locator('#recordingTitle').boundingBox()).x - (await page.locator('#recordedVideo').boundingBox()).x)).toBeLessThan(2);
+  // The "…" menu opens, runs its item and closes again.
+  await page.getByLabel('Weitere Aktionen').click();
+  await page.getByRole('button', { name: 'Tastenkürzel' }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_SHORTCUTS'))).toBe(true);
+  await expect(page.getByRole('button', { name: 'Tastenkürzel' })).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Fehler melden' })).toHaveCount(0);
+});
+
+test('without its own server the app bar leaves out My recordings', async ({ page }) => {
+  await editor(page, { video: true });
+  await expect(page.locator('#navLibraryButton')).toBeHidden();
+  await expect(page.locator('.app-bar').getByRole('button', { name: 'Einstellungen' })).toBeVisible();
 });
 
 test('a screenshot keeps its actions in the header', async ({ page }) => {

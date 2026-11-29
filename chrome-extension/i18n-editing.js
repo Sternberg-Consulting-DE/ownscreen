@@ -344,7 +344,6 @@ export default [
   ["Video im Browser gespeichert.","Video saved in the browser.","Vidéo enregistrée dans le navigateur.","Vídeo guardado en el navegador."],
   ["Video im Aufnahmeordner gespeichert.","Video saved in the recording folder.","Vidéo enregistrée dans le dossier d’enregistrement.","Vídeo guardado en la carpeta de grabaciones."],
   ["Video in {0} gespeichert.","Video saved to {0}.","Vidéo enregistrée dans {0}.","Vídeo guardado en {0}."],
-  ["Schneide einen Ausschnitt und exportiere eine bearbeitete Kopie.","Trim a clip and export an edited copy.","Découpez un extrait et exportez une copie modifiée.","Recorta un fragmento y exporta una copia editada."],
   // Request for a Chrome Web Store review, Google review, and optional GitHub star after a finished recording.
   ["Gefällt dir OwnScreen?","Enjoying OwnScreen?","Vous aimez OwnScreen ?","¿Te gusta OwnScreen?"],
   ["Jonathan Sternberg · Entwickler von OwnScreen","Jonathan Sternberg · Creator of OwnScreen","Jonathan Sternberg · Créateur d’OwnScreen","Jonathan Sternberg · Creador de OwnScreen"],
@@ -358,4 +357,6 @@ export default [
   ["Nicht mehr fragen","Don’t ask again","Ne plus demander","No volver a preguntar"],
   ["Sie planen eine ISO-Zertifizierung?","Planning an ISO certification?","Vous préparez une certification ISO ?","¿Planeando una certificación ISO?"],
   ["Mehr auf sternberg-consulting.com","Learn more at sternberg-consulting.com","En savoir plus sur sternberg-consulting.com","Más información en sternberg-consulting.com"],
+  ["Neue Aufnahme","New recording","Nouvel enregistrement","Nueva grabación"],
+  ["Weitere Aktionen","More actions","Plus d’actions","Más acciones"],
 ];

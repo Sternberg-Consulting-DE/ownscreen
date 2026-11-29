@@ -8,6 +8,7 @@ import './i18n.js';
 import { confirmingClick } from './confirm-button.js';
 import { configuredCloudProviders, createCloudShare } from './cloud-share.js';
 import { askForStarAfterRecording } from './star-prompt.js';
+import { wireFeedbackLinks } from './feedback.js';
 
 const $ = id => document.getElementById(id);
 $('openRecorderButton').hidden = !APP_ORIGIN;
@@ -43,6 +44,12 @@ async function api(type, values = {}) {
 }
 // Parts become separate text nodes, so each one is translated on its own.
 function status(text, error = false) { $('editorStatus').replaceChildren(...[text].flat().flatMap((part, index) => index ? [' ', part] : [part])); $('editorStatus').classList.toggle('error', error); }
+// The date the recording was made, in the interface language, beside the "…" menu.
+function showRecordingDate(item) {
+  const date = new Date(item?.createdAt || NaN);
+  $('recordingDate').hidden = Number.isNaN(date.getTime());
+  $('recordingDate').textContent = $('recordingDate').hidden ? '' : date.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' });
+}
 function setInfo(...parts) { $('recordingInfo').replaceChildren(...parts.filter(Boolean).flatMap((part, index) => index ? [' · ', part] : [part])); }
 // Where the recording is kept, most durable first: online storage, the recording folder, otherwise this browser.
 const placeNames = { onedrive: 'OneDrive', gdrive: 'Google Drive' };
@@ -58,7 +65,8 @@ function savedSentence(item) {
 function showVideoPlace() {
   $('videoResultPlace').textContent = savedSentence(recording);
   setInfo(recording.width && recording.height ? `${recording.width} × ${recording.height}` : '', 'Video', ...places(recording));
-  status([savedSentence(recording), 'Schneide einen Ausschnitt und exportiere eine bearbeitete Kopie.']);
+  // The side panel's heading names the place; the status line stays free for messages.
+  status('');
 }
 // Theme changes affect the editor interface only. Image/video pixels stay untouched.
 const showTheme = value => { for (const radio of $('editorTheme').querySelectorAll('input')) radio.checked = radio.value === value; };
@@ -269,7 +277,7 @@ $('deleteRecordingButton').onclick = confirmingClick($('deleteRecordingButton'),
   dirty = false; recording = null;
   $('recordedVideo').removeAttribute('src');
   for (const id of ['imageEditor', 'videoResult', 'deleteRecordingButton', 'renameButton']) $(id).hidden = true;
-  setRecordingTitle('Aufnahme gelöscht'); setInfo();
+  setRecordingTitle('Aufnahme gelöscht'); setInfo(); showRecordingDate(null);
   status('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
 }));
 $('openRecorderButton').onclick = () => doAction(async () => { const id = await saveCurrentCopy(); await api('OPEN_RECORDER', { id }); status('Die Aufnahme wird im Screen Recorder online gespeichert.'); });
@@ -312,7 +320,7 @@ async function showImage(blob, name, existing) {
   actions = []; redo = []; savedCopy = null; draft = null; dirty = false;
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; context.drawImage(image, 0, 0);
   recording = existing || await ExtensionStore.putBlob({ name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 120) || 'Importiertes Bild', kind: 'image', mimeType: 'image/png', width: image.naturalWidth, height: image.naturalHeight, durationMs: 0, captureMode: 'import', saveDestination: 'local' }, await canvasBlob());
-  recordingId = recording.id; $('recordingName').value = recording.name || name || 'Screenshot'; setRecordingTitle($('recordingName').value, true);
+  recordingId = recording.id; showRecordingDate(recording); $('recordingName').value = recording.name || name || 'Screenshot'; setRecordingTitle($('recordingName').value, true);
   $('importPanel').hidden = true; $('errorPanel').hidden = true; $('videoResult').hidden = true; $('imageEditor').hidden = false;
   for (const element of document.querySelectorAll('.image-action')) { element.hidden = false; element.disabled = false; }
   $('formatLabel').hidden = false; $('downloadButton').disabled = false; $('openRecorderButton').disabled = false; $('aiAssistantButton').disabled = false;
@@ -355,6 +363,17 @@ $('runOCRButton').onclick = runOCR; $('cancelOCRButton').onclick = cancelOCR; $(
 $('copyTextButton').onclick = async () => { try { await navigator.clipboard.writeText($('ocrText').value); $('ocrStatus').textContent = 'Text kopiert.'; } catch { $('ocrText').select(); $('ocrStatus').textContent = 'Drücke ⌘ / Strg + C, um den markierten Text zu kopieren.'; } };
 $('downloadTextButton').onclick = async () => { try { await downloadBlob(new Blob([$ ('ocrText').value], { type: 'text/plain;charset=utf-8' }), filename('txt')); $('ocrStatus').textContent = 'Text-Download gestartet.'; } catch (error) { $('ocrStatus').textContent = error.message; } };
 $('openControlsButton').onclick = () => api('SHOW_CONTROLS').catch(error => status(error.message, true));
+// The app bar opens the extension's pages; the "…" menu holds the less used ones.
+wireFeedbackLinks();
+$('navLibraryButton').hidden = !APP_ORIGIN;
+$('navLibraryButton').onclick = () => api('OPEN_LIBRARY').catch(error => status(error.message, true));
+$('navSettingsButton').onclick = () => api('OPEN_OPTIONS').catch(error => status(error.message, true));
+$('newRecordingButton').onclick = $('openControlsButton').onclick;
+$('moreImageButton').onclick = () => api('OPEN_IMAGE_WORKSPACE').catch(error => status(error.message, true));
+$('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => status(error.message, true));
+$('moreMenu').addEventListener('click', event => { if (event.target.closest('.more-list button, .more-list a')) $('moreMenu').open = false; });
+document.addEventListener('click', event => { if (!$('moreMenu').contains(event.target)) $('moreMenu').open = false; });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('moreMenu').open) { $('moreMenu').open = false; $('moreMenu').querySelector('summary').focus(); } });
 document.addEventListener('keydown', event => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
   const modifier = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
@@ -387,7 +406,7 @@ try {
       if (params.get('tool') === 'ocr') { $('ocrPanel').hidden = false; applyZoom(); runOCR(); }
     } else {
       // The video URL is shared and owned by the extension, so baseUrl (revoked on close) never holds it.
-      setRecordingTitle(recording.name || recording.displayName || 'Aufnahme', Boolean(recording.name || recording.displayName)); $('renameButton').hidden = false; $('videoResult').hidden = false; $('recordedVideo').src = url;
+      setRecordingTitle(recording.name || recording.displayName || 'Aufnahme', Boolean(recording.name || recording.displayName)); $('renameButton').hidden = false; showRecordingDate(recording); $('videoResult').hidden = false; $('recordedVideo').src = url;
       $('downloadButton').disabled = false; $('openRecorderButton').disabled = false; $('aiAssistantButton').disabled = false; showVideoPlace();
       videoEditor = await initVideoEditor({
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
