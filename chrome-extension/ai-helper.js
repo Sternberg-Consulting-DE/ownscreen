@@ -23,7 +23,8 @@ export async function helperRequest(message) {
   let reply;
   try { reply = await chrome.runtime.sendNativeMessage(HELPER_HOST, message); }
   catch (error) {
-    if (/not found/i.test(error?.message || "")) throw new HelperError("missing", "The OwnScreen helper is not installed on this computer.");
+    // Chrome: "Specified native messaging host not found." Firefox: "No such native application …".
+    if (/not found|no such native application/i.test(error?.message || "")) throw new HelperError("missing", "The OwnScreen helper is not installed on this computer.");
     throw new HelperError("failed", "The OwnScreen helper did not start or stopped unexpectedly.");
   }
   if (!reply?.ok) throw new HelperError(reply?.code || "failed", reply?.message || "The helper could not complete the request.");

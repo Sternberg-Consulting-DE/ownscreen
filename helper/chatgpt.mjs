@@ -4,7 +4,7 @@
 // Tokens stay in a file only this user can read, never in the browser.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HelperError } from "./cli-routes.mjs";
 
@@ -14,7 +14,7 @@ const SCOPES = "openid profile email offline_access resource.invoke chatgpt.toke
 const SIGN_IN_TIMEOUT = 5 * 60_000;
 const RUN_TIMEOUT = 180_000;
 const AUTH_TIMEOUT = 20_000;
-const LOCK_STALE = 30_000;
+const LOCK_WAIT = 60_000;
 const MODEL = /^[a-z0-9][a-z0-9._:/-]{0,159}$/i;
 const REFRESH_FAILURES = new Set(["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"]);
 const base64url = buffer => buffer.toString("base64url");
@@ -26,22 +26,28 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
   const lock = file + ".lock";
 
   // The browser starts a new helper process for every message, so token changes
-  // are serialized across processes with a lock folder (mkdir is atomic), and
-  // each change re-reads the file inside the lock. OpenAI rotates the refresh
-  // token on every use, and a sign-out must never be undone by a refresh.
+  // are serialized across processes with a lock file that names its owner, and
+  // each change re-reads the token file inside the lock. OpenAI rotates the
+  // refresh token on every use, and a sign-out must never be undone by a refresh.
+  // A lock counts as abandoned only when its owner process is gone, never by age.
   async function locked(task) {
+    const id = `${process.pid}:${randomUUID()}`, deadline = Date.now() + LOCK_WAIT;
+    const owner = () => readFile(lock, "utf8").catch(() => null);
     for (;;) {
-      try { await mkdir(lock); break; }
+      try { await writeFile(lock, id, { flag: "wx", mode: 0o600 }); break; }
       catch (error) {
         if (error.code !== "EEXIST") throw error;
-        const age = await stat(lock).then(info => Date.now() - info.mtimeMs, () => 0);
-        if (age > LOCK_STALE) await rm(lock, { recursive: true, force: true });
+        const seen = await owner();
+        // An empty lock is one whose owner died between creating and writing it.
+        const abandoned = seen !== null && (seen === "" || !processAlive(Number(seen.split(":")[0])));
+        // Re-read right before removing, so a lock another waiter just took over stays.
+        if (abandoned && await owner() === seen) await rm(lock, { force: true });
+        else if (Date.now() > deadline) throw new HelperError("failed", "Another OwnScreen request is still using the ChatGPT sign-in. Try again.");
         else await new Promise(resolve => setTimeout(resolve, 50));
       }
     }
-    try { return await task(); } finally { await rm(lock, { recursive: true, force: true }); }
+    try { return await task(); } finally { if (await owner() === id) await rm(lock, { force: true }); }
   }
-
   async function load() {
     try { return JSON.parse(await readFile(file, "utf8")); } catch { return {}; }
   }
@@ -127,21 +133,24 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
     });
   }
 
+  // The local session is cleared under the lock first; revoking it at OpenAI
+  // happens afterwards, so a slow network never holds the lock.
   async function signOut() {
-    return locked(async () => {
-      const state = await load();
-      if (state.refreshToken) {
-        try {
-          const discovery = await (await fetcher(AUTH + "/.well-known/openid-configuration", { signal: AbortSignal.timeout(AUTH_TIMEOUT) })).json();
-          if (discovery.revocation_endpoint?.startsWith(AUTH + "/")) await fetcher(discovery.revocation_endpoint, {
-            method: "POST", signal: AbortSignal.timeout(AUTH_TIMEOUT), headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({ token: state.refreshToken, token_type_hint: "refresh_token", client_id: state.clientId }),
-          });
-        } catch { /* The tokens are deleted here even if OpenAI cannot be reached. */ }
-      }
-      await save({ hostId: state.hostId, clientId: state.clientId });
-      return { signedIn: false };
+    const state = await locked(async () => {
+      const current = await load();
+      await save({ hostId: current.hostId, clientId: current.clientId });
+      return current;
     });
+    if (state.refreshToken) {
+      try {
+        const discovery = await (await fetcher(AUTH + "/.well-known/openid-configuration", { signal: AbortSignal.timeout(AUTH_TIMEOUT) })).json();
+        if (discovery.revocation_endpoint?.startsWith(AUTH + "/")) await fetcher(discovery.revocation_endpoint, {
+          method: "POST", signal: AbortSignal.timeout(AUTH_TIMEOUT), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ token: state.refreshToken, token_type_hint: "refresh_token", client_id: state.clientId }),
+        });
+      } catch { /* Signed out on this computer even if OpenAI cannot be reached. */ }
+    }
+    return { signedIn: false };
   }
 
   async function status() {
@@ -195,6 +204,11 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
   }
 
   return { signIn, signOut, status, run };
+}
+
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
 }
 
 function planError(code = "", status = 0) {

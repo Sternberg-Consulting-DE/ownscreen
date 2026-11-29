@@ -284,6 +284,8 @@ test("only a helper that is not registered counts as missing; a helper that fail
   try {
     answer("Specified native messaging host not found.");
     await assert.rejects(helperRequest({ type: "status" }), { code: "missing" });
+    answer("No such native application com.sternberg_consulting.ownscreen");
+    await assert.rejects(helperRequest({ type: "status" }), { code: "missing" }, "Firefox's wording for an unregistered helper");
     answer("Native host has exited.");
     await assert.rejects(helperRequest({ type: "status" }), { code: "failed" });
   } finally { globalThis.chrome = previous; }
@@ -292,4 +294,21 @@ test("only a helper that is not registered counts as missing; a helper that fail
 test("the PowerShell installer reports a failed install instead of finishing quietly", async () => {
   const text = await readFile(new URL("../helper/get.ps1", import.meta.url), "utf8");
   assert.match(text, /\$LASTEXITCODE -ne 0/);
+});
+
+test("a lock left by a crashed helper is taken over by exactly one waiting process", { skip: process.platform === "win32" }, async () => {
+  const folder = await temp();
+  const file = join(folder, "chatgpt.json");
+  const dead = spawn(process.execPath, ["-e", ""]);
+  await new Promise(resolve => dead.on("close", resolve));
+  await writeFile(file + ".lock", `${dead.pid}:crashed`);
+  await writeFile(file, JSON.stringify({ hostId: "h", clientId: "oaiapp_1", accessToken: "old", refreshToken: "first", expiresAt: 0 }), { mode: 0o600 });
+  let refreshes = 0;
+  const fetcher = async url => {
+    if (String(url).endsWith("/oauth/token")) { refreshes += 1; await new Promise(resolve => setTimeout(resolve, 50)); return Response.json({ access_token: "fresh", refresh_token: "rotated", expires_in: 3600 }); }
+    return Response.json({ models: [] });
+  };
+  await Promise.all([1, 2, 3].map(() => createChatGPT({ folder, fetcher }).status()));
+  assert.equal(refreshes, 1);
+  await assert.rejects(stat(file + ".lock"), { code: "ENOENT" }, "the lock is released afterwards");
 });
