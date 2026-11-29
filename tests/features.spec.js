@@ -500,14 +500,14 @@ test("transcript search, timestamp seeking and Word/subtitle links use existing 
 // Newer Firefox fires loadedmetadata on a shared screen before it knows the size;
 // the size follows with a resize event. hidePreviewSize keeps the size at 0×0 until
 // window.__sizeKnown is set.
-async function hidePreviewSize(page) {
-  await page.evaluate(() => {
-    const video = document.getElementById("previewVideo");
+async function hidePreviewSize(page, id = "previewVideo") {
+  await page.evaluate((id) => {
+    const video = document.getElementById(id);
     for (const key of ["videoWidth", "videoHeight"]) {
       const real = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, key).get;
       Object.defineProperty(video, key, { configurable: true, get() { return window.__sizeKnown ? real.call(this) : 0; } });
     }
-  });
+  }, id);
 }
 
 test("a screen whose size arrives after its metadata becomes ready once the size is known", async ({ page }) => {
@@ -544,4 +544,26 @@ test("a screen that ends while its size is unknown is not offered for recording"
   await page.waitForTimeout(5500);
   await expect(page.locator("#statusText")).toHaveText("Source ended. Choose a new source.");
   await expect(page.locator("#recordButton")).toBeDisabled();
+});
+
+test("a screen that never delivers a frame asks to choose it again instead of hanging", async ({ page }) => {
+  await hidePreviewSize(page);
+  // play() of a source without any frame never settles.
+  await page.evaluate(() => { document.getElementById("previewVideo").play = () => new Promise(() => {}); });
+  await page.locator("#sourceButton").click();
+  await expect(page.locator("#statusText")).toHaveText("The source could not be previewed. Choose it again.", { timeout: 8000 });
+  await expect(page.locator("#sourceButton")).toBeEnabled();
+  expect(await page.evaluate(() => state.displayStream)).toBeNull();
+});
+
+test("a camera that never reports a size is switched off completely", async ({ page }) => {
+  await page.locator("#sourceButton").click();
+  await expect(page.locator("#recordButton")).toBeEnabled();
+  await hidePreviewSize(page, "cameraPreview");
+  await page.locator("#cameraToggle").check({ force: true });
+  await expect(page.locator("#cameraToggle")).not.toBeChecked({ timeout: 8000 });
+  await expect(page.locator("#statusText")).toHaveText("The source could not be previewed. Choose it again.");
+  expect(await page.evaluate(() => state.cameraStream)).toBeNull();
+  await expect(page.locator("#cameraPreview")).toBeHidden();
+  await expect(page.locator("#cameraDragHandle")).toBeHidden();
 });

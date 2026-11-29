@@ -115,9 +115,12 @@
       $("empty").hidden = true;
       preview.hidden = false;
       const ended = new Promise((_, reject) => track.addEventListener("ended", () => reject(new Error("Source ended")), { once: true }));
-      await Promise.race([preview.play(), ended]);
       // Newer Firefox reports a shared screen's size only with a later resize event.
-      await Promise.race([previewSize(preview), ended]);
+      // The time limit runs from the start, so a source without any frame fails too.
+      const sized = previewSize(preview), playing = preview.play();
+      playing.catch(() => {});
+      await Promise.race([playing, sized, ended]);
+      await Promise.race([sized, ended]);
       if (!sourceLive() || !preview.videoWidth || !preview.videoHeight) throw new Error("Source preview is not ready");
       updatePreviewAspectRatio();
       phase = "selected";

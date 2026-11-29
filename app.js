@@ -531,8 +531,7 @@ async function chooseSource() {
     watchCaptureTrack(videoTrack);
     videoTrack.addEventListener("ended", handleSourceEnded);
     els.previewVideo.srcObject = stream;
-    await els.previewVideo.play();
-    await waitForVideoMetadata(els.previewVideo, { track: videoTrack });
+    await playUntilSized(els.previewVideo, videoTrack);
 
     state.sourceReady = true;
     updatePreviewFrameSize();
@@ -577,6 +576,17 @@ function handleSourceEnded() {
 // shared screen before the size is known and reports it with a later resize
 // event. Ending the source, or no size within the time limit, rejects with a
 // SourcePreviewError, so the user can choose the source again.
+// Plays a live preview and waits for its size. The time limit runs from the start,
+// so a source that never delivers a frame (and never finishes play()) fails too.
+async function playUntilSized(video, track) {
+  const sized = waitForVideoMetadata(video, { track });
+  const playing = video.play();
+  sized.catch(() => {});
+  playing.catch(() => {});
+  await Promise.race([playing, sized]);
+  await sized;
+}
+
 function waitForVideoMetadata(video, { track, timeoutMs = 5000 } = {}) {
   if (video.videoWidth && video.videoHeight) {
     return Promise.resolve();
@@ -845,8 +855,17 @@ async function ensureCamera() {
   els.cameraPreview.srcObject = state.cameraStream;
   els.cameraPreview.hidden = false;
   els.cameraDragHandle.hidden = false;
-  await els.cameraPreview.play();
-  await waitForVideoMetadata(els.cameraPreview, { track: state.cameraStream.getVideoTracks()[0] });
+  try {
+    await playUntilSized(els.cameraPreview, state.cameraStream.getVideoTracks()[0]);
+  } catch (error) {
+    // A camera without a picture is switched off completely, so its light goes out too.
+    stopStream(state.cameraStream);
+    state.cameraStream = null;
+    els.cameraPreview.srcObject = null;
+    els.cameraPreview.hidden = true;
+    els.cameraDragHandle.hidden = true;
+    throw error;
+  }
   await refreshDevices();
   updateCameraPreviewStyle();
   return state.cameraStream;

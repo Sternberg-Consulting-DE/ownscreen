@@ -135,3 +135,16 @@ test("portable recorder accepts a screen whose size arrives after its metadata",
   await page.evaluate(() => { window.__sizeKnown = true; document.getElementById("preview").dispatchEvent(new Event("resize")); });
   await expect(page.locator("#status")).toHaveText("Source ready", { timeout: 2000 });
 });
+
+test("portable recorder asks to choose a source again when it never delivers a frame", async ({ page }) => {
+  await openPortable(page);
+  await page.locator("#displayAudio").uncheck();
+  await page.evaluate(() => {
+    const video = document.getElementById("preview");
+    for (const key of ["videoWidth", "videoHeight"]) Object.defineProperty(video, key, { configurable: true, get: () => 0 });
+    video.play = () => new Promise(() => {});
+  });
+  await page.locator("#source").click();
+  await expect(page.locator("#source")).toBeEnabled({ timeout: 8000 });
+  await expect(page.locator("#status")).toHaveText("The source could not be previewed. Choose it again.");
+});
