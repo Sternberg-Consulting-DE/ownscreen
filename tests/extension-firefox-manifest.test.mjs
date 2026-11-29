@@ -13,10 +13,16 @@ test("the Firefox manifest runs the background as a page and drops Chrome-only p
   assert.equal(manifest.key, undefined);
   assert.equal(manifest.oauth2, undefined);
   assert.equal(manifest.minimum_chrome_version, undefined);
+  assert.equal(manifest.version_name, undefined);
+  assert.equal(manifest.name, "OwnScreen");
+  assert.equal(manifest.incognito, "not_allowed");
   assert.equal(Object.values(manifest.commands).some(command => "global" in command), false);
   assert.equal(manifest.browser_specific_settings.gecko.id, FIREFOX_ID);
-  assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions, { required: ["none"] });
-  assert.equal(manifest.version, chromeManifest.version);
+  assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions, {
+    required: ["none"],
+    optional: ["authenticationInfo", "personalCommunications", "personallyIdentifyingInfo", "websiteContent"],
+  });
+  assert.equal(manifest.version, "0.1.0");
 });
 
 test("building the Firefox manifest leaves the Chrome manifest untouched", () => {

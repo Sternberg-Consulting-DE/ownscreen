@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Firefox Add-ons package starts at version 0.1.0. Remote AI requests use Firefox's optional data permissions.
 - The post-recording review prompt now appears every ten finished recordings with a "Don't ask again" checkbox, a personal header with portrait and ISO consulting link, and direct Chrome Web Store and Google review buttons with icons.
 - Saved videos open again after their previous editor tab has closed.
 - GitHub Actions runs the backend, extension and browser checks on pushes and pull requests. Dependabot monitors dependency updates.

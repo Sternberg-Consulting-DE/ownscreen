@@ -1,21 +1,21 @@
-import { AI_PROVIDERS, aiHostPermission, runBrowserAI } from "./ai-providers.js";
+import { AI_PROVIDERS, FIREFOX_AI_DATA_PERMISSIONS, aiHostPermission, runBrowserAI } from "./ai-providers.js";
 
 const words = {
   de: {
     title: "KI-Assistent", close: "Schließen", provider: "Anbieter", model: "Modell", key: "Eigener API-Schlüssel", local: "Ollama-Adresse", action: "Funktion", analyze: "Zusammenfassen", ask: "Frage stellen", translate: "Übersetzen", question: "Deine Frage", language: "Sprache der Antwort", source: "Text oder Transkript", upload: "Transkript aus Datei", send: "Ausführen", waiting: "Anfrage läuft…", stop: "Abbrechen", result: "Ergebnis", copy: "Kopieren", copied: "Ergebnis kopiert.", copyError: "Kopiere den Text direkt aus dem Ergebnisfeld.", fileError: "Wähle eine TXT-, SRT- oder VTT-Datei mit höchstens 1 MB.", keyNote: "Der Schlüssel gilt nur für dieses offene Fenster.", denied: "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.", needsSource: "Füge zuerst Text oder ein Transkript ein.", image: "Bild für die Analyse", imageError: "Das Bild konnte nicht gelesen werden.",
-    disclosure: "Nur die hier gewählten Inhalte gehen an {provider}. Der Anbieter kann Gebühren berechnen.", ollama: "Die Anfrage geht an Ollama auf diesem Computer. Ollama muss laufen und Zugriffe von dieser Seite erlauben.",
+    disclosure: "Dein API-Schlüssel, die ausgewählten Inhalte und ein gegebenenfalls beigefügter Aufnahmename gehen an {provider}. Der Anbieter kann Gebühren berechnen.", ollama: "Die Anfrage geht an Ollama auf diesem Computer. Ollama muss laufen und Zugriffe von dieser Seite erlauben.",
   },
   en: {
     title: "AI assistant", close: "Close", provider: "Provider", model: "Model", key: "Your API key", local: "Ollama address", action: "Action", analyze: "Summarize", ask: "Ask a question", translate: "Translate", question: "Your question", language: "Response language", source: "Text or transcript", upload: "Load transcript from file", send: "Run", waiting: "Sending request…", stop: "Cancel", result: "Result", copy: "Copy", copied: "Result copied.", copyError: "Select and copy the result directly.", fileError: "Choose a TXT, SRT or VTT file up to 1 MB.", keyNote: "The key is kept only while this dialog is open.", denied: "Access to the selected provider was declined.", needsSource: "Add text or a transcript first.", image: "Image for analysis", imageError: "The image could not be read.",
-    disclosure: "Only the contents selected here go to {provider}. Your provider may charge for requests.", ollama: "The request goes to Ollama on this computer. Ollama must be running and allow requests from this page.",
+    disclosure: "Your API key, selected content and any attached capture name go to {provider}. Your provider may charge for requests.", ollama: "The request goes to Ollama on this computer. Ollama must be running and allow requests from this page.",
   },
   fr: {
     title: "Assistant IA", close: "Fermer", provider: "Fournisseur", model: "Modèle", key: "Votre clé API", local: "Adresse Ollama", action: "Action", analyze: "Résumer", ask: "Poser une question", translate: "Traduire", question: "Votre question", language: "Langue de la réponse", source: "Texte ou transcription", upload: "Charger un fichier de transcription", send: "Exécuter", waiting: "Envoi de la demande…", stop: "Annuler", result: "Résultat", copy: "Copier", copied: "Résultat copié.", copyError: "Sélectionnez et copiez directement le résultat.", fileError: "Choisissez un fichier TXT, SRT ou VTT de 1 Mo maximum.", keyNote: "La clé est conservée uniquement pendant l’ouverture de cette fenêtre.", denied: "L’accès au fournisseur choisi a été refusé.", needsSource: "Ajoutez d’abord du texte ou une transcription.", image: "Image à analyser", imageError: "Impossible de lire l’image.",
-    disclosure: "Seuls les contenus sélectionnés ici sont envoyés à {provider}. Ce fournisseur peut facturer les demandes.", ollama: "La demande est envoyée à Ollama sur cet ordinateur. Ollama doit être actif et accepter les demandes de cette page.",
+    disclosure: "Votre clé API, les contenus sélectionnés et le nom de la capture, le cas échéant, sont envoyés à {provider}. Ce fournisseur peut facturer les demandes.", ollama: "La demande est envoyée à Ollama sur cet ordinateur. Ollama doit être actif et accepter les demandes de cette page.",
   },
   es: {
     title: "Asistente de IA", close: "Cerrar", provider: "Proveedor", model: "Modelo", key: "Tu clave de API", local: "Dirección de Ollama", action: "Acción", analyze: "Resumir", ask: "Hacer una pregunta", translate: "Traducir", question: "Tu pregunta", language: "Idioma de la respuesta", source: "Texto o transcripción", upload: "Cargar un archivo de transcripción", send: "Ejecutar", waiting: "Enviando la solicitud…", stop: "Cancelar", result: "Resultado", copy: "Copiar", copied: "Resultado copiado.", copyError: "Selecciona y copia directamente el resultado.", fileError: "Elige un archivo TXT, SRT o VTT de hasta 1 MB.", keyNote: "La clave solo se conserva mientras el cuadro está abierto.", denied: "Se rechazó el acceso al proveedor seleccionado.", needsSource: "Primero añade texto o una transcripción.", image: "Imagen para analizar", imageError: "No se pudo leer la imagen.",
-    disclosure: "Solo se envía a {provider} el contenido seleccionado aquí. El proveedor puede cobrar por las solicitudes.", ollama: "La solicitud va a Ollama en este equipo. Ollama debe estar en ejecución y permitir solicitudes desde esta página.",
+    disclosure: "Tu clave de API, el contenido seleccionado y el nombre de la captura adjunta, si la hay, se envían a {provider}. El proveedor puede cobrar por las solicitudes.", ollama: "La solicitud va a Ollama en este equipo. Ollama debe estar en ejecución y permitir solicitudes desde esta página.",
   },
 };
 
@@ -82,6 +82,8 @@ export function openAssistant({ name = "", image } = {}) {
   const element = attribute => dialog.querySelector(`[data-${attribute}]`);
   const status = element("status"), submit = form.querySelector('button[type="submit"]');
   const result = element("result"), output = result.querySelector("textarea");
+  const firefoxDataConsent = Boolean(globalThis.browser?.runtime?.getManifest?.()?.browser_specific_settings?.gecko?.data_collection_permissions);
+  const permissions = firefoxDataConsent ? browser.permissions : globalThis.chrome?.runtime?.id ? chrome.permissions : undefined;
   let controller;
   const setRunning = running => {
     for (const control of fields) control.disabled = running && !control.matches("[data-close], [data-stop]");
@@ -149,11 +151,12 @@ export function openAssistant({ name = "", image } = {}) {
     result.hidden = true;
     status.textContent = l.waiting;
     try {
-      if (globalThis.chrome?.runtime?.id && chrome.permissions?.request) {
-        const origin = aiHostPermission(config);
-        if (!await chrome.permissions.request({ origins: [origin] })) throw new Error(l.denied);
-      }
+      const needsDataConsent = firefoxDataConsent && config.provider !== "ollama";
+      const dataConsent = needsDataConsent ? { data_collection: FIREFOX_AI_DATA_PERMISSIONS } : {};
+      if (needsDataConsent && !permissions?.request) throw new Error(l.denied);
+      if (permissions?.request && !await permissions.request({ origins: [aiHostPermission(config)], ...dataConsent })) throw new Error(l.denied);
       const source = image ? { kind: "image", name, image: await readImage(image) } : { kind: "text", name, text };
+      if (needsDataConsent && !await permissions.contains?.(dataConsent)) throw new Error(l.denied);
       const response = await runBrowserAI(config, source, { ...request, signal: controller.signal });
       output.value = renderResult(response);
       result.hidden = false;

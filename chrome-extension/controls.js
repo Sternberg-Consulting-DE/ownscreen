@@ -274,7 +274,7 @@ function updateSummary() {
   // Microphone and speakers together record the source twice. Echo removal
   // reduces that, but headphones are the only sure way.
   $("echoHint").hidden = !settings.microphone || !settings.systemAudio || settings.source === "camera";
-  $("echoHint").textContent = echoCancellation ? ECHO_HINT_WITH_REMOVAL : ECHO_HINT;
+  $("echoHint").textContent = chrome.tabCapture && echoCancellation ? ECHO_HINT_WITH_REMOVAL : ECHO_HINT;
   $("cameraOptions").hidden = !settings.camera;
   $("autoStopField").hidden = !$("autoStopEnabled").checked;
   $("screenshotDelayLabel").textContent = `${settings.screenshotDelaySeconds} s`;

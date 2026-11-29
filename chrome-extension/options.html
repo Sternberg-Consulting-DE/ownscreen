@@ -81,7 +81,7 @@
           <label class="field"><span>Automatisch stoppen nach</span><div class="number-field"><input id="autoStopMinutes" type="number" min="0" max="360" step="any" value="0"><span>Minuten</span></div><small>0 = unbegrenzt. Pausen zählen nicht mit.</small></label>
           <label class="check-row wide"><input id="microphoneReminder" type="checkbox"><span>Vor dem Start an ausgeschalteten Ton erinnern (Mikrofon oder Ton der Quelle)</span></label>
           <label class="check-row wide"><input id="sourceAudioWarning" type="checkbox"><span>Warnen, wenn der Ton der Quelle fehlt (z. B. die anderen Teilnehmer einer Besprechung oder ein abgespieltes Video)</span></label>
-          <label class="check-row wide"><input id="echoCancellation" type="checkbox"><span>Echo entfernen, wenn ohne Kopfhörer aufgenommen wird<small>Das Mikrofon wird mit dem Ton der Quelle abgeglichen, damit die anderen Teilnehmer nicht doppelt zu hören sind. Am besten nimmst du trotzdem mit Kopfhörern auf: Mit Lautsprechern kann etwas Echo bleiben.</small></span></label>
+          <label class="check-row wide" data-needs="tabCapture"><input id="echoCancellation" type="checkbox"><span>Echo entfernen, wenn ohne Kopfhörer aufgenommen wird<small>Das Mikrofon wird mit dem Ton der Quelle abgeglichen, damit die anderen Teilnehmer nicht doppelt zu hören sind. Am besten nimmst du trotzdem mit Kopfhörern auf: Mit Lautsprechern kann etwas Echo bleiben.</small></span></label>
           <label class="check-row wide" data-needs="tabCapture"><input id="meetingDetection" type="checkbox"><span>Besprechungen erkennen und fragen, ob aufgenommen werden soll (Google Meet, Microsoft Teams und Zoom im Browser)</span></label>
         </div>
       </section>
