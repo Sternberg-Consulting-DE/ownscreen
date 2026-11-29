@@ -11,7 +11,7 @@ const PAT = { name: "Pat Kollege", email: "pat@firma.de" };
 // The share panel on its own page; the service worker and chrome.storage are simulated.
 // features: what CLOUD_SHARING_FEATURES answers; invite: extra fields for CLOUD_INVITE.
 // recording: the stored recording; with a share link the panel opens without uploading.
-async function sharePanel(page, { provider = "onedrive", features = BUSINESS, contacts = [KLAUS, PAT], invite = {}, theme = "light", recording = { id: "rec1" } } = {}) {
+async function sharePanel(page, { provider = "onedrive", features = BUSINESS, contacts = [KLAUS, PAT], invite = {}, theme = "light", recording = { id: "rec1" }, slowFeatures = false } = {}) {
   await page.route("**/share-ui/**", async route => {
     const name = new URL(route.request().url()).pathname.slice("/share-ui/".length);
     if (name === "host.html") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="de" data-theme="${theme}"><head><meta charset="utf-8">
@@ -26,7 +26,8 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
     if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
     await route.fulfill({ contentType: type, body: await readFile(new URL(name, extension)) });
   });
-  await page.addInitScript(({ provider, features, contacts, invite }) => {
+  await page.addInitScript(({ provider, features, contacts, invite, slowFeatures }) => {
+    if (slowFeatures) window.__featuresLoaded = new Promise(resolve => { window.__loadFeatures = resolve; });
     const store = { shareContacts: contacts };
     window.__store = store;
     window.__messages = [];
@@ -36,14 +37,15 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
     const handlers = {
       CLOUD_STATUS: () => ({ providers: { [provider]: { connected: true, folder: { id: "f1", name: "Videos" } } } }),
       UPLOAD_TO_CLOUD: () => ({ item }),
-      CLOUD_SHARING_FEATURES: () => ({ features }),
+      // window.__featuresLoaded can hold the answer back, like a slow account check.
+      CLOUD_SHARING_FEATURES: async () => { await window.__featuresLoaded; return { features }; },
       CREATE_CLOUD_LINK: () => ({ url: `https://files.example/link${++links}`, item }),
       CLOUD_INVITE: ({ recipients }) => ({ url: item.webUrl, item, invited: recipients, failed: [], ...invite }),
     };
     window.fakeApi = async (type, values = {}) => {
       window.__messages.push({ type, ...values });
       if (!handlers[type]) throw new Error(`Unerwartet: ${type}`);
-      return structuredClone(handlers[type](values));
+      return structuredClone(await handlers[type](values));
     };
     window.chrome = { permissions: { request: async () => true }, storage: { local: {
       get: async key => ({ [key]: structuredClone(store[key]) }),
@@ -54,7 +56,7 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
       writeText: async text => { window.__clipboard.push({ via: "writeText", text }); },
       write: async items => { window.__clipboard.push({ via: "write", text: await (await items[0].getType("text/plain")).text() }); },
     } });
-  }, { provider, features, contacts, invite });
+  }, { provider, features, contacts, invite, slowFeatures });
   await page.goto("/share-ui/host.html");
   if (!recording.cloud?.[provider]?.shareUrl) await page.getByRole("button", { name: provider === "gdrive" ? "In Google Drive speichern" : "In OneDrive speichern" }).click();
   await expect(page.getByRole("radiogroup", { name: "Wer darf es öffnen?" })).toBeVisible();
@@ -359,4 +361,49 @@ test("a renamed contact can be renamed back in the same field", async ({ page, b
   await name.fill("Klaus Berater");
   await name.press("Enter");
   await expect.poll(stored).toBe("Klaus Berater");
+});
+
+const STORED_OPEN_LINK = { itemId: "item1", webUrl: "https://files.example/item1", shareUrl: "https://files.example/link0", scope: "anyone", openScope: "anyone" };
+
+test("while the account is checked no link can be copied, and afterwards a changed choice makes a new link", async ({ page }) => {
+  await sharePanel(page, { slowFeatures: true, recording: { id: "rec1", cloud: { onedrive: { ...STORED_OPEN_LINK, blockDownload: true } } } });
+  await expect(page.getByRole("button", { name: "Link kopieren" })).toBeDisabled();
+  await page.getByRole("radio", { name: /Nur meine Organisation/ }).check();
+  await page.evaluate(() => window.__loadFeatures());
+  await expect(page.getByRole("button", { name: "Link kopieren" })).toBeEnabled();
+  await expect(page.getByLabel("Freigabelink")).toBeHidden();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByRole("status")).toHaveText("Link erstellt und kopiert.");
+  expect(await messages(page, "CREATE_CLOUD_LINK")).toEqual([{ type: "CREATE_CLOUD_LINK", id: "rec1", provider: "onedrive", scope: "organization", blockDownload: true }]);
+});
+
+test("a stored link is reused only for the sharing it really has", async ({ page }) => {
+  await sharePanel(page, { recording: { id: "rec1", cloud: { onedrive: { ...STORED_OPEN_LINK, expiresAt: new Date(Date.now() + 86400000).toISOString() } } } });
+  await expect(page.getByRole("button", { name: "Link kopieren" })).toBeEnabled();
+  // Its expiry is not one of the choices, so it is neither shown next to "Nie" nor reused.
+  await expect(page.getByLabel("Freigabelink")).toBeHidden();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByLabel("Freigabelink")).toHaveValue("https://files.example/link1");
+  expect(await messages(page, "CREATE_CLOUD_LINK")).toHaveLength(1);
+});
+
+test("a Google link is not reused after an invitation lifted the download block the user turns on again", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE });
+  await page.getByRole("switch", { name: "Downloads sperren" }).check();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByLabel("Freigabelink")).toHaveValue("https://files.example/link1");
+  await page.getByRole("radio", { name: /Bestimmte Personen/ }).check();
+  await page.getByRole("switch", { name: "Downloads sperren" }).uncheck();
+  await people(page).fill("klaus@gmail.com");
+  await people(page).press("Enter");
+  await page.getByRole("button", { name: "1 Person einladen" }).click();
+  await expect(page.getByRole("status")).toContainText("Google hat 1 Person");
+  await page.getByRole("radio", { name: /Jeder mit dem Link/ }).check();
+  // Neither the file nor the choice blocks downloads now, so the link still fits.
+  await expect(page.getByLabel("Freigabelink")).toHaveValue("https://files.example/link1");
+  await page.getByRole("switch", { name: "Downloads sperren" }).check();
+  await expect(page.getByLabel("Freigabelink")).toBeHidden();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByRole("status")).toHaveText("Link erstellt und kopiert.");
+  expect((await messages(page, "CREATE_CLOUD_LINK")).map(message => message.blockDownload)).toEqual([true, true]);
 });

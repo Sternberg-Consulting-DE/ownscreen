@@ -178,16 +178,16 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   result.hidden = true;
   root.append(saveButtons, status, options, result);
 
-  let provider = null, item = null, busy = false, features = BASIC_FEATURES;
+  let provider = null, item = null, busy = false, features = BASIC_FEATURES, featuresReady = false;
   let saved = [], recipients = [], active = 0;
-  // The link made with the current settings, so Copy link reuses it; shown: what the link field shows.
-  // A null key stands for a stored link whose settings are checked once the account's features are known.
-  let current = null, shown = null;
+  // openLink: the open link and what it really has (days -1: an expiry the choices cannot show).
+  // peopleLink: the file link invited people open.
+  let openLink = null, peopleLink = null;
   const say = (text, error = false) => { status.textContent = text; status.hidden = !text; status.classList.toggle("error", error); };
   const mode = () => Object.entries(accessRadios).find(([, { input }]) => input.checked)?.[0] || "anyone";
   const allowed = () => features[mode() === "people" ? "people" : "link"];
   const days = () => allowed().expiry ? Number(expiry.querySelector("input:checked")?.value || 0) : 0;
-  const settingsKey = () => JSON.stringify([provider, mode(), days(), allowed().blockDownload && block.checked]);
+  const blockChosen = () => allowed().blockDownload && block.checked;
   const person = email => saved.find(contact => contact.email === email) || { name: "", email };
   const suggestions = () => contactOptions(search.value, saved, recipients);
 
@@ -205,12 +205,17 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   // An invitation does not remove an open link made before.
   const openScope = () => stored().openScope || (["anyone", "organization"].includes(stored().scope) ? stored().scope : null);
   const openLinkWarning = () => openScope() ? ` Achtung: Der frühere Link „${ACCESS.find(([value]) => value === openScope())[1]}“ funktioniert weiterhin.` : "";
-  function showLink(url, key = settingsKey()) {
-    shown = { url, key };
+  // Google's download block applies to the whole file, OneDrive's to each link.
+  const fitsChoice = candidate => Boolean(candidate) && candidate.scope === mode() && candidate.days === days()
+    && blockChosen() === (provider === "gdrive" ? Boolean(stored().blockDownload) : candidate.block);
+  const reusableLink = () => mode() === "people" ? null : fitsChoice(openLink) ? openLink.url : null;
+  function showResult() {
+    const url = mode() === "people" ? peopleLink : reusableLink();
+    result.hidden = !url;
+    if (!url) return;
     link.value = url;
     open.href = item?.webUrl || url;
     open.textContent = `In ${providers.find(entry => entry.id === provider)?.name || "Speicher"} öffnen`;
-    result.hidden = false;
   }
   function renderPeople() {
     chips.replaceChildren(...recipients.map(email => {
@@ -264,7 +269,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   }
   function render() {
     // A link made with other settings would be misleading next to the new ones.
-    if (shown) result.hidden = shown.key !== null && shown.key !== settingsKey();
+    if (provider) showResult();
     accessRadios.organization.wrap.hidden = !features.organization;
     if (!features.organization && accessRadios.organization.input.checked) accessRadios.anyone.input.checked = true;
     const people = mode() === "people", can = allowed();
@@ -276,7 +281,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     inviteButton.hidden = !people;
     inviteButton.textContent = recipients.length ? `${plural(recipients.length, "Person", "Personen")} einladen` : "Einladen";
     copy.className = `button ${people ? "secondary" : "primary"}`;
-    if (!busy) inviteButton.disabled = !recipients.length;
+    // Until the account is checked, a link could get settings it cannot have.
+    if (!busy) { inviteButton.disabled = !recipients.length || !featuresReady; copy.disabled = !featuresReady; }
     if (people) renderPeople();
   }
   function addPerson(value) {
@@ -329,15 +335,12 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   async function loadFeatures() {
     try { features = (await api("CLOUD_SHARING_FEATURES", { provider })).features || BASIC_FEATURES; }
     catch { features = BASIC_FEATURES; }
-    // A stored link belongs to the settings it was made with, now that they can be compared.
-    if (shown?.key === null) {
-      shown.key = settingsKey();
-      if (stored().scope !== "people" && !stored().expiresAt) current = { url: shown.url, key: shown.key };
-    }
+    featuresReady = true;
     render();
   }
   function showOptions() {
     block.checked = Boolean(stored().blockDownload);
+    featuresReady = false;
     options.hidden = false;
     render();
     void loadFeatures();
@@ -345,7 +348,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   }
   async function upload(id, interactive = false) {
     provider = id;
-    current = null;
+    openLink = peopleLink = null;
     const name = providers.find(entry => entry.id === id).name;
     options.hidden = true;
     result.hidden = true;
@@ -376,22 +379,22 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   }
   async function createLink() {
     await connect(provider);
-    const settings = linkSettings(), key = settingsKey();
-    const { url, item: shared } = await api("CREATE_CLOUD_LINK", { id: recording.id, provider, scope: mode(), ...settings });
+    const settings = linkSettings(), made = { scope: mode(), days: days(), block: blockChosen() };
+    const { url, item: shared } = await api("CREATE_CLOUD_LINK", { id: recording.id, provider, scope: made.scope, ...settings });
     item = shared || item;
-    remember({ shareUrl: url, scope: mode(), openScope: mode(), ...("blockDownload" in settings ? { blockDownload: settings.blockDownload } : {}) });
-    current = { url, key };
-    showLink(url, key);
+    remember({ shareUrl: url, scope: made.scope, openScope: made.scope, ...("blockDownload" in settings ? { blockDownload: settings.blockDownload } : {}) });
+    openLink = { url, ...made };
+    showResult();
     return url;
   }
   copy.onclick = () => run(async () => {
     if (mode() === "people") {
       await navigator.clipboard.writeText(item.webUrl).then(() => say(`Link kopiert.${openLinkWarning() || " Nur Personen, die du eingeladen hast, können ihn öffnen."}`),
-        () => { showLink(item.webUrl); link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); });
+        () => { peopleLink ||= item.webUrl; showResult(); link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); });
       return;
     }
-    if (current?.key === settingsKey()) {
-      const copied = await copyPendingLink(Promise.resolve(current.url));
+    if (reusableLink()) {
+      const copied = await copyPendingLink(Promise.resolve(reusableLink()));
       if (copied) say("Link kopiert.");
       else { link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); }
       return;
@@ -415,7 +418,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
       ...(text ? { message: text } : {}), ...settings });
     item = shared || item;
     remember({ shareUrl: url, scope: "people", ...("blockDownload" in settings ? { blockDownload: settings.blockDownload } : {}) });
-    showLink(url);
+    peopleLink = url;
+    showResult();
     try { if (contacts) await rememberContacts(contacts, invited); } catch { /* The invitation counts even if the contacts cannot be saved. */ }
     recipients = recipients.filter(email => failed.includes(email));
     message.value = "";
@@ -435,9 +439,10 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     [provider, item] = existing;
     if (accessRadios[item.scope]) accessRadios[item.scope].input.checked = true;
     else accessRadios.anyone.input.checked = true;
+    // A stored link counts only for the sharing it really has; its expiry date cannot be one of the choices.
+    if (item.scope === "people") peopleLink = item.shareUrl;
+    else openLink = { url: item.shareUrl, scope: item.scope, days: item.expiresAt ? -1 : 0, block: Boolean(item.blockDownload) };
     showOptions();
-    // Checked against the settings once the account's features are known (loadFeatures).
-    showLink(item.shareUrl, null);
   } else {
     accessRadios.anyone.input.checked = true;
     if (autoProvider && providers.some(entry => entry.id === autoProvider)) run(() => upload(autoProvider));
