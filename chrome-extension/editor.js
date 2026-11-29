@@ -67,10 +67,10 @@ function savedSentence(item) {
   return cloudId ? `Video in ${placeNames[cloudId]} gespeichert.` : item?.folderSavedAt ? 'Video im Aufnahmeordner gespeichert.' : 'Video im Browser gespeichert.';
 }
 // The side panel's heading names the place. The status line repeats it only after a save, as its confirmation.
-function showVideoPlace({ saved = false } = {}) {
+function showVideoPlace({ savedTo = '' } = {}) {
   $('videoResultPlace').textContent = savedSentence(recording);
   setInfo(recording.width && recording.height ? `${recording.width} × ${recording.height}` : '', 'Video', ...places(recording));
-  status(saved ? savedSentence(recording) : '');
+  status(savedTo ? `Video in ${placeNames[savedTo] || savedTo} gespeichert.` : '');
 }
 // Theme changes affect the editor interface only. Image/video pixels stay untouched.
 const showTheme = value => { for (const radio of $('editorTheme').querySelectorAll('input')) radio.checked = radio.value === value; };
@@ -263,7 +263,7 @@ async function showCloudShare(item, isVideo) {
     if (item.id !== recording?.id) return;
     // Keep the same object: the video editor names edited copies from it.
     recording.cloud = { ...recording.cloud, [provider]: saved };
-    if (baseImage) render(); else showVideoPlace({ saved: true });
+    if (baseImage) render(); else showVideoPlace({ savedTo: provider });
   } }));
 }
 // The web app layout for a video: the header's video actions move into the side panel.
@@ -378,11 +378,17 @@ $('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => st
 // Firefox has no shortcuts page an extension may open.
 $('moreShortcutsButton').hidden = /Firefox\//.test(navigator.userAgent);
 // The menu opens towards the side with room, so a narrow window never cuts it off.
-$('moreMenu').addEventListener('toggle', () => {
+// The open menu is shifted to stay 8px inside the window, also when the window is resized meanwhile.
+function placeMoreMenu() {
   const list = $('moreMenu').querySelector('.more-list');
-  list.classList.remove('open-right');
-  if ($('moreMenu').open && list.getBoundingClientRect().left < 8) list.classList.add('open-right');
-});
+  list.style.transform = '';
+  if (!$('moreMenu').open) return;
+  const box = list.getBoundingClientRect(), room = document.documentElement.clientWidth - 8;
+  const shift = box.left < 8 ? 8 - box.left : box.right > room ? room - box.right : 0;
+  if (shift) list.style.transform = `translateX(${shift}px)`;
+}
+$('moreMenu').addEventListener('toggle', placeMoreMenu);
+addEventListener('resize', placeMoreMenu);
 $('moreMenu').addEventListener('click', event => { if (event.target.closest('.more-list button, .more-list a')) $('moreMenu').open = false; });
 document.addEventListener('click', event => { if (!$('moreMenu').contains(event.target)) $('moreMenu').open = false; });
 // Escape only closes the open menu: the editor's own Escape (tool, resize) must not run as well.

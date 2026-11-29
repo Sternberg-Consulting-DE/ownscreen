@@ -91,7 +91,7 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
             window.__fixtureURL = fixture.toDataURL();
             return { ok: true, recording: { id: message.id, name: 'Editor fixture', kind: 'image', mimeType: 'image/png', width: 800, height: 600 }, objectUrl: window.__fixtureURL };
           }
-          if (message.type === 'CLOUD_STATUS') return { ok: true, providers: { onedrive: { name: 'OneDrive', configured: true, connected: true, folder: window.__noCloudFolder ? null : { id: 'f1', name: 'Videos' } } } };
+          if (message.type === 'CLOUD_STATUS') return { ok: true, providers: { onedrive: { name: 'OneDrive', configured: true, connected: true, folder: window.__noCloudFolder ? null : { id: 'f1', name: 'Videos' } }, ...(window.__stored().cloudClientIds?.gdrive ? { gdrive: { name: 'Google Drive', configured: true, connected: true, folder: { id: 'g1', name: 'Videos' } } } : {}) } };
           if (message.type === 'UPLOAD_TO_CLOUD') return { ok: true, item: { itemId: 'uploaded', webUrl: 'https://onedrive.example/uploaded', name: 'Video fixture.webm' } };
           return { ok: true };
         },
@@ -620,4 +620,25 @@ test.describe('in Firefox', () => {
     await expect(page.getByRole('button', { name: 'Bild öffnen' })).toBeVisible();
     await expect(page.locator('#moreShortcutsButton')).toBeHidden();
   });
+});
+
+test('the "…" menu stays inside a 320px window and follows a resize while open', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await editor(page, { video: true });
+  await page.getByLabel('Weitere Aktionen').click();
+  let list = await page.locator('.more-list').boundingBox();
+  expect(list.x).toBeGreaterThanOrEqual(8); expect(list.x + list.width).toBeLessThanOrEqual(312);
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.keyboard.press('Escape');
+  await page.getByLabel('Weitere Aktionen').click();
+  await page.setViewportSize({ width: 560, height: 800 });
+  await expect.poll(async () => (await page.locator('.more-list').boundingBox()).x).toBeGreaterThanOrEqual(8);
+  list = await page.locator('.more-list').boundingBox();
+  expect(list.x + list.width).toBeLessThanOrEqual(552);
+});
+
+test('saving to Google Drive a video already in OneDrive confirms Google Drive', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ cloudClientIds: { gdrive: 'test-client.apps.googleusercontent.com' } })));
+  await editor(page, { video: true, recording: { cloud: { onedrive: { itemId: 'item1', webUrl: 'https://onedrive.example/item1' } } } });
+  await page.getByRole('button', { name: 'In Google Drive speichern' }).click();
+  await expect(page.locator('#editorStatus')).toHaveText('Video in Google Drive gespeichert.');
 });
