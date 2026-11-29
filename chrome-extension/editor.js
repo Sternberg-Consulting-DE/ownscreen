@@ -45,11 +45,15 @@ async function api(type, values = {}) {
 // Parts become separate text nodes, so each one is translated on its own.
 function status(text, error = false) { $('editorStatus').replaceChildren(...[text].flat().flatMap((part, index) => index ? [' ', part] : [part])); $('editorStatus').classList.toggle('error', error); }
 // The date the recording was made, in the interface language, beside the "…" menu.
+let shownDate = null;
 function showRecordingDate(item) {
+  shownDate = item;
   const date = new Date(item?.createdAt || NaN);
   $('recordingDate').hidden = Number.isNaN(date.getTime());
   $('recordingDate').textContent = $('recordingDate').hidden ? '' : date.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' });
 }
+// The date follows a change of the interface language at once, like the translated texts.
+new MutationObserver(() => showRecordingDate(shownDate)).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 function setInfo(...parts) { $('recordingInfo').replaceChildren(...parts.filter(Boolean).flatMap((part, index) => index ? [' · ', part] : [part])); }
 // Where the recording is kept, most durable first: online storage, the recording folder, otherwise this browser.
 const placeNames = { onedrive: 'OneDrive', gdrive: 'Google Drive' };
@@ -62,11 +66,11 @@ function savedSentence(item) {
   const cloudId = Object.keys(placeNames).find(id => item?.cloud?.[id]?.itemId);
   return cloudId ? `Video in ${placeNames[cloudId]} gespeichert.` : item?.folderSavedAt ? 'Video im Aufnahmeordner gespeichert.' : 'Video im Browser gespeichert.';
 }
-function showVideoPlace() {
+// The side panel's heading names the place. The status line repeats it only after a save, as its confirmation.
+function showVideoPlace({ saved = false } = {}) {
   $('videoResultPlace').textContent = savedSentence(recording);
   setInfo(recording.width && recording.height ? `${recording.width} × ${recording.height}` : '', 'Video', ...places(recording));
-  // The side panel's heading names the place; the status line stays free for messages.
-  status('');
+  status(saved ? savedSentence(recording) : '');
 }
 // Theme changes affect the editor interface only. Image/video pixels stay untouched.
 const showTheme = value => { for (const radio of $('editorTheme').querySelectorAll('input')) radio.checked = radio.value === value; };
@@ -259,7 +263,7 @@ async function showCloudShare(item, isVideo) {
     if (item.id !== recording?.id) return;
     // Keep the same object: the video editor names edited copies from it.
     recording.cloud = { ...recording.cloud, [provider]: saved };
-    if (baseImage) render(); else showVideoPlace();
+    if (baseImage) render(); else showVideoPlace({ saved: true });
   } }));
 }
 // The web app layout for a video: the header's video actions move into the side panel.
@@ -371,9 +375,22 @@ $('navSettingsButton').onclick = () => api('OPEN_OPTIONS').catch(error => status
 $('newRecordingButton').onclick = $('openControlsButton').onclick;
 $('moreImageButton').onclick = () => api('OPEN_IMAGE_WORKSPACE').catch(error => status(error.message, true));
 $('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => status(error.message, true));
+// Firefox has no shortcuts page an extension may open.
+$('moreShortcutsButton').hidden = /Firefox\//.test(navigator.userAgent);
+// The menu opens towards the side with room, so a narrow window never cuts it off.
+$('moreMenu').addEventListener('toggle', () => {
+  const list = $('moreMenu').querySelector('.more-list');
+  list.classList.remove('open-right');
+  if ($('moreMenu').open && list.getBoundingClientRect().left < 8) list.classList.add('open-right');
+});
 $('moreMenu').addEventListener('click', event => { if (event.target.closest('.more-list button, .more-list a')) $('moreMenu').open = false; });
 document.addEventListener('click', event => { if (!$('moreMenu').contains(event.target)) $('moreMenu').open = false; });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('moreMenu').open) { $('moreMenu').open = false; $('moreMenu').querySelector('summary').focus(); } });
+// Escape only closes the open menu: the editor's own Escape (tool, resize) must not run as well.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !$('moreMenu').open) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  $('moreMenu').open = false; $('moreMenu').querySelector('summary').focus();
+}, true);
 document.addEventListener('keydown', event => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
   const modifier = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();

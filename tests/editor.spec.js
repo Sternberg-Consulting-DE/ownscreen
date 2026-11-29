@@ -584,3 +584,40 @@ test('a screenshot keeps its name field and shows no title pencil', async ({ pag
   await editor(page);
   await expect(page.getByRole('button', { name: 'Namen ändern' })).toBeHidden();
 });
+
+test('the "…" menu stays on screen in a narrow window and Escape only closes it', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 900 });
+  await editor(page);
+  await page.locator('button[data-tool="pen"]').click();
+  await page.locator('#resizeButton').click();
+  await expect(page.locator('#resizePanel')).toBeVisible();
+  await expect(page.locator('button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Weitere Aktionen').click();
+  await expect(page.locator('button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+  const list = await page.locator('.more-list').boundingBox();
+  expect(list.x).toBeGreaterThanOrEqual(0);
+  expect(list.x + list.width).toBeLessThanOrEqual(560);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.more-list')).toBeHidden();
+  // The editor keeps its tool and the open resize panel.
+  await expect(page.locator('button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#resizePanel')).toBeVisible();
+});
+
+test('the recording date follows a change of the interface language', async ({ page }) => {
+  await editor(page, { video: true, recording: { createdAt: Date.UTC(2026, 4, 19, 9) } });
+  await page.evaluate(() => { document.documentElement.lang = 'en'; });
+  await expect(page.locator('#recordingDate')).toHaveText('May 19, 2026');
+  await page.evaluate(() => { document.documentElement.lang = 'fr'; });
+  await expect(page.locator('#recordingDate')).toHaveText('19 mai 2026');
+});
+
+test.describe('in Firefox', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:140.0) Gecko/20100101 Firefox/140.0' });
+  test('the "…" menu leaves out the Chrome-only shortcuts page', async ({ page }) => {
+    await editor(page, { video: true });
+    await page.getByLabel('Weitere Aktionen').click();
+    await expect(page.getByRole('button', { name: 'Bild öffnen' })).toBeVisible();
+    await expect(page.locator('#moreShortcutsButton')).toBeHidden();
+  });
+});
