@@ -1,19 +1,26 @@
-import { captureAudioState, fillMicrophoneDevices } from "./audio-controls.js";
+import { sentByBackground } from "./capture-core.js";
+import { captureAudioState } from "./audio-controls.js";
 import { initializeTheme } from "./theme.js";
-import { localizeDocument } from "./i18n.js";
+import "./i18n.js";
 
-let uiDocument = document, pictureWindow = null, unpinRequested = false, closingPictureForCapture = false;
-const themeReady = initializeTheme({ onChange: ({ preference, resolved }) => {
-  if (!pictureWindow || pictureWindow.closed) return;
-  pictureWindow.document.documentElement.dataset.theme = resolved;
-  pictureWindow.document.documentElement.dataset.themePreference = preference;
-  pictureWindow.document.documentElement.style.colorScheme = resolved;
+// Inside a page the bar is a frameless frame; bar-host.js moves it by the grip
+// it lays over the timer.
+const embedded = window.top !== window;
+const tellHost = message => window.parent.postMessage(message, "*");
+const themeReady = initializeTheme({ onChange: ({ resolved }) => {
+  if (embedded) tellHost({ type: "scheme", value: resolved });
 } }).catch(() => null);
-let pictureClosed = Promise.resolve();
-const $ = id => uiDocument.getElementById(id);
-let barTabId, ready = false, hiddenForCapture = false, busy = false, expanded = false;
-let current = { status: "idle", elapsedMs: 0 }, lastHeight = 0, microphoneDevices = [];
-const sourceNames = { tab: "Chrome-Tab", window: "Fenster", screen: "Bildschirm", camera: "Kamera" };
+const $ = id => document.getElementById(id);
+for (const icon of document.querySelectorAll("[data-icon]"))
+  icon.style.setProperty("--icon", `url("${chrome.runtime.getURL(`icons/${icon.dataset.icon}.svg`)}")`);
+for (const swatch of document.querySelectorAll(".swatch")) swatch.style.setProperty("--swatch", swatch.dataset.color);
+// The drawing tool and colour shown in the bar. Esc on the page reports "none"
+// through bar-host.js; a newer state from the worker replaces both.
+let tool = "none", inkColor = "#ff4d5e", cursorHighlight = false, seenAnnotation = "";
+let barTabId, ready = false, hiddenForCapture = false, busy = false;
+let current = { status: "idle", elapsedMs: 0 }, lastHeight = 0, lastWidth = 0;
+// Space the bar may use: the page reports it for a frame, a window may use the screen.
+let room = { width: Infinity, height: Infinity };
 
 async function api(type, values = {}) {
   const result = await chrome.runtime.sendMessage({ target: "background", type, barTabId, ...values });
@@ -36,37 +43,79 @@ function updateTimer() {
     ? `${hours}:${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`
     : `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
+let lastGeometry = "";
+// When the full pill does not fit, the drawing tools are left out and the
+// pill gets tighter. Pause, Stop and the sound buttons always stay; only the
+// folded pill drops Stop when even that is too wide (strong page zoom).
+function fit() {
+  const main = document.querySelector("main"), focused = document.activeElement, tools = $("barAnnotationTools");
+  tools.hidden = false;
+  document.body.removeAttribute("data-compact");
+  document.body.removeAttribute("data-no-room");
+  const available = embedded ? room.width : screen.availWidth || Infinity;
+  // Messages never get wider than the room either.
+  if (Number.isFinite(available)) document.body.style.setProperty("--room", `${available}px`);
+  if (main.getBoundingClientRect().width > available) {
+    document.body.setAttribute("data-compact", "");
+    tools.hidden = true;
+    if (main.getBoundingClientRect().width > available) document.body.setAttribute("data-no-room", "");
+  }
+  // Everything above the pill scrolls inside the height that is left, so the
+  // pill with Stop never drops below the page.
+  const above = $("barAbove"), height = embedded ? room.height : screen.availHeight || Infinity;
+  above.style.maxHeight = above.style.overflowY = "";
+  const spare = height - main.getBoundingClientRect().height;
+  if (Number.isFinite(spare) && spare < 0) {
+    above.style.maxHeight = `${Math.max(0, above.getBoundingClientRect().height + spare)}px`;
+    above.style.overflowY = "auto";
+  }
+  // A left-out button loses the focus; keyboard users land on the fold
+  // button, never on Stop, so Enter cannot end the recording by accident.
+  if (focused && focused !== document.body && !focused.checkVisibility())
+    $("barCollapseButton").focus({ preventScroll: true });
+}
 function resize() {
   if (!ready) return;
-  const surface = pictureWindow && !pictureWindow.closed ? pictureWindow : window;
-  const chromeHeight = Math.max(0, surface.outerHeight - surface.innerHeight);
-  const height = Math.ceil(uiDocument.querySelector("main").getBoundingClientRect().height + chromeHeight);
-  if (height === lastHeight) return;
-  lastHeight = height;
-  if (pictureWindow && !pictureWindow.closed) {
-    try { pictureWindow.resizeTo(330, height); } catch {}
+  fit();
+  if (embedded) {
+    // The frame is exactly as large as the bar. The host keeps the pill in
+    // place when the colour row or messages change the frame height, and lays
+    // its drag grip over the handle and the timer.
+    const main = document.querySelector("main"), box = main.getBoundingClientRect();
+    const pill = document.querySelector(".cbar").getBoundingClientRect(), timer = $("barTimer").getBoundingClientRect();
+    const geometry = { height: Math.ceil(box.height), width: Math.ceil(box.width), barTop: Math.round(pill.top - box.top),
+      barLeft: Math.round(pill.left - box.left), grip: { x: Math.round(pill.left - box.left), y: Math.round(pill.top - box.top),
+        width: Math.round(timer.right - pill.left), height: Math.round(pill.height) } };
+    const key = JSON.stringify(geometry);
+    if (key !== lastGeometry) { lastGeometry = key; tellHost({ type: "size", ...geometry }); }
     return;
   }
-  api("RESIZE_FLOATING_BAR", { width: 330, height }).catch(() => {});
+  const chromeHeight = Math.max(0, window.outerHeight - window.innerHeight);
+  const box = document.querySelector("main").getBoundingClientRect();
+  const height = Math.ceil(box.height + chromeHeight), width = Math.ceil(box.width + Math.max(0, window.outerWidth - window.innerWidth));
+  if (height === lastHeight && width === lastWidth) return;
+  lastHeight = height; lastWidth = width;
+  api("RESIZE_FLOATING_BAR", { width, height }).catch(() => {});
 }
 function applyState(state) {
   current = state || current;
   document.body.dataset.status = current.status;
-  uiDocument.body.dataset.status = current.status;
   const active = ["recording", "paused"].includes(current.status);
   const visible = ready && !hiddenForCapture && current.barVisible === true && active;
-  uiDocument.body.style.visibility = visible ? "visible" : "hidden";
-  if (pictureWindow) document.body.style.visibility = "hidden";
-  $("barStatus").textContent = current.status === "paused" ? "Aufnahme pausiert" : current.status === "recording" ? "Aufnahme läuft" : "Aufnahme wird gespeichert…";
+  document.body.style.visibility = visible ? "visible" : "hidden";
   $("barPauseButton").hidden = current.status !== "recording";
   $("barResumeButton").hidden = current.status !== "paused";
-  $("pinBarButton").hidden = !("documentPictureInPicture" in window);
-  $("pinBarButton").setAttribute("aria-pressed", String(Boolean(pictureWindow)));
-  $("pinBarButton").title = pictureWindow ? "Zur normalen Leiste wechseln" : "Immer im Vordergrund halten";
-  $("pinBarButton").setAttribute("aria-label", $("pinBarButton").title);
-  $("pinBarButton").disabled = busy || !active;
-  for (const id of ["barPauseButton", "barResumeButton", "barStopButton", "barDetailsButton", "openMenuButton"])
+  for (const id of ["barPauseButton", "barResumeButton", "barStopButton"])
     $(id).disabled = busy || !active;
+  const annotation = current.annotationState;
+  if (annotation && JSON.stringify(annotation) !== seenAnnotation) {
+    seenAnnotation = JSON.stringify(annotation);
+    tool = annotation.destroyed ? "none" : annotation.mode || "none";
+    if (annotation.color) inkColor = annotation.color;
+    cursorHighlight = annotation.cursorHighlight === true;
+  }
+  if (!active) tool = "none";
+  renderTools(active && current.sourceMode !== "camera");
   for (const [id, channel, label] of [["barMicrophoneButton", "microphone", "Mikrofon"], ["barSourceAudioButton", "source", "Quellton"]]) {
     const audio = audioState(channel), button = $(id);
     button.disabled = busy || !active || (channel !== "microphone" && !audio.available);
@@ -75,111 +124,28 @@ function applyState(state) {
     button.setAttribute("aria-label", button.title);
   }
   const microphone = audioState("microphone"), sourceAudio = audioState("source");
-  $("detailSource").textContent = sourceNames[current.sourceMode] || "Quelle";
-  const settings = current.settings || {};
-  if (uiDocument.activeElement?.id !== "barAutoStopMinutes") $("barAutoStopMinutes").value = String(Number(settings.autoStopSeconds || 0) / 60);
-  $("barAutoStopMinutes").disabled = busy || !active;
-  $("barAnnotationTools").disabled = busy || !active || current.sourceMode === "camera";
-  $("detailQuality").textContent = `${settings.resolution === "source" ? "Original" : `${settings.resolution || 1080}p`} · ${settings.frameRate || 30} fps`;
-  $("detailMicrophone").textContent = !microphone.available ? "Nicht aktiviert" : microphone.enabled ? "An" : "Stumm";
-  $("detailAudio").textContent = !sourceAudio.available ? "Nicht verfügbar" : sourceAudio.enabled ? "An" : "Stumm";
-  $("barSourceAudioHint").textContent = sourceAudio.available ? sourceAudio.enabled ? "Wird aufgenommen" : "Stumm" : "Chrome stellt für diese Quelle keinen Ton bereit.";
-  $("barMicrophoneDevice").disabled = busy || !active;
-  const selectedDevice = current.microphoneDeviceId ?? current.settings?.microphoneDeviceId;
-  if (typeof selectedDevice === "string" && $("barMicrophoneDevice").value !== selectedDevice)
-    fillMicrophoneDevices($("barMicrophoneDevice"), microphoneDevices, selectedDevice);
-  $("detailCamera").textContent = settings.camera ? "An" : "Aus";
-  $("barHint").textContent = current.sourceMode === "screen"
-    ? "Bei Bildschirmaufnahmen ist diese Leiste im Video sichtbar."
-    : `${sourceNames[current.sourceMode] || "Aufnahme"} · Diese Leiste gehört nicht zum Video.`;
+  // Missing sound is the worst failure of a meeting recording: always say so.
+  const silent = [];
+  if (active && current.sourceMode !== "camera") {
+    if (!sourceAudio.available) silent.push("Der Ton der anderen wird NICHT aufgenommen.");
+    else if (!sourceAudio.enabled) silent.push("Der Ton der Quelle ist stumm.");
+  }
+  if (active && !(microphone.available && microphone.enabled)) silent.push("Dein Mikrofon wird NICHT aufgenommen.");
+  else if (active && current.echoCancellerFailed) silent.push("Echo-Entfernung ausgefallen. Mit Lautsprechern kann Echo entstehen.");
+  if ($("barAudioWarning").dataset.shown !== silent.join("|")) {
+    $("barAudioWarning").dataset.shown = silent.join("|");
+    $("barAudioWarning").replaceChildren(...silent.map(text => Object.assign(document.createElement("span"), { textContent: text + " " })));
+  }
+  $("barAudioWarning").hidden = !silent.length;
   if (current.error) message(current.error, true);
+  $("barStorageWarning").hidden = !current.storageWarning;
+  $("barStorageWarning").textContent = current.storageWarning || "";
   updateTimer();
   resize();
 }
-async function pinBar() {
-  if (pictureWindow && !pictureWindow.closed) {
-    unpinRequested = true;
-    pictureWindow.close();
-    await pictureClosed;
-    return;
-  }
-  if (!("documentPictureInPicture" in window)) return;
-  // This call must be reached directly from the pin button's user gesture.
-  const pip = await window.documentPictureInPicture.requestWindow({ width: 330, height: expanded ? 420 : 68, disallowReturnToOpener: true });
-  pictureWindow = pip;
-  const main = document.querySelector("main");
-  pip.document.documentElement.lang = "de";
-  pip.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
-  pip.document.documentElement.dataset.themePreference = document.documentElement.dataset.themePreference;
-  pip.document.documentElement.style.colorScheme = document.documentElement.style.colorScheme;
-  pip.document.title = "OwnScreen · Control bar";
-  pip.document.body.style.visibility = "hidden";
-  const style = pip.document.createElement("link");
-  style.rel = "stylesheet"; style.href = chrome.runtime.getURL("floatingbar.css");
-  const stylesReady = new Promise(resolve => { style.onload = resolve; style.onerror = resolve; });
-  pip.document.head.append(style);
-  const base = pip.document.createElement("base"); base.href = chrome.runtime.getURL(""); pip.document.head.append(base);
-  const icon = pip.document.createElement("link"); icon.rel = "icon"; icon.href = chrome.runtime.getURL("icons/recorder-32.png"); pip.document.head.append(icon);
-  pip.document.body.append(main);
-  localizeDocument(pip.document);
-  uiDocument = pip.document;
-  document.body.style.visibility = "hidden";
-  let finishClosed;
-  pictureClosed = new Promise(resolve => { finishClosed = resolve; });
-  pip.addEventListener("pagehide", () => {
-    document.body.append(main);
-    uiDocument = document;
-    pictureWindow = null;
-    document.body.style.visibility = "hidden";
-    lastHeight = 0;
-    const closedForCapture = closingPictureForCapture;
-    closingPictureForCapture = false;
-    finishClosed();
-    if (closedForCapture) return;
-    if (unpinRequested) {
-      unpinRequested = false;
-      api("UNPIN_FLOATING_BAR").then(result => applyState(result.state || current)).catch(error => message(error.message, true));
-    } else {
-      hiddenForCapture = true;
-      api("HIDE_FLOATING_BAR").catch(() => {});
-    }
-  }, { once: true });
-  try {
-    await stylesReady;
-    if (pip.closed) return;
-    if (hiddenForCapture || current.barVisible !== true || (current.sourceMode === "screen" && current.status !== "paused")) {
-      closingPictureForCapture = true;
-      pip.close();
-      await pictureClosed;
-      return;
-    }
-    const result = await api("PIN_FLOATING_BAR");
-    applyState(result.state || current);
-  } catch (error) {
-    unpinRequested = true;
-    pip.close();
-    await pictureClosed;
-    throw error;
-  }
-}
-async function blankAndClosePicture() {
+async function blankForCapture() {
   hiddenForCapture = true;
   document.body.style.visibility = "hidden";
-  uiDocument.body.style.visibility = "hidden";
-  const pip = pictureWindow;
-  if (pip && !pip.closed) {
-    closingPictureForCapture = true;
-    await new Promise(resolve => pip.requestAnimationFrame(() => pip.requestAnimationFrame(resolve)));
-    pip.close();
-    const until = Date.now() + 1500;
-    while (!pip.closed) {
-      if (Date.now() >= until) throw new Error("Schließe zuerst die angeheftete Steuerleiste.");
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    let timer;
-    try { await Promise.race([pictureClosed, new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Die angeheftete Steuerleiste wurde nicht geschlossen.")), 1500); })]); }
-    finally { clearTimeout(timer); }
-  }
   if (document.visibilityState === "hidden") return;
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
@@ -200,47 +166,76 @@ $("barResumeButton").onclick = () => action(() => api("RESUME_RECORDING"));
 $("barStopButton").onclick = () => action(() => api("STOP_RECORDING"));
 $("barMicrophoneButton").onclick = () => action(() => api("SET_AUDIO_STATE", { microphoneEnabled: !audioState("microphone").enabled }));
 $("barSourceAudioButton").onclick = () => action(() => api("SET_AUDIO_STATE", { sourceAudioEnabled: !audioState("source").enabled }));
-$("barAutoStopMinutes").onchange = () => action(() => api("SET_AUTO_STOP", { seconds: Math.max(0, Math.min(21600, Math.round(Number($("barAutoStopMinutes").value || 0) * 60))) }));
-const annotation = command => action(() => api("SET_RECORDING_ANNOTATION", { mode: $("barDrawingMode").value, color: $("barDrawColor").value,
-  cursorHighlight: $("barCursorHighlight").checked, ...command }));
-for (const id of ["barDrawingMode", "barDrawColor", "barCursorHighlight"]) $(id).onchange = () => annotation({});
-$("barUndoAnnotation").onclick = () => annotation({ action: "undo" });
-$("barClearAnnotations").onclick = () => annotation({ action: "clear" });
-$("hideBarButton").onclick = () => action(() => api("HIDE_FLOATING_BAR"));
-$("pinBarButton").onclick = () => action(pinBar);
-$("barDetailsButton").onclick = () => {
-  expanded = !expanded;
-  $("barDetails").hidden = !expanded;
-  $("barDetailsButton").setAttribute("aria-expanded", String(expanded));
-  $("barDetailsButton").title = expanded ? "Weniger anzeigen" : "Mehr anzeigen";
-  if (expanded) refreshAudioDevices();
+function renderTools(available) {
+  const drawing = available && tool !== "none";
+  for (const button of document.querySelectorAll("[data-tool]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+    button.disabled = busy || !available;
+  }
+  $("barClearAnnotations").disabled = $("barUndoAnnotation").disabled = busy || !available;
+  for (const swatch of document.querySelectorAll(".swatch")) {
+    swatch.setAttribute("aria-pressed", String(swatch.dataset.color === inkColor.toLowerCase()));
+    swatch.disabled = busy;
+  }
+  $("barColors").hidden = !drawing;
+  $("barCursorHighlight").setAttribute("aria-pressed", String(cursorHighlight));
+  $("barCursorHighlight").disabled = busy || !available;
+}
+async function annotate(command = {}) {
+  const result = await api("SET_RECORDING_ANNOTATION", { mode: tool, color: inkColor, cursorHighlight, ...command });
+  if (result.annotation) { seenAnnotation = ""; tool = result.annotation.mode || tool; }
+  return result;
+}
+function chooseTool(next) {
+  const previous = tool;
+  tool = next;
+  renderTools(true);
+  return action(() => annotate().catch(error => { tool = previous; throw error; }));
+}
+for (const button of document.querySelectorAll("[data-tool]")) button.onclick = () => chooseTool(button.dataset.tool);
+for (const swatch of document.querySelectorAll(".swatch")) swatch.onclick = () => { inkColor = swatch.dataset.color; return action(() => annotate()); };
+$("barCursorHighlight").onclick = () => { cursorHighlight = !cursorHighlight; renderTools(true); return action(() => annotate().catch(error => { cursorHighlight = !cursorHighlight; throw error; })); };
+$("barUndoAnnotation").onclick = () => action(() => annotate({ action: "undo" }));
+$("barClearAnnotations").onclick = () => action(() => annotate({ action: "clear" }));
+// Esc in the bar returns to the pointer and Cmd/Ctrl+Z undoes, like on the page.
+function onKey(event) {
+  if (event.key === "Escape" && tool !== "none" && !busy) { event.preventDefault(); chooseTool("none"); }
+  else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z" && !$("barUndoAnnotation").disabled && event.target.tagName !== "INPUT") { event.preventDefault(); $("barUndoAnnotation").click(); }
+}
+document.addEventListener("keydown", onKey);
+// bar-host.js reports the page width and forwards Esc on the page, which
+// already stopped drawing there.
+window.addEventListener("message", event => {
+  if (!embedded || event.source !== window.parent) return;
+  if (event.data?.type === "room" && Number.isFinite(event.data.width) && Number.isFinite(event.data.height)) {
+    room = { width: event.data.width, height: event.data.height }; resize(); return;
+  }
+  if (event.data?.type !== "annotation-stopped") return;
+  tool = "none";
+  renderTools(["recording", "paused"].includes(current.status) && current.sourceMode !== "camera");
   resize();
-};
-async function refreshAudioDevices() {
-  try {
-    const result = await api("GET_AUDIO_DEVICES");
-    microphoneDevices = result.devices || [];
-    fillMicrophoneDevices($("barMicrophoneDevice"), microphoneDevices, current.microphoneDeviceId ?? current.settings?.microphoneDeviceId ?? result.microphoneDeviceId ?? "");
-  } catch (error) { message(error.message, true); }
+});
+$("hideBarButton").onclick = () => action(() => api("HIDE_FLOATING_BAR"));
+// Collapsed, only the time stays; the choice applies to every page.
+function setCollapsed(collapsed) {
+  document.body.toggleAttribute("data-collapsed", collapsed);
+  $("barCollapseButton").setAttribute("aria-expanded", String(!collapsed));
+  $("barCollapseButton").title = collapsed ? "Alle Bedienelemente zeigen" : "Leiste einklappen";
+  $("barCollapseButton").setAttribute("aria-label", $("barCollapseButton").title);
   resize();
 }
-$("barMicrophoneDevice").addEventListener("focus", refreshAudioDevices);
-$("barMicrophoneDevice").onchange = () => {
-  const deviceId = $("barMicrophoneDevice").value;
-  return action(() => api("SET_MICROPHONE_DEVICE", { deviceId }));
+$("barCollapseButton").onclick = () => {
+  const collapsed = !document.body.hasAttribute("data-collapsed");
+  setCollapsed(collapsed);
+  chrome.storage.local.set({ controlBarCollapsed: collapsed }).catch(() => {});
 };
-$("openMenuButton").onclick = () => action(() => api("OPEN_BAR_SETTINGS"));
+chrome.storage.local.get("controlBarCollapsed").then(saved => setCollapsed(saved.controlBarCollapsed === true)).catch(() => {});
 chrome.runtime.onMessage.addListener((event, sender, sendResponse) => {
-  const fromBackground = sender.id === chrome.runtime.id && (!sender.url || sender.url === chrome.runtime.getURL("background.js"));
+  const fromBackground = sentByBackground(sender);
   if (!fromBackground) return;
   if (event.target === "floatingbar" && event.type === "HIDE_FOR_CAPTURE" && event.barTabId === barTabId) {
-    blankAndClosePicture().then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
+    blankForCapture().then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
     return true;
-  }
-  if (event.target === "floatingbar" && event.type === "FOCUS_FLOATING_BAR" && event.barTabId === barTabId) {
-    if (pictureWindow && !pictureWindow.closed) { pictureWindow.focus(); sendResponse({ ok: true }); }
-    else sendResponse({ ok: false });
-    return;
   }
   if (event.type === "STATE_CHANGED" && event.state) {
     if (event.state.barVisible === true && current.barVisible !== true) hiddenForCapture = false;
@@ -250,7 +245,11 @@ chrome.runtime.onMessage.addListener((event, sender, sendResponse) => {
 setInterval(updateTimer, 250);
 try {
   await themeReady;
-  barTabId = (await chrome.tabs.getCurrent())?.id;
+  barTabId = embedded ? Number(new URLSearchParams(location.hash.slice(1)).get("tab")) : (await chrome.tabs.getCurrent())?.id;
+  if (embedded) {
+    document.documentElement.dataset.embedded = "true";
+    tellHost({ type: "scheme", value: document.documentElement.dataset.theme });
+  }
   const result = await api("INIT_FLOATING_BAR");
   if (!result.barSafe) throw new Error("Die Steuerung kann gerade nicht sicher angezeigt werden.");
   ready = true;

@@ -1,0 +1,39 @@
+# Working on OwnScreen
+
+These rules apply to every coding agent and every person working here.
+
+## The repository
+
+- The only repository is **[Sternberg-Consulting-DE/ownscreen](https://github.com/Sternberg-Consulting-DE/ownscreen)**. It is public: everything you commit is published.
+- `sternbj/screenrecorder` is the retired development repository. It is archived and read-only. Never clone it, push to it, open pull requests or issues there, or copy branches from it. Its history ends at version 1.5.4. This repository starts fresh at `v0.1.0`.
+- Before you start, check that `git remote get-url origin` is `https://github.com/Sternberg-Consulting-DE/ownscreen.git`. If it is anything else, stop and tell the user.
+
+## One feature, one branch
+
+- Every feature or fix gets its own short branch, started from the current `origin/main`. Never work directly on `main`.
+- A branch holds only the change it is named for. Unrelated fixes, redesigns or clean-ups go on their own branch, even when they are small.
+- Work in a separate git worktree. Other sessions move the main checkout and the local `main`.
+- Link the GitHub issue when one exists. Keep bugs and planned features in Issues.
+
+## Keep the history straight
+
+- Set `git config --local pull.rebase true`, so `git pull` never creates a "Merge branch 'main' of …" commit.
+- Before merging, rebase the branch onto the current `origin/main` (`git fetch && git rebase origin/main`). Never merge `main` into a branch, and never add an `integration/*` branch.
+- Merge the branch locally into `main` and run the checks there before pushing. Never push a branch whose commits are not in the local `main`; `.githooks/pre-push` enforces this.
+- Merge a branch once. Never cherry-pick commits from a branch and then merge that branch as well.
+- After merging, push `main`, delete the branch locally and on GitHub, and fast-forward the local `main` of the main checkout.
+- Releases are `vX.Y.Z` tags on `main`. Never rewrite or force-push `main` or a tag.
+
+## Do not change what the task does not cover
+
+- Do not remove, hide, move or restyle existing features, settings sections or screens unless the task asks for it. If a change seems necessary, ask first.
+- When a feature the user expects is missing, check `git log` across all branches before rebuilding it, and say whether it ever existed.
+- Mention every user-visible change in the commit message, so nothing changes unnoticed.
+
+## Checks
+
+- Install with `npm ci`. Pin direct dependencies exactly and commit the matching `package-lock.json`. Review Dependabot diffs and run `npm audit` and `npm audit --omit=dev` when updating dependencies.
+- Run `npm run check` and `npm test` before merge, and make sure the GitHub **CI** jobs pass. For behavior changes, review the diff and test the affected flow in the relevant browser with synthetic data.
+- Keep the Gitleaks hook active (`git config --local core.hooksPath .githooks`). Store secrets in environment variables or the relevant secret manager, never in the repository. Follow [SECURITY.md](SECURITY.md) for private reports.
+- `website/` is served at ownscreen.sternberg-consulting.com by `.github/workflows/pages.yml`. The Chrome extension opens `website/drive-folder.html` there, so keep its address working.
+- Record user-visible changes under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). For a release, review the full diff and audit results, test the exact build, and follow the [release steps](README.md#release).

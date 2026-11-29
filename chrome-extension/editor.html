@@ -4,25 +4,33 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OwnScreen · Bild bearbeiten</title>
   <link rel="icon" type="image/png" href="icons/recorder-32.png"><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="cloud-share.css">
-  <script src="vendor/ocr/tesseract.min.js" defer></script><script type="module" src="editor.js"></script>
+  <script src="vendor/ocr/tesseract.min.js" defer></script><script type="module" src="editor.js"></script><script type="module" src="editor-clipboard.js"></script>
 </head>
 <body>
   <main class="editor-shell">
     <header class="topbar">
-      <div class="recording-heading"><span class="eyebrow">OwnScreen</span><h1 id="recordingTitle">Bild bearbeiten</h1><p id="recordingInfo"></p></div>
+      <div class="brand-block">
+        <div class="app-mark" aria-hidden="true"><img src="icons/recorder-32.png" alt="" width="30" height="30"></div>
+        <div class="recording-heading"><span class="eyebrow">OwnScreen</span><div class="title-row"><h1 id="recordingTitle">Bild bearbeiten</h1><input id="renameField" type="text" maxlength="120" aria-label="Name der Aufnahme" hidden><button id="renameButton" class="rename-button" type="button" aria-label="Namen ändern" title="Namen ändern" hidden><span class="ico ico-pencil" aria-hidden="true"></span></button></div><p id="recordingInfo"></p></div>
+      </div>
       <div class="export-actions">
-        <label class="theme-select"><span class="sr-only">Darstellung</span><select id="editorTheme" aria-label="Darstellung" title="Darstellung"><option value="system">Chrome</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
-        <button id="importImageButton" class="button secondary" type="button">Bild öffnen</button>
+        <div id="editorTheme" class="theme-switch" role="radiogroup" aria-label="Darstellung">
+          <label title="Wie Chrome"><input type="radio" name="editorTheme" value="system" aria-label="Wie Chrome"><span class="ico ico-monitor" aria-hidden="true"></span></label>
+          <label title="Hell"><input type="radio" name="editorTheme" value="light" aria-label="Hell"><span class="ico ico-sun" aria-hidden="true"></span></label>
+          <label title="Dunkel"><input type="radio" name="editorTheme" value="dark" aria-label="Dunkel"><span class="ico ico-moon" aria-hidden="true"></span></label>
+        </div>
+        <button id="importImageButton" class="button secondary image-action" type="button" hidden>Bild öffnen</button>
         <button id="copyImageButton" class="button secondary image-action" type="button" hidden>Bild kopieren</button>
         <button id="printButton" class="button secondary image-action" type="button" hidden>Drucken / PDF</button>
         <label id="formatLabel" class="format-select" hidden><span class="sr-only">Bildformat</span><select id="imageFormat"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
-        <button id="downloadButton" class="button secondary" type="button" disabled>Download</button>
+        <button id="downloadButton" class="button secondary" type="button" disabled><span class="ico ico-download" aria-hidden="true"></span>Download</button>
         <button id="saveCopyButton" class="button secondary image-action" type="button" hidden disabled>Kopie speichern</button>
-        <button id="aiAssistantButton" class="button secondary" type="button" disabled>KI-Assistent</button>
-        <button id="openRecorderButton" class="button primary" type="button" disabled>Online speichern &amp; teilen</button>
-        <button id="deleteRecordingButton" class="button danger" type="button" hidden>Aufnahme löschen</button>
+        <button id="aiAssistantButton" class="button secondary" type="button" disabled><span class="ico ico-sparkles" aria-hidden="true"></span><span class="tile-text"><span>KI-Assistent</span><small class="tile-hint" aria-hidden="true">Zusammenfassen, Fragen stellen, übersetzen</small></span></button>
+        <button id="openRecorderButton" class="button primary" type="button" disabled><span class="ico ico-share" aria-hidden="true"></span>Online speichern &amp; teilen</button>
+        <button id="deleteRecordingButton" class="button danger" type="button" hidden><span class="ico ico-trash" aria-hidden="true"></span>Aufnahme löschen</button>
       </div>
     </header>
+    <div class="editor-body">
     <p id="editorStatus" class="status" role="status" aria-live="polite">Öffne ein Bild oder füge es aus der Zwischenablage ein.</p>
     <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" hidden>
     <section id="importPanel" class="import-panel" aria-labelledby="importTitle" hidden tabindex="0">
@@ -79,8 +87,23 @@
       </div>
       <footer class="editor-footer"><span>Änderungen werden als neue Bildkopie gespeichert. Das Original bleibt erhalten.</span><button id="showOCRButton" class="tool" type="button">Text erkennen (OCR)</button></footer>
     </section>
-    <section id="videoResult" class="video-result" aria-label="Videoaufnahme" hidden><video id="recordedVideo" controls playsinline></video><p>Schneide einen Ausschnitt oder ergänze Text und Markierungen. Für weitere Bearbeitungen kannst du das Video im Screen Recorder öffnen.</p></section>
+    <!-- Same layout as the web app after a recording: the player and its editing below, the actions in a side panel.
+         editor.js moves the header's video actions into the panel's slots. -->
+    <section id="videoResult" class="video-result workspace" aria-label="Videoaufnahme" hidden>
+      <div id="videoMain" class="main-col"><div class="recorded-player"><video id="recordedVideo" controls playsinline></video></div></div>
+      <aside class="side-col" aria-label="Deine Aufnahme">
+        <section id="videoSidePanel" class="result-panel side-card">
+          <div class="result-header"><span class="result-ok" aria-hidden="true"><span class="ico ico-check"></span></span><div class="result-heading"><h2>Deine Aufnahme</h2><p id="videoResultPlace"></p></div></div>
+          <div id="videoShareSlot" class="video-share-slot"></div>
+          <div id="videoTiles" class="result-tiles">
+            <button id="videoEditTile" class="tile" type="button"><span class="ico ico-crop" aria-hidden="true"></span><span class="tile-text"><span>Schneiden oder bearbeiten</span><small class="tile-hint" aria-hidden="true">Ausschnitt wählen, Text und Markierungen ergänzen</small></span></button>
+          </div>
+          <div id="videoFileActions" class="grid2"></div>
+        </section>
+      </aside>
+    </section>
     <section id="errorPanel" class="error-panel" hidden><h2>Aufnahme konnte nicht geöffnet werden</h2><p id="errorText"></p><button id="openControlsButton" class="button secondary" type="button">Aufnahmen öffnen</button></section>
+    </div>
   </main>
 </body>
 </html>

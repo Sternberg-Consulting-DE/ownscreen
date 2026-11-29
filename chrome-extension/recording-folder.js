@@ -121,3 +121,14 @@ export async function writeRecordingToFolder(record, blob) {
     throw new Error("Die Aufnahme konnte nicht in den Ordner geschrieben werden. Prüfe den Speicherplatz und den Schreibzugriff und versuche es erneut.", { cause: error });
   }
 }
+
+// Read-only check before auto-delete: never prompts, never writes. Confirms
+// only the file this recording was saved as, with exactly these contents.
+export async function folderCopyExists(record, blob) {
+  if (!record?.folderFile || !(blob instanceof Blob) || !blob.size) return false;
+  try {
+    const directory = await getRecordingFolder();
+    if (!directory || await directory.queryPermission(access) !== "granted") return false;
+    return await sameContents(await (await directory.getFileHandle(record.folderFile)).getFile(), blob);
+  } catch { return false; /* Missing, unreadable or replaced by a folder: not confirmed. */ }
+}

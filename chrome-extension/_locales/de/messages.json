@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Bildschirm oder Ausschnitt aufnehmen, Screenshots erstellen und Dateien lokal bearbeiten und speichern."
+    "message": "Kostenlose Alpha-Version für Bildschirmaufnahmen und Screenshots. Lokal speichern oder OneDrive und Google Drive testen."
   },
   "pause_resume": {
     "message": "Aufnahme pausieren oder fortsetzen"
@@ -22,5 +22,9 @@
   },
   "start_recording": {
     "message": "Aufnahme mit den letzten Einstellungen starten"
+  },
+  "app_name": {
+    "message": "OwnScreen – Kostenlose Bildschirmaufnahme & Screenshots – Alpha",
+    "description": "Store and extension name"
   }
 }

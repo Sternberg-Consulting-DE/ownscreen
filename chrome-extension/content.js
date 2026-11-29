@@ -2,8 +2,33 @@
 (() => {
   if (globalThis.__sternbergPageCapture) return;
   let original, regionResizeListener;
+  const documentHeight = () => document.scrollingElement?.scrollHeight || innerHeight;
+  const panelRect = panel => {
+    const rect = panel.getBoundingClientRect();
+    return { x: rect.left + panel.clientLeft, y: rect.top + panel.clientTop,
+      width: panel.clientWidth, height: panel.clientHeight };
+  };
+  function primaryScrollPanel(elements) {
+    if (documentHeight() > innerHeight + 1) return null;
+    let best = null, area = innerWidth * innerHeight / 2;
+    for (const element of elements) {
+      if (element.scrollHeight <= element.clientHeight + 1) continue;
+      const rect = panelRect(element);
+      const size = rect.width * rect.height;
+      if (size <= area || rect.x < 0 || rect.y < 0 ||
+        rect.x + rect.width > innerWidth || rect.y + rect.height > innerHeight) continue;
+      if (!/^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY)) continue;
+      best = element;
+      area = size;
+    }
+    return best;
+  }
+  const captureMetrics = () => {
+    const panel = original?.panel;
+    return panel ? { ...metrics(), y: panel.scrollTop, totalHeight: panel.scrollHeight, panel: panelRect(panel) } : metrics();
+  };
   const metrics = () => ({ width: innerWidth, height: innerHeight,
-    totalHeight: Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0),
+    totalHeight: documentHeight(),
     dpr: devicePixelRatio, x: scrollX, y: scrollY, title: document.title, url: location.href });
   globalThis.__sternbergPageCapture = {
     metrics,
@@ -56,20 +81,23 @@
     },
     prepare() {
       if (original) this.restore();
-      original = { x: scrollX, y: scrollY, elements: [], styles: [] };
-      for (const [element, property] of [[document.documentElement, "scroll-behavior"], [document.documentElement, "scroll-snap-type"], [document.body, "scroll-behavior"]])
-        if (element) original.styles.push([element, property, element.style.getPropertyValue(property), element.style.getPropertyPriority(property)]);
-      document.documentElement.style.setProperty("scroll-behavior", "auto", "important");
-      document.documentElement.style.setProperty("scroll-snap-type", "none", "important");
-      if (document.body) document.body.style.setProperty("scroll-behavior", "auto", "important");
-      for (const element of document.querySelectorAll("body *")) {
+      const elements = document.querySelectorAll("body *");
+      const panel = primaryScrollPanel(elements);
+      const scroller = panel || document.scrollingElement || document.documentElement;
+      original = { panel, x: panel ? panel.scrollLeft : scrollX, y: panel ? panel.scrollTop : scrollY, elements: [], styles: [] };
+      for (const [property, value] of [["scroll-behavior", "auto"], ["scroll-snap-type", "none"]]) {
+        original.styles.push([scroller, property, scroller.style.getPropertyValue(property), scroller.style.getPropertyPriority(property)]);
+        scroller.style.setProperty(property, value, "important");
+      }
+      for (const element of elements) {
+        if (panel && (!panel.contains(element) || element === panel)) continue;
         const style = getComputedStyle(element);
         if (["fixed", "sticky"].includes(style.position) && element.getBoundingClientRect().height > 0)
           original.elements.push([element, element.style.getPropertyValue("visibility"), element.style.getPropertyPriority("visibility")]);
       }
-      scrollTo({ left: 0, top: 0, behavior: "instant" });
-      return metrics();
+      return this.scroll(0);
     },
+    captureMetrics,
     scroll(y) {
       if (!original) throw new Error("Page capture is not prepared");
       for (const [element, value, priority] of original.elements) {
@@ -77,8 +105,9 @@
         else if (value) element.style.setProperty("visibility", value, priority);
         else element.style.removeProperty("visibility");
       }
-      scrollTo({ left: 0, top: y, behavior: "instant" });
-      return metrics();
+      const scroller = original.panel || window;
+      scroller.scrollTo({ left: 0, top: y, behavior: "instant" });
+      return captureMetrics();
     },
     restore() {
       if (!original) return;
@@ -90,7 +119,8 @@
         if (value) element.style.setProperty(property, value, priority);
         else element.style.removeProperty(property);
       }
-      scrollTo({ left: original.x, top: original.y, behavior: "instant" });
+      const scroller = original.panel || window;
+      scroller.scrollTo({ left: original.x, top: original.y, behavior: "instant" });
       original = null;
     },
   };

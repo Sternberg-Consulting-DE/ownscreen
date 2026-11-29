@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
+import { recordingUrlCache } from "../chrome-extension/capture-core.js";
 
 function track(deviceId = "default", enabled = true) {
   return { enabled, readyState: "live", label: `${deviceId} microphone`,
@@ -12,20 +13,21 @@ function track(deviceId = "default", enabled = true) {
 async function audioEngine({ microphone = [], sourceAudio = [], status = "recording", failAcquisition = false } = {}) {
   const requests = [], nodes = [], acquired = [];
   let acquisitionFailure = failAcquisition;
-  let acquisitionBarrier;
+  let acquisitionBarrier, playBarrier;
   class FakeStream {
     constructor(tracks = []) { this.tracks = tracks; }
-    getAudioTracks() { return this.tracks; }
+    getAudioTracks() { return this.tracks.filter(track => !track.video); }
+    getVideoTracks() { return this.tracks.filter(track => track.video); }
     getTracks() { return this.tracks; }
   }
   const outputTrack = track("mixed-output");
   const destination = { stream: new FakeStream([outputTrack]) };
   const mixer = {
-    state: "running", resume: async () => {},
+    state: "running", resume: async () => {}, close: async () => {},
     createMediaStreamDestination: () => destination,
     createMediaStreamSource(stream) {
       const node = { stream, connected: null, disconnected: false,
-        connect(target) { this.connected = target; },
+        connect(target, output = 0, input = 0) { this.connected = target; this.input = input; },
         disconnect() { this.disconnected = true; this.connected = null; } };
       nodes.push(node); return node;
     },
@@ -38,8 +40,8 @@ async function audioEngine({ microphone = [], sourceAudio = [], status = "record
         requests.push(constraints);
         if (acquisitionBarrier) await acquisitionBarrier;
         if (acquisitionFailure) throw new Error("Microphone permission denied");
-        const deviceId = constraints.audio?.deviceId?.exact || "default";
-        const stream = new FakeStream([track(deviceId)]); acquired.push(stream); return stream;
+        const deviceId = (constraints.audio || constraints.video)?.deviceId?.exact || "default";
+        const stream = new FakeStream([{ ...track(deviceId), video: Boolean(constraints.video) }]); acquired.push(stream); return stream;
       },
       enumerateDevices: async () => [
         { kind: "audioinput", deviceId: "default", label: "System microphone" },
@@ -48,12 +50,21 @@ async function audioEngine({ microphone = [], sourceAudio = [], status = "record
         { kind: "videoinput", deviceId: "camera", label: "Camera" },
       ],
     } },
-    setTimeout, clearTimeout, URL, Blob, console,
+    document: { body: { append() {} }, createElement: () => ({ readyState: 2, style: {}, play: () => playBarrier || Promise.resolve(), setAttribute() {}, remove() {} }) },
+    setTimeout, clearTimeout, setInterval, clearInterval, URL, Blob, console, recordingUrlCache,
   });
   const code = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8"))
     .replace(/^import[^\n]+\n/, "") + `
 globalThis.audioTest={setAudioState,publicState,
+  setCameraState: typeof setCameraState === "function" ? setCameraState : ()=>{throw new Error("Missing live camera switch");},
+  addCamera:()=>{camera=new MediaStream([{enabled:true,readyState:"live",video:true,getSettings:()=>({deviceId:"built-in"}),stop(){this.readyState="ended";}}]);cameraVideo={readyState:2,remove(){}};},
+  cameraStream:()=>camera,
+  stopStreams:()=>stopStreams(),
+  setCameraDevice: typeof setCameraDevice === "function" ? setCameraDevice : async()=>{throw new Error("Missing live camera switching");},
   setSeparateSourcePlayback:gain=>{sourceRecordingGain = gain;},
+  setEchoCanceller:node=>{echoCanceller = node; microphoneRaw = Boolean(node);},
+  bypassEchoCanceller: typeof bypassEchoCanceller === "function" ? bypassEchoCanceller : ()=>{throw new Error("Missing canceller fallback");},
+  microphoneNode:()=>microphoneNode,
   setMicrophoneDevice: typeof setMicrophoneDevice === "function" ? setMicrophoneDevice : async()=>{throw new Error("Missing live device switching");},
   audioDevices: typeof audioDevices === "function" ? audioDevices : async()=>{throw new Error("Missing audio device list");},
   output:()=>mixedAudio,
@@ -69,7 +80,8 @@ globalThis.audioTest={setAudioState,publicState,
   context.audioTest.init(microphone, sourceAudio, status, mixer, destination);
   return { ...context.audioTest, requests, nodes, acquired, destination, outputTrack,
     failAcquisition(value = true) { acquisitionFailure = value; },
-    holdAcquisition(promise) { acquisitionBarrier = promise; } };
+    holdAcquisition(promise) { acquisitionBarrier = promise; },
+    holdPlayback(promise) { playBarrier = promise; } };
 }
 
 test("live microphone and source audio can be muted and restored independently", async () => {
@@ -243,4 +255,113 @@ test("audio changes are allowed while paused and rejected after the recording en
   assert.equal(track.enabled, false);
   await assert.rejects(idle.setMicrophoneDevice("usb"), /Aufnahme/);
   assert.equal(idle.requests.length, 0);
+});
+
+test("with echo removal a new microphone is raw, feeds the canceller and restarts its learning", async () => {
+  const engine = await audioEngine({ microphone: [track("built-in")] });
+  const resets = [], canceller = { port: { postMessage: message => resets.push(message) } };
+  engine.setEchoCanceller(canceller);
+  await engine.setMicrophoneDevice("usb");
+  assert.deepEqual({ ...engine.requests[0].audio, deviceId: undefined },
+    { echoCancellation: false, noiseSuppression: false, autoGainControl: false, deviceId: undefined });
+  assert.equal(engine.nodes.at(-1).connected, canceller);
+  assert.equal(engine.nodes.at(-1).input, 1);
+  assert.deepEqual(resets.map(message => message.type), ["reset"]);
+});
+
+test("without echo removal a new microphone keeps Chrome's own voice processing", async () => {
+  const engine = await audioEngine({ microphone: [track("built-in")] });
+  await engine.setMicrophoneDevice("usb");
+  assert.equal(engine.requests[0].audio.echoCancellation, true);
+  assert.equal(engine.requests[0].audio.noiseSuppression, true);
+  assert.equal(engine.nodes.at(-1).connected, engine.destination);
+});
+
+test("muting the microphone also drops what the canceller still holds of it", async () => {
+  const microphone = track("built-in");
+  const engine = await audioEngine({ microphone: [microphone] });
+  const messages = [];
+  engine.setEchoCanceller({ port: { postMessage: message => messages.push(message.type) } });
+  await engine.setAudioState({ microphoneEnabled: false });
+  assert.equal(microphone.enabled, false);
+  assert.deepEqual(messages, ["flush"]);
+});
+
+test("a failing canceller hands the microphone straight to the recording and says so", async () => {
+  const microphone = track("built-in"), messages = [];
+  const engine = await audioEngine({ microphone: [microphone] });
+  let disconnected = false;
+  const canceller = { port: { postMessage: message => messages.push(message.type) }, disconnect() { disconnected = true; } };
+  engine.setEchoCanceller(canceller);
+  engine.bypassEchoCanceller(canceller);
+  assert.equal(disconnected, true);
+  assert.deepEqual(messages, ["stop"]);
+  // The raw microphone is opened again, with Chrome's own processing.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(engine.requests[0].audio.echoCancellation, true);
+  assert.equal(engine.requests[0].audio.noiseSuppression, true);
+  assert.equal(engine.requests[0].audio.deviceId.exact, "built-in");
+  assert.equal(engine.nodes.at(-1).connected, engine.destination);
+  assert.equal(microphone.readyState, "ended");
+  assert.equal(engine.microphoneNode().connected, engine.destination);
+  assert.match(engine.publicState().warning, /Echo-Entfernung/);
+  assert.equal(engine.publicState().echoCancellerFailed, true);
+  // A later microphone switch keeps Chrome's own processing.
+  await engine.setMicrophoneDevice("usb");
+  assert.equal(engine.requests[1].audio.echoCancellation, true);
+});
+
+test("a canceller failing during a microphone switch still ends with Chrome's processing", async () => {
+  const engine = await audioEngine({ microphone: [track("built-in")] });
+  const canceller = { port: { postMessage() {} }, disconnect() {} };
+  engine.setEchoCanceller(canceller);
+  let release;
+  engine.holdAcquisition(new Promise(resolve => { release = resolve; }));
+  const switching = engine.setMicrophoneDevice("usb");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  engine.bypassEchoCanceller(canceller);
+  engine.holdAcquisition(null); release();
+  await switching;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(engine.requests[0].audio.echoCancellation, false);
+  assert.equal(engine.requests.at(-1).audio.echoCancellation, true);
+  assert.equal(engine.requests.at(-1).audio.deviceId.exact, "usb");
+});
+
+test("the camera overlay can be hidden and shown again during a recording", async () => {
+  const engine = await audioEngine({ microphone: [track()] });
+  assert.equal(engine.publicState().cameraAvailable, false);
+  assert.throws(() => engine.setCameraState({ enabled: false }), /Kamera/);
+  engine.addCamera();
+  assert.equal(engine.publicState().cameraAvailable, true); assert.equal(engine.publicState().cameraEnabled, true);
+  assert.equal(engine.setCameraState({ enabled: false }).state.cameraEnabled, false);
+  assert.equal(engine.setCameraState({ enabled: true }).state.cameraEnabled, true);
+  assert.throws(() => engine.setCameraState({ enabled: "no" }), /Ungültig/);
+  engine.finish();
+  assert.throws(() => engine.setCameraState({ enabled: false }), /keine Aufnahme/);
+});
+
+test("the camera can be switched to another device during a recording", async () => {
+  const engine = await audioEngine({ microphone: [track()] });
+  await assert.rejects(engine.setCameraDevice("usb-cam"), /Kamera/);
+  engine.addCamera();
+  const previous = engine.cameraStream();
+  assert.equal(engine.publicState().cameraDeviceId, "built-in");
+  const result = await engine.setCameraDevice("usb-cam");
+  assert.equal(engine.requests.at(-1).video.deviceId.exact, "usb-cam");
+  assert.equal(result.state.cameraDeviceId, "usb-cam");
+  assert.equal(previous.getTracks()[0].readyState, "ended", "the old camera is released");
+  await assert.rejects(engine.setCameraDevice(42), /Ungültig/);
+});
+
+test("a camera still starting when the recording ends is released", async () => {
+  const engine = await audioEngine({ microphone: [track()] });
+  engine.addCamera();
+  let release; engine.holdPlayback(new Promise(resolve => { release = resolve; }));
+  const switching = engine.setCameraDevice("usb-cam");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  engine.stopStreams();
+  assert.equal(engine.acquired.at(-1).getTracks()[0].readyState, "ended", "the new camera is not left running");
+  release();
+  await assert.rejects(switching);
 });

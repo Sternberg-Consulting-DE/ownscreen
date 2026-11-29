@@ -1,0 +1,47 @@
+Version alpha destinée aux tests. Les connexions à OneDrive et Google Drive sont expérimentales et peuvent échouer.
+
+OwnScreen est une extension Chrome 100 % gratuite et open source pour enregistrer votre écran et faire des captures d’écran. Enregistrez votre écran, une fenêtre ou un onglet avec microphone, son système et webcam, puis sauvegardez la vidéo sur votre ordinateur.
+
+L’enregistrement en local fonctionne sans compte. Sans filigrane. Sans limite de durée. Sans publicité. Vos enregistrements vous appartiennent.
+
+★ ENREGISTREMENT D’ÉCRAN
+• Enregistrez tout l’écran, une fenêtre d’application ou un onglet Chrome
+• Enregistrez uniquement une zone sélectionnée
+• Microphone et audio système / d’onglet
+• Bulle webcam par-dessus l’écran ou caméra seule
+• Barre flottante pour mettre en pause, reprendre et arrêter
+• Compte à rebours, arrêt automatique et raccourcis clavier
+• Qualité jusqu’en 4K, 24/30/60 ips
+• Enregistrement en MP4 ou WebM – en local, dans le dossier de votre choix ou dans le cloud
+
+★ SAUVEGARDE EXPÉRIMENTALE SUR ONEDRIVE ET GOOGLE DRIVE
+• Connectez votre propre Microsoft OneDrive (personnel ou professionnel/scolaire) ou Google Drive
+• Les vidéos sont envoyées directement depuis votre navigateur vers le dossier de votre choix dans votre espace – sans jamais passer par nos serveurs
+• Créez un lien de partage en un clic : toute personne disposant du lien ou uniquement votre organisation
+• Copiez le lien dans un e-mail, Slack, Teams, Jira ou un ticket
+
+★ CAPTURES D’ÉCRAN
+• Capture de la zone visible, de toute la page avec défilement, d’une zone ou d’une fenêtre / d’un écran
+• Captures différées
+• Éditeur intégré : recadrage, flèches, lignes, rectangles, ellipses, surligneur, texte, étapes numérotées
+• Floutage, pixellisation ou masquage des données sensibles
+• Reconnaissance de texte dans les captures (OCR)
+• Copie dans le presse-papiers, téléchargement en PNG, JPEG, WebP ou impression / PDF
+
+★ MONTAGE VIDÉO
+• Coupez le début et la fin d’un enregistrement
+• Ajoutez du texte et mettez en évidence ou masquez des zones
+• Exportez une copie modifiée – l’original reste intact
+
+★ CONFIDENTIALITÉ & OPEN SOURCE
+• 100 % open source (GPLv3) – sans suivi, sans publicité
+• Vos enregistrements restent dans votre navigateur, sur votre ordinateur ou sur votre propre cloud
+• La connexion cloud s’effectue directement sur la page de Microsoft ou de Google ; OwnScreen ne voit jamais votre mot de passe
+• Assistant IA optionnel (OpenAI, Anthropic, OpenRouter ou Ollama local) déclenché uniquement au clic avec votre propre clé
+
+Idéal pour les tutoriels, rapports de bugs, démos produit, cours en ligne, retours d’équipe et support client.
+
+Disponible en français, anglais, allemand et espagnol.
+
+Site web et confidentialité : https://sternberg-consulting.com/en/ownscreen/
+Code source, bugs et idées : « Feedback » dans le menu ou https://github.com/Sternberg-Consulting-DE/ownscreen/issues

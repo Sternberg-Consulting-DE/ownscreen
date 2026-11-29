@@ -82,6 +82,36 @@ test("records correct exported format, preserves user files and deduplicates con
   assert.equal(info.saved, "example video");
 });
 
+test("a folder copy counts only while the saved file still has the recording's exact contents and needs no prompt", async () => {
+  await selectFolder();
+  const result = await page.evaluate(async () => {
+    const { folderCopyExists, getRecordingFolder, writeRecordingToFolder } = await import("/recording-folder.js");
+    const directory = await getRecordingFolder();
+    const record = { name: "Kunde", createdAt: 1700000000000, id: "copy-1", mimeType: "video/webm" };
+    const blob = new Blob(["example video"], { type: "video/webm" });
+    const folderFile = await writeRecordingToFolder(record, blob);
+    const saved = { ...record, folderFile };
+    const legacy = { name: "Alt", createdAt: 1700000000000, id: "legacy-1", mimeType: "video/webm" };
+    const legacyBlob = new Blob(["older video"], { type: "video/webm" });
+    await writeRecordingToFolder(legacy, legacyBlob);
+    const checks = { present: await folderCopyExists(saved, blob), legacyWithoutName: await folderCopyExists(legacy, legacyBlob),
+      noBlob: await folderCopyExists(saved) };
+    const query = FileSystemHandle.prototype.queryPermission;
+    FileSystemHandle.prototype.queryPermission = async () => "prompt";
+    FileSystemHandle.prototype.requestPermission = () => { throw new Error("Unexpected permission prompt"); };
+    checks.withoutGrant = await folderCopyExists(saved, blob);
+    FileSystemHandle.prototype.queryPermission = query;
+    const writer = await (await directory.getFileHandle(folderFile)).createWritable();
+    await writer.write("another video"); // Same size, different contents.
+    await writer.close();
+    checks.replaced = await folderCopyExists(saved, blob);
+    await directory.removeEntry(folderFile);
+    checks.removed = await folderCopyExists(saved, blob);
+    return checks;
+  });
+  assert.deepEqual(result, { present: true, legacyWithoutName: false, noBlob: false, withoutGrant: false, replaced: false, removed: false });
+});
+
 test("saving without a grant reports the next action and never requests permission in the background", async () => {
   const write = () => page.evaluate(async () => {
     const { writeRecordingToFolder } = await import("/recording-folder.js");

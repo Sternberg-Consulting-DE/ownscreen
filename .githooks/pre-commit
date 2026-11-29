@@ -1,0 +1,10 @@
+#!/bin/sh
+# Blockiert Commits, die API-Schlüssel oder andere Secrets enthalten.
+# Einrichtung: git config core.hooksPath .githooks
+# GUI-Clients und Agenten starten Hooks oft ohne die Homebrew-Pfade.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks fehlt. Installieren mit: brew install gitleaks" >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner --config "$(git rev-parse --show-toplevel)/.gitleaks.toml"

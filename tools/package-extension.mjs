@@ -5,38 +5,79 @@ import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { CLOUD_CLIENT_IDS } from "../chrome-extension/app-config.js";
+import { remoteCodeReferences } from "./remote-code.mjs";
+import { appConfig, companionOrigin as checkedOrigin, withCompanion } from "./companion-build.mjs";
+import { storeVersion, versionName } from "./store-version.mjs";
+import { firefoxManifest } from "./firefox-manifest.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extension = join(project, "chrome-extension");
-const manifest = JSON.parse(await readFile(join(extension, "manifest.json"), "utf8"));
-const storeBuild = process.argv.includes("--store");
+let manifest = JSON.parse(await readFile(join(extension, "manifest.json"), "utf8"));
+const storeRelease = process.argv.includes("--store");
+const storePreview = process.argv.includes("--store-preview");
+assert.ok(!(storeRelease && storePreview), "Choose either --store or --store-preview");
+// Firefox gets the same files for addons.mozilla.org, for now without online
+// storage: its sign-in needs app registrations for Firefox's redirect address.
+const firefox = process.argv.includes("--firefox");
+assert.ok(!(firefox && (storeRelease || storePreview)), "Choose either --firefox or a Chrome store build");
+const storeBuild = storeRelease || storePreview || firefox;
+// A store package after an upload needs a higher version; see tools/store-version.mjs.
+const uploadedFile = join(project, "artifacts", "chrome-web-store-uploaded.json");
+const uploaded = storeRelease ? JSON.parse(await readFile(uploadedFile, "utf8").catch(() => "{}")).version : undefined;
+const nextVersion = storeVersion(manifest.version, uploaded);
+if (nextVersion.bumped) {
+  manifest.version = nextVersion.version;
+  manifest.version_name = versionName(manifest.version_name, nextVersion.version);
+}
+const cloudClientIds = firefox ? { onedrive: "", gdrive: "" } : {
+  onedrive: (process.env.CAPTURE_DESK_ONEDRIVE_CLIENT_ID ?? CLOUD_CLIENT_IDS.onedrive ?? "").trim(),
+  gdrive: CLOUD_CLIENT_IDS.gdrive || "",
+};
+const googleClientId = firefox ? "" : (process.env.CAPTURE_DESK_GDRIVE_CLIENT_ID ?? manifest.oauth2?.client_id ?? "").trim();
+if (cloudClientIds.onedrive) {
+  assert.match(cloudClientIds.onedrive, /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i,
+    "Expected a Microsoft Entra application (client) ID");
+}
+if (googleClientId) {
+  assert.match(googleClientId, /^\d+-[\w-]+\.apps\.googleusercontent\.com$/,
+    "Expected a Google OAuth client ID registered as a Chrome Extension");
+  manifest.oauth2 = { client_id: googleClientId, scopes: ["https://www.googleapis.com/auth/drive.file"] };
+} else {
+  delete manifest.oauth2;
+}
+if (storeRelease) {
+  const missing = [!cloudClientIds.onedrive && "CAPTURE_DESK_ONEDRIVE_CLIENT_ID", !googleClientId && "CAPTURE_DESK_GDRIVE_CLIENT_ID"].filter(Boolean);
+  assert.ok(!missing.length, `The OwnScreen store release requires ${missing.join(" and ")}. Use --store-preview for local QA.`);
+}
 let companionOrigin = "";
 if (process.env.CAPTURE_DESK_APP_ORIGIN) {
   assert.ok(!storeBuild, "The public store package does not include a deployment-specific companion");
-  const url = new URL(process.env.CAPTURE_DESK_APP_ORIGIN);
-  const loopback = ["localhost", "127.0.0.1"].includes(url.hostname);
-  assert.ok((url.protocol === "https:" || (loopback && url.protocol === "http:")) &&
-    !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash,
-  "CAPTURE_DESK_APP_ORIGIN must be an HTTPS origin or a local loopback HTTP origin");
-  companionOrigin = url.origin;
-  manifest.content_scripts = [{ matches: [`${url.protocol}//${url.hostname}/*`], js: ["bridge.js"], run_at: "document_start" }];
+  companionOrigin = checkedOrigin(process.env.CAPTURE_DESK_APP_ORIGIN);
+  manifest = withCompanion(manifest, companionOrigin);
 }
 // The key only pins the store ID for unpacked development builds; the store rejects it.
 if (storeBuild) delete manifest.key;
+if (firefox) manifest = firefoxManifest(manifest);
 assert.equal(manifest.manifest_version, 3);
 assert.ok(manifest.name && manifest.version);
 const required = [
-  manifest.background?.service_worker,
+  manifest.background?.service_worker, ...(manifest.background?.scripts || []),
   manifest.action?.default_popup,
   ...Object.values(manifest.icons || {}),
   ...Object.values(manifest.action?.default_icon || {}),
-  "controls.html", "controls-view.html", "controls.js", "controls.css",
-  "floatingbar.html", "floatingbar.js", "floatingbar.css",
+  "controls.html", "controls-view.html", "controls.js", "controls.css", "select.css",
+  "floatingbar.html", "floatingbar.js", "floatingbar.css", "bar-host.js",
+  "audio-warning.html", "audio-warning.js", "audio-warning.css", "meeting-probe.js", "meeting-prompt.js",
+  "recording-countdown.js",
   "editor.html", "editor.js", "editor.css", "editor-ocr.js", "video-editor.js",
   "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js",
   "vendor/ocr/tesseract.min.js", "vendor/ocr/worker.min.js", "vendor/ocr/eng.traineddata.gz", "vendor/ocr/deu.traineddata.gz",
+  ...["lstm", "simd-lstm", "relaxedsimd-lstm"].map(variant => `vendor/ocr/tesseract-core-${variant}.wasm.js`),
+  "echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm", "vendor/aec3/LICENSE.txt", "vendor/aec3/LICENSE-Apache-2.0.txt",
   "offscreen.html", "offscreen.js", "capture-core.js", "bridge.js",
-  "app-config.js", "confirm-button.js", "cloud-storage.js",
+  "app-config.js", "confirm-button.js", "recording-thumbnail.js", "cloud-storage.js",
+  "cloud-share.js", "cloud-share.css",
   "assist-panel.js", "assist-panel.css", "ai-providers.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);
@@ -66,19 +107,22 @@ async function listFiles(directory, prefix = "") {
 }
 const files = await listFiles(extension);
 for (const file of files)
-  if (file.endsWith(".js")) execFileSync(process.execPath, ["--check", join(extension, file)], { stdio: "pipe" });
+  if (/\.m?js$/.test(file)) execFileSync(process.execPath, ["--check", join(extension, file)], { stdio: "pipe" });
 const outputDirectory = join(project, "artifacts");
 await mkdir(outputDirectory, { recursive: true });
-const output = join(outputDirectory, storeBuild ? "OwnScreen-Chrome-Web-Store.zip" : "ScreenRecorder-Chrome.zip");
+const output = join(outputDirectory, firefox ? "OwnScreen-Firefox.zip" : storePreview ? "OwnScreen-Chrome-Web-Store-Preview.zip" :
+  storeRelease ? "OwnScreen-Chrome-Web-Store.zip" : "ScreenRecorder-Chrome.zip");
 const temporary = join(outputDirectory, `extension-${Date.now()}.zip`);
 const staging = await mkdtemp(join(tmpdir(), "capture-desk-build-"));
 try {
   const stagedExtension = join(staging, "chrome-extension");
   await cp(extension, stagedExtension, { recursive: true });
   await writeFile(join(stagedExtension, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  const cloudClientIds = { onedrive: process.env.CAPTURE_DESK_ONEDRIVE_CLIENT_ID || "", gdrive: process.env.CAPTURE_DESK_GDRIVE_CLIENT_ID || "" };
-  await writeFile(join(stagedExtension, "app-config.js"),
-    `export const APP_ORIGIN = ${JSON.stringify(companionOrigin)};\nexport const CLOUD_CLIENT_IDS = ${JSON.stringify(cloudClientIds)};\n`);
+  await writeFile(join(stagedExtension, "app-config.js"), appConfig(companionOrigin, cloudClientIds));
+  // Check the exact bytes that go into the ZIP.
+  for (const file of files.filter(file => /\.(?:js|mjs|html|css|json)$/.test(file)))
+    assert.deepEqual(remoteCodeReferences(await readFile(join(stagedExtension, file), "utf8")), [],
+      `Manifest V3 forbids remotely hosted code: ${file}. Run npm run ocr:extension for OCR files.`);
   const paths = storeBuild ? files : files.map(file => join("chrome-extension", file));
   execFileSync("zip", ["-q", "-X", temporary, ...paths], { cwd: storeBuild ? stagedExtension : staging, stdio: "pipe" });
   const contents = execFileSync("unzip", ["-Z1", temporary], { encoding: "utf8" }).trim().split("\n");
@@ -89,14 +133,26 @@ try {
   await rm(staging, { recursive: true, force: true });
   await rm(temporary, { force: true });
 }
+if (nextVersion.bumped) {
+  const manifestFile = join(extension, "manifest.json");
+  const source = await readFile(manifestFile, "utf8");
+  const updated = source.replace(/("version"\s*:\s*")[^"]*(")/, `$1${manifest.version}$2`)
+    .replace(/("version_name"\s*:\s*")[^"]*(")/, `$1${manifest.version_name}$2`);
+  assert.notEqual(updated, source, "Could not update the version in manifest.json");
+  await writeFile(manifestFile, updated);
+  console.error(`Version ${uploaded} is already in the Chrome Web Store, so manifest.json now says ${nextVersion.version}. Commit it with this package.`);
+}
 const bytes = await readFile(output);
 const report = {
   name: manifest.name,
   version: manifest.version,
-  minimumChromeVersion: manifest.minimum_chrome_version,
+  ...(firefox ? { minimumFirefoxVersion: manifest.browser_specific_settings.gecko.strict_min_version }
+    : { minimumChromeVersion: manifest.minimum_chrome_version }),
   files: files.length,
   bytes: bytes.length,
   sha256: createHash("sha256").update(bytes).digest("hex"),
+  cloudProviders: { onedrive: Boolean(cloudClientIds.onedrive), gdrive: Boolean(googleClientId) },
 };
-await writeFile(join(outputDirectory, storeBuild ? "chrome-web-store-package.json" : "extension-package.json"), JSON.stringify(report, null, 2) + "\n");
+const reportName = firefox ? "firefox-package.json" : storePreview ? "chrome-web-store-preview.json" : storeRelease ? "chrome-web-store-package.json" : "extension-package.json";
+await writeFile(join(outputDirectory, reportName), JSON.stringify(report, null, 2) + "\n");
 console.log(JSON.stringify({ path: output, ...report }, null, 2));

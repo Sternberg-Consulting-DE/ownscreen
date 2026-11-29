@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as captureCore from "../chrome-extension/capture-core.js";
-const { normalizeOptions, safeFilename } = captureCore;
+const { ECHO_CANCELLATION_KEY, echoCancellationEnabled, normalizeOptions, safeFilename } = captureCore;
 
 const recorderSupporting = predicate => ({ isTypeSupported: predicate });
 
@@ -12,10 +12,38 @@ test("new recordings enable voice and source audio by default", () => {
   assert.equal(options.controlBar, true);
 });
 
-test("an explicit audio-off choice is respected", () => {
-  const options = normalizeOptions({ source: "tab", microphone: false, systemAudio: false });
-  assert.equal(options.microphone, false);
-  assert.equal(options.systemAudio, false);
+test("source sound is always requested where Chrome's share dialog asks for it", () => {
+  // Chrome's own "Also share system audio" box is the only choice there.
+  for (const source of ["tab", "window", "screen"]) {
+    const options = normalizeOptions({ source, microphone: false, systemAudio: false });
+    assert.equal(options.microphone, false);
+    assert.equal(options.systemAudio, true, source);
+  }
+});
+
+test("a tab region recording, which has no Chrome dialog, keeps its own source-sound choice", () => {
+  assert.equal(normalizeOptions({ source: "tab", regionCapture: true }).systemAudio, true);
+  assert.equal(normalizeOptions({ source: "tab", regionCapture: true, tabRegionAudio: false }).systemAudio, false);
+});
+
+test("the tab-region sound choice survives recordings of other sources", () => {
+  // Saving a screen recording's settings must not switch it back on.
+  const options = normalizeOptions({ source: "screen", tabRegionAudio: false });
+  assert.equal(options.systemAudio, true);
+  assert.equal(options.tabRegionAudio, false);
+  assert.equal(normalizeOptions({}).tabRegionAudio, true);
+});
+
+test("a tab-region sound switched off before the separate setting existed stays off", () => {
+  assert.equal(captureCore.tabRegionAudioOf({ source: "tab", regionCapture: true, systemAudio: false }), false);
+  assert.equal(captureCore.tabRegionAudioOf({ systemAudio: false, tabRegionAudio: true }), true);
+  assert.equal(captureCore.tabRegionAudioOf({}), true);
+  assert.equal(normalizeOptions({ source: "tab", regionCapture: true, systemAudio: false }).systemAudio, false);
+});
+
+test("the missing-source-sound message is shown by default and can be switched off", () => {
+  assert.equal(normalizeOptions({}).sourceAudioWarning, true);
+  assert.equal(normalizeOptions({ sourceAudioWarning: false }).sourceAudioWarning, false);
 });
 
 test("the floating control bar can be explicitly disabled", () => {
@@ -120,6 +148,19 @@ test("microphone reminders can be disabled explicitly and otherwise remain on", 
   assert.equal(normalizeOptions({ microphoneReminder: false }).microphoneReminder, false);
 });
 
+test("echo removal is on unless it was switched off in the options", () => {
+  assert.equal(echoCancellationEnabled({}), true);
+  assert.equal(echoCancellationEnabled(undefined), true);
+  assert.equal(echoCancellationEnabled({ [ECHO_CANCELLATION_KEY]: true }), true);
+  assert.equal(echoCancellationEnabled({ [ECHO_CANCELLATION_KEY]: false }), false);
+});
+
+test("engine options only carry echo removal when it is enabled exactly", () => {
+  assert.equal(normalizeOptions({}).echoCancellation, false);
+  assert.equal(normalizeOptions({ echoCancellation: "true" }).echoCancellation, false);
+  assert.equal(normalizeOptions({ echoCancellation: true }).echoCancellation, true);
+});
+
 test("countdown supports ten seconds and rejects unsupported durations", () => {
   for (const countdown of [0, 3, 5, 10]) assert.equal(normalizeOptions({ countdown }).countdown, countdown);
   assert.equal(normalizeOptions({ countdown: 17 }).countdown, 3);
@@ -152,4 +193,87 @@ test("invalid region coordinates cannot reach crop division or reveal an unselec
   const valid = { x: 0, y: 0, width: 100, height: 80, viewportWidth: 640, viewportHeight: 480 };
   for (const bad of [{ x: -1 }, { y: -1 }, { width: 2 }, { height: 3 }, { viewportWidth: 0 }, { viewportHeight: -4 }, { x: Infinity }, { width: NaN }, { x: 639 }, { viewportWidth: 40000 }])
     assert.equal(normalizeOptions({ source: "tab", regionCapture: true, region: { ...valid, ...bad } }).region, null, JSON.stringify(bad));
+});
+
+test("audio-only recordings always keep the source sound and drop picture options", () => {
+  const options = normalizeOptions({ source: "screen", audioOnly: true, systemAudio: false, camera: true, regionCapture: true });
+  assert.equal(options.audioOnly, true);
+  assert.equal(options.systemAudio, true);
+  assert.equal(options.camera, false);
+  assert.equal(options.regionCapture, false);
+  assert.equal(normalizeOptions({ source: "camera", audioOnly: true }).audioOnly, false);
+  assert.equal(normalizeOptions({ source: "screen" }).audioOnly, false);
+});
+
+test("missing sound is reported for every requested channel Chrome did not deliver", () => {
+  const { missingAudio } = captureCore;
+  const wanted = { source: "window", systemAudio: true, microphone: true };
+  assert.deepEqual(missingAudio(wanted, { sourceAudioAvailable: false, microphoneAvailable: true }), ["source"]);
+  assert.deepEqual(missingAudio(wanted, { sourceAudioAvailable: true, microphoneAvailable: false }), ["microphone"]);
+  assert.deepEqual(missingAudio(wanted, {}), ["source", "microphone"]);
+  assert.deepEqual(missingAudio({ ...wanted, systemAudio: false, microphone: false }, {}), []);
+  assert.deepEqual(missingAudio({ source: "camera", systemAudio: true }, {}), []);
+});
+
+test("meeting pages are recognised by host only", () => {
+  const { isMeetingUrl } = captureCore;
+  for (const url of ["https://meet.google.com/abc-defg-hij", "https://teams.microsoft.com/v2/", "https://teams.live.com/meet/1", "https://us02web.zoom.us/wc/1/join", "https://zoom.us/j/1"])
+    assert.equal(isMeetingUrl(url), true, url);
+  for (const url of ["http://meet.google.com/abc", "https://meet.google.com.evil.example/", "https://notzoom.us/", "https://example.com/?u=https://meet.google.com/", "nonsense"])
+    assert.equal(isMeetingUrl(url), false, url);
+});
+
+test("audio-only recordings use an audio container and a matching file name", () => {
+  const { audioRecordingMimeType } = captureCore;
+  const all = { isTypeSupported: () => true }, webmOnly = { isTypeSupported: type => type.includes("webm") };
+  assert.equal(audioRecordingMimeType("auto", all), "audio/webm;codecs=opus");
+  assert.equal(audioRecordingMimeType("mp4", all), "audio/mp4;codecs=mp4a.40.2");
+  assert.equal(audioRecordingMimeType("mp4", webmOnly), "audio/webm;codecs=opus");
+  assert.throws(() => audioRecordingMimeType("auto", { isTypeSupported: () => false }));
+  assert.equal(safeFilename({ name: "Besprechung", mimeType: "audio/mp4;codecs=mp4a.40.2" }), "Besprechung.m4a");
+  assert.equal(safeFilename({ name: "Besprechung", mimeType: "audio/webm;codecs=opus" }), "Besprechung.webm");
+});
+
+test("the toolbar badge shows minutes and seconds, and hours and minutes from one hour on", async () => {
+  const { badgeTime } = await import("../chrome-extension/capture-core.js");
+  assert.equal(badgeTime(0), "0:00");
+  assert.equal(badgeTime(70_000), "1:10");
+  assert.equal(badgeTime(59 * 60_000 + 59_000), "59:59");
+  assert.equal(badgeTime(60 * 60_000), "1:00");
+  assert.equal(badgeTime(125 * 60_000 + 30_000), "2:05");
+});
+
+test("auto-delete needs a confirmed folder copy and keeps the video when the check fails or errors", async () => {
+  const { externalCopyConfirmed } = captureCore;
+  const record = { id: "v", folderSavedAt: 1, folderFile: "v.webm", cloud: { onedrive: { itemId: "od", revision: "c1" } } };
+  const checked = [];
+  const checks = folder => ({ folderCopyExists: async item => { checked.push(item.id); return folder(); },
+    cloudCopyUnchanged: async provider => { checked.push("cloud:" + provider); return true; } });
+  const no = async () => false, yes = async () => true, fails = async () => { throw new Error("Gone"); };
+  assert.equal(await externalCopyConfirmed(record, checks(yes)), true);
+  assert.equal(await externalCopyConfirmed(record, checks(no)), false);
+  assert.ok(!checked.some(item => item.startsWith("cloud:")), "a cloud copy never confirms a deletion");
+  assert.equal(await externalCopyConfirmed(record, checks(fails)), false);
+  assert.equal(await externalCopyConfirmed(record, checks(async () => "yes")), false, "only a literal true confirms");
+  checked.length = 0;
+  assert.equal(await externalCopyConfirmed({ id: "local" }, checks(yes)), false);
+  assert.equal(await externalCopyConfirmed({ id: "old-folder", folderSavedAt: 1 }, checks(yes)), false);
+  assert.equal(await externalCopyConfirmed({ id: "cloud-only", cloud: { gdrive: { itemId: "gd", revision: "r1" } } }, checks(yes)), false);
+  assert.deepEqual(checked, [], "without a folder file name nothing is checked or deleted");
+});
+
+test("messages count as the background's from Chrome's worker and Firefox's background page only", () => {
+  const { sentByBackground } = captureCore;
+  const runtime = { id: "ext", getURL: path => "moz-extension://uuid/" + path };
+  assert.equal(sentByBackground({ id: "ext" }, runtime), true);
+  assert.equal(sentByBackground({ id: "ext", url: "moz-extension://uuid/background.js" }, runtime), true);
+  assert.equal(sentByBackground({ id: "ext", url: "moz-extension://uuid/_generated_background_page.html" }, runtime), true);
+  assert.equal(sentByBackground({ id: "ext", url: "moz-extension://uuid/popup.html" }, runtime), false);
+  assert.equal(sentByBackground({ id: "other", url: "moz-extension://uuid/background.js" }, runtime), false);
+});
+
+test("choices that need Chrome-only APIs are hidden where the browser lacks them", () => {
+  const { missingFeatures } = captureCore;
+  assert.deepEqual(missingFeatures({ chrome: { tabCapture: {}, desktopCapture: {} }, showDirectoryPicker() {} }), []);
+  assert.deepEqual(missingFeatures({ chrome: {} }).sort(), ["desktopCapture", "folder", "tabCapture"]);
 });

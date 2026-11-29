@@ -1,0 +1,26 @@
+# Secret-Scan für Commits (siehe .githooks/pre-commit).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Google-Picker-Schlüssel: absichtlich öffentlich, in der Google Cloud auf die Website und die Picker API beschränkt"
+paths = ['''^website/drive-folder\.html$''']
+condition = "AND"
+regexTarget = "match"
+regexes = ['''AIzaSyCUs7280PC83AUf9C1jsizetpcV82TE4Rc''']
+
+[[allowlists]]
+description = "Öffentlicher Schlüssel der Chrome-Erweiterung (legt die Extension-ID fest), kein Geheimnis"
+paths = ['''^chrome-extension/manifest\.json$''']
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"key":\s*"MIIB''']
+
+[[allowlists]]
+description = "Gebündelte Fremdbibliotheken und Testdaten"
+paths = [
+  '''(^|/)node_modules/''',
+  '''^chrome-extension/vendor/''',
+  '''^vendor/''',
+  '''package-lock\.json$''',
+]

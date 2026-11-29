@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de" data-theme-preference="system">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OwnScreen · Mikrofon und Kamera</title>
+  <link rel="icon" type="image/png" href="icons/recorder-32.png">
+  <link rel="stylesheet" href="media-permission.css"><script type="module" src="media-permission.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icons/recorder.svg" alt="" width="28" height="28">
+    <h1 id="pageTitle">OwnScreen braucht dein Mikrofon</h1>
+  </header>
+  <main>
+    <section class="state" aria-live="polite">
+      <div id="askView" hidden>
+        <h2>Einmal erlauben, dann klappt es bei jeder Aufnahme</h2>
+        <p>Chrome fragt gleich, ob OwnScreen darauf zugreifen darf. Wähle dort <strong>„Beim Besuch der Website zulassen“</strong>. Bei „Dieses Mal erlauben“ fragt Chrome bei jeder Aufnahme erneut.</p>
+        <button id="allowButton" class="primary" type="button">Zugriff erlauben</button>
+      </div>
+
+      <div id="liveView" hidden>
+        <h2>Alles bereit</h2>
+        <p>Prüfe Bild und Ton. Deine Auswahl gilt für die nächsten Aufnahmen.</p>
+        <div id="cameraPanel" class="device">
+          <video id="cameraPreview" muted autoplay playsinline></video>
+          <label>Kamera <select id="cameraSelect"></select></label>
+        </div>
+        <div id="microphonePanel" class="device">
+          <label>Mikrofon <select id="microphoneSelect"></select></label>
+          <div id="microphoneLevel" class="level" role="meter" aria-label="Lautstärke des Mikrofons" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+          <p id="virtualWarning" class="warning" hidden>Dieses Mikrofon ist virtuell und liefert oft keinen Ton. Wähle dein echtes Mikrofon.</p>
+        </div>
+        <p id="deviceError" class="warning" hidden>Dieses Gerät konnte nicht geöffnet werden. Wähle ein anderes.</p>
+        <p class="muted">Starte die Aufnahme danach erneut.</p>
+        <button id="doneButton" class="primary" type="button">Fertig</button>
+      </div>
+
+      <div id="deniedView" hidden>
+        <h2>Der Zugriff ist blockiert</h2>
+        <p>Du hast den Zugriff in Chrome abgelehnt. So erlaubst du ihn wieder:</p>
+        <ol>
+          <li><button id="settingsButton" class="secondary" type="button">Chrome-Einstellungen öffnen</button></li>
+          <li>Stelle Mikrofon und Kamera auf „Zulassen“.</li>
+          <li>Komm zu diesem Tab zurück. Er erkennt die Änderung selbst.</li>
+        </ol>
+        <div class="os-steps"></div>
+      </div>
+
+      <div id="systemView" hidden>
+        <h2>Dein Betriebssystem blockiert Chrome</h2>
+        <p>Chrome darf OwnScreen den Zugriff geben, aber macOS oder Windows lässt Chrome nicht an das Gerät.</p>
+        <div class="os-steps"></div>
+        <button class="primary retry" type="button">Erneut prüfen</button>
+      </div>
+
+      <div id="missingView" hidden>
+        <h2>Kein Gerät gefunden</h2>
+        <p>Schließe dein Mikrofon oder deine Kamera an und prüfe erneut.</p>
+        <button class="primary retry" type="button">Erneut prüfen</button>
+      </div>
+    </section>
+
+    <aside class="guide" aria-labelledby="guideTitle">
+      <h2 id="guideTitle">So sieht die Frage von Chrome aus</h2>
+      <div class="chrome-prompt" role="img" aria-label="Chromes Frage mit der empfohlenen Antwort „Beim Besuch der Website zulassen“">
+        <div class="prompt-head">
+          <span class="prompt-site">OwnScreen möchte</span>
+          <span class="prompt-close" aria-hidden="true">×</span>
+        </div>
+        <div class="prompt-row" data-kind="microphone"><img src="icons/mic.svg" alt="">Mikrofon verwenden</div>
+        <div class="prompt-row" data-kind="camera"><img src="icons/video.svg" alt="">Kamera verwenden</div>
+        <div class="prompt-buttons">
+          <span class="best-choice" aria-hidden="true">Beste Wahl</span>
+          <span class="prompt-button" data-recommended>Beim Besuch der Website zulassen</span>
+          <span class="prompt-button">Dieses Mal erlauben</span>
+          <span class="prompt-button">Nie erlauben</span>
+        </div>
+      </div>
+      <p class="tip"><strong>Tipp:</strong> Mikrofone mit „Virtual“ im Namen (zum Beispiel von Teams, Zoom oder BlackHole) liefern oft keinen Ton. Wähle dein echtes Mikrofon.</p>
+    </aside>
+  </main>
+
+  <template id="osSteps">
+    <h3>macOS</h3>
+    <p>Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon bzw. Kamera → „Google Chrome“ einschalten. Danach Chrome neu starten.</p>
+    <h3>Windows</h3>
+    <p>Einstellungen → Datenschutz und Sicherheit → Mikrofon bzw. Kamera → „Desktop-Apps den Zugriff erlauben“ einschalten.</p>
+    <h3>Linux</h3>
+    <p>In den Datenschutz-Einstellungen deines Systems Mikrofon bzw. Kamera freigeben. Läuft Chrome als Flatpak oder Snap, den Zugriff dort erlauben.</p>
+  </template>
+</body>
+</html>

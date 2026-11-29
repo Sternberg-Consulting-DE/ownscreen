@@ -4,8 +4,9 @@ import { CHUNK_BYTES, createCloudStorage } from "../chrome-extension/cloud-stora
 
 const REDIRECT = "https://extension-id.chromiumapp.org/";
 
-function fakeChrome({ clientIds = { onedrive: "ms-client", gdrive: "google-client" }, tokens = {}, authReply } = {}) {
-  const store = { cloudClientIds: clientIds, cloudTokens: tokens };
+const CHOSEN = { id: "folder1", name: "OwnScreen", path: "/OwnScreen" };
+function fakeChrome({ clientIds = { onedrive: "ms-client", gdrive: "google-client" }, tokens = {}, authReply, folders = { onedrive: CHOSEN, gdrive: CHOSEN } } = {}) {
+  const store = { cloudClientIds: clientIds, cloudTokens: tokens, cloudFolders: folders };
   const authRequests = [];
   return {
     store, authRequests,
@@ -62,40 +63,455 @@ test("an expired OneDrive token is refreshed without opening a sign-in window", 
   assert.deepEqual(JSON.parse(calls[1].body), { type: "view", scope: "anonymous" });
 });
 
-test("OneDrive uploads into the OwnScreen folder in aligned chunks", async () => {
+test("OneDrive uploads into the chosen folder in aligned chunks", async () => {
   const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
   const size = CHUNK_BYTES + 1000;
+  let targetName;
   const { calls, fetch } = recorder((url, options) => {
-    if (url.includes("createUploadSession")) return json({ uploadUrl: "https://upload.example/session" });
+    if (url.includes("createUploadSession")) {
+      targetName = decodeURIComponent(url.split("/").at(-2).slice(0, -1));
+      return json({ uploadUrl: "https://upload.example/session" });
+    }
     const end = Number(/-(\d+)\//.exec(options.headers["Content-Range"])[1]);
-    return end + 1 === size ? json({ id: "item1", webUrl: "https://onedrive.example/item1", name: "Demo.webm" }, 201) : json({}, 202);
+    return end + 1 === size ? json({ id: "item1", webUrl: "https://onedrive.example/item1", name: targetName, cTag: "content-1" }, 201)
+      : json({ nextExpectedRanges: [`${end + 1}-`] }, 202);
   });
   const item = await createCloudStorage({ chrome, fetch }).upload("onedrive", new Blob([new Uint8Array(size)], { type: "video/webm" }), "Demo.webm");
-  assert.deepEqual(item, { itemId: "item1", webUrl: "https://onedrive.example/item1", name: "Demo.webm" });
-  assert.match(calls[0].url, /root:\/OwnScreen\/Demo\.webm:\/createUploadSession$/);
+  assert.deepEqual(item, { itemId: "item1", webUrl: "https://onedrive.example/item1", name: targetName, revision: "content-1", folderId: "folder1" });
+  assert.match(decodeURIComponent(calls[0].url), /\/me\/drive\/items\/folder1:\/Demo \([0-9a-f-]{36}\)\.webm:\/createUploadSession$/);
+  assert.ok(calls.every(call => !call.url.includes("?$select=")), "a fresh target does not need a pre-upload lookup");
+  assert.ok(calls.every(call => !call.url.endsWith("/children")), "uploads never create a folder on their own");
   assert.equal(CHUNK_BYTES % (320 * 1024), 0);
-  assert.deepEqual(calls.slice(1).map(call => call.headers["Content-Range"]), [`bytes 0-${CHUNK_BYTES - 1}/${size}`, `bytes ${CHUNK_BYTES}-${size - 1}/${size}`]);
-  assert.equal(calls[1].headers.Authorization, undefined, "upload URLs are pre-authorized and must not receive the token");
+  const chunks = calls.filter(call => call.method === "PUT");
+  assert.deepEqual(chunks.map(call => call.headers["Content-Range"]), [`bytes 0-${CHUNK_BYTES - 1}/${size}`, `bytes ${CHUNK_BYTES}-${size - 1}/${size}`]);
+  assert.equal(chunks[0].headers.Authorization, undefined, "upload URLs are pre-authorized and must not receive the token");
 });
 
-test("Google Drive reuses its folder, uploads resumably and creates an anyone link", async () => {
+test("OneDrive refuses to upload before a folder is chosen", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid }, folders: {} });
+  const { calls, fetch } = recorder(() => assert.fail("nothing may be requested"));
+  await assert.rejects(createCloudStorage({ chrome, fetch }).upload("onedrive", new Blob(["abc"]), "Demo.webm"),
+    error => error.code === "folderRequired" && /Ordner/.test(error.message));
+  assert.equal(calls.length, 0);
+});
+
+test("a deleted OneDrive folder is forgotten and the upload asks again instead of saving elsewhere", async () => {
+  const { chrome, store } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => {
+    if (url.includes("createUploadSession")) return json({ error: { code: "itemNotFound" } }, 404);
+    assert.fail(`Unexpected request ${url}`);
+  });
+  await assert.rejects(createCloudStorage({ chrome, fetch }).upload("onedrive", new Blob(["abc"]), "Demo.webm"),
+    error => error.code === "folderMissing" && /OwnScreen/.test(error.message));
+  assert.equal(store.cloudFolders.onedrive, undefined);
+  assert.equal(calls.filter(call => call.method === "POST").length, 1, "no replacement folder is created");
+});
+
+test("the OneDrive folder browser lists only folders, follows pages and shows the path", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => {
+    if (url.includes("/items/videos?")) return json({ id: "videos", name: "Videos", parentReference: { path: "/drive/root:/Dokumente" } });
+    if (url.includes("/items/videos/children?")) return json({
+      value: [{ id: "a", name: "Kunden", folder: { childCount: 2 } }, { id: "f", name: "clip.webm", file: {} }],
+      "@odata.nextLink": "https://graph.microsoft.com/v1.0/next-page",
+    });
+    if (url === "https://graph.microsoft.com/v1.0/next-page") return json({ value: [{ id: "b", name: "Archiv", folder: { childCount: 0 } }] });
+    assert.fail(`Unexpected request ${url}`);
+  });
+  const result = await createCloudStorage({ chrome, fetch }).listFolders("onedrive", "videos");
+  assert.deepEqual(result, {
+    folder: { id: "videos", name: "Videos", path: "/Dokumente/Videos" },
+    folders: [{ id: "b", name: "Archiv" }, { id: "a", name: "Kunden" }],
+  });
+  assert.ok(calls.every(call => call.headers.Authorization === "Bearer token"));
+});
+
+test("the OneDrive folder browser starts at the drive root", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid }, folders: {} });
+  const { fetch } = recorder(url => url.includes("/children?")
+    ? json({ value: [{ id: "own", name: "OwnScreen", folder: {} }] })
+    : json({ id: "root-id", name: "root", root: {} }));
+  assert.deepEqual(await createCloudStorage({ chrome, fetch }).listFolders("onedrive"), {
+    folder: { id: "root-id", name: "OneDrive", path: "/" }, folders: [{ id: "own", name: "OwnScreen" }],
+  });
+});
+
+test("a new OneDrive folder is created inside the open folder and never overwrites an existing one", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  let exists = false;
+  const { calls, fetch } = recorder((url, options) => {
+    if (exists) return json({ error: { code: "nameAlreadyExists" } }, 409);
+    exists = true;
+    assert.match(url, /\/me\/drive\/items\/videos\/children\?/);
+    assert.deepEqual(JSON.parse(options.body), { name: "Kunden 2026", folder: {}, "@microsoft.graph.conflictBehavior": "fail" });
+    return json({ id: "new", name: "Kunden 2026", parentReference: { path: "/drive/root:/Videos" } }, 201);
+  });
+  const cloud = createCloudStorage({ chrome, fetch });
+  assert.deepEqual(await cloud.createFolder("onedrive", "videos", "  Kunden 2026 "), { id: "new", name: "Kunden 2026", path: "/Videos/Kunden 2026" });
+  await assert.rejects(cloud.createFolder("onedrive", "videos", "Kunden 2026"), /existiert bereits/);
+  await assert.rejects(cloud.createFolder("onedrive", "videos", "a/b"), /Zeichen/);
+  await assert.rejects(cloud.createFolder("onedrive", "videos", "   "), /Namen/);
+  assert.equal(calls.length, 2);
+});
+
+test("choosing a OneDrive folder checks it, stores it and shows it in the status", async () => {
+  const { chrome, store } = fakeChrome({ tokens: { onedrive: valid }, folders: {} });
+  const { fetch } = recorder(url => {
+    if (url.includes("/items/file1?")) return json({ id: "file1", name: "clip.webm", file: {}, parentReference: { path: "/drive/root:" } });
+    if (url.includes("/items/kunden?")) return json({ id: "kunden", name: "Kunden", folder: {}, parentReference: { path: "/drive/root:/Videos" } });
+    return json({}); // silent token check during status()
+  });
+  const cloud = createCloudStorage({ chrome, fetch });
+  await assert.rejects(cloud.setFolder("onedrive", "file1"), /kein Ordner/);
+  assert.deepEqual(await cloud.setFolder("onedrive", "kunden"), { id: "kunden", name: "Kunden", path: "/Videos/Kunden" });
+  assert.deepEqual(store.cloudFolders.onedrive, { id: "kunden", name: "Kunden", path: "/Videos/Kunden" });
+  assert.deepEqual((await cloud.status()).onedrive.folder, { id: "kunden", name: "Kunden", path: "/Videos/Kunden" });
+});
+
+test("disconnecting or switching the app ID forgets the chosen folder", async () => {
+  const { chrome, store } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(() => json({}));
+  const cloud = createCloudStorage({ chrome, fetch });
+  // Microsoft offers no per-app revocation, so the options page links to the account page instead.
+  assert.deepEqual(await cloud.disconnect("onedrive"), { revoked: false });
+  assert.deepEqual(calls, []);
+  assert.equal(store.cloudTokens.onedrive, undefined);
+  assert.equal(store.cloudFolders.onedrive, undefined);
+  store.cloudFolders = { onedrive: CHOSEN };
+  store.cloudTokens = { onedrive: valid };
+  await cloud.setClientId("onedrive", "other-client");
+  assert.equal(store.cloudFolders.onedrive, undefined);
+});
+
+test("Google Drive uploads resumably into the chosen folder and creates an anyone link", async () => {
   const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
   const { calls, fetch } = recorder((url, options) => {
-    if (url.includes("/files?q=")) return json({ files: [{ id: "folder1" }] });
+    if (url.includes("/files/folder1?")) return json({ id: "folder1", name: "OwnScreen", mimeType: "application/vnd.google-apps.folder", trashed: false });
+    if (url.includes("/files/generateIds?")) return json({ ids: ["file1"] });
     if (url.includes("uploadType=resumable")) return new Response(null, { status: 200, headers: { Location: "https://upload.google/session" } });
-    if (url === "https://upload.google/session") return json({ id: "file1", webViewLink: "https://drive.google.com/file/d/file1/view", name: "Demo.webm" });
-    if (url.endsWith("/permissions")) return json({ id: "perm" });
+    if (url === "https://upload.google/session") return json({ id: "file1", webViewLink: "https://drive.google.com/file/d/file1/view", name: "Demo.webm", headRevisionId: "rev-1" });
+    if (url.includes("/permissions?")) return json({ id: "perm" });
     return json({ webViewLink: "https://drive.google.com/file/d/file1/view" });
   });
   const cloud = createCloudStorage({ chrome, fetch });
   const item = await cloud.upload("gdrive", new Blob(["abc"], { type: "video/webm" }), "Demo.webm");
   assert.equal(item.itemId, "file1");
+  assert.equal(item.revision, "rev-1");
+  assert.equal(item.folderId, "folder1");
   const start = calls.find(call => call.url.includes("uploadType=resumable"));
-  assert.deepEqual(JSON.parse(start.body), { name: "Demo.webm", parents: ["folder1"], mimeType: "video/webm" });
+  assert.match(start.url, /fields=[^&]*headRevisionId/);
+  assert.deepEqual(JSON.parse(start.body), { id: "file1", name: "Demo.webm", parents: ["folder1"], mimeType: "video/webm" });
   assert.equal(start.headers["X-Upload-Content-Length"], "3");
-  assert.equal(calls.filter(call => call.method === "POST" && call.url.endsWith("/files?fields=id")).length, 0, "existing folder is reused");
+  assert.ok(calls.every(call => !call.url.includes("/files?q=") && !(call.method === "POST" && call.url.startsWith("https://www.googleapis.com/drive/v3/files?"))),
+    "uploads neither search for nor create a folder");
   assert.equal(await cloud.createLink("gdrive", "file1", "anyone"), "https://drive.google.com/file/d/file1/view");
-  assert.deepEqual(JSON.parse(calls.find(call => call.url.endsWith("/permissions")).body), { role: "reader", type: "anyone" });
+  assert.deepEqual(JSON.parse(calls.find(call => call.url.includes("/permissions?")).body), { role: "reader", type: "anyone" });
+});
+
+test("Google Drive refuses to upload before a folder is chosen", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid }, folders: {} });
+  const { calls, fetch } = recorder(() => assert.fail("nothing may be requested"));
+  await assert.rejects(createCloudStorage({ chrome, fetch }).upload("gdrive", new Blob(["abc"]), "Demo.webm"),
+    error => error.code === "folderRequired" && /Google Drive/.test(error.message));
+  assert.equal(calls.length, 0);
+});
+
+for (const [label, reply] of [["deleted", () => json({}, 404)], ["trashed", () => json({ id: "folder1", name: "OwnScreen", mimeType: "application/vnd.google-apps.folder", trashed: true })]]) {
+  test(`a ${label} Google Drive folder is forgotten and the upload asks again instead of saving elsewhere`, async () => {
+    const { chrome, store } = fakeChrome({ tokens: { gdrive: valid } });
+    const { calls, fetch } = recorder(url => url.includes("/files/folder1?") ? reply() : assert.fail(`Unexpected request ${url}`));
+    await assert.rejects(createCloudStorage({ chrome, fetch }).upload("gdrive", new Blob(["abc"]), "Demo.webm"),
+      error => error.code === "folderMissing" && /OwnScreen/.test(error.message));
+    assert.equal(store.cloudFolders.gdrive, undefined);
+    assert.equal(calls.length, 1, "nothing is uploaded and no replacement folder is created");
+  });
+}
+
+test("the suggested Google Drive folder is created once in My Drive and reused afterwards", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid }, folders: {} });
+  let created = false;
+  const { calls, fetch } = recorder((url, options) => {
+    if (url.includes("/files?q=")) {
+      assert.match(decodeURIComponent(url), /name='OwnScreen' and mimeType='application\/vnd\.google-apps\.folder' and 'root' in parents and trashed=false/);
+      return json({ files: created ? [{ id: "own", name: "OwnScreen" }] : [] });
+    }
+    created = true;
+    assert.deepEqual(JSON.parse(options.body), { name: "OwnScreen", mimeType: "application/vnd.google-apps.folder", parents: ["root"] });
+    return json({ id: "own", name: "OwnScreen" });
+  });
+  const cloud = createCloudStorage({ chrome, fetch });
+  assert.deepEqual(await cloud.createFolder("gdrive", undefined, "OwnScreen"), { id: "own", name: "OwnScreen", path: "OwnScreen" });
+  assert.deepEqual(await cloud.createFolder("gdrive", undefined, "OwnScreen"), { id: "own", name: "OwnScreen", path: "OwnScreen" });
+  assert.equal(calls.filter(call => call.method === "POST").length, 1);
+});
+
+test("choosing a Google Drive folder accepts only folders that are not in the trash", async () => {
+  const { chrome, store } = fakeChrome({ tokens: { gdrive: valid }, folders: {} });
+  const folder = "application/vnd.google-apps.folder";
+  const { fetch } = recorder(url => {
+    if (url.includes("/files/file1?")) return json({ id: "file1", name: "clip.webm", mimeType: "video/webm", trashed: false });
+    if (url.includes("/files/old?")) return json({ id: "old", name: "Alt", mimeType: folder, trashed: true });
+    return json({ id: "kunden", name: "Kunden", mimeType: folder, trashed: false });
+  });
+  const cloud = createCloudStorage({ chrome, fetch });
+  await assert.rejects(cloud.setFolder("gdrive", "file1"), /kein Ordner/);
+  await assert.rejects(cloud.setFolder("gdrive", "old"), /Papierkorb/);
+  assert.deepEqual(await cloud.setFolder("gdrive", "kunden"), { id: "kunden", name: "Kunden", path: "Kunden" });
+  assert.deepEqual(store.cloudFolders.gdrive, { id: "kunden", name: "Kunden", path: "Kunden" });
+});
+
+test("Google Drive works in shared drives: every file request allows them", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const folder = "application/vnd.google-apps.folder";
+  const { calls, fetch } = recorder(url => {
+    if (url.includes("uploadType=resumable")) return new Response(null, { status: 200, headers: { Location: "https://upload.google/session" } });
+    if (url.includes("/files?q=")) return json({ files: [] });
+    if (url.includes("/files?")) return json({ id: "team-own", name: "OwnScreen" });
+    if (url.includes("/files/folder1?") || url.includes("/files/team?")) return json({ id: "team", name: "Team", mimeType: folder, trashed: false });
+    if (url.includes("/files/generateIds?")) return json({ ids: ["file1"] });
+    if (url === "https://upload.google/session") return json({ id: "file1", webViewLink: "https://drive.google.com/file/d/file1/view", name: "Demo.webm" });
+    if (url.includes("/permissions?")) return json({ id: "perm" });
+    return json({ id: "file1", trashed: false, webViewLink: "https://drive.google.com/file/d/file1/view" });
+  });
+  const cloud = createCloudStorage({ chrome, fetch });
+  await cloud.setFolder("gdrive", "team");
+  await cloud.createFolder("gdrive", "team", "OwnScreen");
+  await cloud.upload("gdrive", new Blob(["abc"], { type: "video/webm" }), "Demo.webm");
+  await cloud.createLink("gdrive", "file1", "anyone");
+  await cloud.itemExists("gdrive", "file1");
+  // generateIds has no such option; the upload session URL comes from Google.
+  const fileRequests = calls.filter(call => /googleapis\.com\/(?:upload\/)?drive\/v3\/files(?!\/generateIds)/.test(call.url));
+  assert.ok(fileRequests.length >= 7);
+  for (const call of fileRequests) assert.equal(new URL(call.url).searchParams.get("supportsAllDrives"), "true", call.url);
+  const search = new URL(calls.find(call => call.url.includes("/files?q=")).url).searchParams;
+  assert.equal(search.get("includeItemsFromAllDrives"), "true");
+  assert.equal(search.get("corpora"), "allDrives");
+});
+
+test("a Google Drive folder the user may not add files to is refused and the old folder kept", async () => {
+  const { chrome, store } = fakeChrome({ tokens: { gdrive: valid } });
+  const { calls, fetch } = recorder(() => json({ id: "readonly", name: "Nur lesen", mimeType: "application/vnd.google-apps.folder", trashed: false, capabilities: { canAddChildren: false } }));
+  await assert.rejects(createCloudStorage({ chrome, fetch }).setFolder("gdrive", "readonly"), /darfst/);
+  assert.match(decodeURIComponent(calls[0].url), /capabilities\(canAddChildren\)/);
+  assert.deepEqual(store.cloudFolders.gdrive, CHOSEN);
+});
+
+const PICKER = "https://pages.example/drive-folder.html";
+test("Google's folder picker opens on the hosted page and the picked folder is stored", async () => {
+  let opened;
+  const { chrome, store } = fakeChrome({ tokens: { gdrive: valid }, folders: {}, authReply: request => {
+    opened = request;
+    const sent = new URLSearchParams(request.hash.slice(1));
+    return `${sent.get("redirect_uri")}#folder=kunden&state=${sent.get("state")}`;
+  } });
+  const { fetch } = recorder(() => json({ id: "kunden", name: "Kunden", mimeType: "application/vnd.google-apps.folder", trashed: false }));
+  const folder = await createCloudStorage({ chrome, fetch, folderPickerUrl: PICKER }).pickFolder("gdrive");
+  assert.deepEqual(folder, { id: "kunden", name: "Kunden", path: "Kunden" });
+  assert.equal(opened.origin + opened.pathname, PICKER);
+  assert.equal(opened.search, "", "the token never goes to the server, only into the page fragment");
+  const sent = new URLSearchParams(opened.hash.slice(1));
+  assert.equal(sent.get("access_token"), "token");
+  assert.equal(sent.get("redirect_uri"), REDIRECT + "gdrive-folder");
+  // Older builds cannot save into shared drives, so only this build asks for that tab.
+  assert.equal(sent.get("drives"), "1");
+  assert.deepEqual(store.cloudFolders.gdrive, folder);
+});
+
+test("a cancelled or forged folder pick keeps the current Google Drive folder", async () => {
+  for (const authReply of [
+    () => { throw new Error("The user did not approve access."); },
+    request => `${new URLSearchParams(request.hash.slice(1)).get("redirect_uri")}#folder=evil&state=wrong`,
+  ]) {
+    const { chrome, store } = fakeChrome({ tokens: { gdrive: valid }, authReply });
+    const { calls, fetch } = recorder(() => assert.fail("nothing may be requested"));
+    const result = createCloudStorage({ chrome, fetch, folderPickerUrl: PICKER }).pickFolder("gdrive");
+    if (authReply.length) await assert.rejects(result, /bestätigt/); else assert.equal(await result, null);
+    assert.deepEqual(store.cloudFolders.gdrive, CHOSEN);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test("without a hosted picker page, Google Drive offers only the suggested folder", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const cloud = createCloudStorage({ chrome, fetch: recorder(() => json({})).fetch, folderPickerUrl: "" });
+  await assert.rejects(cloud.pickFolder("gdrive"), /nicht eingerichtet/);
+  assert.equal((await cloud.status()).gdrive.folderPicker, false);
+  const withPage = createCloudStorage({ chrome, fetch: recorder(() => json({})).fetch, folderPickerUrl: PICKER });
+  assert.equal((await withPage.status()).gdrive.folderPicker, true);
+});
+
+function uploadFixture(provider, handleSession, { storedFile } = {}) {
+  const { chrome } = fakeChrome({ tokens: { [provider]: valid } });
+  let sessionCount = 0;
+  const { calls, fetch } = recorder((url, options) => {
+    if (url.startsWith("https://upload.example/")) return handleSession(options, Number(url.split("/").at(-1)));
+    if (url.includes("/files/folder1?")) return json({ id: "folder1", name: "OwnScreen", mimeType: "application/vnd.google-apps.folder", trashed: false });
+    if (url.includes("/files/generateIds?")) return json({ ids: ["file1"] });
+    if (url.includes("/createUploadSession")) return json({ uploadUrl: `https://upload.example/${++sessionCount}` });
+    if (url.includes("uploadType=resumable")) {
+      return new Response(null, { headers: { Location: `https://upload.example/${++sessionCount}` } });
+    }
+    if (url.includes("?$select=") || url.includes("/files/file1?")) {
+      const item = storedFile?.(url);
+      return item ? json(item) : json({}, 404);
+    }
+    assert.fail(`Unexpected request ${url}`);
+  });
+  const delays = [];
+  const cloud = createCloudStorage({ chrome, fetch, waitForRetry: async delay => { delays.push(delay); } });
+  return { cloud, calls, delays };
+}
+const resumeIncomplete = range => new Response(null, { status: 308, headers: range ? { Range: range } : {} });
+const rangeOf = call => call.headers["Content-Range"];
+
+test("OneDrive probes after a disconnect and skips the acknowledged fragment", async () => {
+  const size = CHUNK_BYTES + 7;
+  let sent = 0;
+  const { cloud, calls, delays } = uploadFixture("onedrive", options => {
+    if (options.method === "GET") return json({ nextExpectedRanges: [`${CHUNK_BYTES}-`] });
+    if (++sent === 1) throw new TypeError("Network connection closed after sending");
+    return json({ id: "file1" }, 201);
+  });
+  assert.equal((await cloud.upload("onedrive", new Blob([new Uint8Array(size)]), "Demo.webm")).itemId, "file1");
+  const sessionCalls = calls.filter(call => call.url.startsWith("https://upload.example/"));
+  assert.deepEqual(sessionCalls.map(call => [call.method, rangeOf(call)]), [
+    ["PUT", `bytes 0-${CHUNK_BYTES - 1}/${size}`], ["GET", undefined], ["PUT", `bytes ${CHUNK_BYTES}-${size - 1}/${size}`],
+  ]);
+  assert.ok(sessionCalls.every(call => !call.headers.Authorization));
+  assert.deepEqual(delays, [1000]);
+});
+
+for (const [provider, minChunk] of [["onedrive", 320 * 1024], ["gdrive", 256 * 1024]]) {
+  test(`${provider} probes and uses smaller aligned fragments when a request times out`, async () => {
+    const size = minChunk + 7;
+    const { cloud, calls } = uploadFixture(provider, options => {
+      assert.ok(options.signal instanceof AbortSignal);
+      if (options.method === "GET") return json({ nextExpectedRanges: ["0-"] });
+      switch (rangeOf(options)) {
+        case `bytes 0-${size - 1}/${size}`: throw new DOMException("Upload timed out", "TimeoutError");
+        case `bytes */${size}`: return resumeIncomplete();
+        case `bytes 0-${minChunk - 1}/${size}`:
+          return provider === "gdrive" ? resumeIncomplete(`bytes=0-${minChunk - 1}`) : json({ nextExpectedRanges: [`${minChunk}-`] }, 202);
+        case `bytes ${minChunk}-${size - 1}/${size}`: return json({ id: "file1" }, 201);
+        default: assert.fail("Unexpected upload fragment");
+      }
+    });
+    assert.equal((await cloud.upload(provider, new Blob([new Uint8Array(size)]), "Demo.webm")).itemId, "file1");
+    assert.deepEqual(calls.filter(call => call.body instanceof Blob).map(call => call.body.size), [size, minChunk, 7]);
+  });
+}
+
+test("Google Drive resumes at the last byte Google confirms after a throttled chunk", async () => {
+  const partial = 256 * 1024;
+  const size = CHUNK_BYTES + partial + 7;
+  const { cloud, calls, delays } = uploadFixture("gdrive", options => {
+    switch (rangeOf(options)) {
+      case `bytes 0-${CHUNK_BYTES - 1}/${size}`:
+        return json({ error: { errors: [{ reason: "rateLimitExceeded" }] } }, 403, { "Retry-After": "2" });
+      case `bytes */${size}`: return resumeIncomplete(`bytes=0-${partial - 1}`);
+      case `bytes ${partial}-${CHUNK_BYTES + partial - 1}/${size}`: return resumeIncomplete(`bytes=0-${CHUNK_BYTES + partial - 1}`);
+      case `bytes ${CHUNK_BYTES + partial}-${size - 1}/${size}`: return json({ id: "file1" }, 201);
+      default: assert.fail("Unexpected upload fragment");
+    }
+  });
+  assert.equal((await cloud.upload("gdrive", new Blob([new Uint8Array(size)]), "Demo.webm")).itemId, "file1");
+  assert.equal(calls.filter(call => call.method === "PUT").length, 4);
+  assert.deepEqual(delays, [2000]);
+});
+
+test("Google Drive retries a fragment when a status probe confirms that it never arrived", async () => {
+  let requests = 0;
+  const { cloud, calls } = uploadFixture("gdrive", () => {
+    if (++requests === 1) return json({}, 503);
+    if (requests === 2) return resumeIncomplete();
+    return json({ id: "file1" });
+  });
+  assert.equal((await cloud.upload("gdrive", new Blob(["xyz"]), "Demo.webm")).itemId, "file1");
+  assert.deepEqual(calls.filter(call => call.method === "PUT").map(rangeOf), ["bytes 0-2/3", "bytes */3", "bytes 0-2/3"]);
+});
+
+test("Google Drive restarts one genuinely expired session using the same file ID", async () => {
+  const size = CHUNK_BYTES + 3;
+  const { cloud, calls } = uploadFixture("gdrive", (options, session) => {
+    if (session === 1) return json({}, 404);
+    if (rangeOf(options).startsWith("bytes 0-")) return resumeIncomplete(`bytes=0-${CHUNK_BYTES - 1}`);
+    return json({ id: "file1" }, 201);
+  });
+  assert.equal((await cloud.upload("gdrive", new Blob([new Uint8Array(size)]), "Demo.webm")).itemId, "file1");
+  const sessions = calls.filter(call => call.url.includes("uploadType=resumable"));
+  assert.deepEqual(sessions.map(call => JSON.parse(call.body).id), ["file1", "file1"]);
+  assert.equal(calls.filter(call => call.url.includes("/files/generateIds?")).length, 1);
+});
+
+for (const provider of ["onedrive", "gdrive"]) {
+  test(`${provider} finds a committed file when the final upload response was lost and the session is gone`, async () => {
+    let committed = false;
+    const { cloud, calls } = uploadFixture(provider, options => {
+      if (options.method === "GET" || rangeOf(options) === "bytes */3") return json({}, 404);
+      committed = true;
+      throw new TypeError("Final response lost after server committed the file");
+    }, { storedFile: () => committed ? { id: "file1", size: 3, ...(provider === "onedrive" ? { cTag: "c-7" } : { headRevisionId: "r-7" }) } : null });
+    const item = await cloud.upload(provider, new Blob(["xyz"]), "Demo.webm");
+    // The receipt is what auto-delete later checks: same item, same revision, chosen folder.
+    assert.equal(item.itemId, "file1");
+    assert.equal(item.revision, provider === "onedrive" ? "c-7" : "r-7");
+    assert.equal(item.folderId, "folder1");
+    const lookup = calls.find(call => call.url.includes("?$select=") || call.url.includes("/files/file1?"));
+    assert.match(decodeURIComponent(lookup.url), provider === "onedrive" ? /\/me\/drive\/items\/folder1:\/Demo \(.+\)\.webm\?\$select=.*cTag/ : /fields=.*headRevisionId/);
+    assert.equal(calls.filter(call => call.url.includes("createUploadSession") || call.url.includes("uploadType=resumable")).length, 1);
+    assert.equal(calls.filter(call => call.body instanceof Blob).length, 1);
+  });
+}
+
+test("OneDrive tracks recordings with the same display name and size independently", async () => {
+  const { cloud, calls } = uploadFixture("onedrive", (options, session) => {
+    if (session === 1) return json({ id: "other-file" }, 201);
+    if (options.method === "GET") return json({}, 404);
+    throw new TypeError("Final response lost");
+  }, { storedFile: url => {
+    const sessions = calls.filter(call => call.url.endsWith(":/createUploadSession"));
+    assert.equal(sessions.length, 2);
+    const currentTarget = sessions[1].url.split(":/createUploadSession")[0];
+    assert.notEqual(sessions[1].url, sessions[0].url);
+    return url.startsWith(`${currentTarget}?`) ? { id: "right-file", size: 3 } : { id: "other-file", size: 3 };
+  } });
+  assert.equal((await cloud.upload("onedrive", new Blob(["abc"]), "Demo.webm")).itemId, "other-file");
+  assert.equal((await cloud.upload("onedrive", new Blob(["xyz"]), "Demo.webm")).itemId, "right-file");
+});
+
+test("an excessively long Retry-After on the probe preserves the ambiguous final result", async () => {
+  const { cloud, delays } = uploadFixture("gdrive", options => {
+    if (rangeOf(options) === "bytes */3") return json({}, 503, { "Retry-After": "120" });
+    throw new TypeError("Final response lost");
+  }, { storedFile: () => ({ id: "file1", size: 3 }) });
+  assert.equal((await cloud.upload("gdrive", new Blob(["xyz"]), "Demo.webm")).itemId, "file1");
+  assert.deepEqual(delays, [1000]);
+});
+
+test("Google Drive reads the completed item from a status probe after losing the final response", async () => {
+  const { cloud, calls } = uploadFixture("gdrive", options => {
+    if (rangeOf(options) === "bytes */3") return json({ id: "file1" }, 200);
+    throw new TypeError("Final response lost");
+  });
+  assert.equal((await cloud.upload("gdrive", new Blob(["xyz"]), "Demo.webm")).itemId, "file1");
+  assert.equal(calls.filter(call => call.body instanceof Blob).length, 1);
+  assert.ok(calls.every(call => !call.url.includes("/files/file1?")));
+});
+
+test("an inaccessible upload fails without retries", async () => {
+  const { cloud, calls, delays } = uploadFixture("gdrive", () => json({ error: { message: "Permission denied" } }, 403));
+  await assert.rejects(cloud.upload("gdrive", new Blob(["xyz"]), "Demo.webm"), /Permission denied/);
+  assert.equal(calls.filter(call => call.method === "PUT").length, 1);
+  assert.deepEqual(delays, []);
+});
+
+test("repeated connection failures exhaust bounded retries without starting new sessions", async () => {
+  const size = CHUNK_BYTES + 3;
+  const { cloud, calls, delays } = uploadFixture("onedrive", () => { throw new TypeError("Offline"); });
+  await assert.rejects(cloud.upload("onedrive", new Blob([new Uint8Array(size)]), "Demo.webm"), /Upload wurde unterbrochen/);
+  assert.equal(calls.filter(call => call.url.includes("createUploadSession")).length, 1);
+  assert.equal(calls.filter(call => call.method === "PUT").length, 1);
+  assert.deepEqual(delays, [1000, 2000, 4000, 8000]);
 });
 
 test("Google organization links need a Workspace domain", async () => {
@@ -104,19 +520,41 @@ test("Google organization links need a Workspace domain", async () => {
   await assert.rejects(personal.createLink("gdrive", "file1", "organization"), /Google-Workspace/);
   const { calls, fetch } = recorder(url => url.includes("/about") ? json({ user: { emailAddress: "me@firma.de" } }) : json({ webViewLink: "https://drive.google.com/x" }));
   await createCloudStorage({ chrome, fetch }).createLink("gdrive", "file1", "organization");
-  assert.deepEqual(JSON.parse(calls.find(call => call.url.endsWith("/permissions")).body), { role: "reader", type: "domain", domain: "firma.de" });
+  assert.deepEqual(JSON.parse(calls.find(call => call.url.includes("/permissions?")).body), { role: "reader", type: "domain", domain: "firma.de" });
 });
 
-test("a provider without a client ID explains where to set it up and nothing is requested", async () => {
-  const { chrome, authRequests } = fakeChrome({ clientIds: {} });
+test("a provider without a client ID says this version is not set up and nothing is requested", async () => {
+  const { chrome, authRequests } = fakeChrome({ clientIds: {}, folders: {} });
   const { calls, fetch } = recorder(() => json({}));
-  await assert.rejects(createCloudStorage({ chrome, fetch }).connect("gdrive"), /Einstellungen/);
+  await assert.rejects(createCloudStorage({ chrome, fetch }).connect("gdrive"), /in dieser Version noch nicht eingerichtet/);
   assert.equal(authRequests.length + calls.length, 0);
   const status = await createCloudStorage({ chrome, fetch }).status();
-  assert.deepEqual(status.gdrive, { name: "Google Drive", configured: false, connected: false, redirectUri: REDIRECT + "gdrive" });
+  assert.deepEqual(status.gdrive, { name: "Google Drive", configured: false, connected: false, redirectUri: REDIRECT + "gdrive", folder: null, folderPicker: false });
 });
 
 test("a forged sign-in response with the wrong state is rejected", async () => {
   const { chrome } = fakeChrome({ authReply: request => `${request.searchParams.get("redirect_uri")}#access_token=evil&state=wrong` });
   await assert.rejects(createCloudStorage({ chrome, fetch: recorder(() => json({})).fetch }).connect("gdrive"), /bestätigt/);
+});
+
+test("a saved OneDrive file is checked before reuse and a deleted one counts as gone", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => url.includes("/items/gone") ? json({ error: { message: "Item not found" } }, 404) : json({ id: "kept" }));
+  const cloud = createCloudStorage({ chrome, fetch });
+  assert.equal(await cloud.itemExists("onedrive", "kept"), true);
+  assert.equal(await cloud.itemExists("onedrive", "gone"), false);
+  assert.match(calls[0].url, /^https:\/\/graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/kept\b/);
+  assert.equal(calls[0].headers.Authorization, "Bearer token");
+  assert.ok(calls.every(call => !call.method || call.method === "GET"));
+});
+
+test("a Google Drive file in the trash counts as gone, and other failures are reported", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { fetch } = recorder(url => url.includes("/files/trashed") ? json({ id: "trashed", trashed: true })
+    : url.includes("/files/deleted") ? json({}, 404) : url.includes("/files/broken") ? json({ error: { message: "Backend Error" } }, 500) : json({ id: "kept", trashed: false }));
+  const cloud = createCloudStorage({ chrome, fetch });
+  assert.equal(await cloud.itemExists("gdrive", "kept"), true);
+  assert.equal(await cloud.itemExists("gdrive", "trashed"), false);
+  assert.equal(await cloud.itemExists("gdrive", "deleted"), false);
+  await assert.rejects(cloud.itemExists("gdrive", "broken"), /Backend Error/);
 });

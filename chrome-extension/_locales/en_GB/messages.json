@@ -1,0 +1,30 @@
+{
+  "description": {
+    "message": "Free alpha screen recorder and screenshot tool. Save locally or try experimental OneDrive and Google Drive uploads."
+  },
+  "pause_resume": {
+    "message": "Pause or resume recording"
+  },
+  "stop_recording": {
+    "message": "Stop and save recording"
+  },
+  "show_controls": {
+    "message": "Pause safely and show recording controls"
+  },
+  "capture_visible": {
+    "message": "Capture the visible part of the page"
+  },
+  "capture_fullpage": {
+    "message": "Capture the entire page"
+  },
+  "capture_region": {
+    "message": "Capture an area of the page"
+  },
+  "start_recording": {
+    "message": "Start recording with the last settings"
+  },
+  "app_name": {
+    "message": "OwnScreen – Free Screen Recorder & Screenshot Tool – Alpha",
+    "description": "Store and extension name"
+  }
+}

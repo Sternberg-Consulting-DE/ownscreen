@@ -1,0 +1,47 @@
+Versión alfa para pruebas. Las conexiones a OneDrive y Google Drive son experimentales y pueden fallar.
+
+OwnScreen es una extensión de Chrome 100 % gratuita y de código abierto para grabar la pantalla y hacer capturas. Graba toda la pantalla, una ventana o una pestaña con micrófono, audio del sistema y cámara web, y guarda el vídeo en tu ordenador.
+
+La grabación local funciona sin cuenta. Sin marca de agua. Sin límite de tiempo. Sin anuncios. Tus grabaciones son tuyas.
+
+★ GRABACIÓN DE PANTALLA
+• Graba toda la pantalla, una ventana de aplicación o una pestaña de Chrome
+• Graba solo una zona seleccionada
+• Micrófono y audio del sistema o de la pestaña
+• Burbuja de cámara web sobre la pantalla o solo cámara
+• Barra flotante para pausar, reanudar y detener
+• Cuenta atrás, detención automática y atajos de teclado
+• Calidad hasta 4K, 24/30/60 fps
+• Guarda en MP4 o WebM: en local, en la carpeta que elijas o en la nube
+
+★ GUARDADO EXPERIMENTAL EN ONEDRIVE Y GOOGLE DRIVE
+• Conecta tu propio Microsoft OneDrive (personal o de empresa/centro educativo) o Google Drive
+• Los vídeos se suben directamente desde tu navegador a la carpeta que elijas en tu nube, sin pasar nunca por nuestros servidores
+• Crea un enlace compartido con un clic: cualquiera con el enlace o solo tu organización
+• Copia el enlace y pégalo en correo, Slack, Teams, Jira o un ticket
+
+★ CAPTURAS DE PANTALLA
+• Captura la parte visible, toda la página con desplazamiento, una zona o cualquier ventana/pantalla
+• Capturas con temporizador
+• Editor integrado: recortar, flechas, líneas, rectángulos, elipses, resaltador, texto y pasos numerados
+• Desenfoca, pixela o tapa información sensible
+• Reconocimiento de texto en capturas (OCR)
+• Copia al portapapeles, descarga en PNG, JPEG, WebP o imprime / guarda como PDF
+
+★ EDICIÓN DE VÍDEO
+• Recorta el inicio y el final de una grabación
+• Añade texto y resalta o tapa zonas
+• Exporta una copia editada sin modificar el original
+
+★ PRIVACIDAD Y CÓDIGO ABIERTO
+• 100 % código abierto (GPLv3), sin rastreo y sin anuncios
+• Las grabaciones permanecen en tu navegador, tu ordenador o tu propia nube
+• El inicio de sesión en la nube se realiza directamente en la página de Microsoft o Google; OwnScreen nunca ve tu contraseña
+• Asistente de IA opcional (OpenAI, Anthropic, OpenRouter u Ollama local) solo cuando haces clic y con tu propia clave
+
+Ideal para tutoriales, informes de errores, demos de producto, clases online, comentarios al equipo y soporte al cliente.
+
+Disponible en español, inglés, alemán y francés.
+
+Web y política de privacidad: https://sternberg-consulting.com/en/ownscreen/
+Código fuente, errores e ideas: «Feedback» en el menú o https://github.com/Sternberg-Consulting-DE/ownscreen/issues

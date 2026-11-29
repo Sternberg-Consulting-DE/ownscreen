@@ -6,9 +6,11 @@
   const host = document.createElement("div");
   host.setAttribute("data-sternberg-recording-overlay", "");
   host.setAttribute("aria-hidden", "true");
+  // One level below the on-page control bar (bar-host.js), so its buttons stay
+  // clickable while a drawing tool is active.
   for (const [property, value] of Object.entries({
     all: "initial", position: "fixed", inset: "0", width: "100%", height: "100%",
-    "z-index": "2147483647", "pointer-events": "none", contain: "strict", overflow: "hidden",
+    "z-index": "2147483646", "pointer-events": "none", contain: "strict", overflow: "hidden",
   })) host.style.setProperty(property, value, "important");
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -130,6 +132,7 @@
     if (mode === "none" || editableEvent(event)) return;
     if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation(); configure({ mode: "none" });
+      globalThis.__ownscreenBarHost?.annotationStopped?.();
     } else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z" && (draft || strokes.length)) {
       event.preventDefault(); event.stopPropagation(); undo();
     }

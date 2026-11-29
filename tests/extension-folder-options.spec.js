@@ -2,10 +2,10 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 const extension = new URL("../chrome-extension/", import.meta.url);
-async function openOptions(page) {
+async function openOptions(page, hash = "") {
   await page.route("**/folder-options/**", async route => {
     const name = new URL(route.request().url()).pathname.slice("/folder-options/".length);
-    const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png" }[name.split(".").pop()];
+    const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png", svg: "image/svg+xml" }[name.split(".").pop()];
     if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
     await route.fulfill({ contentType: type, body: await readFile(new URL(name, extension)) });
   });
@@ -26,12 +26,87 @@ async function openOptions(page) {
       return storage.getDirectoryHandle(window.folderToPick, { create: true });
     };
   });
-  await page.goto("/folder-options/options.html");
+  await page.goto("/folder-options/options.html" + hash);
   await expect(page.locator("#saveButton")).toBeEnabled();
 }
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "The Chrome extension persists File System Access handles.");
+});
+
+test("settings display Chrome usage and persist the video retention period, which defaults to 30 days", async ({ page }) => {
+  await openOptions(page);
+  await page.evaluate(() => {
+    navigator.storage.estimate = async () => ({ usage: 950_000_000, quota: 1_000_000_000 });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.locator("#browserStorageUsage")).toHaveText("Ca. 950 MB von 1 GB belegt");
+  await expect(page.locator("#browserStorageMeter")).toHaveJSProperty("value", 95);
+  await expect(page.locator("#browserStorageWarning")).toContainText("fast voll");
+  const retention = page.locator("#recordingRetentionDays");
+  await expect(retention).toHaveValue("30");
+  await expect(page.locator("#recordingRetentionDays + small")).toContainText("nur im Browser");
+  await retention.selectOption("0");
+  await page.locator("#saveButton").click();
+  await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.");
+  await page.reload();
+  await expect(retention).toHaveValue("0");
+  await page.locator("#resetButton").click();
+  await expect(retention).toHaveValue("30");
+  expect(await page.evaluate(async () => (await chrome.storage.local.get()).recordingRetentionDays)).toBe(30);
+});
+
+test("video retention is 30 days unless switched off explicitly", async ({ page }) => {
+  await openOptions(page);
+  const values = await page.evaluate(async () => {
+    const { normalizeRecordingRetention } = await import("/folder-options/capture-core.js");
+    return [undefined, null, "", 0, "0", 7, "90", 12].map(normalizeRecordingRetention);
+  });
+  expect(values).toEqual([30, 30, 30, 0, 0, 7, 90, 30]);
+});
+
+test("cleanup deletes only expired videos saved in the folder or online, never videos kept only in the browser", async ({ page }) => {
+  await openOptions(page);
+  const result = await page.evaluate(async () => {
+    const { ExtensionStore } = await import("/folder-options/capture-core.js");
+    const day = 86400000;
+    const old = Date.now() - 31 * day;
+    const recent = Date.now() - 15 * day;
+    const items = {
+      local: { saveDestination: "local" },
+      legacy: { kind: undefined },
+      cloudSaved: { saveDestination: "gdrive", cloud: { gdrive: { itemId: "saved" } } },
+      folderSaved: { saveDestination: "folder", folderSavedAt: old },
+      pendingCloud: { saveDestination: "onedrive" },
+      pendingFolder: { saveDestination: "folder" },
+      manualFolder: { saveDestination: "local", folderSavedAt: old },
+      manualCloud: { saveDestination: "local", cloud: { onedrive: { itemId: "uploaded" } } },
+      otherCloud: { saveDestination: "gdrive", cloud: { onedrive: { itemId: "uploaded" } } },
+      cloudWithoutReceipt: { saveDestination: "local", cloud: { gdrive: {} } },
+      companion: { saveDestination: "cloud" },
+      interrupted: { status: "interrupted" },
+      recording: { status: "recording" },
+      image: { kind: "image", mimeType: "image/png" },
+      openEditor: { saveDestination: "local" },
+      newVideo: { createdAt: recent },
+    };
+    const ids = {};
+    for (const [name, fields] of Object.entries(items)) {
+      const blob = new Blob(["stored media"], { type: fields.mimeType || "video/webm" });
+      const record = await ExtensionStore.putBlob({ kind: "video", name }, blob);
+      await ExtensionStore.update(record.id, { createdAt: old, ...fields });
+      ids[name] = record.id;
+    }
+    const removed = await ExtensionStore.removeExpiredVideos(Date.now() - 30 * day, id => id === ids.openEditor);
+    const remaining = (await ExtensionStore.list()).map(item => item.name).sort();
+    const payload = new TextDecoder().decode(await ExtensionStore.readRange(ids.pendingCloud, 0, 12));
+    const removedBytes = (await ExtensionStore.readRange(ids.folderSaved, 0, 12)).byteLength;
+    return { removed: Object.keys(ids).filter(name => removed.includes(ids[name])).sort(), remaining, payload, removedBytes };
+  });
+  expect(result.removed).toEqual(["folderSaved", "manualFolder"]);
+  expect(result.remaining).toEqual(["cloudSaved", "cloudWithoutReceipt", "companion", "image", "interrupted", "legacy", "local", "manualCloud", "newVideo", "openEditor", "otherCloud", "pendingCloud", "pendingFolder", "recording"]);
+  expect(result.payload).toEqual("stored media");
+  expect(result.removedBytes).toBe(0);
 });
 
 test("the extension switches all four interface languages and persists the choice", async ({ page }) => {
@@ -125,4 +200,98 @@ test("reopening the settings can reauthorize the saved folder directly from a cl
   await expect(grant).toBeHidden();
   await expect(page.locator("#recordingFolderStatus")).toHaveText("Schreibzugriff erlaubt.");
   expect(await page.evaluate(() => window.grantRequest)).toEqual({ mode: "readwrite", name: "Meeting-Videos", active: true });
+});
+
+test("the menu's Folder tile lands on a highlighted folder chooser and the chosen folder is labelled", async ({ page }) => {
+  await openOptions(page, "#recordingFolder");
+  await expect(page.locator("#recordingFolder")).toHaveClass(/highlight/);
+  await expect(page.locator("#chooseRecordingFolder")).toBeFocused();
+  await expect(page.locator("#recordingFolder")).toBeInViewport();
+  await expect(page.locator("#recordingFolderLabel")).toBeHidden();
+  await page.locator("#chooseRecordingFolder").click();
+  await expect(page.locator(".folder-current")).toHaveText("Aktueller Ordner: Meeting-Videos");
+  await expect(page.getByRole("heading", { name: "Videos", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Screenshots und Downloads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Speicher im Browser" })).toBeVisible();
+});
+
+test("the clipboard option is on by default and saved with the other screenshot preferences", async ({ page }) => {
+  await openOptions(page);
+  const box = page.getByRole("checkbox", { name: "Screenshots in die Zwischenablage kopieren" });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await page.locator("#saveButton").click();
+  await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.");
+  expect(await page.evaluate(async () => (await chrome.storage.local.get()).recorderPreferences.copyScreenshotToClipboard)).toBe(false);
+  await page.reload();
+  await expect(box).not.toBeChecked();
+  await page.locator("#resetButton").click();
+  await expect(box).toBeChecked();
+});
+
+test("every settings section has an icon and the browser storage section no longer mentions online storage", async ({ page }) => {
+  await openOptions(page);
+  const icons = await page.locator(".section-heading h2").evaluateAll(headings => headings.map(heading => {
+    const icon = heading.querySelector(".i[aria-hidden=true]");
+    return icon ? getComputedStyle(icon).getPropertyValue("--icon").includes("icons/") : false;
+  }));
+  expect(icons.length).toBeGreaterThan(5);
+  expect(icons.every(Boolean)).toBe(true);
+  await expect(page.locator("#browserStorageHeading + p")).toHaveText("Aufnahmen, die Chrome auf diesem Computer aufbewahrt.");
+});
+
+test("the folder card keeps its current folder, buttons and help text apart and shows only the folder name", async ({ page }) => {
+  await openOptions(page);
+  await page.locator("#chooseRecordingFolder").click();
+  await expect(page.locator("#recordingFolderName")).toHaveText("Meeting-Videos");
+  const gaps = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const current = box(".folder-current"), actions = box("#recordingFolder .folder-actions"), help = box("#recordingFolder > small");
+    return [actions.top - current.bottom, help.top - actions.bottom];
+  });
+  for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(14);
+});
+
+test("the new options texts are translated into all interface languages", async ({ page }) => {
+  await openOptions(page);
+  const translations = await page.evaluate(async () => {
+    const { translateText } = await import("/folder-options/i18n.js");
+    const texts = ["Screenshots in die Zwischenablage kopieren", "Aufnahmen, die Chrome auf diesem Computer aufbewahrt.",
+      document.querySelector("#recordingRetentionDays + small").textContent];
+    return texts.flatMap(text => ["en", "fr", "es"].map(language => translateText(text, language) !== text));
+  });
+  expect(translations.every(Boolean)).toBe(true);
+});
+
+
+test("meeting detection shows as on until the user switched it off", async ({ page }) => {
+  await openOptions(page);
+  await expect(page.locator("#meetingDetection")).toBeChecked();
+  await page.evaluate(() => localStorage.setItem("settings", JSON.stringify({ meetingDetection: false })));
+  await page.reload();
+  await expect(page.locator("#meetingDetection")).not.toBeChecked();
+});
+
+test("every header link has an icon, bugs get their own link and the developer app ID is gone", async ({ page }) => {
+  await openOptions(page);
+  const nav = page.locator(".page-header nav");
+  for (const name of ["KI-Assistent", "Tastenkürzel", "Fehler melden", "Feedback"]) {
+    const item = nav.getByRole(/Fehler|Feedback/.test(name) ? "link" : "button", { name, exact: true });
+    await expect(item).toBeVisible();
+    const icon = item.locator(".i[aria-hidden=true]");
+    const loaded = await icon.evaluate(async node => {
+      const url = getComputedStyle(node).getPropertyValue("--icon").match(/url\("?([^")]+)"?\)/)?.[1];
+      return Boolean(url) && (await fetch(new URL(url, location.href))).ok;
+    });
+    expect(loaded, name).toBe(true);
+  }
+  // Without a companion server the library button stays hidden despite its icon.
+  await expect(page.locator("#libraryButton")).toBeHidden();
+  const bug = new URL(await nav.getByRole("link", { name: "Fehler melden" }).getAttribute("href"));
+  expect(bug.searchParams.get("kind")).toBe("Something doesn't work (bug)");
+  const feedback = new URL(await nav.getByRole("link", { name: "Feedback", exact: true }).getAttribute("href"));
+  expect(feedback.searchParams.has("kind")).toBe(false);
+  const source = await readFile(new URL("options.js", extension), "utf8");
+  expect(source).not.toContain("App-ID verwenden");
+  expect(source).not.toContain("CLOUD_SET_CLIENT");
 });

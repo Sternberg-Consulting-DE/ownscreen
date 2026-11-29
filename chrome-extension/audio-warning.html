@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de" data-theme-preference="system">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OwnScreen · Ton fehlt</title>
+  <link rel="icon" type="image/png" href="icons/recorder-32.png">
+  <link rel="stylesheet" href="audio-warning.css"><script type="module" src="audio-warning.js"></script>
+</head>
+<body>
+  <main role="alertdialog" aria-labelledby="warningTitle" aria-describedby="warningText">
+    <div class="mark" aria-hidden="true"><img src="icons/volume-2.svg" alt=""></div>
+    <h1 id="warningTitle">Achtung: Der Ton der anderen fehlt</h1>
+    <p id="warningText"></p>
+    <p id="warningReason" class="reason" hidden>Ohne den Ton der Quelle fehlt in der Aufnahme alles, was am Computer zu hören ist. Bei Besprechungen sind dann die anderen Teilnehmer nicht zu hören, bei abgespielten Videos fehlt deren Ton.</p>
+    <ol id="warningSteps"></ol>
+    <label id="dontShowAgainRow" class="dont-show" hidden><input id="dontShowAgain" type="checkbox"><span>Nicht mehr anzeigen</span></label>
+    <button id="retryButton" class="primary" type="button">Quelle neu wählen</button>
+    <button id="continueButton" class="danger" type="button">Trotzdem ohne diesen Ton aufnehmen</button>
+    <button id="cancelButton" class="quiet" type="button">Abbrechen</button>
+  </main>
+</body>
+</html>

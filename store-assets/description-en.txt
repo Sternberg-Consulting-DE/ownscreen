@@ -1,0 +1,47 @@
+Alpha version for early testing. OneDrive and Google Drive connections are experimental and may fail.
+
+OwnScreen is a 100% free, open-source screen recorder and screenshot tool for Chrome. Record your screen, a window or a browser tab with microphone, system sound and webcam, then save the video on your computer.
+
+Local recording works without an account. No watermark. No time limit. No ads. Your recordings stay yours.
+
+★ SCREEN RECORDING
+• Record the entire screen, a single app window or a Chrome tab
+• Record only a selected area (region recording)
+• Microphone and system / tab audio
+• Webcam bubble on top of your screen recording, or camera only
+• Floating control bar to pause, resume and stop
+• Countdown, auto stop timer and keyboard shortcuts
+• Quality up to 4K, 24/30/60 fps
+• Save as MP4 or WebM – locally, in a folder of your choice, or in the cloud
+
+★ EXPERIMENTAL ONEDRIVE AND GOOGLE DRIVE SAVING
+• Connect your own Microsoft OneDrive (personal or work/school) or Google Drive
+• Videos upload directly from your browser into the folder you choose in your drive – they never pass through our servers
+• Create a share link with one click and choose who can open it: anyone with the link, or only people in your organization
+• Copy the link and paste it into email, Slack, Teams, Jira or a ticket
+
+★ SCREENSHOTS
+• Capture the visible part of a page, the full scrolling page, a selected region or any window / screen
+• Delayed screenshots
+• Built-in image editor: crop, arrows, lines, rectangles, ellipses, highlighter, text, numbered steps
+• Blur, pixelate or redact sensitive information
+• Recognize text in screenshots (OCR)
+• Copy to clipboard, download as PNG, JPEG, WebP or print / save as PDF
+
+★ VIDEO EDITING
+• Trim the start and end of a recording
+• Add text overlays and highlight or black out areas
+• Export an edited copy – the original stays untouched
+
+★ PRIVACY FIRST & OPEN SOURCE
+• 100% open source (GPLv3) – no tracking, no ads
+• Recordings are stored in your browser, on your computer or in your own cloud drive – you decide
+• Cloud sign-in happens on Microsoft’s or Google’s own page; OwnScreen never sees your password
+• Optional AI assistant (OpenAI, Anthropic, OpenRouter or a local Ollama) only runs when you click it and uses your own key
+
+Perfect for tutorials, bug reports, product demos, online lessons, feedback for colleagues, customer support and onboarding videos – a free alternative to paid screen recording tools.
+
+Available in English, German, French and Spanish.
+
+Homepage & privacy policy: https://sternberg-consulting.com/en/ownscreen/
+Source code, bugs and ideas: use “Feedback” in the menu or https://github.com/Sternberg-Consulting-DE/ownscreen/issues

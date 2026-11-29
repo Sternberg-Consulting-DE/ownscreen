@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Record your screen or a selected area, capture screenshots, and edit and save your files locally."
+    "message": "Free alpha screen recorder and screenshot tool. Save locally or try experimental OneDrive and Google Drive uploads."
   },
   "pause_resume": {
     "message": "Pause or resume recording"
@@ -22,5 +22,9 @@
   },
   "start_recording": {
     "message": "Start recording with the last settings"
+  },
+  "app_name": {
+    "message": "OwnScreen – Free Screen Recorder & Screenshot Tool – Alpha",
+    "description": "Store and extension name"
   }
 }

@@ -1,13 +1,67 @@
-:root{color-scheme:light;font:12px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:transparent;--solid:#f2f2ed;--glass:rgba(245,245,239,.52);--rim:rgba(255,255,255,.82);--text:#26343b;--muted:#68767e;--hover:#ffffff80;--line:#52616b20}
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;min-width:280px;background:transparent}button,select{font:inherit}button{cursor:pointer;border:0;transition:background .15s,opacity .15s}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,select:focus-visible{outline:2px solid #548fff;outline-offset:2px}img{display:block}.floating-bar{padding:6px}.transport,.details{background:var(--glass);backdrop-filter:blur(3.4px) saturate(1.12);-webkit-backdrop-filter:blur(3.4px) saturate(1.12);box-shadow:inset 0 0 0 .5px var(--rim),0 5px 16px #10171b12}
-.transport{display:flex;align-items:center;gap:5px;height:56px;padding:8px 10px;border-radius:999px}.timer{font-size:17px;letter-spacing:-.45px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;min-width:56px;margin-right:auto;white-space:nowrap}.timer:before{content:"";display:inline-block;width:5px;height:5px;margin-right:7px;border-radius:50%;background:#e8475d;vertical-align:3px}.transport-button{width:37px;height:37px;display:grid;place-items:center;border-radius:50%;background:transparent;color:var(--text);position:relative;flex:0 0 auto}.transport-button img{width:19px;height:19px}.transport-button:hover:enabled,.quiet-button:hover:enabled{background:var(--hover)}.transport-button.primary{background:#ffffff70}.transport-button.stop{background:#e7516720}.transport-button.stop img{filter:invert(36%) sepia(69%) saturate(1120%) hue-rotate(315deg) brightness(96%) contrast(88%)}.transport-button.device[aria-pressed=false] img{opacity:.55}.transport-button.device[aria-pressed=false]:after{content:"";position:absolute;width:23px;height:1.5px;transform:rotate(-45deg);background:#c96170}.settings[aria-expanded=true]{background:#548fff24}.settings img{width:17px;height:17px;transition:transform .15s}.settings[aria-expanded=true] img{transform:rotate(180deg)}.device-mark,.divider{display:none}
-.details{border-radius:20px;padding:13px 14px;margin-top:7px;max-height:390px;overflow:auto;overscroll-behavior:contain}.bar-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px;margin-bottom:11px}.heading-tools{display:flex;gap:4px}.quiet-button{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:transparent;flex:0 0 auto}.quiet-button img{width:15px;height:15px}.quiet-button:not(.pin-button) img{transform:rotate(90deg)}.pin-button[aria-pressed=true]{background:#548fff24}.details dl{margin:8px 0 0}.details dl>div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:10px;line-height:1.4}.details dt{color:var(--muted)}.details dd{margin:0;font-weight:500;text-align:right;max-width:205px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.device-field{display:flex;flex-direction:column;gap:6px;margin:0 0 8px;font-size:10px;color:var(--muted)}.device-field select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:9px;background:#ffffff70;color:var(--text);padding:6px 9px}.source-audio-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}.source-audio-row>span{display:flex;flex-direction:column;gap:3px;font-size:11px}.source-audio-row small{font-size:9px;line-height:1.45;color:var(--muted)}.bar-hint{margin:9px 0 0;color:var(--muted);font-size:9px;line-height:1.5}.message{margin:7px 0 0;border-radius:12px;background:#edf2f5;padding:8px 10px;color:#596b78;font-size:10px;line-height:1.5;overflow-wrap:anywhere}.message.error{background:#fff0f2;color:#9e3749}.menu-button{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:9px 10px;border-radius:10px;background:#ffffff70;color:var(--text);font-size:11px}.menu-button img{width:14px;height:14px;opacity:.7}body[data-status=paused] .timer:before{background:#d9a450}
-:root{--control-bg:#ffffff70;--icon-filter:none;--notice-bg:#edf2f5;--notice-text:#596b78;--error-bg:#fff0f2;--error-text:#9e3749}
-:root[data-theme=dark]{color-scheme:dark;--solid:#242c30;--glass:rgba(19,27,32,.28);--rim:#ffffff73;--text:#f2f5f5;--muted:#c3cbd0;--hover:#ffffff18;--line:#ffffff20;--control-bg:#ffffff12;--icon-filter:brightness(0) invert(1);--notice-bg:#29353d;--notice-text:#d4e0e7;--error-bg:#63353f;--error-text:#ffe2e8}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--solid:#242c30;--glass:rgba(19,27,32,.28);--rim:#ffffff73;--text:#f2f5f5;--muted:#c3cbd0;--hover:#ffffff18;--line:#ffffff20;--control-bg:#ffffff12;--icon-filter:brightness(0) invert(1);--notice-bg:#29353d;--notice-text:#d4e0e7;--error-bg:#63353f;--error-text:#ffe2e8}}
-.transport-button:not(.stop) img,.quiet-button img,.menu-button img{filter:var(--icon-filter)}.transport-button.primary,.device-field select,.menu-button{background:var(--control-bg)}.message{background:var(--notice-bg);color:var(--notice-text)}.message.error{background:var(--error-bg);color:var(--error-text)}
-@media(prefers-reduced-transparency:reduce){.transport,.details{background:var(--solid);backdrop-filter:none;-webkit-backdrop-filter:none}}@media(forced-colors:active){.transport,.details{background:Canvas;color:CanvasText;border:1px solid CanvasText;box-shadow:none}}
+/* The on-page control bar: a dark pill that reads on light and dark pages alike.
+   Messages above it follow the menu theme (light or dark). */
+:root{color-scheme:light;font:13px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:transparent;
+  --pill:#1f2329;--pill-text:#e8ebf1;--pill-icon:#c9cfda;--pill-hover:#2c313a;--pill-on:#3a4252;--pill-line:#3a404b;--pill-muted:#7d8594;
+  --accent-bg:#3d6beb;--rec-bg:#d42c41;--rec-dot:#ff5468;--off:#ff8090;
+  --text:#1f2430;
+  --notice-bg:#edf2ff;--notice-text:#1f2430;--error-bg:#fdeef0;--error-text:#9b2335;--shadow:0 8px 24px rgba(0,0,0,.28);color:var(--text)}
+:root[data-theme=dark]{color-scheme:dark;--text:#e8ebf1;--notice-bg:#232f4d;--notice-text:#e8ebf1;--error-bg:#3a1f25;--error-text:#ffc1ca}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--text:#e8ebf1;--notice-bg:#232f4d;--notice-text:#e8ebf1;--error-bg:#3a1f25;--error-text:#ffc1ca}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:transparent;width:max-content}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;border:0;padding:0}button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:2px solid #8fb0ff;outline-offset:2px}
+.i{display:inline-block;flex:0 0 auto;width:20px;height:20px;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat;pointer-events:none}
+.i16{width:16px;height:16px}.i18{width:18px;height:18px}
 
-.device-field input[type=number]{width:100%;min-height:32px;border:1px solid var(--line);border-radius:9px;background:#ffffff70;color:var(--text);padding:6px 9px;font:inherit}.annotation-tools{border:1px solid var(--line);border-radius:10px;padding:9px;margin:10px 0;font-size:10px}.annotation-tools legend{color:var(--muted);padding:0 4px}.annotation-options,.annotation-actions{display:flex;align-items:center;gap:10px;margin-top:7px}.annotation-options label{display:flex;align-items:center;gap:4px;font-size:10px}.annotation-options input[type=color]{width:24px;height:24px;padding:0;border:0;background:transparent}.annotation-actions button{padding:6px 10px;border-radius:7px;background:var(--hover);color:var(--text);font-size:10px}
-.details{display:flex;flex-direction:column;max-height:320px;overflow:hidden}.details-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:2px}.details>.menu-button{flex:0 0 auto}
-.device-field input[type=number]{background:var(--control-bg)}
+/* Layout inside the frame: colour row, then the pill with room for the close button. */
+.floating-bar{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 14px 22px}
+.bar-wrap{position:relative;padding:14px 14px 0 0}
+/* Messages and colour row; they scroll when the page is too short, so the pill stays visible. */
+.above{display:flex;flex-direction:column;align-items:center;gap:8px;overscroll-behavior:contain}
+.above:empty,.above:not(:has(>:not([hidden]))){display:none}
+.cbar{display:flex;align-items:center;gap:3px;padding:6px;border-radius:16px;background:var(--pill);color:var(--pill-text);box-shadow:var(--shadow)}
+.bar-controls,.tools,.devices{display:flex;align-items:center;gap:3px}
+.cb{width:40px;height:40px;flex:0 0 auto;border-radius:11px;background:transparent;color:var(--pill-icon);display:flex;align-items:center;justify-content:center;transition:background .15s}
+.cb:hover:enabled{background:var(--pill-hover)}
+.cb[aria-pressed=true]{background:var(--pill-on);color:#fff}
+.cb.pause{background:var(--accent-bg);color:#fff}.cb.pause:hover:enabled{background:#3360dc}
+.cb.stop{background:var(--rec-bg);color:#fff}.cb.stop:hover:enabled{background:#b8233a}
+.cb.device[aria-pressed=false]{color:var(--off)}
+.cb.device[aria-pressed=true]{background:transparent;color:var(--pill-icon)}
+.cb.device[aria-pressed=true]:hover:enabled{background:var(--pill-hover)}
+.cb .when-off,.cb[aria-pressed=false] .when-on{display:none}.cb[aria-pressed=false] .when-off{display:inline-block}
+.cb.small{width:36px;height:36px;border-radius:9px}
+.sep{width:1px;height:26px;margin:0 3px;background:var(--pill-line);flex:0 0 auto}
+.handle{width:20px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--pill-muted);cursor:grab;flex:0 0 auto}
+.timer{min-width:56px;display:flex;align-items:center;gap:7px;padding-right:4px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}
+.timer::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--rec-dot);flex:0 0 auto}
+body[data-status=paused] .timer::before{background:#f0c060}
+.cclose{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:rgba(31,35,41,.45);color:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;opacity:.7;transition:opacity .15s,background .15s}
+.cclose .i{width:12px;height:12px}
+.cclose:hover,.cclose:focus-visible{opacity:1;background:#d42c41;color:#fff}
+
+/* Colour row above the bar while a drawing tool is active. */
+.cpop{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;background:var(--pill);color:var(--pill-text);box-shadow:var(--shadow)}
+.swatch{width:28px;height:28px;border-radius:50%;border:2px solid var(--pill);box-shadow:0 0 0 1px var(--pill-line);background:var(--swatch)}
+.swatch[aria-pressed=true]{box-shadow:0 0 0 2px #fff}
+.cpop .cb{color:var(--pill-icon)}
+.cpop-hint{font-size:12px;color:#a3abba;margin-left:2px;white-space:nowrap}
+
+/* Folded: grip, timer, Stop and the chevron. */
+body[data-collapsed] .bar-controls>:not(.stop),body[data-collapsed] .cpop,body[data-collapsed] .message:not(.audio-warning){display:none!important}
+body[data-collapsed] .fold .i{transform:rotate(180deg)}
+body[data-collapsed][data-no-room] .bar-controls{display:none!important}
+
+/* Messages follow the menu theme. */
+.message{max-width:min(420px,calc(var(--room,9999px) - 28px));margin:0;border-radius:12px;padding:8px 10px;background:var(--notice-bg);color:var(--notice-text);font-size:12px;line-height:1.45;overflow-wrap:anywhere;box-shadow:var(--shadow)}
+.message.error{background:var(--error-bg);color:var(--error-text)}
+.message.error.audio-warning{font-weight:700;background:#d42c41;color:#fff}
+body[data-collapsed] .audio-warning{max-width:180px}
+/* Too little room: the drawing tools are left out and the pill gets tighter;
+   Pause, Stop and the sound buttons always stay. */
+body[data-compact] .floating-bar{padding-left:4px;padding-right:4px}
+body[data-compact] .cbar .cb{width:36px}body[data-compact] .timer{gap:5px;padding-right:0}
+body[data-compact] .handle{width:16px}body[data-compact] .bar-wrap{padding-right:10px}
+.sep:has(+[hidden]){display:none}
+@media(forced-colors:active){.cbar,.cpop{border:1px solid CanvasText;box-shadow:none}}

@@ -1,0 +1,34 @@
+/* Chrome's customizable select (appearance: base-select) styled like the menu.
+   Older Chrome keeps the native select styled by the page's own rules.
+   Pages supply --surface, --line, --text, --muted, --accent and optionally --panel. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  select::picker-icon {
+    content: ""; width: 14px; height: 14px; margin-left: auto; flex: 0 0 auto;
+    background: var(--muted); -webkit-mask: url(icons/chevron-down.svg) center/contain no-repeat; mask: url(icons/chevron-down.svg) center/contain no-repeat;
+    transition: rotate .15s;
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  select:open { border-color: var(--accent); }
+  ::picker(select) {
+    margin-block: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--surface); color: var(--text); box-shadow: 0 10px 28px rgba(16, 24, 40, .18);
+    max-block-size: min(320px, 70vh); overflow-y: auto;
+    opacity: 0; transition: opacity .12s, display .12s allow-discrete, overlay .12s allow-discrete;
+  }
+  ::picker(select):popover-open { opacity: 1; }
+  @starting-style { ::picker(select):popover-open { opacity: 0; } }
+  option {
+    display: flex; align-items: center; gap: 8px; min-block-size: 36px; padding: 0 10px;
+    border-radius: 8px; color: var(--text); font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  option:hover, option:focus-visible { background: var(--panel, var(--line)); outline: none; }
+  option:active { background: var(--line); }
+  option:checked { color: var(--accent); font-weight: 600; }
+  option::checkmark {
+    content: ""; order: 1; margin-left: auto; width: 14px; height: 14px;
+    background: currentColor; -webkit-mask: url(icons/check.svg) center/contain no-repeat; mask: url(icons/check.svg) center/contain no-repeat;
+  }
+  option:disabled { color: var(--muted); cursor: default; }
+}

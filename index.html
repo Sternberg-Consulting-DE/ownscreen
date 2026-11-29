@@ -1,5 +1,440 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OwnScreen</title><meta http-equiv="refresh" content="0; url=https://sternberg-consulting.com/ownscreen/"></head>
-<body><a href="https://sternberg-consulting.com/ownscreen/">Open OwnScreen</a><footer><a href="https://sternberg-consulting.com/impressum/" lang="de">Impressum</a></footer></body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Screen Recorder</title>
+    <meta name="color-scheme" content="light dark" />
+    <script src="/theme.js"></script>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%2024%2024%22%3E%0A%20%20%3Cpath%20d%3D%22M3.5%207h3l2-3h6l2%203h4A1.5%201.5%200%200%201%2022%208.5V18a1.5%201.5%200%200%201-1.5%201.5h-17A1.5%201.5%200%200%201%202%2018V8.5A1.5%201.5%200%200%201%203.5%207Z%22%20fill%3D%22%23111111%22%20stroke%3D%22%23737985%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2211.5%22%20cy%3D%2212.5%22%20r%3D%223.5%22%20fill%3D%22%23111111%22%20stroke%3D%22%23a3adbd%22%20stroke-width%3D%221%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2218.5%22%20cy%3D%2218.25%22%20r%3D%224.25%22%20fill%3D%22%23e83348%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%220.75%22%2F%3E%0A%3C%2Fsvg%3E"
+    />
+    <link rel="stylesheet" href="./styles.css?v=20261127-settings" />
+    <link rel="stylesheet" href="/select.css?v=20261127" />
+    <link rel="stylesheet" href="/ai-ui.css?v=20261030" />
+    <script src="/vendor/lucide.js" defer></script>
+    <script src="/capture.js" defer></script>
+    <script src="/features.js?v=20261127-settings" defer></script>
+    <script src="./app.js?v=20261025-contacts-extension" defer></script>
+    <script src="./extension-import.js?v=20261025-extension" defer></script>
+    <script src="/ai-ui.js?v=20261030" defer></script>
+  </head>
+  <body data-view="home">
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="app-mark" aria-hidden="true">
+            <img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%2024%2024%22%3E%0A%20%20%3Cpath%20d%3D%22M3.5%207h3l2-3h6l2%203h4A1.5%201.5%200%200%201%2022%208.5V18a1.5%201.5%200%200%201-1.5%201.5h-17A1.5%201.5%200%200%201%202%2018V8.5A1.5%201.5%200%200%201%203.5%207Z%22%20fill%3D%22%23111111%22%20stroke%3D%22%23737985%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2211.5%22%20cy%3D%2212.5%22%20r%3D%223.5%22%20fill%3D%22%23111111%22%20stroke%3D%22%23a3adbd%22%20stroke-width%3D%221%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2218.5%22%20cy%3D%2218.25%22%20r%3D%224.25%22%20fill%3D%22%23e83348%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%220.75%22%2F%3E%0A%3C%2Fsvg%3E" alt="" width="30" height="30" />
+          </div>
+          <div>
+            <h1>Screen Recorder</h1>
+            <p id="statusText">Ready</p>
+          </div>
+        </div>
+
+        <nav class="topbar-actions" aria-label="Screen Recorder">
+          <button class="button button-ghost" id="recordingsButton" type="button">
+            <i data-lucide="library" aria-hidden="true"></i>
+            My recordings
+          </button>
+          <button class="button button-ghost" id="settingsButton" type="button">
+            <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+            Settings
+          </button>
+          <button class="button button-primary" id="newRecordingButton" type="button">
+            <i data-lucide="circle-dot" aria-hidden="true"></i>
+            New recording
+          </button>
+          <div class="session-pill" id="sessionPill" hidden>
+            <i data-lucide="user-check" aria-hidden="true"></i>
+            <span id="sessionUserText"></span>
+            <a href="/logout" aria-label="Sign out" title="Sign out">
+              <i data-lucide="log-out" aria-hidden="true"></i>
+            </a>
+          </div>
+        </nav>
+      </header>
+
+      <div id="captureWarnings" class="capture-warnings" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+      <div id="extensionImportStatus" class="extension-import-status" role="status" aria-live="polite" hidden></div>
+
+      <section class="workspace view" id="homeView" aria-label="Recorder workspace">
+        <div class="main-col">
+          <div id="recoveryNotice" class="note warn recovery-notice" role="region" aria-label="Recording backup" hidden>
+            <i data-lucide="info" aria-hidden="true"></i>
+            <div class="recovery-content">
+              <p><strong>A recording from last time was not saved.</strong> A backup is still in this browser.</p>
+              <label class="recovery-choice">
+                <span class="sr-only">Browser recording</span>
+                <select id="recoverySelect" aria-label="Browser recording backups"></select>
+              </label>
+              <small id="recoveryText"></small>
+            </div>
+            <div class="recovery-actions">
+              <button id="recoverButton" type="button" class="button button-line button-small">Recover it</button>
+              <button id="discardRecoveryButton" type="button" class="button button-ghost button-small">Discard</button>
+            </div>
+          </div>
+
+          <div class="preview-shell">
+            <div class="preview-frame" id="previewFrame">
+              <video id="previewVideo" autoplay muted playsinline></video>
+              <span class="rec-pill" id="recPill" hidden>REC</span>
+              <div class="crop-overlay" id="cropOverlay" hidden>
+                <div class="crop-hint" id="cropHint">
+                  Move the section or drag a corner to resize it.
+                </div>
+                <div class="crop-selection" id="cropSelection">
+                  <span class="crop-handle nw" data-handle="nw"></span>
+                  <span class="crop-handle ne" data-handle="ne"></span>
+                  <span class="crop-handle sw" data-handle="sw"></span>
+                  <span class="crop-handle se" data-handle="se"></span>
+                </div>
+              </div>
+              <div class="recording-frame" id="recordingFrame" hidden aria-hidden="true"></div>
+              <video id="cameraPreview" autoplay muted playsinline hidden></video>
+              <button class="camera-drag-handle" id="cameraDragHandle" type="button" aria-label="Move camera" title="Move camera" hidden>
+                <i data-lucide="grip" aria-hidden="true"></i>
+              </button>
+              <div class="empty-state" id="emptyState">
+                <i data-lucide="monitor" aria-hidden="true"></i>
+                <strong>Nothing is being recorded yet</strong>
+                <span>Choose what to capture on the right, then pick the source.</span>
+              </div>
+              <div class="countdown" id="countdownOverlay" hidden></div>
+            </div>
+
+            <div class="stage-toolbar card" aria-label="Recording controls">
+              <div class="timer-block">
+                <span class="record-dot" id="recordDot" aria-hidden="true"></span>
+                <span id="timerText" aria-label="Recording time">00:00</span>
+                <span class="stage-state" id="stageStateText">Ready</span>
+              </div>
+              <div class="live-sound" id="liveSound" aria-label="Sound and camera in this recording">
+                <span class="live-indicator" data-live="mic" role="img"><i data-lucide="mic" aria-hidden="true"></i></span>
+                <span class="live-indicator" data-live="system" role="img"><i data-lucide="volume-2" aria-hidden="true"></i></span>
+                <span class="live-indicator" data-live="camera" role="img"><i data-lucide="video" aria-hidden="true"></i></span>
+              </div>
+              <div class="segmented area-controls" role="group" aria-label="Recording area">
+                <button class="segment active" id="fullAreaButton" type="button">Full</button>
+                <button class="segment" id="cropAreaButton" type="button" disabled>Section</button>
+                <button class="segment" id="clearCropButton" type="button" disabled title="Reset section" aria-label="Reset section">
+                  <i data-lucide="scan" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="transport">
+                <button class="button button-secondary" id="pauseButton" type="button" disabled aria-label="Pause recording" title="Pause">
+                  <i data-lucide="pause" aria-hidden="true"></i>Pause
+                </button>
+                <button class="button record-button" id="recordButton" type="button" disabled>
+                  <i data-lucide="circle" aria-hidden="true"></i>
+                  Record
+                </button>
+                <button class="button button-rec" id="stopButton" type="button" disabled aria-label="Stop recording" title="Stop and save">
+                  <i data-lucide="square" aria-hidden="true"></i>Stop and save
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="recorded-player" id="resultPlayer"><video id="recordedVideo" controls playsinline></video><img id="recordedImage" alt="Captured screenshot" hidden /></div>
+        </div>
+
+        <aside class="side-col" aria-label="Recording settings">
+          <section class="settings-panel side-card">
+            <div class="group">
+              <h2 class="label" id="captureModeLabel">What to capture</h2>
+              <div class="grid3" role="radiogroup" aria-labelledby="captureModeLabel">
+                <label class="tile tip tl" data-tip="A screen, a window or a browser tab"><input type="radio" name="captureModeChoice" value="screen" checked /><i data-lucide="monitor" aria-hidden="true"></i><span>Screen</span></label>
+                <label class="tile tip" data-tip="Only your webcam"><input type="radio" name="captureModeChoice" value="camera" /><i data-lucide="webcam" aria-hidden="true"></i><span>Camera only</span></label>
+                <label class="tile tip tr" data-tip="One still picture of the source"><input type="radio" name="captureModeChoice" value="screenshot" /><i data-lucide="camera" aria-hidden="true"></i><span>Screenshot</span></label>
+              </div>
+              <select id="captureMode" class="sr-only" tabindex="-1" aria-hidden="true">
+                <option value="screen">Screen</option>
+                <option value="camera">Camera only</option>
+                <option value="screenshot">Screenshot</option>
+              </select>
+            </div>
+            <div class="group">
+              <h2 class="label">Add sound and camera</h2>
+              <div class="grid3">
+                <label class="chip tip tl" data-tip="Your own voice" for="micToggle"><input id="micToggle" type="checkbox" role="switch" checked /><i data-lucide="mic" class="when-on" aria-hidden="true"></i><i data-lucide="mic-off" class="when-off" aria-hidden="true"></i><span>Microphone</span></label>
+                <label class="chip tip" data-tip="What you hear from the source, when it offers sound" for="systemAudioToggle"><input id="systemAudioToggle" type="checkbox" role="switch" checked /><i data-lucide="volume-2" class="when-on" aria-hidden="true"></i><i data-lucide="volume-x" class="when-off" aria-hidden="true"></i><span>System sound</span></label>
+                <label class="chip tip tr" data-tip="Your webcam as a small picture in the corner" for="cameraToggle"><input id="cameraToggle" type="checkbox" role="switch" /><i data-lucide="video" class="when-on" aria-hidden="true"></i><i data-lucide="video-off" class="when-off" aria-hidden="true"></i><span>Camera</span></label>
+              </div>
+            </div>
+            <div class="group">
+              <h2 class="label" id="saveChoiceLabel">Save to</h2>
+              <div class="grid2" role="radiogroup" aria-labelledby="saveChoiceLabel">
+                <label class="tile wide keep tip up tl" data-tip="Your private library on this server, with a link to share"><input type="radio" name="saveDestinationChoice" value="cloud" checked /><i data-lucide="cloud" aria-hidden="true"></i><span>My library</span></label>
+                <label class="tile wide keep tip up tr" data-tip="Downloads the file to this computer"><input type="radio" name="saveDestinationChoice" value="local" /><i data-lucide="laptop" aria-hidden="true"></i><span>This device</span></label>
+              </div>
+              <select id="saveDestination" class="sr-only" tabindex="-1" aria-hidden="true">
+                <option value="cloud">My library</option>
+                <option value="local">This device</option>
+              </select>
+            </div>
+            <label class="field">
+              <span class="label">Name of the recording</span>
+              <input id="recordingNameInput" type="text" maxlength="90" placeholder="screen-recording" autocomplete="off" />
+            </label>
+            <label class="setrow" for="autoStartToggle">
+              <span><span>Start right away</span><small>Records as soon as you choose a source.</small></span>
+              <input id="autoStartToggle" type="checkbox" role="switch" checked />
+            </label>
+            <button class="button button-primary wide" id="sourceButton" type="button">
+              <i data-lucide="circle-dot" aria-hidden="true"></i>
+              Choose source and record
+            </button>
+            <button id="screenshotButton" type="button" class="button button-secondary wide" disabled>
+              <i data-lucide="camera" aria-hidden="true"></i>Take screenshot
+            </button>
+            <button class="button button-ghost button-small wide" id="moreSettingsButton" type="button">
+              <i data-lucide="sliders-horizontal" aria-hidden="true"></i>Quality, devices and more
+            </button>
+          </section>
+
+          <section class="recording-summary side-card" id="recordingSummary" aria-labelledby="recordingSummaryTitle">
+            <h2 id="recordingSummaryTitle">This recording</h2>
+            <div class="setrow"><span class="row-label"><i data-lucide="monitor" aria-hidden="true"></i>Source</span><strong id="summarySource">Screen</strong></div>
+            <div class="setrow"><span class="row-label"><i data-lucide="cloud" aria-hidden="true"></i>Saves to</span><strong id="summaryDestination">My library</strong></div>
+            <div class="setrow"><span class="row-label"><i data-lucide="video" aria-hidden="true"></i>Quality</span><strong id="summaryQuality">1080p · 24 fps</strong></div>
+            <div class="setrow"><span class="row-label"><i data-lucide="mic" aria-hidden="true"></i>Microphone</span><strong id="summaryMicrophone">Default microphone</strong></div>
+            <p class="note small"><i data-lucide="info" aria-hidden="true"></i><span>Keep this tab open until you stop. A backup is kept in this browser while you record.</span></p>
+            <button class="button button-ghost button-small wide" id="desktopControlsButton" type="button" disabled>
+              <i data-lucide="external-link" aria-hidden="true"></i>Pop out the controls
+            </button>
+          </section>
+
+          <section class="result-panel side-card" id="resultPanel" aria-label="Your recording" hidden>
+            <div class="result-header">
+              <span class="result-ok" aria-hidden="true"><i data-lucide="check"></i></span>
+              <div class="result-heading">
+                <h2 id="resultTitle">Your recording</h2>
+                <p id="resultMeta"></p>
+              </div>
+            </div>
+            <div class="result-actions" aria-label="Save and share recording">
+              <button class="button button-primary" id="resultShareButton" type="button" disabled>
+                <i data-lucide="share-2" aria-hidden="true"></i>Share
+              </button>
+              <button class="button button-secondary" id="uploadButton" type="button" disabled>
+                <i data-lucide="cloud-upload" aria-hidden="true"></i>Save Online
+              </button>
+            </div>
+            <p class="upload-status" id="uploadStatus"></p>
+            <div class="share-box" id="shareBox" hidden>
+              <label class="field">
+                <span class="label">Link to share</span>
+                <div class="share-row">
+                  <input id="shareLinkInput" type="text" readonly />
+                  <button class="button button-primary button-small" id="copyShareLinkButton" type="button" aria-label="Copy share link" title="Copy">
+                    <i data-lucide="link" aria-hidden="true"></i>Copy
+                  </button>
+                </div>
+              </label>
+            </div>
+            <div class="result-tiles">
+              <button id="resultEditButton" class="tile wide keep result-tile" type="button" disabled>
+                <span class="ico" aria-hidden="true"><i data-lucide="scissors"></i></span>
+                <span class="tile-text"><span>Trim or edit</span><small>Cut the video, add text and marks</small></span>
+              </button>
+              <button class="tile wide keep result-tile" id="resultAIButton" type="button" disabled title="Save online to use the AI assistant">
+                <span class="ico accent" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+                <span class="tile-text"><span>AI assistant</span><small>Summarize, ask questions, translate</small></span>
+              </button>
+            </div>
+            <div class="result-transcript" aria-label="Transcript">
+              <button class="button button-secondary button-small" id="transcribeButton" type="button" disabled hidden>
+                <i data-lucide="file-text" aria-hidden="true"></i>Save &amp; Transcribe
+              </button>
+              <button id="resultTranscriptButton" class="button button-secondary button-small" type="button" hidden>
+                <i data-lucide="search" aria-hidden="true"></i>Search transcript
+              </button>
+              <a class="button button-secondary button-small" id="transcriptDownloadLink" download hidden>
+                <i data-lucide="file-down" aria-hidden="true"></i>Transcript MD
+              </a>
+            </div>
+            <p class="upload-status" id="transcriptStatus"></p>
+            <div class="grid2">
+              <a class="button button-secondary button-small" id="downloadLink" download="screen-recording.webm">
+                <i data-lucide="download" aria-hidden="true"></i>Download
+              </a>
+              <button class="button button-secondary button-small" id="resetButton" type="button" disabled>
+                <i data-lucide="circle-dot" aria-hidden="true"></i>Record again
+              </button>
+            </div>
+          </section>
+        </aside>
+      </section>
+
+      <section class="view library-view" id="recordingsDialog" aria-labelledby="recordingsDialogTitle" hidden>
+        <header class="view-header">
+          <div class="view-title">
+            <button class="icon-button" id="closeRecordingsButton" type="button" aria-label="Close history" title="Back">
+              <i data-lucide="arrow-left" aria-hidden="true"></i>
+            </button>
+            <div>
+              <h2 id="recordingsDialogTitle">My recordings</h2>
+              <p class="recordings-status" id="recordingsStatus">Loading recordings</p>
+            </div>
+          </div>
+          <div class="library-tools">
+            <div id="librarySearchSlot" class="library-search"></div>
+            <div class="seg library-filter" role="radiogroup" aria-label="Show">
+              <label><input type="radio" name="libraryFilter" value="all" checked /><span>All</span></label>
+              <label><input type="radio" name="libraryFilter" value="video" /><span>Videos</span></label>
+              <label><input type="radio" name="libraryFilter" value="image" /><span>Screenshots</span></label>
+            </div>
+            <button class="icon-button" id="refreshRecordingsButton" type="button" aria-label="Refresh recordings" title="Refresh">
+              <i data-lucide="refresh-cw" aria-hidden="true"></i>
+            </button>
+          </div>
+        </header>
+        <div class="recordings-list" id="recordingsList" aria-live="polite"></div>
+        <div class="storage-card card" id="storageCard" hidden>
+          <span class="row-label"><i data-lucide="hard-drive" aria-hidden="true"></i><span id="storageText"></span></span>
+          <meter id="storageMeter" min="0" max="1" value="0" aria-label="Storage used"></meter>
+          <small id="storageCount"></small>
+        </div>
+      </section>
+
+      <section class="view settings-view" id="settingsView" aria-labelledby="settingsViewTitle" hidden>
+        <header class="view-header">
+          <div class="view-title">
+            <button class="icon-button" id="settingsBackButton" type="button" aria-label="Close settings" title="Back">
+              <i data-lucide="arrow-left" aria-hidden="true"></i>
+            </button>
+            <div>
+              <h2 id="settingsViewTitle">Settings</h2>
+              <p>Quality, devices and how a recording starts.</p>
+            </div>
+          </div>
+        </header>
+        <p class="feature-status" id="settingsStatus" role="status"></p>
+        <div class="settings-stack">
+          <section class="card settings-card" aria-labelledby="videoSettingsTitle">
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="video"></i></span><div><h3 id="videoSettingsTitle">Video</h3><small>Sharpness and file size</small></div></div>
+            <label class="setrow"><span><span>Preset</span><small>Sets the three values below for you.</small></span><select id="presetSelect">
+              <option value="documents">Documents · clear text</option>
+              <option value="demo">Software demo</option>
+              <option value="motion">Motion</option>
+              <option value="custom">Custom</option>
+            </select></label>
+            <label class="setrow"><span>Resolution</span><select id="resolutionSelect">
+              <option value="720">720p</option>
+              <option value="1080" selected>1080p</option>
+              <option value="2160">4K</option>
+              <option value="source">Source resolution</option>
+            </select></label>
+            <label class="setrow"><span>Frame rate</span><select id="frameRateSelect">
+              <option value="24" selected>24 fps</option>
+              <option value="30">30 fps</option>
+              <option value="60">60 fps</option>
+            </select></label>
+            <label class="setrow"><span>Bitrate</span><select id="bitrateSelect">
+              <option value="2500000" selected>2.5 Mbps</option>
+              <option value="4000000">4 Mbps</option>
+              <option value="8000000">8 Mbps</option>
+              <option value="10000000">10 Mbps</option>
+            </select></label>
+            <label class="setrow"><span>Format</span><select id="formatSelect">
+              <option value="mp4">MP4 · plays everywhere</option>
+              <option value="webm">WebM · can be recovered</option>
+            </select></label>
+            <label class="setrow"><span>Mouse pointer</span><select id="cursorSelect">
+              <option value="always" selected>Visible</option>
+              <option value="motion">Only when it moves</option>
+              <option value="never">Hidden</option>
+            </select></label>
+            <small id="sizeEstimate"></small>
+          </section>
+
+          <section class="card settings-card" aria-labelledby="deviceSettingsTitle">
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="mic"></i></span><div><h3 id="deviceSettingsTitle">Devices and sound</h3><small>Which microphone and camera</small></div></div>
+            <label class="setrow"><span>Microphone</span><select id="micDeviceSelect"><option value="">Default microphone</option></select></label>
+            <label class="setrow"><span>Camera</span><select id="cameraDeviceSelect"><option value="">Default camera</option></select></label>
+            <div class="setrow"><span><span>Devices</span><small>After plugging a device in</small></span><button class="button button-line button-small" id="refreshDevicesButton" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i>Refresh devices</button></div>
+            <label class="setrow"><span><span>Microphone volume</span><meter id="micMeter" min="0" max="1" value="0"></meter></span><input id="micVolume" type="range" min="0" max="2" value="1" step="0.05" /></label>
+            <label class="setrow"><span><span>System sound volume</span><meter id="systemMeter" min="0" max="1" value="0"></meter></span><input id="systemVolume" type="range" min="0" max="2" value="1" step="0.05" /></label>
+            <div class="setrow"><span><span>Check before you record</span><small>Records three seconds after you choose a source.</small></span><button type="button" id="testRecordingButton" class="button button-line button-small" disabled><i data-lucide="play" aria-hidden="true"></i>Test recording</button></div>
+          </section>
+
+          <section class="card settings-card" id="cameraSettings" aria-labelledby="cameraSettingsTitle" hidden>
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="webcam"></i></span><div><h3 id="cameraSettingsTitle">Camera picture</h3><small>The small picture in the corner</small></div></div>
+            <label class="setrow"><span>Position</span><select id="cameraPositionSelect">
+              <option value="bottom-right" selected>Bottom right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="top-right">Top right</option>
+              <option value="top-left">Top left</option>
+            </select></label>
+            <label class="setrow range-field"><span>Size</span><input id="cameraSizeRange" type="range" min="12" max="30" value="18" /></label>
+            <label class="setrow range-field"><span>Roundness</span><input id="cameraRoundnessRange" type="range" min="0" max="50" value="8" /></label>
+            <label class="setrow" for="cameraMirrorToggle"><span>Mirror the camera</span><input id="cameraMirrorToggle" type="checkbox" role="switch" /></label>
+          </section>
+
+          <section class="card settings-card" aria-labelledby="startSettingsTitle">
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="circle-dot"></i></span><div><h3 id="startSettingsTitle">Start and saving</h3><small>What happens when you record</small></div></div>
+            <label class="setrow"><span>Countdown</span><select id="countdownSelect">
+              <option value="0">None</option>
+              <option value="3" selected>3 seconds</option>
+              <option value="5">5 seconds</option>
+              <option value="10">10 seconds</option>
+            </select></label>
+            <div class="setrow"><span id="saveSettingLabel">Save to</span>
+              <div class="seg save-seg" role="radiogroup" aria-labelledby="saveSettingLabel">
+                <label><input type="radio" name="saveDestinationSetting" value="cloud" checked /><span>My library</span></label>
+                <label><input type="radio" name="saveDestinationSetting" value="local" /><span>This device</span></label>
+              </div>
+            </div>
+            <label class="setrow" for="controlBarToggle"><span><span>Floating control bar</span><small>Pause and stop from a small bar while you record.</small></span><input id="controlBarToggle" type="checkbox" role="switch" checked /></label>
+            <label class="setrow" id="transcriptSettings" for="transcriptAfterUploadToggle" hidden><span><span>Create a transcript after saving</span><small>Timed text and subtitles</small></span><input id="transcriptAfterUploadToggle" type="checkbox" role="switch" /></label>
+          </section>
+
+          <section class="card settings-card appearance-settings" aria-labelledby="appearanceTitle">
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="palette"></i></span><div><h3 id="appearanceTitle">Appearance</h3><small>How this page looks</small></div></div>
+            <label class="setrow"><span>Color mode</span><select id="appearanceTheme"><option value="system">Match Chrome (default)</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          </section>
+
+          <section class="card settings-card ai-settings-entry" aria-labelledby="aiSettingsTitle">
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="sparkles"></i></span><div><h3 id="aiSettingsTitle">AI Assistant</h3><small>Check which AI provider and model the server uses. AI requests start when you choose an action.</small></div></div>
+            <button id="aiConnectionButton" class="button button-line button-small" type="button">AI connection status</button>
+          </section>
+
+          <section class="card settings-card contacts-card" aria-labelledby="contactsTitle">
+            <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="users"></i></span><div><h3 id="contactsTitle">Contacts</h3><small class="contacts-intro">Save names and email addresses to use when sharing your recordings.</small></div></div>
+            <form id="contactForm" class="contact-form"><h4 id="contactFormTitle">Add a contact</h4>
+              <label class="field"><span>Name</span><input id="contactName" type="text" required maxlength="160" autocomplete="name" placeholder="Full name"></label>
+              <label class="field"><span>Email address</span><input id="contactEmail" type="email" required maxlength="254" autocomplete="email" placeholder="name@company.com"></label>
+              <div class="contact-form-actions"><button id="saveContactButton" type="submit" class="button button-primary">Save contact</button><button id="cancelContactEdit" type="button" class="button button-secondary" hidden>Cancel</button></div>
+            </form>
+            <div class="contacts-list-heading"><h4>Saved contacts</h4><span id="contactsCount"></span></div>
+            <label class="field"><span>Find a contact</span><input id="contactSearch" type="search" placeholder="Search names or emails" autocomplete="off"></label>
+            <div id="contactsList" class="contacts-list"></div>
+            <p class="share-hint">Saving a contact does not give access to a video. Choose access separately when sharing. Selected-person access requires an account in your Microsoft organization.</p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <div class="floating-recorder" id="floatingRecorder" hidden>
+      <button class="icon-button drag-handle" id="floatingDragHandle" type="button" aria-label="Move controls" title="Move">
+        <i data-lucide="grip" aria-hidden="true"></i>
+      </button>
+      <span class="floating-time" id="floatingTimerText">00:00</span>
+      <button class="icon-button" id="floatingDesktopButton" type="button" aria-label="Pop out controls" title="Pop out controls">
+        <i data-lucide="external-link" aria-hidden="true"></i>
+      </button>
+      <button class="icon-button" id="floatingPauseButton" type="button" aria-label="Pause recording" title="Pause">
+        <i data-lucide="pause" aria-hidden="true"></i>
+      </button>
+      <button class="icon-button danger" id="floatingStopButton" type="button" aria-label="Stop recording" title="Stop">
+        <i data-lucide="square" aria-hidden="true"></i>
+      </button>
+      <button class="icon-button" id="floatingSettingsButton" type="button" aria-label="Show settings" title="Settings">
+        <i data-lucide="settings" aria-hidden="true"></i>
+      </button>
+    </div>
+  </body>
 </html>

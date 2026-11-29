@@ -1,0 +1,548 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { appConfig } from '../tools/companion-build.mjs';
+const extension = new URL('../chrome-extension/', import.meta.url);
+
+// companion: an origin for the private build, which saves online on its own server.
+// recording: fields merged into the video fixture, such as saveDestination, folderSavedAt or cloud.
+// The appearance switch: three icon radios (Wie Chrome, Hell, Dunkel) in one labelled group.
+const appearance = (page, name) => page.getByRole('radiogroup', { name: 'Darstellung', exact: true }).getByRole('radio', { name, exact: true });
+const themeNames = { system: 'Wie Chrome', light: 'Hell', dark: 'Dunkel' };
+const chooseTheme = (page, value) => appearance(page, themeNames[value]).check();
+const expectTheme = (page, value) => expect(appearance(page, themeNames[value])).toBeChecked();
+
+async function editor(page, { imported = false, ocr = false, video = false, unavailable = false, storageFails = false, companion = '', recording = {}, finished = false, googleReview = '', starPrompt } = {}) {
+  await page.route('**/extension-ui/**', async route => {
+    const name = new URL(route.request().url()).pathname.replace('/extension-ui/', '');
+    if (name.includes('..') || !/^[a-z0-9/_.-]+$/i.test(name)) return route.abort();
+    if (companion && name === 'app-config.js') {
+      const { CLOUD_CLIENT_IDS } = await import('../chrome-extension/app-config.js');
+      return route.fulfill({ contentType: 'application/javascript', body: appConfig(companion, CLOUD_CLIENT_IDS) });
+    }
+    if (googleReview && name === 'star-prompt.js') {
+      const source = await readFile(new URL(name, extension), 'utf8');
+      return route.fulfill({ contentType: 'application/javascript', body: source.replace(/GOOGLE_REVIEW_URL = "[^"]*"/, `GOOGLE_REVIEW_URL = ${JSON.stringify(googleReview)}`) });
+    }
+    const contentType = name.endsWith('.js') ? 'application/javascript' : name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream';
+    await route.fulfill({ contentType, body: await readFile(new URL(name, extension)) });
+  });
+  // starPrompt: saved prompt state before this page's first load, such as { finished: 9 }.
+  if (starPrompt) await page.addInitScript(starPrompt => {
+    if (sessionStorage.getItem('starPromptSeeded')) return;
+    sessionStorage.setItem('starPromptSeeded', '1');
+    localStorage.setItem('editorTestStore', JSON.stringify({ ...JSON.parse(localStorage.getItem('editorTestStore') || '{}'), starPrompt }));
+  }, starPrompt);
+  await page.addInitScript(({ video, unavailable, storageFails, recording }) => {
+    window.__downloads = []; window.__messages = []; window.__printCalls = 0; window.__clipboard = [];
+    // One pixel inside the redacted area (20–200) and one outside it.
+    window.samplePixels = async blob => {
+      const bitmap = await createImageBitmap(blob), canvas = document.createElement('canvas');
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
+      const context = canvas.getContext('2d'); context.drawImage(bitmap, 0, 0); bitmap.close();
+      return { redacted: [...context.getImageData(100, 100, 1, 1).data], untouched: [...context.getImageData(300, 250, 1, 1).data] };
+    };
+    const storageListeners = new Set();
+    const preferences = () => JSON.parse(localStorage.getItem('editorTestPreferences') || '{"quality":"1080p"}');
+    window.__stored = () => JSON.parse(localStorage.getItem('editorTestStore') || '{}');
+    window.__setPreferences = value => {
+      const oldValue = preferences(); localStorage.setItem('editorTestPreferences', JSON.stringify(value));
+      for (const listener of storageListeners) listener({ recorderPreferences: { oldValue, newValue: value } }, 'local');
+    };
+    window.print = () => window.__printCalls++;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async text => { window.__clipboard.push(text); },
+      write: async items => { window.__clipboard.push(await (await items[0].getType('image/png')).text()); },
+    } });
+    window.chrome = {
+      storage: {
+        local: {
+          get: async () => { if (storageFails) throw new Error('Storage unavailable'); return { ...window.__stored(), recorderPreferences: preferences() }; },
+          set: async ({ recorderPreferences, ...rest }) => {
+            if (storageFails) throw new Error('Storage unavailable');
+            if (recorderPreferences) window.__setPreferences(recorderPreferences);
+            localStorage.setItem('editorTestStore', JSON.stringify({ ...window.__stored(), ...rest }));
+          },
+        },
+        onChanged: { addListener: listener => storageListeners.add(listener), removeListener: listener => storageListeners.delete(listener) },
+      },
+      runtime: {
+        id: 'a'.repeat(32), getURL: path => `${location.origin}/extension-ui/${path}`,
+        sendMessage: async message => {
+          window.__messages.push(message);
+          if (message.type === 'RENAME_RECORDING') await new Promise(resolve => setTimeout(resolve, 300));
+          if (message.type === 'GET_RECORDING') {
+            if (unavailable) return { ok: false, error: 'Die Testaufnahme ist nicht verfügbar.' };
+            if (video) {
+              const fixture = document.createElement('canvas'); fixture.width = 320; fixture.height = 180;
+              const context = fixture.getContext('2d'); context.fillStyle = '#16a56c'; context.fillRect(0, 0, 320, 180);
+              const stream = fixture.captureStream(20), recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm' }), chunks = [];
+              recorder.ondataavailable = event => chunks.push(event.data);
+              const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+              const frames = setInterval(() => context.fillRect(0, 0, 320, 180), 50);
+              recorder.start(); await new Promise(resolve => setTimeout(resolve, 350)); recorder.stop(); await stopped; clearInterval(frames); stream.getTracks().forEach(track => track.stop());
+              window.__fixtureVideoURL = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+              return { ok: true, recording: { id: message.id, name: 'Video fixture', kind: 'video', mimeType: recorder.mimeType, width: 320, height: 180, durationMs: 1000, ...recording }, objectUrl: window.__fixtureVideoURL };
+            }
+            const fixture = document.createElement('canvas'); fixture.width = 800; fixture.height = 600;
+            const context = fixture.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, 800, 600);
+            context.fillStyle = '#111'; context.font = 'bold 48px Arial'; context.fillText('STERNBERG RECORDER', 35, 100);
+            context.font = '38px Arial'; context.fillText('Invoice 4278', 35, 180); context.fillText('Quality and safety', 35, 250);
+            for (let x = 0; x < 800; x += 4) { context.fillStyle = x % 8 ? '#222' : '#eee'; context.fillRect(x, 350, 4, 160); }
+            window.__fixtureURL = fixture.toDataURL();
+            return { ok: true, recording: { id: message.id, name: 'Editor fixture', kind: 'image', mimeType: 'image/png', width: 800, height: 600 }, objectUrl: window.__fixtureURL };
+          }
+          if (message.type === 'CLOUD_STATUS') return { ok: true, providers: { onedrive: { name: 'OneDrive', configured: true, connected: true, folder: window.__noCloudFolder ? null : { id: 'f1', name: 'Videos' } } } };
+          if (message.type === 'UPLOAD_TO_CLOUD') return { ok: true, item: { itemId: 'uploaded', webUrl: 'https://onedrive.example/uploaded', name: 'Video fixture.webm' } };
+          return { ok: true };
+        },
+      },
+      permissions: { request: async () => true, contains: async () => true },
+      downloads: { download: async options => {
+        const blob = await fetch(options.url).then(response => response.blob());
+        const entry = { filename: options.filename, type: blob.type, bytes: blob.size };
+        if (blob.type.startsWith('image/')) {
+          const image = await createImageBitmap(blob), output = document.createElement('canvas'); output.width = image.width; output.height = image.height; output.getContext('2d').drawImage(image, 0, 0);
+          entry.width = image.width; entry.height = image.height; entry.pixel = [...output.getContext('2d').getImageData(180, 390, 1, 1).data]; image.close();
+        } else entry.text = await blob.text();
+        window.__downloads.push(entry); return window.__downloads.length;
+      } },
+    };
+  }, { video, unavailable, storageFails, recording });
+  await page.goto(`/extension-ui/editor.html?${imported ? 'mode=import' : 'id=fixture-image'}${ocr ? '&tool=ocr' : ''}${finished ? '&finished=1' : ''}`);
+  await expect(page.locator(unavailable ? '#errorPanel' : imported ? '#importPanel' : video ? '.video-edit-controls' : '#imageEditor')).toBeVisible();
+}
+async function draw(page, tool, start, end) {
+  await page.locator(`button[data-tool="${tool}"]`).click();
+  const box = await page.locator('#overlayCanvas').boundingBox();
+  const dimensions = await page.locator('#editorCanvas').evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
+  const xy = point => ({ x: box.x + point[0] * box.width / dimensions.width, y: box.y + point[1] * box.height / dimensions.height });
+  await page.mouse.move(xy(start).x, xy(start).y); await page.mouse.down(); await page.mouse.move(xy(end).x, xy(end).y, { steps: 8 }); await page.mouse.up();
+}
+const pixel = (page, x, y) => page.locator('#editorCanvas').evaluate((canvas, { x, y }) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data], { x, y });
+const dimensions = page => page.locator('#editorCanvas').evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
+
+test('annotation tools flatten pixel effects, filled shapes and history into exported pixels', async ({ page }) => {
+  await editor(page);
+  const before = await pixel(page, 180, 390);
+  await draw(page, 'redact', [120, 360], [240, 450]);
+  expect(await pixel(page, 180, 390)).toEqual([0, 0, 0, 255]);
+  await page.locator('#undoButton').click(); expect(await pixel(page, 180, 390)).toEqual(before);
+  await page.locator('#redoButton').click(); expect(await pixel(page, 180, 390)).toEqual([0, 0, 0, 255]);
+  await page.locator('button[data-tool="rectangle"]').click(); await page.locator('#drawColor').fill('#ef4444'); await page.locator('#fillShape').check();
+  await draw(page, 'rectangle', [400, 270], [500, 320]); expect(await pixel(page, 450, 300)).toEqual([239, 68, 68, 255]);
+  await draw(page, 'ellipse', [600, 270], [700, 320]); expect(await pixel(page, 650, 295)).toEqual([239, 68, 68, 255]);
+  await draw(page, 'line', [50, 300], [200, 300]); expect(await pixel(page, 120, 300)).toEqual([239, 68, 68, 255]);
+  await draw(page, 'pixelate', [300, 350], [450, 500]);
+  expect(await pixel(page, 370, 400)).not.toEqual([0, 0, 0, 255]);
+  await page.locator('#downloadButton').click();
+  await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
+  expect(await page.evaluate(() => window.__downloads[0])).toMatchObject({ type: 'image/png', width: 800, height: 600, pixel: [0, 0, 0, 255] });
+});
+
+test('crop, rotation, resize, flip, zoom and undo use the current image coordinates', async ({ page }) => {
+  await editor(page); await draw(page, 'crop', [20, 20], [620, 420]);
+  expect(await dimensions(page)).toEqual({ width: 600, height: 400 });
+  await page.locator('#rotateRightButton').click(); expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
+  await page.locator('#resizeButton').click(); await page.locator('#resizeWidth').fill('200');
+  await expect(page.locator('#resizeHeight')).toHaveValue('300'); await page.locator('#resizePanel button[type=submit]').click();
+  expect(await dimensions(page)).toEqual({ width: 200, height: 300 });
+  await page.locator('#flipHorizontalButton').click(); await page.locator('#undoButton').click(); await page.locator('#undoButton').click();
+  expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
+  await page.locator('#zoomSelect').selectOption('2'); expect((await page.locator('#editorCanvas').boundingBox()).width).toBe(800);
+  await page.locator('#resetButton').click(); expect(await dimensions(page)).toEqual({ width: 800, height: 600 });
+  await page.locator('#zoomSelect').selectOption('fit');
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor.png' });
+});
+
+test('image import and paste persist originals, and saving an edited copy never overwrites them', async ({ page }) => {
+  await editor(page, { imported: true });
+  const data = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 300; const context = canvas.getContext('2d'); context.fillStyle = '#1a9d6c'; context.fillRect(0, 0, 400, 300); return canvas.toDataURL().split(',')[1]; });
+  await page.locator('#imageFile').setInputFiles({ name: 'Original.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
+  await expect(page.locator('#imageEditor')).toBeVisible();
+  const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
+  await draw(page, 'redact', [20, 20], [200, 200]); await page.locator('#saveCopyButton').click();
+  await expect(page.locator('#editorStatus')).toContainText('Bildkopie'); await page.locator('#saveCopyButton').click();
+  const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
+  expect(saved.records.length).toBe(2); expect(saved.originalBytes).toEqual(original.bytes);
+  // The public build saves only on this device; online saving needs the private build.
+  await expect(page.locator('#openRecorderButton')).toBeHidden();
+  await page.evaluate(async data => { const blob = await fetch('data:image/png;base64,' + data).then(response => response.blob()); const transfer = new DataTransfer(); transfer.items.add(new File([blob], 'Paste.png', { type: 'image/png' })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer })); }, data);
+  await expect(page.locator('#recordingName')).toHaveValue('Paste');
+});
+
+test('JPEG/WebP export, clipboard copy and print actions work', async ({ page }) => {
+  await editor(page);
+  for (const [format, mime] of [['jpeg', 'image/jpeg'], ['webp', 'image/webp']]) {
+    await page.locator('#imageFormat').selectOption(format); await page.locator('#downloadButton').click();
+    await expect.poll(() => page.evaluate(() => window.__downloads.at(-1)?.type)).toBe(mime);
+  }
+  await page.locator('#copyImageButton').click(); await expect.poll(() => page.evaluate(() => window.__clipboard.length)).toBe(1);
+  await page.locator('#printButton').click(); expect(await page.evaluate(() => window.__printCalls)).toBe(1);
+});
+
+test('bundled OCR recognizes screenshot text entirely locally and exports editable text', async ({ page }) => {
+  test.setTimeout(120000);
+  const remote = []; page.on('request', request => { const url = new URL(request.url()); if (url.protocol.startsWith('http') && !['127.0.0.1', 'localhost'].includes(url.hostname)) remote.push(request.url()); });
+  await editor(page, { ocr: true }); await expect(page.locator('#ocrPanel')).toBeVisible();
+  await expect(page.locator('#ocrText')).toHaveValue(/STERNBERG RECORDER/, { timeout: 90000 });
+  await expect(page.locator('#ocrText')).toHaveValue(/4278/);
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-OCR.png' });
+  await page.locator('#copyTextButton').click(); expect(await page.evaluate(() => window.__clipboard.at(-1))).toContain('STERNBERG RECORDER');
+  await page.locator('#ocrText').fill('Corrected text'); await page.locator('#downloadTextButton').click();
+  await expect.poll(() => page.evaluate(() => window.__downloads.at(-1)?.text)).toBe('Corrected text'); expect(remote).toEqual([]);
+});
+
+test('OCR can be cancelled during setup and retried without a stuck worker', async ({ page }) => {
+  test.setTimeout(120000);
+  await editor(page); await page.locator('#showOCRButton').click();
+  await page.locator('#runOCRButton').click(); await expect(page.locator('#cancelOCRButton')).toBeVisible();
+  await page.locator('#cancelOCRButton').click(); await expect(page.locator('#ocrStatus')).toHaveText('Texterkennung abgebrochen.');
+  await expect(page.locator('#runOCRButton')).toBeEnabled(); await page.locator('#runOCRButton').click();
+  await expect(page.locator('#ocrText')).toHaveValue(/STERNBERG RECORDER/, { timeout: 90000 });
+});
+
+test('with its own server, the private build hands an edited copy to it and keeps the original', async ({ page }) => {
+  await editor(page, { imported: true, companion: 'https://recorder.example' });
+  const data = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 300; const context = canvas.getContext('2d'); context.fillStyle = '#1a9d6c'; context.fillRect(0, 0, 400, 300); return canvas.toDataURL().split(',')[1]; });
+  await page.locator('#imageFile').setInputFiles({ name: 'Original.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
+  await expect(page.locator('#imageEditor')).toBeVisible();
+  const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
+  await draw(page, 'redact', [20, 20], [200, 200]);
+  await expect(page.locator('#openRecorderButton')).toBeVisible(); await page.locator('#openRecorderButton').click();
+  await expect.poll(() => page.evaluate(() => window.__messages.at(-1)?.type)).toBe('OPEN_RECORDER');
+  const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
+  expect(saved.records.length).toBe(2); expect(saved.originalBytes).toEqual(original.bytes);
+  const copy = saved.records.find(record => record.id !== original.id);
+  expect(await page.evaluate(() => window.__messages.at(-1))).toMatchObject({ type: 'OPEN_RECORDER', id: copy.id });
+  // The handed-over copy carries the edit: the redacted area is black, the rest unchanged.
+  expect(await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return samplePixels(await ExtensionStore.blob(id)); }, copy.id)).toEqual({ redacted: [0, 0, 0, 255], untouched: [26, 157, 108, 255] });
+});
+
+test('the AI assistant analyses the edited image in the browser and leaves the original untouched', async ({ page }) => {
+  const requests = [];
+  await page.route('https://api.anthropic.com/**', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST',
+      'Access-Control-Allow-Headers': 'content-type,anthropic-version,x-api-key,anthropic-dangerous-direct-browser-access' } });
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ summary: 'Fixture summary' }) }] } });
+  });
+  await editor(page, { imported: true });
+  await expect(page.locator('#aiAssistantButton')).toBeDisabled();
+  const data = await page.evaluate(() => { const image = document.createElement('canvas'); image.width = 400; image.height = 300; const context = image.getContext('2d'); context.fillStyle = '#20a070'; context.fillRect(0, 0, 400, 300); return image.toDataURL().split(',')[1]; });
+  await page.locator('#imageFile').setInputFiles({ name: 'Private source.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
+  await expect(page.locator('#imageEditor')).toBeVisible();
+  const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
+  await draw(page, 'redact', [20, 20], [200, 200]);
+  await page.locator('#aiAssistantButton').click();
+  await expect(page.locator('dialog.cd-assistant')).toBeVisible();
+  await expect(page.locator('dialog.cd-assistant [data-image]')).toBeVisible();
+  await page.locator("dialog.cd-assistant [name='provider']").selectOption('anthropic');
+  await page.locator("dialog.cd-assistant [name='key']").fill('synthetic-test-key');
+  expect(requests).toHaveLength(0);
+  await page.locator('dialog.cd-assistant button[type=submit]').click();
+  await expect.poll(() => requests.length).toBe(1);
+  await expect(page.locator('dialog.cd-assistant [data-result] textarea')).toHaveValue(/Fixture summary/);
+  // The request carries the flattened edit: the redacted area is black.
+  const sent = requests[0].messages.at(-1).content.find(part => part.type === 'image').source.data;
+  expect(await page.evaluate(async data => samplePixels(await fetch('data:image/png;base64,' + data).then(response => response.blob())), sent)).toEqual({ redacted: [0, 0, 0, 255], untouched: [32, 160, 112, 255] });
+  const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
+  expect(saved.records.length).toBe(1); expect(saved.originalBytes).toEqual(original.bytes);
+  expect(await page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_AI_ASSISTANT'))).toBe(false);
+});
+
+test('editor follows Chrome, remembers overrides and preserves image/export pixels in both themes', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await editor(page);
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-theme', 'dark'); await expectTheme(page, 'system');
+  const original = await page.locator('#editorCanvas').evaluate(canvas => canvas.toDataURL());
+  await page.emulateMedia({ colorScheme: 'light' }); await expect(root).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' }); await expect(root).toHaveAttribute('data-theme', 'dark');
+  await chooseTheme(page, 'light'); await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('editorTestPreferences')))).toEqual({ quality: '1080p', theme: 'light' });
+  await page.reload(); await expect(page.locator('#imageEditor')).toBeVisible();
+  await expectTheme(page, 'light'); await expect(root).toHaveAttribute('data-theme', 'light');
+  await page.evaluate(() => window.__setPreferences({ quality: '1080p', theme: 'dark' }));
+  await expectTheme(page, 'dark'); await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' }); await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.locator('#showOCRButton').click();
+  expect(await page.locator('#ocrText').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
+  expect(await page.locator('#canvasViewport').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(15, 17, 21)');
+  expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(22, 24, 29)');
+  expect(await page.locator('#runOCRButton').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(61, 107, 235)');
+  expect(await page.locator('#editorCanvas').evaluate(canvas => ({ filter: getComputedStyle(canvas).filter, image: canvas.toDataURL() }))).toEqual({ filter: 'none', image: original });
+  await page.locator('#downloadButton').click();
+  await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
+  expect(await page.evaluate(() => window.__downloads[0].pixel)).toEqual(await pixel(page, 180, 390));
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-Dark.png' });
+  await page.emulateMedia({ media: 'print' });
+  expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  expect(await root.evaluate(element => getComputedStyle(element).colorScheme)).toBe('light');
+  await expect(page.locator('.topbar')).toBeHidden();
+  await page.emulateMedia({ media: 'screen', colorScheme: 'light' });
+  await chooseTheme(page, 'system'); await expect(root).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' }); await expect(root).toHaveAttribute('data-theme', 'dark');
+});
+
+test('the tenth finished video asks for Chrome Web Store and Google reviews, and later waits ten recordings', async ({ page }) => {
+  await editor(page, { video: true, finished: true, starPrompt: { finished: 9 } });
+  const prompt = page.getByRole('dialog', { name: 'Gefällt dir OwnScreen?' });
+  await expect(prompt).toBeVisible();
+  await expect(prompt.getByRole('link', { name: 'Im Chrome Web Store bewerten' })).toHaveAttribute('href', 'https://chromewebstore.google.com/detail/ndmbcajobcjkchmnjnncojfpiokcijfk/reviews');
+  await expect(prompt.getByRole('link', { name: 'Auf Google bewerten' })).toHaveAttribute('href', 'https://share.google/MzoXx5j0nuk9owzUE');
+  await expect(prompt.getByRole('link', { name: 'oder Stern auf GitHub geben' })).toHaveAttribute('href', 'https://github.com/Sternberg-Consulting-DE/ownscreen');
+  await expect(prompt.getByRole('link', { name: 'Mehr auf sternberg-consulting.com' })).toHaveAttribute('href', 'https://sternberg-consulting.com/');
+  await expect(prompt.getByRole('checkbox', { name: 'Nicht mehr fragen' })).not.toBeChecked();
+  await expect(prompt.getByRole('button', { name: 'Nicht mehr fragen' })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/finished=/);
+  await prompt.getByRole('button', { name: 'Später' }).click();
+  await expect(prompt).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__stored().starPrompt)).toEqual({ finished: 10, nextAt: 20, done: false, store: false, reviewed: false, starred: false });
+  await page.reload();
+  await expect(page.locator('.video-edit-controls')).toBeVisible();
+  await expect(page.locator('dialog.star-prompt')).toHaveCount(0);
+});
+
+test('the first finished video does not ask yet', async ({ page }) => {
+  await editor(page, { video: true, finished: true });
+  await expect(page.locator('.video-edit-controls')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__stored().starPrompt?.finished)).toBe(1);
+  await expect(page.locator('dialog.star-prompt')).toHaveCount(0);
+});
+
+test('the small "Don\'t ask again" checkbox ends the asking', async ({ page }) => {
+  await editor(page, { video: true, finished: true, starPrompt: { finished: 9 } });
+  const prompt = page.getByRole('dialog', { name: 'Gefällt dir OwnScreen?' });
+  await prompt.getByRole('checkbox', { name: 'Nicht mehr fragen' }).check();
+  await prompt.getByRole('button', { name: 'Später' }).click();
+  await expect(prompt).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__stored().starPrompt)).toEqual({ finished: 10, nextAt: 20, done: true, store: false, reviewed: false, starred: false });
+});
+
+test('with a Google review link, the prompt offers both and remembers the Google review', async ({ page }) => {
+  const googleReview = 'https://g.page/r/example/review';
+  await editor(page, { video: true, finished: true, googleReview, starPrompt: { finished: 9 } });
+  const prompt = page.getByRole('dialog', { name: 'Gefällt dir OwnScreen?' });
+  await expect(prompt).toContainText('eine Bewertung im Chrome Web Store oder auf Google');
+  await expect(prompt.getByRole('link', { name: 'Im Chrome Web Store bewerten' })).toBeVisible();
+  const google = prompt.getByRole('link', { name: 'Auf Google bewerten' });
+  await expect(google).toHaveAttribute('href', googleReview);
+  await page.context().route(googleReview, route => route.fulfill({ body: 'review' }));
+  await google.click();
+  await expect(prompt).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__stored().starPrompt)).toEqual({ finished: 10, nextAt: 20, done: false, store: false, reviewed: true, starred: false });
+});
+
+test('closing an older prompt keeps "Don\'t ask again" from another tab', async ({ page }) => {
+  await editor(page, { video: true, finished: true, starPrompt: { finished: 9 } });
+  const prompt = page.getByRole('dialog', { name: 'Gefällt dir OwnScreen?' });
+  await expect(prompt).toBeVisible();
+  // Meanwhile a second tab finished a recording and the user chose "Don't ask again" there.
+  await page.evaluate(() => localStorage.setItem('editorTestStore', JSON.stringify({ ...window.__stored(), starPrompt: { finished: 11, nextAt: 10, done: true, store: false, reviewed: false, starred: false } })));
+  await page.keyboard.press('Escape');
+  await expect(prompt).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__stored().starPrompt)).toEqual({ finished: 11, nextAt: 21, done: true, store: false, reviewed: false, starred: false });
+});
+
+test('a finished screenshot never asks for a star', async ({ page }) => {
+  await editor(page, { finished: true });
+  await expect(page.locator('dialog.star-prompt')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__stored().starPrompt)).toBeUndefined();
+});
+
+test('the video editor offers and adds a frame annotation', async ({ page }) => {
+  await editor(page, { video: true });
+  await page.locator('summary').filter({ hasText: 'Markierungen und Schwärzung' }).click();
+  const marker = page.getByRole('combobox', { name: 'Markierung', exact: true });
+  await marker.selectOption({ label: 'Rahmen' });
+  await expect(marker).toHaveValue('rectangle');
+  await page.getByRole('button', { name: 'Markierung hinzufügen' }).click();
+  await expect(page.locator('#videoShapeList')).toContainText('Rahmen');
+});
+
+// The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
+test('closing a video editor leaves the shared video URL usable for the next tab', async ({ page }) => {
+  await editor(page, { video: true });
+  await page.evaluate(() => { window.__revoked = []; const revoke = URL.revokeObjectURL; URL.revokeObjectURL = url => { window.__revoked.push(url); revoke(url); }; });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  expect(await page.evaluate(() => window.__revoked.includes(window.__fixtureVideoURL))).toBe(false);
+});
+
+test('dark import, errors and video controls use the UI palette without filtering video media', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' }); await editor(page, { imported: true });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.locator('#importPanel').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
+  await page.evaluate(() => document.body.classList.add('dragging'));
+  expect(await page.locator('body').evaluate(element => getComputedStyle(element, '::after').color)).toBe('rgb(143, 176, 255)');
+  await page.evaluate(() => document.body.classList.remove('dragging'));
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-Import-Dark.png' });
+  const errorPage = await page.context().newPage(); await errorPage.emulateMedia({ colorScheme: 'dark' }); await editor(errorPage, { unavailable: true });
+  expect(await errorPage.locator('#errorPanel').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
+  expect(await errorPage.locator('#editorStatus').evaluate(element => getComputedStyle(element).color)).toBe('rgb(255, 128, 144)');
+  const videoPage = await page.context().newPage(); await videoPage.emulateMedia({ colorScheme: 'dark' }); await editor(videoPage, { video: true });
+  await expect.poll(() => videoPage.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);
+  await expect.poll(() => videoPage.locator('#recordedVideo').evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
+  await videoPage.locator('#recordedVideo').evaluate(async video => { await video.play(); video.pause(); });
+  const source = await videoPage.locator('#recordedVideo').evaluate(async video => ({ src: video.src, bytes: [...new Uint8Array(await (await fetch(video.src)).arrayBuffer())] }));
+  await videoPage.locator('.video-edit-details summary').first().click();
+  expect(await videoPage.locator('#videoCaptionText').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
+  await chooseTheme(videoPage, 'light');
+  await expect(videoPage.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await videoPage.locator('#videoCaptionText').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await chooseTheme(videoPage, 'dark');
+  await expect(videoPage.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await videoPage.locator('#recordedVideo').evaluate(async video => ({ src: video.src, bytes: [...new Uint8Array(await (await fetch(video.src)).arrayBuffer())] }))).toEqual(source);
+  for (const selector of ['#recordedVideo', '#videoOverlayCanvas']) expect(await videoPage.locator(selector).evaluate(element => getComputedStyle(element).filter)).toBe('none');
+  await videoPage.screenshot({ path: 'artifacts/ScreenRecorder-VideoEditor-Dark.png', fullPage: true });
+  await errorPage.close(); await videoPage.close();
+});
+
+test('unavailable theme storage does not block image editing', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' }); await editor(page, { storageFails: true });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await draw(page, 'redact', [120, 360], [240, 450]); expect(await pixel(page, 180, 390)).toEqual([0, 0, 0, 255]);
+  await appearance(page, 'Hell').click();
+  await expect(page.locator('#editorStatus')).toContainText('Darstellung konnte nicht gespeichert werden');
+  await expectTheme(page, 'system');
+  await page.locator('#downloadButton').click(); await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
+});
+
+test('the editor uses the web app design: brand header, tokens and primary button', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' }); await editor(page);
+  await expect(page.locator('.topbar .app-mark img')).toBeVisible();
+  expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  expect(await page.locator('.topbar').evaluate(element => getComputedStyle(element).borderBottomColor)).toBe('rgb(230, 233, 240)');
+  await page.locator('#showOCRButton').click();
+  expect(await page.locator('#runOCRButton').evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius }))).toEqual({ background: 'rgb(42, 98, 240)', radius: '12px' });
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-Light.png' });
+});
+
+test('a video saved in the recording folder says so in the info line and the status', async ({ page }) => {
+  await editor(page, { video: true, recording: { saveDestination: 'folder', folderSavedAt: Date.now() } });
+  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Aufnahmeordner gespeichert');
+  await expect(page.locator('#editorStatus')).toContainText('Video im Aufnahmeordner gespeichert.');
+  await expect(page.locator('#editorStatus')).not.toContainText('lokal');
+});
+
+test('a video kept in the browser says so, and saving it to OneDrive updates the info line and the status', async ({ page }) => {
+  await editor(page, { video: true });
+  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Browser gespeichert');
+  await expect(page.locator('#editorStatus')).toContainText('Video im Browser gespeichert.');
+  await page.getByRole('button', { name: 'In OneDrive speichern' }).click();
+  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · In OneDrive gespeichert');
+  await expect(page.locator('#editorStatus')).toContainText('Video in OneDrive gespeichert.');
+  expect(await page.evaluate(() => window.__messages.filter(message => message.type === 'UPLOAD_TO_CLOUD').map(message => message.provider))).toEqual(['onedrive']);
+});
+
+test('saving to OneDrive without a chosen folder opens the folder choice instead of uploading', async ({ page }) => {
+  await page.addInitScript(() => { window.__noCloudFolder = true; });
+  await editor(page, { video: true });
+  await page.getByRole('button', { name: 'In OneDrive speichern' }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === 'OPEN_OPTIONS'))).toMatchObject({ section: 'cloudFolder', provider: 'onedrive' });
+  expect(await page.evaluate(() => window.__messages.some(message => message.type === 'UPLOAD_TO_CLOUD'))).toBe(false);
+});
+
+test('a video already saved to Google Drive and the folder names both places', async ({ page }) => {
+  await editor(page, { video: true, recording: { folderSavedAt: Date.now(), cloud: { gdrive: { itemId: 'file1', webUrl: 'https://drive.example/file1' } } } });
+  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Aufnahmeordner gespeichert · In Google Drive gespeichert');
+  await expect(page.locator('#editorStatus')).toContainText('Video in Google Drive gespeichert.');
+});
+
+test('a video opens in the web app layout: the player beside a panel with its actions', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page, { video: true, companion: 'https://recorder.example' });
+  const panel = page.locator('#videoSidePanel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
+  for (const id of ['openRecorderButton', 'downloadButton', 'aiAssistantButton', 'deleteRecordingButton']) {
+    await expect(panel.locator('#' + id)).toBeVisible();
+    await expect(page.locator('.topbar #' + id)).toHaveCount(0);
+  }
+  await expect(panel.getByRole('button', { name: 'In OneDrive speichern' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'KI-Assistent', exact: true })).toBeVisible();
+  const player = await page.locator('#recordedVideo').boundingBox(), side = await panel.boundingBox();
+  expect(side.x).toBeGreaterThanOrEqual(player.x + player.width);
+  expect(Math.abs(side.y - player.y)).toBeLessThan(2);
+  // Trim or edit leads to the trim fields below the player.
+  await panel.getByRole('button', { name: 'Schneiden oder bearbeiten' }).click();
+  await expect(page.locator('#videoTrimStart')).toBeFocused();
+  expect((await page.locator('.video-edit-controls').boundingBox()).y).toBeGreaterThan(player.y + player.height - 1);
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-VideoEditor-Light.png' });
+  // On a narrow window the panel moves below the player.
+  await page.setViewportSize({ width: 700, height: 900 });
+  const narrowPlayer = await page.locator('#recordedVideo').boundingBox();
+  expect((await panel.boundingBox()).y).toBeGreaterThan(narrowPlayer.y + narrowPlayer.height - 1);
+});
+
+test('a video header shows the appearance icons and no image import', async ({ page }) => {
+  await editor(page, { video: true });
+  await expect(page.locator('#recordedVideo')).toBeVisible();
+  await expect(page.locator('#importImageButton')).toBeHidden();
+  await expect(page.locator('.topbar select:visible')).toHaveCount(0);
+  for (const name of Object.values(themeNames)) await expect(appearance(page, name)).toHaveCount(1);
+  await expect(page.locator('.topbar')).not.toContainText('Chrome');
+  await page.locator('.topbar').screenshot({ path: 'test-results/editor-video-header.png' });
+});
+
+test('a screenshot keeps its actions in the header', async ({ page }) => {
+  await editor(page);
+  for (const id of ['downloadButton', 'aiAssistantButton', 'importImageButton']) await expect(page.locator('.topbar #' + id)).toBeVisible();
+  await expect(page.locator('#videoSidePanel')).toBeHidden();
+});
+
+test('the pencil after a video name renames it in place, and Escape keeps the old name', async ({ page }) => {
+  await editor(page, { video: true });
+  const title = page.locator('#recordingTitle'), pencil = page.getByRole('button', { name: 'Namen ändern' });
+  await expect(title).toHaveText('Video fixture');
+  await pencil.click();
+  const field = page.getByRole('textbox', { name: 'Name der Aufnahme' });
+  await expect(field).toBeFocused(); await expect(field).toHaveValue('Video fixture');
+  await field.fill('Wegwerfname'); await field.press('Escape');
+  await expect(title).toHaveText('Video fixture'); await expect(field).toBeHidden();
+  await pencil.click(); await field.fill('  Kundendemo  '); await field.press('Enter');
+  await expect(title).toHaveText('Kundendemo'); await expect(field).toBeHidden();
+  await expect(page.locator('#editorStatus')).toContainText('umbenannt');
+  const renames = await page.evaluate(() => window.__messages.filter(message => message.type === 'RENAME_RECORDING'));
+  expect(renames).toEqual([{ target: 'background', type: 'RENAME_RECORDING', id: 'fixture-image', name: 'Kundendemo' }]);
+  // An empty name keeps the old one and saves nothing.
+  await pencil.click(); await field.fill('   '); await field.press('Enter');
+  await expect(title).toHaveText('Kundendemo');
+  expect(await page.evaluate(() => window.__messages.filter(message => message.type === 'RENAME_RECORDING').length)).toBe(1);
+  // Typing a name and clicking Download straight away saves the name and downloads with one click.
+  await pencil.click(); await field.fill('Direkt laden'); await page.locator('#downloadButton').click();
+  await expect(title).toHaveText('Direkt laden');
+  await expect.poll(() => page.evaluate(() => window.__messages.filter(message => message.type === 'DOWNLOAD_RECORDING').length)).toBe(1);
+});
+
+test('a rename after an online save works, and the English editor translates the pencil', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en' })));
+  await editor(page, { video: true });
+  await page.locator('#videoShareSlot').getByRole('button', { name: /OneDrive/ }).first().click();
+  await expect(page.locator('#editorStatus')).toContainText('OneDrive');
+  const pencil = page.getByRole('button', { name: 'Rename' });
+  await expect(pencil).toHaveAttribute('title', 'Rename');
+  await pencil.click(); await page.getByRole('textbox', { name: 'Recording name' }).fill('Kundendemo'); await page.keyboard.press('Enter');
+  await expect(page.locator('#editorStatus')).toHaveText('Renamed the recording to “Kundendemo”.');
+  await expect(page.locator('#recordingTitle')).toHaveText('Kundendemo');
+});
+
+test('pasting an image while renaming a video closes the rename field', async ({ page }) => {
+  await editor(page, { video: true });
+  await page.getByRole('button', { name: 'Namen ändern' }).click();
+  await page.getByRole('textbox', { name: 'Name der Aufnahme' }).fill('Videoentwurf');
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas'); canvas.width = 40; canvas.height = 30;
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const data = new DataTransfer(); data.items.add(new File([blob], 'paste.png', { type: 'image/png' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+  });
+  await expect(page.locator('#imageEditor')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name der Aufnahme' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Namen ändern' })).toBeHidden();
+  expect(await page.evaluate(() => window.__messages.filter(message => message.type === 'RENAME_RECORDING'))).toEqual([]);
+});
+
+test('a screenshot keeps its name field and shows no title pencil', async ({ page }) => {
+  await editor(page);
+  await expect(page.getByRole('button', { name: 'Namen ändern' })).toBeHidden();
+});

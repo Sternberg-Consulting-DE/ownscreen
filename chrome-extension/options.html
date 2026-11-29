@@ -6,43 +6,49 @@
   <title>Einstellungen · OwnScreen</title>
   <link rel="icon" type="image/png" href="icons/recorder-32.png">
   <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="select.css">
   <script type="module" src="options.js"></script>
 </head>
 <body>
   <header class="page-header">
     <a class="brand" href="options.html"><img src="icons/recorder-32.png" width="28" height="28" alt=""><span>OwnScreen</span></a>
-    <nav aria-label="Weitere Funktionen"><button id="libraryButton" type="button">Meine Aufnahmen</button><button id="assistantButton" type="button">KI-Assistent</button><button id="shortcutsButton" type="button">Tastenkürzel</button><a class="nav-link" data-feedback href="#" title="Fehler melden oder Idee vorschlagen">Feedback</a></nav>
+    <nav aria-label="Weitere Funktionen"><button id="libraryButton" type="button"><span class="i" data-icon="library" aria-hidden="true"></span>Meine Aufnahmen</button><button id="assistantButton" type="button"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</button><button id="shortcutsButton" type="button"><span class="i" data-icon="keyboard" aria-hidden="true"></span>Tastenkürzel</button><a class="nav-link" data-feedback="bug" href="#"><span class="i" data-icon="bug" aria-hidden="true"></span>Fehler melden</a><a class="nav-link" data-feedback href="#" title="Idee vorschlagen oder Rückmeldung geben"><span class="i" data-icon="message-square" aria-hidden="true"></span>Feedback</a></nav>
   </header>
   <main>
     <div class="page-intro"><h1>Einstellungen</h1><p>Speichern, Aufnehmen und das Menü anpassen.</p></div>
     <form id="preferencesForm">
       <section class="settings-section" aria-labelledby="captureHeading">
-        <div class="section-heading"><h2 id="captureHeading">Screenshots</h2><p>Aufnahme und Bearbeitung</p></div>
+        <div class="section-heading"><h2 id="captureHeading"><span class="i" data-icon="camera" aria-hidden="true"></span>Screenshots</h2><p>Aufnahme und Bearbeitung</p></div>
         <div class="fields">
           <label class="field"><span>Verzögerter Screenshot</span><select id="screenshotDelaySeconds"><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select><small>Für die Funktion „Screenshot nach Verzögerung“.</small></label>
           <label class="field"><span>Verzögerung bei Bildschirm und Fenster</span><select id="desktopDelaySeconds"><option value="0">Keine</option><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select><small>Beginnt nach der Auswahl im Chrome-Dialog.</small></label>
           <label class="field"><span>Bildformat</span><select id="screenshotFormat"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
           <label class="field"><span>Bildbearbeitung überspringen</span><select id="skipAnnotation"><option value="never">Nie</option><option value="always">Immer</option><option value="fullpage">Nur bei ganzen Webseiten</option></select><small>Der Screenshot wird direkt gespeichert.</small></label>
+          <label class="check-row wide"><input id="copyScreenshotToClipboard" type="checkbox"><span>Screenshots in die Zwischenablage kopieren</span></label>
           <label class="check-row wide"><input id="addDateUrl" type="checkbox"><span>Datum und Seitenadresse zum Screenshot hinzufügen</span></label>
           <label class="check-row wide"><input id="retinaScale" type="checkbox"><span>Retina-Screenshots auf 50 % verkleinern<small>Reduziert die Pixelgröße auf hochauflösenden Displays.</small></span></label>
         </div>
       </section>
       <section class="settings-section" aria-labelledby="downloadHeading">
-        <div class="section-heading"><h2 id="downloadHeading">Speichern</h2><p>Dateien auf deinem Computer</p></div>
+        <div class="section-heading"><h2 id="downloadHeading"><span class="i" data-icon="folder" aria-hidden="true"></span>Speichern</h2><p>Dateien auf deinem Computer</p></div>
         <div class="fields">
-          <section id="recordingFolder" class="recording-folder wide" aria-labelledby="recordingFolderHeading">
-            <h3 id="recordingFolderHeading">Aufnahmeordner für Videos</h3>
-            <p>Wähle einmal einen Ordner für deine Videos. Für OneDrive wählst du im Finder einen Ordner, den OneDrive synchronisiert.</p>
-            <p id="recordingFolderName">Kein Ordner ausgewählt.</p>
+          <section id="recordingFolder" data-needs="folder" class="recording-folder wide" aria-labelledby="recordingFolderHeading" tabindex="-1">
+            <h3 id="recordingFolderHeading"><span class="i" data-icon="video" aria-hidden="true"></span>Videos</h3>
+            <p>Wird direkt in einen Ordner auf deinem Computer geschrieben. Wähle ihn hier einmal aus. Für OneDrive wählst du im Finder einen Ordner, den OneDrive synchronisiert.</p>
+            <p class="folder-current"><span id="recordingFolderLabel" hidden>Aktueller Ordner:</span> <strong id="recordingFolderName">Kein Ordner ausgewählt.</strong></p>
             <div class="folder-actions">
               <button id="grantRecordingFolder" type="button" hidden>Schreibzugriff erlauben</button>
               <button id="chooseRecordingFolder" type="button">Ordner auswählen</button>
               <button id="removeRecordingFolder" type="button" hidden>Ordnerauswahl aufheben</button>
             </div>
-            <small>Wenn Chrome „Bei jedem Besuch zulassen“ anbietet, kannst du damit den Schreibzugriff dauerhaft erlauben. Fehlt der Zugriff, findest du das Video unter „Aufnahmen in Chrome“.</small>
+            <small>Wenn Chrome „Bei jedem Besuch zulassen“ anbietet, kannst du damit den Schreibzugriff dauerhaft erlauben. Fehlt der Zugriff, bleibt das Video im Browser unter „Aufnahmen in Chrome“.</small>
             <p id="recordingFolderStatus" role="status" aria-live="polite"></p>
           </section>
-          <label class="check-row wide"><input id="autoDownload" type="checkbox"><span>Screenshots automatisch herunterladen<small>Zusätzlich zur gewählten Speicherung in Cloud oder Browser.</small></span></label>
+          <div class="field-group wide" role="group" aria-labelledby="downloadGroupHeading">
+            <h3 id="downloadGroupHeading"><span class="i" data-icon="file-down" aria-hidden="true"></span>Screenshots und Downloads</h3>
+            <p>Gilt für Screenshots und für Dateien, die du herunterlädst, nicht für den Video-Ordner oben.</p>
+          </div>
+          <label class="check-row wide"><input id="autoDownload" type="checkbox"><span>Screenshots automatisch herunterladen<small>Zusätzlich zur gewählten Speicherung im Browser oder auf deinem Server.</small></span></label>
           <label class="check-row wide"><input id="askWhereToSave" type="checkbox"><span>Vor jedem Download nach dem Speicherort fragen</span></label>
           <label class="field"><span>Unterordner im Download-Ordner</span><input id="downloadDirectory" type="text" maxlength="160" placeholder="z. B. Screenshots/Kunden" autocomplete="off" spellcheck="false"><small>Leer lassen für den normalen Download-Ordner.</small></label>
           <label class="field"><span>Beginn des Screenshot-Dateinamens</span><input id="filenamePrefix" type="text" maxlength="60" placeholder="Screenshot" autocomplete="off"></label>
@@ -50,20 +56,37 @@
           <label class="field"><span>Zeitformat</span><select id="timeFormat"><option value="24">24 Stunden</option><option value="12">12 Stunden (AM/PM)</option></select></label>
         </div>
       </section>
+      <section class="settings-section" aria-labelledby="browserStorageHeading">
+        <div class="section-heading"><h2 id="browserStorageHeading"><span class="i" data-icon="hard-drive" aria-hidden="true"></span>Speicher im Browser</h2><p>Aufnahmen, die Chrome auf diesem Computer aufbewahrt.</p></div>
+        <div class="fields">
+          <div class="storage-usage wide">
+            <p id="browserStorageUsage" role="status"></p>
+            <meter id="browserStorageMeter" aria-label="Belegter Speicher im Browser" min="0" max="100" high="90" optimum="0" hidden></meter>
+            <p id="browserStorageWarning" role="status" hidden></p>
+          </div>
+          <label class="field wide"><span>Alte Videos automatisch aus dem Browser löschen</span>
+            <select id="recordingRetentionDays"><option value="0">Aus</option><option value="7">Nach 7 Tagen</option><option value="30" selected>Nach 30 Tagen</option><option value="90">Nach 90 Tagen</option></select>
+            <small>Löscht abgeschlossene Videos aus „Aufnahmen in Chrome“, wenn sie im gewählten Ordner gesichert sind. Videos, die nur im Browser oder nur online gespeichert sind, und unterbrochene Aufnahmen bleiben erhalten.</small>
+          </label>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="cloudHeading">
-        <div class="section-heading"><h2 id="cloudHeading">Online-Speicher</h2><p>Dein eigenes OneDrive oder Google Drive</p></div>
+        <div class="section-heading"><h2 id="cloudHeading"><span class="i" data-icon="cloud" aria-hidden="true"></span>Online-Speicher</h2><p>Dein eigenes OneDrive oder Google Drive</p></div>
         <div id="cloudProviders" class="fields"></div>
       </section>
       <section class="settings-section" aria-labelledby="recordHeading">
-        <div class="section-heading"><h2 id="recordHeading">Videoaufnahme</h2><p>Start und Aufnahmezeit</p></div>
+        <div class="section-heading"><h2 id="recordHeading"><span class="i" data-icon="video" aria-hidden="true"></span>Videoaufnahme</h2><p>Start und Aufnahmezeit</p></div>
         <div class="fields">
           <label class="field"><span>Countdown vor der Aufnahme</span><select id="countdown"><option value="0">Keiner</option><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
           <label class="field"><span>Automatisch stoppen nach</span><div class="number-field"><input id="autoStopMinutes" type="number" min="0" max="360" step="any" value="0"><span>Minuten</span></div><small>0 = unbegrenzt. Pausen zählen nicht mit.</small></label>
-          <label class="check-row wide"><input id="microphoneReminder" type="checkbox"><span>Vor dem Start an ein ausgeschaltetes Mikrofon erinnern</span></label>
+          <label class="check-row wide"><input id="microphoneReminder" type="checkbox"><span>Vor dem Start an ausgeschalteten Ton erinnern (Mikrofon oder Ton der Quelle)</span></label>
+          <label class="check-row wide"><input id="sourceAudioWarning" type="checkbox"><span>Warnen, wenn der Ton der Quelle fehlt (z. B. die anderen Teilnehmer einer Besprechung oder ein abgespieltes Video)</span></label>
+          <label class="check-row wide"><input id="echoCancellation" type="checkbox"><span>Echo entfernen, wenn ohne Kopfhörer aufgenommen wird<small>Das Mikrofon wird mit dem Ton der Quelle abgeglichen, damit die anderen Teilnehmer nicht doppelt zu hören sind. Am besten nimmst du trotzdem mit Kopfhörern auf: Mit Lautsprechern kann etwas Echo bleiben.</small></span></label>
+          <label class="check-row wide" data-needs="tabCapture"><input id="meetingDetection" type="checkbox"><span>Besprechungen erkennen und fragen, ob aufgenommen werden soll (Google Meet, Microsoft Teams und Zoom im Browser)</span></label>
         </div>
       </section>
       <section class="settings-section" aria-labelledby="menuHeading">
-        <div class="section-heading"><h2 id="menuHeading">Menü und Darstellung</h2><p>Deine bevorzugte Ansicht</p></div>
+        <div class="section-heading"><h2 id="menuHeading"><span class="i" data-icon="palette" aria-hidden="true"></span>Menü und Darstellung</h2><p>Deine bevorzugte Ansicht</p></div>
         <div class="fields">
           <label class="field"><span>Sprache der Oberfläche</span><select id="uiLanguage"><option value="auto">Sprache von Chrome</option><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option></select></label>
           <label class="field"><span>Beim Öffnen anzeigen</span><select id="defaultTab"><option value="last">Zuletzt verwendeter Bereich</option><option value="record">Aufnahme</option><option value="screenshot">Screenshot</option></select></label>

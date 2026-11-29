@@ -1,0 +1,22 @@
+.cloud-folder[hidden],.cloud-folder-picker [hidden]{display:none!important}
+.cloud-folder{align-items:center;margin-top:10px}
+.cloud-folder .folder-current{margin:0!important;overflow-wrap:anywhere}
+.cloud-folder-picker{width:min(460px,calc(100vw - 32px));padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:0 18px 50px #0003}
+.cloud-folder-picker::backdrop{background:#10141c80}
+.cloud-folder-picker h2{margin:0 0 6px;font-size:16px}
+.cloud-folder-hint{margin:0 0 14px;color:var(--muted);font-size:12px;line-height:1.5}
+.cloud-folder-path{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cloud-folder-path button{min-width:36px;padding:6px}
+.cloud-folder-current{overflow-wrap:anywhere;font-size:13px}
+.cloud-folder-list{list-style:none;margin:0 0 12px;padding:4px;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--input)}
+.cloud-folder-list button{width:100%;text-align:left;border-color:transparent;background:transparent;font-weight:500}
+.cloud-folder-list button::before{content:"📁 "}
+.cloud-folder-empty{padding:9px;color:var(--muted);font-size:12px}
+.cloud-folder-suggest{width:100%;margin-bottom:12px}
+.cloud-folder-new{display:flex;align-items:flex-end;gap:8px;margin-bottom:6px}
+.cloud-folder-new label{flex:1;display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:550}
+.cloud-folder-new input{min-height:36px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--text)}
+.cloud-folder-message{min-height:18px;margin:4px 0;font-size:12px;color:var(--accent)}
+.cloud-folder-message[data-error=true]{color:var(--error)}
+.cloud-folder-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.cloud-folder-google{width:100%;margin-bottom:12px}

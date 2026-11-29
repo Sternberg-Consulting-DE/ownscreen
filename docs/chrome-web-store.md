@@ -2,11 +2,11 @@
 
 OwnScreen is free to download. Google requires the publisher to register, enable two-step verification, accept the developer agreement and pay the one-time developer registration fee.
 
-1. Create an item in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
-2. Build the Store package with `npm ci`, `npm run ocr:extension` and `npm run package:store`. Upload `artifacts/OwnScreen-Chrome-Web-Store.zip`. The manifest is at the root of the ZIP.
-3. Use a clear single purpose in the listing. “Record your display, window, tab or a selected area. Edit, download and save recordings on your device or in your own online drive.” Use the listing description below.
+1. Open the OwnScreen item in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
+2. Run `npm ci`, `npm run ocr:extension` and `npm run aec:extension`. Configure both [online storage clients](online-storage-setup.md), then run `npm run package:extension:store` with their client IDs. Upload `artifacts/OwnScreen-Chrome-Web-Store.zip`. The manifest is at the root of the ZIP.
+3. Use a clear single purpose in the listing. “Record your display, window, tab or a selected area. Edit, download and save recordings on your device or in your own online drive.” The Alpha label in the Store title and short description comes from the ZIP. Use the listing description below or the matching localized description from the publishing workspace for the Store listing's long description.
 4. Add store screenshots using synthetic recordings. Set the listing price to free and choose public visibility once ready. The [publisher guide](https://developer.chrome.com/docs/webstore/publish/) lists the required listing fields and images.
-5. Complete the privacy and permission declarations for the actual package. Use the [public data-use page](https://sternbj.github.io/ownscreen/privacy.html). Explain that capture and editing are initiated by the user and that AI sends the selected image or transcript to a provider only when the user runs an action.
+5. Complete the privacy and permission declarations for the actual package. Use the [homepage](https://sternberg-consulting.com/en/ownscreen/) and [privacy policy](https://sternberg-consulting.com/en/ownscreen/#privacy). Explain that capture and editing are initiated by the user and that AI sends the selected image or transcript to a provider only when the user runs an action.
 6. Submit for review. Use the same Store item for later releases.
 
 | Manifest permission | Why OwnScreen uses it |
@@ -17,18 +17,20 @@ OwnScreen is free to download. Google requires the publisher to register, enable
 | `downloads`, `clipboardWrite` | Save files or copy edited screenshots on request. |
 | `contextMenus` | Provide user-invoked capture actions in the context menu. |
 | `identity` | Sign in to the user's own OneDrive or Google Drive when they connect it, to save recordings and create share links there. |
-| Optional provider origins | Send an explicitly selected AI request to the selected provider. |
+| Host access to `http://*/*` and `https://*/*` | Show the frameless recording control bar inside the page the user is viewing, draw the countdown there, keep the bar out of the recorded tab, and — only after the user switches on meeting detection — notice a starting Google Meet, Teams or Zoom call and ask whether to record it. The same access lets an AI request the user runs reach the provider they selected. OwnScreen reads no page content. |
 
 ## Listing description
 
+> Alpha version for early testing. OneDrive and Google Drive connections are experimental and may fail.
+>
 > OwnScreen records your screen, a window, a Chrome tab or a selected area – with microphone, system sound and an optional camera bubble. A floating bar lets you pause and stop at any time.
 >
 > • Edit screenshots and trim videos right in the browser
-> • Save recordings on your computer, in a folder of your choice, or in your own OneDrive or Google Drive
-> • Share a link and choose who can open it: anyone with the link or only your organization
-> • No account, no tracking, no ads. Recordings go directly from your browser to where you choose – never through our servers
+> • Save recordings on your computer or in a folder of your choice
+> • Try saving to your own OneDrive or Google Drive and creating share links
+> • Local recording works without an account. Cloud uploads go directly from your browser to your chosen drive
 >
-> Bugs and ideas: use Feedback in the menu or https://github.com/sternbj/ownscreen/issues
+> Bugs and ideas: use Feedback in the menu or https://github.com/Sternberg-Consulting-DE/ownscreen/issues
 
 ## Automatic updates
 

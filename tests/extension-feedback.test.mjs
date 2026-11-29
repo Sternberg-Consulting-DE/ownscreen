@@ -15,3 +15,10 @@ test("feedback omits unknown details", () => {
   assert.equal(url.searchParams.has("version"), false);
   assert.equal(url.searchParams.has("browser"), false);
 });
+
+test("the bug report link preselects the bug kind in the same issue form", () => {
+  const url = new URL(feedbackUrl({ kind: "bug" }));
+  assert.equal(url.searchParams.get("template"), "feedback.yml");
+  assert.equal(url.searchParams.get("kind"), "Something doesn't work (bug)");
+  assert.equal(new URL(feedbackUrl()).searchParams.has("kind"), false);
+});

@@ -1,24 +1,32 @@
-import { CLOUD_DESTINATIONS, ExtensionStore, finalizeWebm, isFinishedVideo, normalizeOptions, safeFilename, screenshotSaveDestination } from "./capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
-import { writeRecordingToFolder } from "./recording-folder.js";
+import { folderCopyExists, writeRecordingToFolder } from "./recording-folder.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
+import { removeRecordingCountdown, renderRecordingCountdown } from "./recording-countdown.js";
+import { showClipboardNotice } from "./screenshot-clipboard.js";
+import "./media-permission-opener.js";
 
 const EXTENSION_ORIGIN = chrome.runtime.getURL("");
 const CHUNK_SIZE = 524288;
-const CONTROL_CAPTURE_OPERATIONS = new Set(["SELECT_SOURCE", "PREPARE", "PREVIEW_REGION", "SET_CAPTURE_REGION", "BEGIN", "PAUSE", "RESUME", "STOP", "GET_STATE", "SET_AUDIO_STATE", "GET_AUDIO_DEVICES", "SET_MICROPHONE_DEVICE", "SET_AUTO_STOP", "CAPTURE_DISPLAY_IMAGE"]);
+const CONTROL_CAPTURE_OPERATIONS = new Set(["SELECT_SOURCE", "PREPARE", "PREVIEW_REGION", "SET_CAPTURE_REGION", "BEGIN", "PAUSE", "RESUME", "STOP", "GET_STATE", "SET_AUDIO_STATE", "SET_CAMERA_STATE", "SET_CAMERA_DEVICE", "GET_AUDIO_DEVICES", "SET_MICROPHONE_DEVICE", "SET_AUTO_STOP", "CAPTURE_DISPLAY_IMAGE"]);
 let state = { status: "idle", elapsedMs: 0, startedAt: 0, targetTabId: null, controlsHidden: false };
 let controlsWindowId, controlsTabId, controlsHostMode, creatingControls, creatingOffscreen, openingMenu, operation = false, focusPause = false, queuedPopupStart = false, selectingRegion = false;
 let handoffs = {};
-let barWindowId, barTabId, creatingBar, openingBar, finishingCapture;
+let barWindowId, barTabId, barEmbedded = false, creatingBar, openingBar, finishingCapture;
+let audioWarning;
+let recordingCountdown;
 const completedRecordings = new Set();
 const folderWrites = new Map();
+const retentionAlarm = "ownscreen-recording-retention";
+let libraryReads = 0, cleaningRecordings;
 const terminalStates = ["idle", "error"];
 const popupSessions = new Map(), readyControls = new Set();
 const POPUP_URL = chrome.runtime.getURL("popup.html");
 const BAR_URL = chrome.runtime.getURL("floatingbar.html");
-const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barWindowId", "barTabId", "handoffs", "popupSessions", "readyControlsTabId"]).then(values => {
+const AUDIO_WARNING_URL = chrome.runtime.getURL("audio-warning.html");
+const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barWindowId", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId"]).then(values => {
   state = values.captureState || state;
   controlsWindowId = values.controlsWindowId;
   controlsTabId = values.controlsTabId;
@@ -26,6 +34,8 @@ const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "c
   handoffs = values.handoffs || {};
   barWindowId = values.barWindowId;
   barTabId = values.barTabId;
+  barEmbedded = values.barEmbedded === true;
+  barSecret = values.barSecret || "";
   if (state.lastFinishedRecordingId) completedRecordings.add(state.lastFinishedRecordingId);
   for (const [token, session] of values.popupSessions || []) popupSessions.set(token, session);
   if (Number.isInteger(values.readyControlsTabId)) readyControls.add(values.readyControlsTabId);
@@ -37,14 +47,95 @@ function internal(sender) {
 function mediaState(value = {}) {
   // Media frames report capture progress, never choose the browser target or
   // grant visibility to a menu/host owned by the worker.
-  const fields = ["status", "elapsedMs", "startedAt", "sourceMode", "settings", "name", "recordingId", "error", "warning", "notice", "sourceReady", "sourceTitle", "microphoneAvailable", "microphoneMuted", "sourceAudioAvailable", "sourceAudioMuted", "microphoneDeviceId"];
+  const fields = ["status", "elapsedMs", "startedAt", "sourceMode", "settings", "name", "recordingId", "error", "warning", "echoCancellerFailed", "storageWarning", "notice", "sourceReady", "sourceTitle", "microphoneAvailable", "microphoneMuted", "sourceAudioAvailable", "sourceAudioMuted", "microphoneDeviceId", "cameraAvailable", "cameraEnabled", "cameraDeviceId"];
   return Object.fromEntries(fields.filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]]));
 }
 function popupSender(sender) { return sender.url === POPUP_URL && (sender.frameId ?? 0) === 0; }
-function barSender(sender) { return sender.url === BAR_URL && (sender.frameId ?? 0) === 0; }
+function barSender(sender) { return typeof sender.url === "string" && sender.url.split("#")[0] === BAR_URL; }
+// floatingbar.html is reachable from every page, so a page could frame its own
+// copy. Only the copy carrying the secret of the last placement may control.
+let barSecret = "";
+function placedBarSender(sender) { return new URLSearchParams(sender.url.split("#")[1] || "").get("key") === barSecret && Boolean(barSecret); }
 function validateBar(message, sender) {
-  if (!barSender(sender) || !Number.isInteger(barTabId) || message.barTabId !== barTabId ||
-      (sender.tab && sender.tab.id !== barTabId)) throw new Error("Invalid control bar instance");
+  // The frameless bar is a frame inside the one tab this worker injected it
+  // into; the fallback window is a top-level extension page.
+  const frame = sender.frameId ?? 0;
+  const placed = barEmbedded ? frame !== 0 && sender.tab?.id === barTabId && placedBarSender(sender) : frame === 0 && (!sender.tab || sender.tab.id === barTabId);
+  if (!barSender(sender) || !Number.isInteger(barTabId) || message.barTabId !== barTabId || !placed) throw new Error("Invalid control bar instance");
+}
+// A placement only counts once the frame's controls have loaded and reported
+// back; a page that blocks the frame must not swallow the bar.
+let barAck = null;
+async function embedBar(tabId) {
+  let timer;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["bar-host.js"] });
+    // The old bar keeps its secret until the new one has really loaded.
+    const secret = crypto.randomUUID(), url = `${BAR_URL}#tab=${tabId}&key=${secret}`;
+    const loaded = new Promise(resolve => { barAck = { tabId, url, resolve }; timer = setTimeout(() => resolve(false), 4000); });
+    const [shown] = await chrome.scripting.executeScript({ target: { tabId }, func: url => globalThis.__ownscreenBarHost.show(url), args: [url] });
+    const kept = typeof shown?.result === "string" && shown.result.startsWith("kept:") ? shown.result.slice(5) : "";
+    if (!kept && (shown?.result !== true || !(await loaded))) { await removeEmbeddedBar(tabId); return ""; }
+    return kept || secret;
+  } catch { return ""; } finally { clearTimeout(timer); barAck = null; }
+}
+// Adopts a loaded bar. Secret and tab are stored together, so a restarted
+// worker restores a matching pair.
+async function commitEmbeddedBar(tabId, secret) {
+  barEmbedded = true; barTabId = tabId; barSecret = secret;
+  await chrome.storage.session.set({ barSecret, barTabId, barEmbedded });
+}
+// A loaded bar only counts while its tab is still in front and the recording
+// it belongs to is still running.
+async function placementCurrent(tabId, recordingId) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return Boolean(tab?.active) && barMayShow() && state.recordingId === recordingId;
+}
+function runPendingBarMove() {
+  const next = pendingBarTab; pendingBarTab = undefined;
+  if (next && barMayShow()) replaceEmbeddedBar(next.tabId, next);
+}
+async function removeEmbeddedBar(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.__ownscreenBarHost?.destroy() }).catch(() => {});
+}
+async function activeTabId() {
+  const window = await normalWindow().catch(() => null);
+  const tab = window ? (await chrome.tabs.query({ active: true, windowId: window.id }))[0] : null;
+  return Number.isInteger(tab?.id) && tab.id !== controlsTabId ? tab.id : null;
+}
+// Keeps the frameless bar with the user: follows tab switches and reloads
+// where Chrome allows injection, otherwise falls back to the bar window.
+let pendingBarTab;
+function replaceEmbeddedBar(tabId, { fallback }) {
+  if (!barMayShow() || tabId === state.recordedTabId) return;
+  // A tab switch during a move is handled right after it, not dropped.
+  if (creatingBar) { pendingBarTab = { tabId, fallback }; return; }
+  if (state.barWaiting) { showFloatingBar({ tabId }).catch(() => {}); return; }
+  if (!barEmbedded || !state.barVisible) return;
+  // Any tab may be the recorded one: the bar stays where the user opened it,
+  // reloads of that same tab included.
+  if (state.recordedTabId === "unknown" && tabId !== barTabId) return;
+  const recordingId = state.recordingId;
+  creatingBar = (async () => {
+    const previous = barTabId, secret = await embedBar(tabId);
+    if (secret) {
+      const current = previous === tabId ? barMayShow() && state.recordingId === recordingId : await placementCurrent(tabId, recordingId);
+      if (!current) {
+        // The user moved on, or the recording ended, while the bar loaded.
+        // The previous bar keeps working with its own secret.
+        await removeEmbeddedBar(tabId);
+        return;
+      }
+      await commitEmbeddedBar(tabId, secret);
+      if (previous !== tabId) await removeEmbeddedBar(previous);
+    } else if (fallback) {
+      barTabId = undefined; barEmbedded = false;
+      await chrome.storage.session.remove(["barTabId", "barEmbedded", "barSecret"]);
+      // Where no bar may show by itself it stays hidden, and says so.
+      await publish({ barVisible: false });
+      await showFloatingBarNow({ requested: false });
+    }
+  })().catch(() => {}).finally(() => { creatingBar = null; runPendingBarMove(); });
 }
 function barMayShow() {
   // The bar is shown for every source. In full-screen recordings it is part
@@ -52,14 +143,17 @@ function barMayShow() {
   return ["recording", "paused"].includes(state.status);
 }
 async function closeFloatingBar() {
-  const id = barWindowId;
-  barWindowId = barTabId = undefined;
-  await chrome.storage.session.remove(["barWindowId", "barTabId"]);
-  await publish({ barVisible: false, barPinned: false });
+  pendingBarTab = undefined;
+  const id = barWindowId, embeddedTabId = barEmbedded ? barTabId : undefined;
+  barWindowId = barTabId = undefined; barEmbedded = false;
+  await chrome.storage.session.remove(["barWindowId", "barTabId", "barEmbedded"]);
+  await publish({ barVisible: false, barPinned: false, barWaiting: false });
   if (id !== undefined) await chrome.windows.remove(id).catch(() => {});
+  if (embeddedTabId !== undefined) await removeEmbeddedBar(embeddedTabId);
 }
 async function hideFloatingBar() {
   await publish({ barVisible: false });
+  if (barEmbedded) { await closeFloatingBar(); return; }
   if (barWindowId === undefined) return;
   let window;
   try { window = await chrome.windows.get(barWindowId); }
@@ -75,8 +169,11 @@ async function hideFloatingBar() {
   await publish({ barPinned: false });
   await chrome.windows.update(barWindowId, { state: "minimized" });
 }
-function showFloatingBar({ requested = false } = {}) {
-  if (!creatingBar) creatingBar = showFloatingBarNow({ requested }).finally(() => { creatingBar = null; });
+function showFloatingBar({ requested = false, tabId } = {}) {
+  // An explicit request must not be absorbed by an automatic placement that
+  // is still loading: it runs once that one has finished.
+  if (creatingBar && requested) return creatingBar.catch(() => {}).then(() => showFloatingBar({ requested, tabId }));
+  if (!creatingBar) creatingBar = showFloatingBarNow({ requested, tabId }).finally(() => { creatingBar = null; runPendingBarMove(); });
   return creatingBar;
 }
 function requestFloatingBar({ legacy = false } = {}) {
@@ -92,12 +189,40 @@ function requestFloatingBar({ legacy = false } = {}) {
   })().finally(() => { openingBar = null; });
   return openingBar;
 }
-async function showFloatingBarNow({ requested }) {
+async function showFloatingBarNow({ requested, tabId }) {
   if (state.controlBarEnabled === false && !requested) return;
+  if (!requested && state.barHidden) return;
   if (!barMayShow()) return;
   const recordingId = state.recordingId;
   const stillRelevant = () => barMayShow() && state.recordingId === recordingId && state.controlBarEnabled !== false;
-  await publish({ controlBarEnabled: true, barVisible: false });
+  // A tab that cannot be told apart from the recorded one may be in the video.
+  // There the bar only shows when asked for, and one already shown stays; the
+  // toolbar shows the time. On a recorded screen it shows like any window.
+  const unsafeSpot = state.recordedTabId === "unknown";
+  if (!requested && unsafeSpot && !barEmbedded && barWindowId === undefined) return;
+  await publish({ controlBarEnabled: true, barVisible: false, barWaiting: false, barHidden: false });
+  // Chrome cannot open a window without a frame, so the bar preferably lives
+  // inside the active page. Protected pages fall back to the bar window.
+  const candidate = barEmbedded ? barTabId : barWindowId === undefined ? tabId ?? await activeTabId() : null;
+  const embedTabId = candidate === state.recordedTabId ? null : candidate;
+  const secret = Number.isInteger(embedTabId) ? await embedBar(embedTabId) : "";
+  // An explicitly requested bar stays in the tab it was asked for.
+  if (secret && !requested && embedTabId !== barTabId && !(await placementCurrent(embedTabId, recordingId))) {
+    // The user left that tab while the bar loaded: it waits for the next one.
+    await removeEmbeddedBar(embedTabId);
+    if (stillRelevant()) await publish({ barWaiting: !unsafeSpot });
+    return;
+  }
+  if (secret) {
+    await commitEmbeddedBar(embedTabId, secret);
+    if (!stillRelevant()) { await closeFloatingBar(); return; }
+    await publish({ barVisible: true }); return;
+  }
+  if (barEmbedded) { barEmbedded = false; barTabId = undefined; await chrome.storage.session.remove(["barTabId", "barEmbedded"]); }
+  // A bar window always has a frame, so it only opens when the user asks for
+  // it. Otherwise the bar waits for the next page it may live in; the toolbar
+  // symbol shows the running time meanwhile.
+  if (!requested && barWindowId === undefined) { await publish({ barWaiting: true }); return; }
   if (barWindowId !== undefined) {
     try {
       if (state.barPinned) {
@@ -115,7 +240,8 @@ async function showFloatingBarNow({ requested }) {
     const anchor = await normalWindow();
     if ([anchor?.left, anchor?.top, anchor?.width, anchor?.height].every(Number.isFinite)) {
       options.left = anchor.left + Math.max(12, Math.round((anchor.width - options.width) / 2));
-      options.top = anchor.top + Math.max(60, anchor.height - options.height - 24);
+      // Above Chrome's "… is sharing your screen" notice, like bar-host.js.
+      options.top = anchor.top + Math.max(60, anchor.height - options.height - 72);
     }
   } catch { /* Let Chrome position the separate bar on a visible display. */ }
   let window;
@@ -143,6 +269,21 @@ async function popupContexts() {
   return chrome.runtime.getContexts({ contextTypes: ["POPUP"], documentUrls: [POPUP_URL] });
 }
 async function setPopupEnabled(enabled) { await chrome.action.setPopup({ popup: enabled ? "popup.html" : "" }); }
+// Every step (operation or queued start) gets a number. A step that has
+// brought the menu back before it finished (a tab recording's start, a pause,
+// a stop) records its number; only while that same step runs does a click wait.
+let step = 0, menuBackInStep = null;
+function beginStep() { step++; menuBackInStep = null; }
+// The step of the stop running right now. Its recording's cleanup belongs to
+// it; a cleanup while any other step runs (a screenshot, say) belongs to none.
+let stopStep = null;
+const cleanupStep = () => stopStep !== null && stopStep === step ? stopStep : null;
+async function bringMenuBackEarly(inStep = step) {
+  await setPopupEnabled(true);
+  if (inStep !== null && inStep === step) menuBackInStep = inStep;
+}
+// Before slow work such as writing a file, a click closes the menu at once again.
+function menuWaitOver(inStep) { if (menuBackInStep === inStep) menuBackInStep = null; }
 async function normalWindow() {
   if (chrome.windows.getLastFocused) {
     try { return await chrome.windows.getLastFocused({ windowTypes: ["normal"] }); } catch { /* use an existing browser window */ }
@@ -150,17 +291,62 @@ async function normalWindow() {
   const windows = await chrome.windows.getAll({ windowTypes: ["normal"] });
   return windows.find(window => window.focused) || windows[0];
 }
+// Chrome pages and pages such as the Web Store refuse extension scripts, so
+// full page and area capture fail there. With the activeTab grant from the
+// toolbar click or shortcut, Chrome still captures their visible part.
+const VISIBLE_CAPTURE_URL = /^(https?|file|chrome|edge):/;
+async function injectPageScript(tabId) {
+  return chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }).then(() => true, () => false);
+}
+// Rejects where Chrome refuses extension scripts; otherwise names the document.
+async function pageDocument(tabId) {
+  const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: () => true, injectImmediately: true });
+  return result?.documentId;
+}
+// An unsupported page must not retain a previous page's capture permission.
+// The URL is kept so that a capture can tell when the tab has moved on.
+async function captureTarget(tab) {
+  const none = { targetTabId: null, targetTitle: "", targetUrl: "", targetPageAccess: false };
+  // A tab whose address Chrome hides cannot be checked for a page change during
+  // the capture, nor told apart from another extension's page, so it is refused.
+  if (!Number.isInteger(tab?.id) || !VISIBLE_CAPTURE_URL.test(tab.url || "")) return none;
+  // A frozen page must not keep the menu from opening. It keeps every capture
+  // available, as before this check existed; the capture itself checks again.
+  const targetPageAccess = /^(https?|file):/.test(tab.url) &&
+    await Promise.race([pageDocument(tab.id).then(() => true, () => false), delay(500).then(() => true)]);
+  // Without file access Chrome refuses the visible part of a local file as well.
+  if (!targetPageAccess && tab.url.startsWith("file:")) return none;
+  return { targetTabId: tab.id, targetTitle: tab.title || "Chrome-Tab", targetUrl: tab.url, targetPageAccess };
+}
+// The page check can wait for a slow page. A later menu or shortcut has
+// chosen its own tab by then, so an older check must not replace it. The
+// result is null for such an overtaken check, so its caller captures nothing.
+let targetChecks = 0;
+async function rememberTarget(tab, extra = {}) {
+  const check = ++targetChecks;
+  const target = await captureTarget(tab);
+  const current = check === targetChecks;
+  await publish(current ? { ...extra, ...target } : extra);
+  return current ? target : null;
+}
 async function rememberPopupTarget() {
   const window = await normalWindow();
   const tab = window ? (await chrome.tabs.query({ active: true, windowId: window.id }))[0] : null;
-  const valid = Number.isInteger(tab?.id) && /^(https?|file):/.test(tab.url || "");
-  // An unsupported page must not retain a previous page's capture permission.
-  await publish({ normalWindowId: window?.id, targetTabId: valid ? tab.id : null, targetTitle: valid ? tab.title || "Chrome-Tab" : "" });
+  await rememberTarget(tab, { normalWindowId: window?.id });
 }
 async function initPopup(sender) {
   const documentId = await popupDocument(sender);
   await syncState();
   await rememberPopupTarget();
+  // Starting a tab or camera recording, pausing and stopping allow the menu
+  // again before the step has fully finished (the bar is still being placed,
+  // the editor still opening). A click then waits for that moment instead of
+  // closing the menu again at once. Other steps still close it at once.
+  const finishingStep = () => menuBackInStep === step && (operation || queuedPopupStart) && !["selecting", "preparing", "stopping"].includes(state.status);
+  if (finishingStep()) {
+    for (const until = Date.now() + 5000; finishingStep() && Date.now() < until;) await delay(25);
+    await popupDocument(sender); // The menu may have been closed meanwhile.
+  }
   if (operation || queuedPopupStart || ["selecting", "preparing", "stopping"].includes(state.status)) return { popupSafe: false, close: true, state };
   if (state.status === "recording" && !["tab", "camera"].includes(state.sourceMode)) await engine("PAUSE");
   const popupSession = [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
@@ -169,9 +355,10 @@ async function initPopup(sender) {
   for (const [token, session] of popupSessions) if (!activeDocuments.has(session.documentId) && token !== popupSession) popupSessions.delete(token);
   await chrome.storage.session.set({ popupSessions: [...popupSessions] });
   await publish({ hostOnly: true, popupHidden: false });
-  const showSettings = state.popupSettingsRequested === true;
-  if (showSettings) await publish({ popupSettingsRequested: false });
-  return { state, popupSafe: true, popupSession, appOrigin: APP_ORIGIN, showSettings };
+  // Opening the menu lets the extension into this tab, so a waiting bar can
+  // appear here now.
+  if (state.barWaiting) { const tabId = await activeTabId(); if (Number.isInteger(tabId)) replaceEmbeddedBar(tabId, { fallback: false }); }
+  return { state, popupSafe: true, popupSession, appOrigin: APP_ORIGIN };
 }
 async function hidePopupSurfaces() {
   await setPopupEnabled(false);
@@ -207,15 +394,29 @@ async function openAnchoredMenuNow() {
   if (window) await chrome.windows.update(window.id, { focused: true });
   await chrome.action.openPopup(window ? { windowId: window.id } : {});
 }
+function recordingBadge() {
+  return state.startedAt ? badgeTime(Number(state.elapsedMs || 0) + Math.max(0, Date.now() - state.startedAt)) : "REC";
+}
+// A recording started another way closes a meeting question still open, so it
+// does not sit above the drawing canvas. The question lives in the page and the
+// worker may have restarted since, so the meeting tabs are looked up each time.
+async function closeMeetingPrompts() {
+  if (!(await meetingDetectionEnabled())) return;
+  for (const tab of await chrome.tabs.query({ url: MEETING_ORIGINS }))
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => globalThis.__ownscreenMeetingPrompt?.close() }).catch(() => {});
+}
 async function publish(patch) {
-  state = { ...state, ...patch };
+  const started = state.status !== "recording" && state.status !== "paused" && patch.status === "recording";
+  // A new recording shows its bar again, even if the last one had it hidden.
+  state = { ...state, ...patch, ...(started ? { barHidden: false } : {}) };
+  // Only a recording that really began: a cancelled picker or a screenshot keeps the question.
+  if (started) closeMeetingPrompts().catch(() => {});
   await chrome.storage.session.set({ captureState: state });
   const saving = ["selecting", "preparing", "stopping"].includes(state.status);
-  const saved = state.status === "idle" && state.recordingId && state.lastRecordingResult?.id === state.recordingId;
-  const badge = state.status === "recording" ? "REC" : state.status === "paused" ? "Ⅱ" : saving ? "…" : state.status === "error" ? "!" : saved ? "✓" : "";
+  const badge = state.status === "recording" ? recordingBadge() : state.status === "paused" ? "Ⅱ" : saving ? "…" : state.status === "error" ? "!" : "";
   await chrome.action.setBadgeText({ text: badge });
-  await chrome.action.setBadgeBackgroundColor({ color: saved ? "#257a54" : state.status === "paused" ? "#b7791f" : "#cf304a" });
-  const title = ["recording", "paused"].includes(state.status) ? "Aufnahme beenden" : state.status === "stopping" ? "Aufnahme wird gespeichert" : saved ? "Aufnahme ansehen" : "";
+  await chrome.action.setBadgeBackgroundColor({ color: state.status === "paused" || (state.status === "recording" && state.storageWarning) ? "#b7791f" : "#cf304a" });
+  const title = ["recording", "paused"].includes(state.status) ? state.storageWarning || "Aufnahme beenden" : state.status === "stopping" ? "Aufnahme wird gespeichert" : "";
   await chrome.action.setTitle({ title: title ? `OwnScreen · ${title}` : "OwnScreen" });
   chrome.runtime.sendMessage({ type: "STATE_CHANGED", state }).catch(() => {});
   return state;
@@ -231,14 +432,26 @@ function publishMedia(value, patch = {}) {
     return completeRecording(value.recordingId, published);
   return published;
 }
+// Firefox has no offscreen documents. Its background page has a DOM, so the
+// same helper page runs there in a hidden frame.
+const offscreenFrame = () => globalThis.document?.querySelector('iframe[src="offscreen.html"]');
 async function offscreenExists() {
+  if (!chrome.offscreen) return Boolean(offscreenFrame());
   const contexts = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [chrome.runtime.getURL("offscreen.html")] });
   return contexts.length > 0;
 }
+function createOffscreenFrame() {
+  return new Promise((resolve, reject) => {
+    const frame = Object.assign(document.createElement("iframe"), { src: "offscreen.html", onload: resolve });
+    frame.onerror = () => { frame.remove(); reject(new Error("The capture helper could not be loaded")); };
+    document.body.append(frame);
+  });
+}
 async function ensureOffscreen() {
   if (await offscreenExists()) return;
-  if (!creatingOffscreen) creatingOffscreen = chrome.offscreen.createDocument({ url: "offscreen.html",
-    reasons: ["USER_MEDIA", "DISPLAY_MEDIA", "BLOBS"], justification: "Record selected media in the background and retain local recording chunks." }).finally(() => { creatingOffscreen = null; });
+  if (!creatingOffscreen) creatingOffscreen = (chrome.offscreen ? chrome.offscreen.createDocument({ url: "offscreen.html",
+    reasons: ["USER_MEDIA", "DISPLAY_MEDIA", "BLOBS", "CLIPBOARD"], justification: "Record selected media in the background, retain local recording chunks and copy screenshots to the clipboard." })
+    : createOffscreenFrame()).finally(() => { creatingOffscreen = null; });
   await creatingOffscreen;
 }
 async function engine(type, extra = {}) {
@@ -399,7 +612,9 @@ async function chooseCaptureSource(options) {
   const consumerUrl = chrome.runtime.getURL("controls.html");
   if (consumer.id !== controlsTabId || (consumer.url && consumer.url !== consumerUrl))
     throw new Error("Die Aufnahme konnte nicht vorbereitet werden. Öffne das Menü erneut.");
-  const sources = options.regionCapture ? [options.source] : [options.source, ...["tab", "window", "screen"].filter(source => source !== options.source)];
+  // Chrome never delivers sound for a single window, so audio-only omits it.
+  const offered = options.audioOnly ? ["tab", "screen"] : ["tab", "window", "screen"];
+  const sources = options.regionCapture ? [options.source] : [...offered.filter(source => source === options.source), ...offered.filter(source => source !== options.source)];
   if (options.systemAudio) sources.push("audio");
   return new Promise((resolve, reject) => {
     // tabs.get omits URL without the broad tabs permission. This worker owns
@@ -411,14 +626,131 @@ async function chooseCaptureSource(options) {
     });
   });
 }
+// Chrome's share dialog opened by the capture frame is the only one that
+// pre-ticks "Also share system audio". The worker's chooser stays as fallback.
+async function pickCaptureSource(options) {
+  const picked = await engine("SELECT_SOURCE", { options, hosted: true });
+  if (picked.cancelled) return { cancelled: true };
+  if (!picked.fallback) { await publish({ chosenTabId: picked.chosenTabId ?? null }); return { prepared: true }; }
+  if (!chrome.desktopCapture) {
+    // Firefox has no chooser of its own for extensions and opens its share
+    // dialog only from a click in the page. The recorder tab shows that button.
+    await publish({ status: 'idle', captureSetup: true, pendingCaptureOptions: options, controlsHidden: false, sourceReady: false, popupHidden: false });
+    await setPopupEnabled(true);
+    return { setup: true };
+  }
+  await publish({ status: 'selecting', sourceMode: options.source, sourceReady: false, error: '', notice: '', chosenTabId: "unknown" });
+  const chosen = await chooseCaptureSource(options);
+  return chosen.streamId ? chosen : { cancelled: true };
+}
+// Shows the blocking "sound is missing" question and resolves with the answer
+// { choice, dontShowAgain }: "retry" (choose the source again), "continue" or "cancel".
+// "silent": an audio-only recording would have no sound at all and cannot start.
+// "optional": the message about the source sound may be switched off for good.
+// "microphoneOff": the microphone was switched off, so the video would be silent.
+async function confirmMissingAudio(missing, sourceMode, { silent = false, optional = false, microphoneOff = false } = {}) {
+  const token = crypto.randomUUID();
+  const query = new URLSearchParams({ token, missing: missing.join(","), source: sourceMode || "", ...(silent ? { silent: "1" } : {}), ...(optional ? { optional: "1" } : {}), ...(microphoneOff ? { microphoneOff: "1" } : {}) });
+  const window = await chrome.windows.create({ url: `${AUDIO_WARNING_URL}?${query}`, type: "popup", width: 480, height: 560, focused: true });
+  // Chrome suspends an idle worker after about 30 seconds, which would lose
+  // this question. Any extension call keeps it alive while the user decides.
+  const alive = setInterval(() => chrome.runtime.getPlatformInfo().catch(() => {}), 20000);
+  let expiry;
+  const question = { token, windowId: window.id, optional, dontShowAgain: false };
+  const choice = await new Promise(resolve => {
+    audioWarning = Object.assign(question, { resolve });
+    expiry = setTimeout(() => resolve("cancel"), 10 * 60000);
+  }).finally(() => { clearInterval(alive); clearTimeout(expiry); });
+  audioWarning = null;
+  await chrome.windows.remove(window.id).catch(() => {});
+  return { choice: silent && choice === "continue" ? "cancel" : choice, dontShowAgain: question.dontShowAgain };
+}
+// A restarted worker has lost a start that was still choosing or asking about
+// missing sound: that flow only lived in the old worker. Its question window
+// is closed and the prepared source released, so the menu works again.
+let recoveringWarning;
+function recoverOrphanedWarning({ fresh = false } = {}) {
+  recoveringWarning ||= (async () => {
+    if (audioWarning || queuedPopupStart || operation) return;
+    const orphans = (await chrome.runtime.getContexts({ contextTypes: ["TAB"] }).catch(() => []))
+      .filter(context => context.documentUrl?.startsWith(AUDIO_WARNING_URL));
+    // Between the chosen source and the start (or the crop preview) only the
+    // worker carries the start. Choosing a source or a crop area continues on
+    // its own and must not be cancelled.
+    const lostStart = fresh && state.workerHeldStart === true && state.status === "preparing";
+    if (!orphans.length && !lostStart) return;
+    for (const context of orphans) if (Number.isInteger(context.windowId)) await chrome.windows.remove(context.windowId).catch(() => {});
+    await engine("STOP").catch(() => {});
+    await restoreCaptureTab().catch(() => {});
+    await publish({ status: "idle", sourceReady: false, popupHidden: false, workerHeldStart: false, notice: "Auswahl abgebrochen. Du kannst die Aufnahme erneut starten." });
+    await setPopupEnabled(true);
+  })().finally(() => { recoveringWarning = null; });
+  return recoveringWarning;
+}
+// On unless the user switched it off, on the options page or in the banner.
+async function meetingDetectionEnabled() {
+  // A meeting is recorded as its tab with sound, which Firefox cannot share.
+  if (!chrome.tabCapture) return false;
+  return (await chrome.storage.local.get("meetingDetection")).meetingDetection !== false;
+}
+// The page script cannot load the translations, so the worker sends the words.
+const MEETING_TEXT = {
+  title: "Diese Besprechung aufnehmen?", body: "OwnScreen hat eine Besprechung erkannt.", audio: "Nur Ton", video: "Video und Ton", later: "Nicht jetzt",
+  never: "Nicht mehr erinnern", neverHint: "Du kannst das jederzeit in den OwnScreen-Einstellungen unter „Videoaufnahme“ wieder einschalten.",
+  hint: "Wähle im nächsten Chrome-Dialog diesen Tab und lasse „Tab-Audio ebenfalls teilen“ eingeschaltet. Am besten mit Kopfhörern: Mit Lautsprechern kann etwas Echo bleiben.",
+};
+// Called on install, update and browser start, so the meeting sites are
+// watched without the options page ever being opened.
+async function updateMeetingDetection() {
+  const ids = ["ownscreen-meeting-probe", "ownscreen-meeting-prompt"];
+  await chrome.scripting.unregisterContentScripts({ ids }).catch(() => {});
+  if (!(await meetingDetectionEnabled())) return;
+  await chrome.scripting.registerContentScripts([
+    { id: ids[0], js: ["meeting-probe.js"], matches: MEETING_ORIGINS, runAt: "document_start", world: "MAIN" },
+    { id: ids[1], js: ["meeting-prompt.js"], matches: MEETING_ORIGINS, runAt: "document_start" },
+  ]);
+}
+async function meetingMessage(message, sender) {
+  if (sender.id !== chrome.runtime.id || !Number.isInteger(sender.tab?.id) || (sender.frameId ?? 0) !== 0 || !isMeetingUrl(sender.url) ||
+      !(await meetingDetectionEnabled())) throw new Error("Meeting detection is not enabled for this page");
+  const busy = state.status !== "idle" && state.status !== "error";
+  if (message.type === "MEETING_DETECTED") {
+    const language = await uiLanguage();
+    const text = Object.fromEntries(Object.entries(MEETING_TEXT).map(([key, value]) => [key, translateText(value, language)]));
+    return { prompt: !busy && !queuedPopupStart && !operation, text };
+  }
+  // Same key as the options checkbox, so the settings show it as off.
+  if (message.type === "MEETING_NEVER_REMIND") {
+    await chrome.storage.local.set({ meetingDetection: false });
+    await updateMeetingDetection();
+    return {};
+  }
+  const stored = (await chrome.storage.local.get("captureSettings")).captureSettings || {};
+  await rememberTarget(sender.tab, { normalWindowId: sender.tab.windowId, captureReturnTabId: sender.tab.id });
+  // The forced source sound must not replace the saved tab-region choice.
+  return startFromPopup({ ...stored, source: "tab", audioOnly: message.audioOnly === true, microphone: true, systemAudio: true, tabRegionAudio: tabRegionAudioOf(stored),
+    regionCapture: false, camera: false, name: `Besprechung ${new Date().toLocaleDateString("de-DE")}` });
+}
 async function startFromPopup(input = {}) {
+  let echoCancellation = false;
   if (queuedPopupStart || operation || openingMenu || openingBar) throw new Error("Eine Aufnahme wird bereits vorbereitet.");
-  queuedPopupStart = true;
+  queuedPopupStart = true; beginStep();
   try {
     if (finishingCapture) await finishingCapture;
     await syncState();
     if (["selecting", "preparing", "recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop the current recording first");
     if (!['tab', 'window', 'screen', 'camera'].includes(input.source)) throw new Error("Wähle zuerst eine Aufnahmequelle aus.");
+    // Meeting banner and shortcut skip the popup's Start check; never record
+    // into an online storage without a folder.
+    if (CLOUD_DESTINATIONS.includes(input.saveDestination)) {
+      try { await cloud().requireFolder(input.saveDestination); }
+      catch (error) {
+        await normalTab(chrome.runtime.getURL(`options.html#cloudFolder-${input.saveDestination}`)).catch(() => {});
+        throw error;
+      }
+    }
+    // Read for every start, never taken from old capture settings.
+    echoCancellation = echoCancellationEnabled(await chrome.storage.local.get(ECHO_CANCELLATION_KEY));
   } catch (error) { queuedPopupStart = false; throw error; }
   setTimeout(() => {
     (async () => {
@@ -426,13 +758,18 @@ async function startFromPopup(input = {}) {
       try {
         const options = normalizeOptions(input);
         options.region = null;
+        options.echoCancellation = echoCancellation;
         const tabRegion = options.source === "tab" && options.regionCapture;
+        // The region belongs to this tab, even if a shortcut changes the target meanwhile.
+        let regionTabId = null;
         if (tabRegion) {
           const tab = await targetTab();
+          regionTabId = tab.id;
+          // The menu stays open, so the user sees why a protected page fails.
+          if (!await injectPageScript(tab.id)) throw new Error("Chrome schützt diese Seite. Öffne eine normale Webseite und versuche es erneut.");
           await hidePopupSurfaces();
           await chrome.tabs.update(tab.id, { active: true });
           await chrome.windows.update(tab.windowId, { focused: true });
-          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
           options.region = await selectPageRegion(tab.id);
           if (!options.region) {
             await publish({ status: 'idle', popupHidden: false, notice: 'Bereichsauswahl abgebrochen.' });
@@ -446,20 +783,22 @@ async function startFromPopup(input = {}) {
         await publish({ status: 'selecting', engineContext: 'controls', captureSetup: false, pendingCaptureOptions: null,
           settings: options, sourceMode: options.source, sourceReady: false, recordingId: null,
           hostOnly: true, controlsHidden: true, popupHidden: true, error: '', notice: '',
-          controlBarEnabled: options.controlBar !== false, regionTabId: tabRegion ? state.targetTabId : null, regionInvalid: false, choosingRegion: false });
+          controlBarEnabled: options.controlBar !== false, regionTabId, regionInvalid: false, choosingRegion: false });
         await hidePopupSurfaces();
         await ensureCaptureHost({ hidden: true });
-        const selected = options.source === 'camera' ? { cameraOnly: true }
-          : tabRegion ? { streamId: await chrome.tabCapture.getMediaStreamId({ targetTabId: state.regionTabId, consumerTabId: controlsTabId }), tabStream: true, canRequestAudioTrack: options.systemAudio }
-          : await chooseCaptureSource(options);
-        if (!selected.streamId && !selected.cameraOnly) {
-          await restoreCaptureTab();
-          await publish({ status: 'idle', sourceReady: false, popupHidden: false,
-            notice: 'Auswahl abgebrochen. Du kannst die Aufnahme erneut starten.' });
-          await setPopupEnabled(true);
-          return;
+        for (;;) {
+          const selected = options.source === 'camera' ? { cameraOnly: true }
+            : tabRegion ? { streamId: await chrome.tabCapture.getMediaStreamId({ targetTabId: state.regionTabId, consumerTabId: controlsTabId }), tabStream: true, canRequestAudioTrack: options.systemAudio }
+            : await pickCaptureSource(options);
+          if (selected.setup) return;
+          if (selected.cancelled) { await abandonStart(); return; }
+          await publish({ workerHeldStart: true });
+          if (!selected.prepared) await engine('PREPARE', { options, ...selected });
+          const next = await confirmSourceAudio(options);
+          if (next === "ready") break;
+          if (next === "cancel") { await abandonStart(); return; }
+          await publish({ status: 'selecting', sourceMode: options.source, sourceReady: false, error: '', notice: '' });
         }
-        await engine('PREPARE', { options, ...selected });
         if (tabRegion) {
           const current = await pageCall(state.regionTabId, "metrics");
           if (current.width !== options.region.viewportWidth || current.height !== options.region.viewportHeight)
@@ -481,16 +820,82 @@ async function startFromPopup(input = {}) {
           await publish({ status: 'error', captureSetup: false, sourceReady: false, error: error.message, popupHidden: false });
           await setPopupEnabled(true);
         }
-      } finally { queuedPopupStart = false; }
+      } finally {
+        queuedPopupStart = false;
+        if (state.workerHeldStart) await publish({ workerHeldStart: false }).catch(() => {});
+      }
     })().catch(error => publish({ error: error.message }));
   }, 0);
   return { accepted: true, state };
+}
+async function abandonStart() {
+  await restoreCaptureTab();
+  await publish({ status: 'idle', captureSetup: false, sourceReady: false, popupHidden: false,
+    notice: 'Auswahl abgebrochen. Du kannst die Aufnahme erneut starten.' });
+  await setPopupEnabled(true);
+}
+// Never start silently without a sound the user asked for. A switched-off
+// message only skips the source sound while the microphone really records:
+// a silent video is always asked about. Resolves "ready", "retry" (choose
+// the source again) or "cancel"; the latter two release the source.
+async function confirmSourceAudio(options) {
+  const detected = missingAudio(options, state);
+  const missing = detected.filter(kind => kind !== "source" || options.sourceAudioWarning !== false || options.audioOnly
+    || options.microphone === false || detected.includes("microphone"));
+  if (!missing.length) return "ready";
+  const { choice, dontShowAgain } = await confirmMissingAudio(missing, state.sourceMode, {
+    silent: options.audioOnly && missing.includes("source") && (!options.microphone || missing.includes("microphone")),
+    optional: missing.length === 1 && missing[0] === "source" && !options.audioOnly && options.microphone !== false,
+    microphoneOff: options.microphone === false });
+  // The opt-out applies at once, also to a source chosen again now.
+  // It is saved here, after the answer, so a closed window saves nothing.
+  if (dontShowAgain && choice !== "cancel") {
+    options.sourceAudioWarning = false;
+    try {
+      const stored = await chrome.storage.local.get("captureSettings");
+      await chrome.storage.local.set({ captureSettings: { ...stored.captureSettings, sourceAudioWarning: false } });
+    } catch {}
+  }
+  if (choice === "continue") return "ready";
+  await engine("STOP").catch(() => {});
+  return choice === "retry" ? "retry" : "cancel";
+}
+// Firefox: the click in the recorder tab has shared the source. The start
+// goes on as after Chrome's chooser: the sound check, then crop or record.
+async function continueSharedStart() {
+  if (queuedPopupStart || operation || openingMenu) throw new Error("Eine Aufnahme wird bereits vorbereitet.");
+  queuedPopupStart = true; beginStep();
+  let options;
+  try {
+    const prepared = (await engine("GET_STATE")).state;
+    options = normalizeOptions({ ...state.pendingCaptureOptions, ...prepared?.settings });
+    await publish({ captureSetup: false, workerHeldStart: true, controlsHidden: true });
+    const next = await confirmSourceAudio(options);
+    if (next === "cancel") { await abandonStart(); return { state }; }
+    if (next === "retry") {
+      await publish({ status: 'idle', captureSetup: true, pendingCaptureOptions: options, controlsHidden: false, sourceReady: false });
+      return { state };
+    }
+    if (options.regionCapture) { await showRegionSelection(); return { state }; }
+  } catch (error) {
+    if (state.status === "preparing") await engine("STOP").catch(() => {});
+    await restoreCaptureTab();
+    await publish({ status: 'error', sourceReady: false, error: error.message, popupHidden: false });
+    await setPopupEnabled(true);
+    throw error;
+  } finally {
+    queuedPopupStart = false;
+    if (state.workerHeldStart) await publish({ workerHeldStart: false }).catch(() => {});
+  }
+  return startRecording({}, { anchored: true });
 }
 async function showRegionSelection() {
   await restoreCaptureTab();
   await engine("PREVIEW_REGION");
   if (state.status !== "preparing" || !state.sourceReady) throw new Error("Die Freigabe ist beendet. Wähle die Quelle erneut.");
-  await publish({ choosingRegion: true, controlsHidden: false });
+  // The crop selector carries the start from here; until it is shown, a
+  // restarted worker must still release the source.
+  await publish({ choosingRegion: true, controlsHidden: false, workerHeldStart: false });
   await focusControls();
 }
 async function showControls() {
@@ -525,9 +930,46 @@ async function hideControls() {
   if (controlsHostMode !== "tab") await chrome.windows.update(controlsWindowId, { state: "minimized" });
   await delay(200);
 }
+async function showRecordingCountdown(token, seconds) {
+  if (!operation || state.status !== "preparing" || ![3, 5, 10].includes(seconds) ||
+      state.settings?.countdown !== seconds || typeof token !== "string" || !token || recordingCountdown) return {};
+  const phase = { token };
+  recordingCountdown = phase;
+  phase.presented = (async () => {
+    const anchor = await normalWindow().catch(() => null);
+    if (recordingCountdown !== phase) return 0;
+    // Chrome cannot draw outside its own pages without a framed window, so
+    // the big digits go into the page the user is looking at, for every source.
+    const tabId = state.regionTabId ?? (anchor && (await chrome.tabs.query({ active: true, windowId: anchor.id }))[0]?.id);
+    if (recordingCountdown !== phase) return 0;
+    if (Number.isInteger(tabId) && tabId !== controlsTabId) {
+      phase.tabId = tabId;
+      const [displayed] = await chrome.scripting.executeScript({ target: { tabId }, func: renderRecordingCountdown, args: [{ token, seconds }] }).catch(() => []);
+      if (Number.isFinite(displayed?.result) && displayed.result > Date.now()) return displayed.result;
+    }
+    if (recordingCountdown !== phase) return 0;
+    // A page that accepts no script: count down on the toolbar symbol instead.
+    const until = Date.now() + seconds * 1000;
+    const show = () => chrome.action.setBadgeText({ text: String(Math.max(1, Math.ceil((until - Date.now()) / 1000))) }).catch(() => {});
+    await show();
+    phase.badgeTimer = setInterval(show, 200);
+    return until;
+  })();
+  return { until: await phase.presented.catch(() => 0) };
+}
+async function hideRecordingCountdown(token) {
+  const phase = recordingCountdown;
+  if (!phase || phase.token !== token) return;
+  recordingCountdown = null;
+  await phase.presented.catch(() => {});
+  if (Number.isInteger(phase.tabId)) {
+    await chrome.scripting.executeScript({ target: { tabId: phase.tabId }, func: removeRecordingCountdown, args: [token] }).catch(() => {});
+  }
+  if (phase.badgeTimer) { clearInterval(phase.badgeTimer); await publish({}); }
+}
 async function startRecording(input = {}, { anchored = false } = {}) {
   if (operation || openingMenu) throw new Error("A capture operation is already in progress");
-  operation = true;
+  operation = true; beginStep();
   let attempted = false;
   try {
     if (finishingCapture) await finishingCapture;
@@ -542,7 +984,10 @@ async function startRecording(input = {}, { anchored = false } = {}) {
     attempted = true;
     await publish({ ...mediaState(prepared.state), sourceMode, captureSetup: false, folderSaveError: null,
       pendingCaptureOptions: null, engineContext: 'controls', hostOnly: true, choosingRegion: false,
-      controlBarEnabled: options.controlBar !== false });
+      controlBarEnabled: options.controlBar !== false, recordedTabId: null });
+    // The bar must never be drawn into a recorded tab, so find out which one
+    // it is before the countdown. Without certainty no tab gets it by itself.
+    if (sourceMode === 'tab') await publish({ recordedTabId: state.regionTabId ?? (Number.isInteger(state.chosenTabId) ? state.chosenTabId : "unknown") });
     await hidePopupSurfaces();
     await hideControls();
     await engine('BEGIN');
@@ -550,7 +995,7 @@ async function startRecording(input = {}, { anchored = false } = {}) {
       await completeRecording(state.recordingId);
       return { state };
     }
-    if (['tab', 'camera'].includes(sourceMode)) { await publish({ popupHidden: false }); await setPopupEnabled(true); }
+    if (['tab', 'camera'].includes(sourceMode)) { await publish({ popupHidden: false }); await bringMenuBackEarly(); }
     await pauseIfControllerFocused();
     await showFloatingBar();
     return { state };
@@ -573,31 +1018,46 @@ async function startRecording(input = {}, { anchored = false } = {}) {
 }
 async function pauseRecording({ anchored = false } = {}) {
   if (operation || queuedPopupStart || openingMenu || openingBar) throw new Error("Finish the current capture operation first");
-  operation = true;
+  operation = true; beginStep();
   try {
     const result = await engine("PAUSE");
     await publish({ controlsHidden: false });
-    if (anchored) { await publish({ popupHidden: false }); await setPopupEnabled(true); }
+    if (anchored) { await publish({ popupHidden: false }); await bringMenuBackEarly(); }
     else await focusControls();
     await showFloatingBar();
     return { ...result, state };
   } finally { operation = false; }
 }
-async function stopRecording() {
+async function stopRecording({ discard = false } = {}) {
   if (operation || queuedPopupStart) throw new Error("Finish the current capture operation first");
-  operation = true;
+  operation = true; beginStep();
+  stopStep = step;
   try {
-    if (openingBar) await openingBar;
-    if (openingMenu) await openingMenu;
-    if (creatingBar) await creatingBar;
-    const result = await engine("STOP");
+    // Marked before any wait, so an auto-stop meanwhile deletes it too, and
+    // kept in the stored state, so a restarted worker still deletes it.
+    // A plain stop saves, even after an earlier discard failed.
+    const marked = discard ? state.recordingId : null;
+    if (discard || state.discardRecordingId) await publish({ discardRecordingId: marked });
+    let result, stopSent = false;
+    try {
+      if (openingBar) await openingBar;
+      if (openingMenu) await openingMenu;
+      if (creatingBar) await creatingBar;
+      stopSent = true;
+      result = await engine("STOP");
+    } catch (error) {
+      // Once STOP went out, or the recording already finished, the user's
+      // choice stands: whatever ends this recording deletes it.
+      if (discard && !stopSent && !completedRecordings.has(marked)) await publish({ discardRecordingId: null });
+      throw error;
+    }
     if (result.recording?.id) await completeRecording(result.recording.id);
     else {
       await closeFloatingBar();
-      if (state.hostOnly) { await minimizeCaptureHost(); await publish({ popupHidden: false }); await setPopupEnabled(true); }
+      if (state.hostOnly) { await minimizeCaptureHost(); await publish({ popupHidden: false }); await bringMenuBackEarly(); }
     }
     return { ...result, state };
-  } finally { operation = false; }
+  } finally { operation = false; stopStep = null; }
 }
 async function pauseIfControllerFocused() {
   // The capture tab shows its own recording status; visiting it never pauses.
@@ -612,7 +1072,7 @@ async function pauseIfControllerFocused() {
 }
 async function resumeRecording({ anchored = false } = {}) {
   if (operation || queuedPopupStart || openingMenu) throw new Error("A recording operation is still in progress");
-  operation = true;
+  operation = true; beginStep();
   let attempted = false, reopen = false, failure;
   try {
     // A concurrent pause/show request must finish creating its native window
@@ -649,17 +1109,21 @@ async function resumeRecording({ anchored = false } = {}) {
   if (reopen) await openAnchoredMenu().catch(() => {});
   throw failure;
 }
-async function openEditor(id, tool) {
+async function openEditor(id, tool, { finished = false } = {}) {
   const url = new URL(chrome.runtime.getURL("editor.html")); url.searchParams.set("id", id);
   if (tool) url.searchParams.set("tool", tool);
-  return normalTab(url.href);
+  recordingOpening(id);
+  // Marks a recording that just ended, so the editor may ask for a GitHub star.
+  if (finished) url.searchParams.set("finished", "1");
+  return withLibraryRead(() => normalTab(url.href));
 }
 async function completeRecording(recordingId, published) {
+  const inStep = cleanupStep();
   if (!recordingId || recordingId !== state.recordingId || !terminalStates.includes(state.status)) return;
   if (completedRecordings.has(recordingId)) return finishingCapture;
   completedRecordings.add(recordingId);
   if (completedRecordings.size > 50) completedRecordings.delete(completedRecordings.values().next().value);
-  return finishCaptureUI(recordingId, published);
+  return finishCaptureUI(recordingId, published, inStep);
 }
 // The exported bytes: the same as the normal download, including the WebM duration header.
 async function exportBlob(recording) {
@@ -680,7 +1144,9 @@ function saveToCloud(id, provider) {
   const job = (async () => {
     const recording = await ExtensionStore.get(id);
     if (!recording?.bytes || recording.status === "recording") throw new Error("Die Aufnahme ist noch nicht vollständig gespeichert.");
-    if (recording.cloud?.[provider]?.itemId) return { item: recording.cloud[provider] };
+    // The file may have been deleted in the online storage since the last upload.
+    const cached = recording.cloud?.[provider];
+    if (cached?.itemId && await cloud().itemExists(provider, cached.itemId)) return { item: cached };
     const blob = await exportBlob(recording);
     const stamp = new Date(recording.createdAt || Date.now()).toLocaleString("sv-SE").slice(0, 16).replace(":", "-");
     const filename = safeFilename({ name: `${recording.name || "Aufnahme"} ${stamp}`, mimeType: blob.type || recording.mimeType });
@@ -704,13 +1170,14 @@ function saveVideoToFolder(recording) {
   if (folderWrites.has(recording.id)) return folderWrites.get(recording.id);
   const saving = (async () => {
     const filename = await writeRecordingToFolder(recording, await exportBlob(recording));
+    await ExtensionStore.update(recording.id, { folderSavedAt: Date.now(), folderFile: filename }).catch(() => {});
     if (state.folderSaveError?.recordingId === recording.id) await publish({ folderSaveError: null });
     return { filename };
   })().finally(() => folderWrites.delete(recording.id));
   folderWrites.set(recording.id, saving);
   return saving;
 }
-function finishCaptureUI(recordingId, published) {
+function finishCaptureUI(recordingId, published, inStep = null) {
   // Reserve all native-window work before yielding. A new recording waits for
   // the previous editor/cleanup rather than allowing it to surface after BEGIN.
   const previous = finishingCapture;
@@ -721,24 +1188,31 @@ function finishCaptureUI(recordingId, published) {
     if (state.choosingRegion) await restoreCaptureTab();
     await publish({ controlsHidden: Boolean(state.hostOnly), popupHidden: false, choosingRegion: false });
     await closeFloatingBar();
-    if (state.hostOnly) { await minimizeCaptureHost(); await setPopupEnabled(true); }
+    if (state.hostOnly) { await minimizeCaptureHost(); await bringMenuBackEarly(inStep); }
     if (!recordingId) return;
+    if (state.discardRecordingId === recordingId) {
+      if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [recordingId] }).catch(() => {});
+      await ExtensionStore.remove(recordingId);
+      await publish({ discardRecordingId: null, lastRecordingResult: null, notice: "Aufnahme verworfen." });
+      return;
+    }
     const recording = await ExtensionStore.get(recordingId);
     if (!recording?.bytes) {
       await publish({ status: "error", error: state.error || "Chrome hat kein Video geliefert. Starte die Aufnahme erneut und warte, bis REC am Recorder-Symbol erscheint." });
       return;
     }
+    const finished = isFinishedVideo(recording) && state.status !== "error";
     await publish({ lastRecordingResult: {
       id: recordingId, createdAt: recording.createdAt,
-      message: isFinishedVideo(recording) && state.status !== "error"
+      message: finished
         ? "Video als Browser-Backup gespeichert." : "Aufnahme unterbrochen. Der gespeicherte Teil liegt unter „Aufnahmen in Chrome“.",
     } });
-    if (isFinishedVideo(recording) && state.status !== "error") {
+    if (finished) {
       if (recording.saveDestination === "folder") {
+        menuWaitOver(inStep);
         try {
           const { filename } = await saveVideoToFolder(recording);
           await publish({ lastRecordingResult: { id: recordingId, createdAt: recording.createdAt, message: `Im Aufnahmeordner gespeichert: ${filename}` } });
-          return;
         }
         catch (error) {
           await publish({ folderSaveError: { recordingId, message: `Speichern im Ordner fehlgeschlagen. ${error.message} Unter „Aufnahmen in Chrome“ kannst du es erneut versuchen.` } });
@@ -750,18 +1224,26 @@ function finishCaptureUI(recordingId, published) {
           .then(() => publish({ lastRecordingResult: { id: recordingId, createdAt: recording.createdAt, message: `In ${name} gespeichert.` } }))
           .catch(error => publish({ folderSaveError: { recordingId, message: `Speichern in ${name} fehlgeschlagen. ${error.message} Im Editor kannst du es erneut versuchen.` } }));
       } else if (APP_ORIGIN && recording.kind === "video" && recording.saveDestination !== "local") {
-        try { await handoff(recordingId); return; }
+        menuWaitOver(inStep);
+        // The handoff counts only while its web app tab is open and in front; otherwise the editor opens.
+        try { await showTab((await handoff(recordingId)).tabId); return; }
         catch {
           await publish({ notice: "Das Video ist als Browser-Backup gespeichert. Öffne es erneut, um es online zu speichern." });
         }
       }
     }
-    await openEditor(recordingId).catch(() => {});
+    await openEditor(recordingId, undefined, { finished }).catch(() => {});
   })().then(async () => {
     if (recordingId) await publish({ lastFinishedRecordingId: recordingId });
   }).finally(() => { if (finishingCapture === job) finishingCapture = null; });
   finishingCapture = job;
   return job;
+}
+// Brings an open tab and its window to the front; throws when the tab was closed.
+async function showTab(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true });
 }
 async function normalTab(url) {
   let windowId;
@@ -777,27 +1259,53 @@ async function normalTab(url) {
   }
   return chrome.tabs.create({ windowId, url, active: true });
 }
-async function targetTab() {
-  if (!Number.isInteger(state.targetTabId)) throw new Error("Open the extension from the page you want to capture");
-  const tab = await chrome.tabs.get(state.targetTabId);
-  if (!/^(https?|file):/.test(tab.url || "")) throw new Error("Chrome protects this page. Open a normal website and try again.");
+const TAB_CHANGED = "Der aktive Tab hat gewechselt. Der Screenshot wurde abgebrochen, damit keine andere Seite aufgenommen wird.";
+const PAGE_CHANGED = "Die Seite hat sich während des Screenshots geändert. Versuche es erneut.";
+async function targetTab(tabId = state.targetTabId, url = "") {
+  if (!Number.isInteger(tabId)) throw new Error("Öffne OwnScreen auf der Webseite, von der du einen Screenshot möchtest.");
+  const tab = await chrome.tabs.get(tabId);
+  if (!VISIBLE_CAPTURE_URL.test(tab.url || "")) throw new Error("Chrome schützt diese Seite. Öffne eine normale Webseite und versuche es erneut.");
+  if (url && tab.url !== url) throw new Error(PAGE_CHANGED);
   return tab;
 }
 async function pageCall(tabId, method, argument = null) {
   const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: (method, argument) => globalThis.__sternbergPageCapture[method](argument), args: [method, argument] });
   return result.result;
 }
-async function selectPageRegion(tabId) {
+async function uiLanguage() {
   const { captureDeskLanguage } = await chrome.storage.local.get("captureDeskLanguage");
   const language = (captureDeskLanguage && captureDeskLanguage !== "auto"
     ? captureDeskLanguage : chrome.i18n?.getUILanguage() || "de").split(/[-_]/)[0];
-  const hint = translateText("Bereich mit der Maus aufziehen · Esc zum Abbrechen", ["de", "en", "fr", "es"].includes(language) ? language : "en");
+  return ["de", "en", "fr", "es"].includes(language) ? language : "en";
+}
+async function selectPageRegion(tabId) {
+  const hint = translateText("Bereich mit der Maus aufziehen · Esc zum Abbrechen", await uiLanguage());
   return pageCall(tabId, "selectRegion", hint);
 }
-async function captureTabImage(tab) {
+// captureVisibleTab takes whatever the window shows at that moment, so the
+// tab and its page are checked right before and after. A tab switch that is
+// undone before the second check is only seen in the count of activations. On a page that allows
+// scripts the document ID shows a reload or a new page, even at the same URL;
+// full page tiles rely on it alone, as pages may change their URL while
+// scrolling. Pages that refuse scripts are compared by URL.
+async function assertCaptureTarget(tab, samePage, documentId) {
   const active = (await chrome.tabs.query({ active: true, windowId: tab.windowId }))[0];
-  if (active?.id !== tab.id) throw new Error("The active tab changed. The screenshot was stopped to avoid capturing another page.");
-  return chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  if (active?.id !== tab.id) throw new Error(TAB_CHANGED);
+  if (samePage && active.url !== tab.url) throw new Error(PAGE_CHANGED);
+  if (documentId !== undefined && await pageDocument(tab.id).catch(() => null) !== documentId) throw new Error(PAGE_CHANGED);
+}
+const tabActivations = new Map();
+async function captureTabImage(tab, { samePage = false, documentId } = {}) {
+  const activations = tabActivations.get(tab.windowId) || 0;
+  await assertCaptureTarget(tab, samePage, documentId);
+  // The activeTab grant comes only from the toolbar icon or a page shortcut,
+  // not from the global shortcut that opens the menu.
+  const image = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).catch(error => {
+    throw /activeTab/.test(error?.message || "") ? new Error("Chrome erlaubt diesen Screenshot nur, wenn du OwnScreen über das Symbol in der Symbolleiste öffnest.") : error;
+  });
+  if ((tabActivations.get(tab.windowId) || 0) !== activations) throw new Error(TAB_CHANGED);
+  await assertCaptureTarget(tab, samePage, documentId);
+  return image;
 }
 async function recorderPreferences() {
   return normalizePreferences((await chrome.storage.local.get("recorderPreferences")).recorderPreferences);
@@ -837,15 +1345,31 @@ async function clearRecordingAnnotations() {
   if (state.annotationTabIds?.length) await publish({ annotationTabIds: [], annotationState: null });
 }
 async function downloadRecording(id, preferences) {
-  const result = await engine("GET_RECORDING", { id });
-  preferences ||= await recorderPreferences();
-  const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
-  const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
-  return { downloadId };
+  return withLibraryRead(async () => {
+    const result = await engine("GET_RECORDING", { id });
+    preferences ||= await recorderPreferences();
+    const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
+    const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
+    return { downloadId };
+  });
+}
+// The offscreen document copies, so it works on any page. Without the editor
+// the captured page confirms it; otherwise the editor does when it opens.
+async function copyScreenshot(id, inPage) {
+  const copied = await engine("COPY_IMAGE", { id }).then(reply => reply.copied === true, () => false);
+  if (!inPage) return chrome.storage.session.set({ screenshotClipboard: { id, copied } });
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!Number.isInteger(tab?.id)) return;
+  const text = translateText(copied ? "In die Zwischenablage kopiert" : "Der Screenshot konnte nicht in die Zwischenablage kopiert werden.", await uiLanguage());
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: showClipboardNotice, args: [text, copied] }).catch(() => {});
 }
 async function completeScreenshot(result, options, preferences) {
-  if (preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
   const skip = !options.extractText && (preferences.skipAnnotation === "always" || (preferences.skipAnnotation === "fullpage" && options.mode === "fullpage"));
+  // On by default; the stored choice counts while preferences do not carry it yet.
+  const copy = (preferences.copyScreenshotToClipboard
+    ?? (await chrome.storage.local.get("recorderPreferences")).recorderPreferences?.copyScreenshotToClipboard) !== false;
+  if (copy) await copyScreenshot(result.recording.id, skip);
+  if (preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
   if (skip) {
     if (APP_ORIGIN && options.saveDestination === "cloud") await handoff(result.recording.id);
     else if (!preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
@@ -874,13 +1398,17 @@ async function desktopScreenshot(options, preferences) {
     await publish({ status: "error", error: error.message, sourceReady: false }); throw error;
   } finally { await restoreCaptureTab(); await publish({ popupHidden: false }); await setPopupEnabled(true); }
 }
-async function screenshot(options = {}) {
-  if (operation || queuedPopupStart) throw new Error("A capture operation is in progress");
-  operation = true;
+function assertNotBusy() {
+  if (operation || queuedPopupStart) throw new Error("Es läuft bereits eine Aufnahme oder ein Screenshot.");
+}
+// A shortcut or context menu passes the tab and page it was used on; the menu uses its target.
+async function screenshot(options = {}, target = state) {
+  assertNotBusy();
+  operation = true; beginStep();
   let tab, prepared = false;
   try {
     await syncState();
-    if (["selecting", "recording", "preparing", "stopping"].includes(state.status)) throw new Error("Pause or stop recording before taking a screenshot");
+    if (["selecting", "recording", "preparing", "stopping"].includes(state.status)) throw new Error("Pausiere oder beende die Aufnahme, bevor du einen Screenshot erstellst.");
     const preferences = await recorderPreferences();
     options = { ...options, saveDestination: screenshotSaveDestination(options) };
     await publish({ screenshotInProgress: true, error: "" });
@@ -888,13 +1416,18 @@ async function screenshot(options = {}) {
       if (state.status === "paused") throw new Error("Beende zuerst die pausierte Aufnahme, bevor du einen Bildschirm-Screenshot erstellst.");
       return await desktopScreenshot(options, preferences);
     }
-    tab = await targetTab();
+    tab = await targetTab(target.targetTabId, target.targetUrl);
     // A paused desktop recording keeps its original source and settings. Changing
     // sourceMode here would incorrectly bypass the hide-before-resume barrier.
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true });
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
-    const metrics = await pageCall(tab.id, "metrics");
+    const pageAccess = await injectPageScript(tab.id);
+    if (!pageAccess && (options.mode || "visible") !== "visible") throw new Error("Auf dieser Seite geht nur ein Screenshot des sichtbaren Teils.");
+    // The visible part needs no page script: the image itself carries its size.
+    const metrics = pageAccess ? await pageCall(tab.id, "metrics") : {};
+    const documentId = pageAccess ? await pageDocument(tab.id) : undefined;
+    // A redirect before the document was pinned would otherwise pass every later check.
+    if ((await chrome.tabs.get(tab.id)).url !== tab.url) throw new Error(PAGE_CHANGED);
     if (options.mode === "region" && !options.rect) {
       options.rect = await selectPageRegion(tab.id);
       if (!options.rect) return { cancelled: true };
@@ -906,31 +1439,37 @@ async function screenshot(options = {}) {
     const delaySeconds = Math.min(10, Math.max(0, Number(options.delaySeconds) || 0));
     if (delaySeconds) await delay(delaySeconds * 1000);
     if (options.mode === "fullpage") {
-      await pageCall(tab.id, "prepare"); prepared = true;
-      let y = 0, lastY = -1, height = metrics.totalHeight;
+      prepared = true;
+      const initial = await pageCall(tab.id, "prepare");
+      const panel = initial.panel;
+      const tileHeight = panel?.height || initial.height;
+      const tileWidth = panel?.width || initial.width;
+      let y = 0, covered = 0, height = initial.totalHeight;
       const tiles = [];
       for (let index = 0; index < 100; index++) {
-        const position = await pageCall(tab.id, "scroll", y);
-        if (position.y === lastY) break;
-        lastY = position.y;
+        if (index) await pageCall(tab.id, "scroll", y);
         await delay(650); // Chrome permits at most two visible-tab captures/second.
-        const current = await pageCall(tab.id, "metrics");
-        if (current.width !== metrics.width || current.height !== metrics.height)
-          throw new Error("The browser was resized during capture. Please try again.");
+        const current = await pageCall(tab.id, "captureMetrics");
+        if (current.width !== metrics.width || current.height !== metrics.height ||
+          (panel && Object.keys(panel).some(key => current.panel?.[key] !== panel[key])))
+          throw new Error("Das Browserfenster wurde während des Screenshots verändert. Versuche es erneut.");
         height = Math.max(height, current.totalHeight);
-        if (height > 32760 || height * current.width * deviceScaleLimit(current) > 64000000)
-          throw new Error("This page is too large for one full-page image. Capture a smaller section.");
-        tiles.push({ y: current.y, dataUrl: await captureTabImage(tab) });
-        if (current.y + current.height >= height - 1) break;
-        y = Math.min(current.y + current.height, height - current.height);
+        if (height > 32760 || height * tileWidth * deviceScaleLimit(current) > 64000000)
+          throw new Error("Diese Seite ist zu groß für ein einzelnes Bild. Nimm einen kleineren Ausschnitt auf.");
+        if (current.y > covered + 1 || (tiles.length && current.y + tileHeight <= covered))
+          throw new Error("Die Seite konnte nicht vollständig aufgenommen werden. Bitte versuche es erneut.");
+        tiles.push({ y: current.y, dataUrl: await captureTabImage(tab, { documentId }) });
+        covered = current.y + tileHeight;
+        if (covered >= height - 1) break;
+        y = Math.min(covered, height - tileHeight);
       }
-      if (tiles.length === 100) throw new Error("This page is too long for one screenshot");
-      request.tiles = tiles; request.totalHeight = height;
+      if (covered < height - 1) throw new Error("Diese Seite ist zu lang für einen Screenshot.");
+      request.tiles = tiles; request.totalHeight = height; request.panel = panel;
     } else {
       await delay(150);
-      request.dataUrl = await captureTabImage(tab);
+      request.dataUrl = await captureTabImage(tab, { samePage: true, documentId });
       if (options.rect) {
-        if (!["x", "y", "width", "height"].every(key => Number.isFinite(options.rect[key]))) throw new Error("Invalid screenshot selection");
+        if (!["x", "y", "width", "height"].every(key => Number.isFinite(options.rect[key]))) throw new Error("Der gewählte Ausschnitt ist ungültig.");
         request.rect = options.rect;
       }
     }
@@ -945,13 +1484,92 @@ async function screenshot(options = {}) {
 function deviceScaleLimit(metrics) { return Math.max(1, Number(metrics.dpr) || 1) ** 2; }
 async function listRecordings() {
   const recordings = await ExtensionStore.list();
-  for (const item of recordings) if (item.status === "recording" &&
-    !(state.recordingId === item.id && ["recording", "paused", "stopping"].includes(state.status)))
-    Object.assign(item, await ExtensionStore.update(item.id, { status: "interrupted" }));
+  for (const item of recordings) {
+    const isActive = state.recordingId === item.id && ["recording", "paused", "stopping"].includes(state.status);
+    if (item.status !== "recording" || isActive) continue;
+    // Committed chunks remain readable even if the full database cannot save the new status.
+    item.status = "interrupted";
+    await ExtensionStore.update(item.id, { status: item.status }).catch(error => {
+      if (error?.name !== "QuotaExceededError") throw error;
+    });
+  }
   return recordings;
+}
+async function withLibraryRead(task) {
+  libraryReads++;
+  try { return await task(); }
+  finally { libraryReads--; }
+}
+function mayCleanRecordings() {
+  return terminalStates.includes(state.status) && !operation && !queuedPopupStart && !finishingCapture &&
+    !libraryReads && !cloudUploads.size && !folderWrites.size;
+}
+async function recordingRetention() {
+  const stored = await chrome.storage.local.get(RECORDING_RETENTION_KEY);
+  return normalizeRecordingRetention(stored[RECORDING_RETENTION_KEY]);
+}
+// Recordings being opened in the editor or handed off; their tab may not be
+// visible to getContexts yet. Cleanup leaves them alone for a while.
+const openingRecordings = new Map();
+function recordingOpening(id) {
+  for (const [key, until] of openingRecordings) if (until <= Date.now()) openingRecordings.delete(key);
+  openingRecordings.set(id, Date.now() + 120000);
+}
+async function openEditorIds() {
+  const editorUrl = chrome.runtime.getURL("editor.html");
+  const ids = new Set();
+  for (const context of await chrome.runtime.getContexts({ contextTypes: ["TAB"] })) {
+    if (context.documentUrl?.startsWith(editorUrl + "?")) ids.add(new URL(context.documentUrl).searchParams.get("id"));
+  }
+  return ids;
+}
+// Read synchronously, so it stays current inside the delete transaction.
+function recordingInUse(id) {
+  if ((openingRecordings.get(id) || 0) > Date.now()) return true;
+  return Object.values(handoffs).some(grant => grant.recordingId === id && grant.expiresAt > Date.now());
+}
+const copyReceipt = record => JSON.stringify([record.bytes, record.folderSavedAt, record.folderFile]);
+function cleanExpiredRecordings() {
+  if (cleaningRecordings) return cleaningRecordings;
+  cleaningRecordings = (async () => {
+    const days = await recordingRetention();
+    if (!days || !mayCleanRecordings()) return;
+    const cutoff = Date.now() - days * 86400000;
+    const checks = {
+      folderCopyExists: async record => folderCopyExists(record, await exportBlob(record)),
+    };
+    const removed = new Set();
+    // A save receipt is history. Each video is deleted right after its own
+    // copy is confirmed, and only if nothing changed or opened it meanwhile.
+    for (const candidate of await ExtensionStore.list()) {
+      if (!canExpireVideo(candidate, cutoff) || recordingInUse(candidate.id) || !mayCleanRecordings()) continue;
+      if ((await openEditorIds()).has(candidate.id)) continue;
+      if (!await externalCopyConfirmed(candidate, checks)) continue;
+      if (days !== await recordingRetention()) break;
+      const editors = await openEditorIds();
+      const receipt = copyReceipt(candidate);
+      const ids = await ExtensionStore.removeExpiredVideos(cutoff, (id, record) => id !== candidate.id ||
+        copyReceipt(record) !== receipt || !mayCleanRecordings() || editors.has(id) || recordingInUse(id));
+      for (const id of ids) removed.add(id);
+    }
+    if (!removed.size) return;
+    const patch = {};
+    if (removed.has(state.recordingId)) patch.recordingId = null;
+    if (removed.has(state.lastRecordingResult?.id)) patch.lastRecordingResult = null;
+    if (Object.keys(patch).length) await publish(patch);
+    chrome.runtime.sendMessage({ type: "RECORDINGS_REMOVED" }).catch(() => {});
+    if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [...removed] });
+  })().finally(() => { cleaningRecordings = null; });
+  return cleaningRecordings;
+}
+async function updateRetentionAlarm() {
+  if (!chrome.alarms) return;
+  if (!await recordingRetention()) await chrome.alarms.clear(retentionAlarm);
+  else if (!await chrome.alarms.get(retentionAlarm)) await chrome.alarms.create(retentionAlarm, { periodInMinutes: 1440 });
 }
 async function handoff(id, { ai } = {}) {
   if (!APP_ORIGIN) throw new Error("Es wurde kein Online-Recorder eingebunden.");
+  recordingOpening(id);
   const recording = await ExtensionStore.get(id);
   if (!recording || recording.bytes < 1) throw new Error("Recording not found");
   if (recording.id === state.recordingId && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop recording before opening it online");
@@ -997,16 +1615,42 @@ async function handle(message, sender) {
     return { state };
   }
   if (["IMPORT_METADATA", "IMPORT_CHUNK", "IMPORT_DONE"].includes(message.type)) return importMessage(message, sender);
+  if (["MEETING_DETECTED", "START_MEETING_RECORDING", "MEETING_NEVER_REMIND"].includes(message.type)) return meetingMessage(message, sender);
   if (!internal(sender)) throw new Error("Only recorder extension pages can use this operation");
+  if (message.type === "BADGE_TICK") {
+    if (sender.url === chrome.runtime.getURL("controls.html") && sender.tab?.id === controlsTabId && state.status === "recording") await chrome.action.setBadgeText({ text: recordingBadge() });
+    return {};
+  }
   const anchored = popupSender(sender);
   const floating = barSender(sender);
   if (anchored && message.type !== "INIT_POPUP") await validatePopup(message, sender);
   if (floating) {
+    if (message.type === "INIT_FLOATING_BAR" && barAck && sender.tab?.id === barAck.tabId && sender.url === barAck.url && (sender.frameId ?? 0) !== 0) barAck.resolve(true);
     if (message.type === "INIT_FLOATING_BAR" && creatingBar) await creatingBar;
     validateBar(message, sender);
   }
   switch (message.type) {
     case "INIT_POPUP": return initPopup(sender);
+    case "COUNTDOWN_SHOW":
+    case "COUNTDOWN_HIDE": {
+      if (sender.url !== chrome.runtime.getURL("controls.html") || message.controllerTabId !== controlsTabId ||
+          (sender.tab && sender.tab.id !== controlsTabId) || (sender.frameId ?? 0) !== 0) throw new Error("Invalid capture controller instance");
+      if (message.type === "COUNTDOWN_SHOW") return showRecordingCountdown(message.token, message.seconds);
+      await hideRecordingCountdown(message.token);
+      return {};
+    }
+    case "AUDIO_WARNING_CHOICE":
+      if (!audioWarning && sender.url.split("?")[0] === AUDIO_WARNING_URL) { await recoverOrphanedWarning(); return {}; }
+      if (sender.url.split("?")[0] !== AUDIO_WARNING_URL || (sender.frameId ?? 0) !== 0 || !audioWarning || audioWarning.token !== message.token ||
+          (sender.tab && sender.tab.windowId !== audioWarning.windowId)) return {};
+      {
+        const choice = ["retry", "continue"].includes(message.choice) ? message.choice : "cancel";
+        // Only an offered opt-out counts, and Cancel never switches the message off.
+        audioWarning.dontShowAgain = message.dontShowAgain === true && audioWarning.optional && choice !== "cancel";
+        audioWarning.resolve(choice);
+      }
+      return {};
+    case "UPDATE_MEETING_DETECTION": await updateMeetingDetection(); return {};
     case "INIT_FLOATING_BAR":
       if (!floating) throw new Error("Invalid control bar sender");
       await syncState(); return { barSafe: Boolean(state.barVisible && barMayShow()), state };
@@ -1014,22 +1658,24 @@ async function handle(message, sender) {
       return requestFloatingBar();
     case "HIDE_FLOATING_BAR":
       if (creatingBar) await creatingBar;
+      // Until the user asks again, pausing or switching tabs does not bring it back.
+      await publish({ barHidden: true });
       await hideFloatingBar(); return { state };
     case "PIN_FLOATING_BAR":
       if (!floating) throw new Error("Invalid control bar sender");
-      if (operation || queuedPopupStart || !state.barVisible || !barMayShow()) throw new Error("Die Steuerleiste kann gerade nicht angeheftet werden.");
+      if (barEmbedded || operation || queuedPopupStart || !state.barVisible || !barMayShow()) throw new Error("Die Steuerleiste kann gerade nicht angeheftet werden.");
       await publish({ barPinned: true });
       await chrome.windows.update(barWindowId, { state: "minimized" }); return { state };
     case "UNPIN_FLOATING_BAR":
       if (!floating) throw new Error("Invalid control bar sender");
       await publish({ barPinned: false });
-      if (!operation && !queuedPopupStart && state.barVisible && barMayShow())
+      if (!barEmbedded && !operation && !queuedPopupStart && state.barVisible && barMayShow())
         await chrome.windows.update(barWindowId, { state: "normal", focused: true });
       return { state };
     case "SET_CONTROL_BAR": {
       if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet.");
       if (typeof message.enabled !== "boolean") throw new Error("Invalid control bar preference");
-      operation = true;
+      operation = true; beginStep();
       try {
         if (openingBar) await openingBar;
         if (creatingBar) await creatingBar;
@@ -1037,21 +1683,17 @@ async function handle(message, sender) {
         await chrome.storage.local.set({ captureSettings: { ...stored.captureSettings, controlBar: message.enabled } });
         await publish({ controlBarEnabled: message.enabled });
         if (!message.enabled) await closeFloatingBar();
-        else await showFloatingBar();
+        else await showFloatingBar({ requested: true });
         return { state };
       } finally { operation = false; }
     }
     case "RESIZE_FLOATING_BAR": {
       if (!floating) throw new Error("Invalid control bar sender");
-      const width = Math.min(650, Math.max(300, Number(message.width) || 420));
-      const height = Math.min(500, Math.max(60, Number(message.height) || 110));
-      if (barWindowId !== undefined) await chrome.windows.update(barWindowId, { width, height });
+      const width = Math.min(1000, Math.max(300, Number(message.width) || 420));
+      const height = Math.min(1000, Math.max(60, Number(message.height) || 110));
+      if (barWindowId !== undefined && !barEmbedded) await chrome.windows.update(barWindowId, { width, height });
       return {};
     }
-    case "OPEN_BAR_SETTINGS":
-      if (!floating) throw new Error("Invalid control bar sender");
-      if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet.");
-      await publish({ popupSettingsRequested: true }); await openAnchoredMenu(); return { state };
     case "CONTROLS_READY": {
       if (sender.url !== chrome.runtime.getURL("controls.html") || (sender.frameId ?? 0) !== 0 || !Number.isInteger(message.controllerTabId) ||
           (sender.tab && sender.tab.id !== message.controllerTabId)) throw new Error("Invalid capture host registration");
@@ -1068,7 +1710,7 @@ async function handle(message, sender) {
     case "START_PREPARED_RECORDING":
       if (sender.url !== chrome.runtime.getURL('controls.html') || sender.tab?.id !== controlsTabId || (sender.frameId ?? 0) !== 0)
         throw new Error('Invalid capture controller instance');
-      return startRecording({}, { anchored: true });
+      return state.captureSetup ? continueSharedStart() : startRecording({}, { anchored: true });
     case "CONFIRM_CAPTURE_REGION":
     case "CANCEL_CAPTURE_REGION":
       if (sender.url !== chrome.runtime.getURL("controls.html") || sender.tab?.id !== controlsTabId || (sender.frameId ?? 0) !== 0)
@@ -1110,25 +1752,52 @@ async function handle(message, sender) {
       if (!Object.keys(patch).length) throw new Error("Invalid audio state");
       const result = await engine("SET_AUDIO_STATE", patch); return { ...result, state };
     }
+    case "SET_CAMERA_STATE":
+      if (!["recording", "paused"].includes(state.status)) throw new Error("Es läuft keine Aufnahme.");
+      if (typeof message.enabled !== "boolean") throw new Error("Invalid camera state");
+      return { ...(await engine("SET_CAMERA_STATE", { enabled: message.enabled })), state };
+    case "SET_CAMERA_DEVICE":
+      if (!["recording", "paused"].includes(state.status)) throw new Error("Es läuft keine Aufnahme.");
+      if (typeof message.deviceId !== "string") throw new Error("Invalid camera device");
+      return { ...(await engine("SET_CAMERA_DEVICE", { deviceId: message.deviceId })), state };
     case "STOP_RECORDING": return stopRecording();
+    case "DISCARD_RECORDING":
+      if (!["recording", "paused"].includes(state.status) || !state.recordingId) throw new Error("Es läuft keine Aufnahme.");
+      return stopRecording({ discard: true });
     case "CAPTURE_SCREENSHOT": return screenshot(message.options);
     case "GET_RECORDINGS": return { recordings: await listRecordings() };
-    case "GET_RECORDING": return engine("GET_RECORDING", { id: message.id });
+    case "GET_RECORDING": return withLibraryRead(() => engine("GET_RECORDING", { id: message.id }));
     case "DOWNLOAD_RECORDING": return downloadRecording(message.id);
     case "SAVE_RECORDING_TO_FOLDER": return saveVideoToFolder(await ExtensionStore.get(message.id));
     case "CLOUD_STATUS": return { providers: await cloud().status() };
     case "CLOUD_CONNECT": await cloud().connect(cloudProvider(message.provider)); return { providers: await cloud().status() };
-    case "CLOUD_DISCONNECT": await cloud().disconnect(cloudProvider(message.provider)); return { providers: await cloud().status() };
+    case "CLOUD_DISCONNECT": { const { revoked } = await cloud().disconnect(cloudProvider(message.provider)); return { revoked, providers: await cloud().status() }; }
+    case "CLOUD_SET_CLIENT": await cloud().setClientId(cloudProvider(message.provider), message.clientId); return { providers: await cloud().status() };
+    case "CLOUD_FOLDERS": return cloud().listFolders(cloudProvider(message.provider), message.parentId);
+    case "CLOUD_CREATE_FOLDER": return { folder: await cloud().createFolder(cloudProvider(message.provider), message.parentId, message.name) };
+    case "CLOUD_SET_FOLDER": await cloud().setFolder(cloudProvider(message.provider), message.folderId); return { providers: await cloud().status() };
+    case "CLOUD_PICK_FOLDER": { const picked = await cloud().pickFolder(cloudProvider(message.provider)); return { picked: picked || null, providers: await cloud().status() }; }
     case "UPLOAD_TO_CLOUD": return saveToCloud(message.id, message.provider);
     case "CREATE_CLOUD_LINK": return shareFromCloud(message.id, message.provider, message.scope);
+    case "RENAME_RECORDING": {
+      const name = String(message.name || "").trim().slice(0, 120);
+      if (!name) throw new Error("Gib einen Namen ein.");
+      const renamed = await ExtensionStore.update(message.id, { name });
+      if (!renamed) throw new Error("Die Aufnahme ist nicht mehr verfügbar.");
+      return { recording: renamed };
+    }
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");
-      if (await offscreenExists()) await engine("REVOKE_URL", { id: message.id });
+      if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [message.id] });
       await ExtensionStore.remove(message.id); return {};
     case "OPEN_RECORDER": return handoff(message.id);
     case "OPEN_AI_ASSISTANT": return handoff(message.id, { ai: message.mode === "transcript" ? "transcript" : "1" });
     case "OPEN_IMAGE_WORKSPACE": return { tab: await normalTab(chrome.runtime.getURL("editor.html?mode=import")) };
-    case "OPEN_OPTIONS": return { tab: await normalTab(chrome.runtime.getURL("options.html")) };
+    case "OPEN_OPTIONS": {
+      const section = message.section === "recordingFolder" ? "#recordingFolder"
+        : message.section === "cloudFolder" ? `#cloudFolder-${cloudProvider(message.provider)}` : "";
+      return { tab: await normalTab(chrome.runtime.getURL(`options.html${section}`)) };
+    }
     case "OPEN_SHORTCUTS": return { tab: await normalTab("chrome://extensions/shortcuts") };
     case "OPEN_LIBRARY": {
       if (!APP_ORIGIN) throw new Error("Es wurde kein Online-Recorder eingebunden.");
@@ -1192,8 +1861,7 @@ chrome.action.onClicked.addListener(tab => {
   (async () => {
     await ready;
     if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet. Warte einen Moment.");
-    if (["idle", "error"].includes(state.status) && tab?.id && /^(https?|file):/.test(tab.url || ""))
-      await publish({ targetTabId: tab.id, targetTitle: tab.title || "Current tab" });
+    if (["idle", "error"].includes(state.status)) await rememberTarget(tab);
     if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false)
       await requestFloatingBar();
     else await openAnchoredMenu();
@@ -1203,20 +1871,20 @@ chrome.commands.onCommand.addListener((command, tab) => {
   (async () => {
     await ready;
     if (command.startsWith("capture-") || command === "start-recording") {
+      assertNotBusy(); // A busy OwnScreen must keep the target it works on.
       const candidate = tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-      const supported = Number.isInteger(candidate?.id) && /^(https?|file):/.test(candidate.url || "");
-      await publish({ targetTabId: supported ? candidate.id : null, targetTitle: supported ? candidate.title || "Chrome-Tab" : "" });
+      const target = await rememberTarget(candidate);
+      if (!target) return; // A newer menu or shortcut has taken over.
       const settings = (await chrome.storage.local.get("captureSettings")).captureSettings || {};
       if (command === "start-recording") await startFromPopup(normalizeOptions({ ...settings, source: settings.source || "screen" }));
-      else await screenshot({ mode: command.slice("capture-".length), saveDestination: screenshotSaveDestination(settings) });
+      else await screenshot({ mode: command.slice("capture-".length), saveDestination: screenshotSaveDestination(settings) }, target);
       return;
     }
     if (command === "show-controls") {
       if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet. Warte einen Moment.");
       if (["idle", "error"].includes(state.status)) {
         const candidate = tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-        if (candidate?.id && /^(https?|file):/.test(candidate.url || ""))
-          await publish({ targetTabId: candidate.id, targetTitle: candidate.title || "Current tab" });
+        await rememberTarget(candidate);
       }
       if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false)
         await requestFloatingBar();
@@ -1235,6 +1903,7 @@ chrome.windows.onFocusChanged.addListener(id => {
   engine("PAUSE").then(() => publish({ controlsHidden: false })).catch(error => publish({ error: error.message })).finally(() => { focusPause = false; });
 });
 async function captureHostClosed() {
+  await hideRecordingCountdown(recordingCountdown?.token).catch(() => {});
   await clearRecordingAnnotations();
   readyControls.delete(controlsTabId);
   controlsWindowId = controlsTabId = controlsHostMode = undefined;
@@ -1247,7 +1916,14 @@ async function captureHostClosed() {
     if (state.hostOnly) { await publish({ popupHidden: false }); await setPopupEnabled(true); }
   }
 }
+chrome.tabs.onActivated?.addListener(({ tabId, windowId }) => {
+  tabActivations.set(windowId, (tabActivations.get(windowId) || 0) + 1);
+  return ready.then(() => { if (tabId !== barTabId && tabId !== controlsTabId) replaceEmbeddedBar(tabId, { fallback: false }); });
+});
+chrome.tabs.onUpdated?.addListener((tabId, change, tab) => ready.then(() => { if (change.status === "complete" && (state.barWaiting ? tabId !== controlsTabId && tab?.active : barEmbedded && tabId === barTabId)) replaceEmbeddedBar(tabId, { fallback: true }); }));
+ready.then(() => recoverOrphanedWarning({ fresh: true })).catch(() => {});
 chrome.windows.onRemoved.addListener(async id => {
+  if (id === audioWarning?.windowId) audioWarning.resolve("cancel");
   if (id === barWindowId) {
     barWindowId = barTabId = undefined;
     await chrome.storage.session.remove(["barWindowId", "barTabId"]);
@@ -1258,36 +1934,75 @@ chrome.windows.onRemoved.addListener(async id => {
   await captureHostClosed();
 });
 chrome.tabs.onRemoved.addListener(async id => {
+  if (barEmbedded && id === barTabId) {
+    barTabId = undefined; barEmbedded = false;
+    await chrome.storage.session.remove(["barTabId", "barEmbedded"]);
+    await publish({ barVisible: false });
+    showFloatingBar().catch(() => {});
+  }
   if (controlsHostMode === "tab" && id === controlsTabId) await captureHostClosed();
   for (const [nonce, grant] of Object.entries(handoffs)) if (grant.tabId === id) delete handoffs[nonce];
   chrome.storage.session.set({ handoffs });
 });
-let creatingContextMenus;
-async function updateContextMenus() {
+async function createContextMenu(id, properties) {
+  const created = await new Promise((resolve, reject) => {
+    chrome.contextMenus.create({ id, ...properties }, () => {
+      const error = chrome.runtime.lastError;
+      if (!error) resolve(true);
+      else if (error.message === `Cannot create item with duplicate id ${id}`) resolve(false);
+      else reject(new Error(error.message));
+    });
+  });
+  // Chrome can restore the saved item while an extension is loading.
+  if (!created) await chrome.contextMenus.update(id, properties);
+}
+let contextMenuUpdate = Promise.resolve();
+function updateContextMenus() {
   if (!chrome.contextMenus) return;
-  if (creatingContextMenus) return creatingContextMenus;
-  creatingContextMenus = (async () => {
-    await chrome.contextMenus.removeAll();
+  contextMenuUpdate = contextMenuUpdate.then(async () => {
     const preferences = await recorderPreferences();
-    if (!preferences.showContextMenu) return;
-    for (const [id, title] of [["visible", "Sichtbaren Bereich aufnehmen"], ["fullpage", "Ganze Seite aufnehmen"], ["region", "Bereich auswählen"], ["screen", "Bildschirm oder Fenster aufnehmen"], ["edit", "Bild bearbeiten"], ["record", "Aufnahmemenü öffnen"]])
-      chrome.contextMenus.create({ id: "recorder-" + id, title: "OwnScreen · " + title, contexts: ["page", "image", "selection", "video"], documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"] });
-  })().finally(() => { creatingContextMenus = null; });
-  return creatingContextMenus;
+    if (!preferences.showContextMenu) {
+      await chrome.contextMenus.removeAll();
+      return;
+    }
+    for (const [id, title] of [["visible", "Sichtbaren Bereich aufnehmen"], ["fullpage", "Ganze Seite aufnehmen"], ["region", "Bereich auswählen"], ["screen", "Bildschirm oder Fenster aufnehmen"], ["edit", "Bild bearbeiten"], ["record", "Aufnahmemenü öffnen"]]) {
+      await createContextMenu("recorder-" + id, { title: "OwnScreen · " + title, contexts: ["page", "image", "selection", "video"], documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"] });
+    }
+  }).catch(error => console.error("Could not update the OwnScreen context menu", error));
 }
 chrome.contextMenus?.onClicked.addListener((info, tab) => {
   if (!String(info.menuItemId).startsWith("recorder-")) return;
   (async () => {
     await ready;
-    if (tab?.id) await publish({ targetTabId: tab.id, targetTitle: tab.title || "Chrome-Tab" });
     const action = String(info.menuItemId).slice("recorder-".length);
+    if (!["record", "edit"].includes(action)) assertNotBusy(); // A busy OwnScreen must keep the target it works on.
+    const target = tab?.id ? await rememberTarget(tab) : state;
+    if (!target) return; // A newer menu or shortcut has taken over.
     if (action === "record") return openAnchoredMenu();
     if (action === "edit") return normalTab(chrome.runtime.getURL("editor.html?mode=import"));
     const settings = (await chrome.storage.local.get("captureSettings")).captureSettings || {};
-    return screenshot({ mode: action, saveDestination: screenshotSaveDestination(settings) });
+    return screenshot({ mode: action, saveDestination: screenshotSaveDestination(settings) }, target);
   })().catch(error => publish({ error: error.message }));
 });
 chrome.storage.onChanged?.addListener((changes, area) => {
-  if (area === "local" && (changes.recorderPreferences || changes.captureDeskLanguage)) updateContextMenus().catch(() => {});
+  if (area !== "local") return;
+  const preference = changes.recorderPreferences;
+  if (preference && normalizePreferences(preference.oldValue).showContextMenu !== normalizePreferences(preference.newValue).showContextMenu)
+    updateContextMenus();
+  if (changes[RECORDING_RETENTION_KEY])
+    ready.then(updateRetentionAlarm).then(cleanExpiredRecordings).catch(() => {});
 });
-ready.then(() => updateContextMenus()).catch(() => {});
+chrome.alarms?.onAlarm.addListener(alarm => {
+  if (alarm.name === retentionAlarm) ready.then(cleanExpiredRecordings).catch(() => {});
+});
+chrome.runtime.onStartup?.addListener(() => {
+  updateContextMenus();
+  updateMeetingDetection().catch(() => {});
+  ready.then(cleanExpiredRecordings).catch(() => {});
+});
+ready.then(updateRetentionAlarm).catch(() => {});
+chrome.runtime.onInstalled?.addListener(() => {
+  updateContextMenus();
+  updateMeetingDetection().catch(() => {});
+});
+chrome.permissions?.onRemoved?.addListener(() => updateMeetingDetection().catch(() => {}));

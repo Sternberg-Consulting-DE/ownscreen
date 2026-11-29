@@ -9,16 +9,14 @@ once with Microsoft and Google; every user then only signs in.
 Microsoft and Google only accept sign-ins from the exact redirect address,
 and that address contains the extension ID.
 
-1. Create a Chrome Web Store developer account (one-time 5 USD).
-2. Build the store package: `npm run package:extension:store`.
-3. Upload `artifacts/OwnScreen-Chrome-Web-Store.zip` as a **draft** (do not publish yet).
+1. Open the existing OwnScreen listing in the Chrome Web Store developer dashboard.
+2. For a new listing, build a preview with `node tools/package-extension.mjs --store-preview`.
+3. Upload `artifacts/OwnScreen-Chrome-Web-Store-Preview.zip` as a draft to obtain the extension ID.
 4. In the dashboard open **Package → View public key**. Copy the key into
    `chrome-extension/manifest.json` as `"key": "<public key>"`. Your unpacked
    test version now has the same ID as the store version.
-5. Load the unpacked extension, open **Settings → Online storage → Use your own
-   app ID** and note the two redirect URIs, for example
-   `https://<extension-id>.chromiumapp.org/onedrive` and
-   `https://<extension-id>.chromiumapp.org/gdrive`.
+5. For OneDrive, use the extension redirect URI `https://<extension-id>.chromiumapp.org/onedrive`.
+   Google Drive uses the extension's Store item ID.
 
 ## 1. Microsoft (OneDrive)
 
@@ -40,29 +38,33 @@ and that address contains the extension ID.
 1. Open <https://console.cloud.google.com> → create project `OwnScreen`.
 2. **APIs & Services → Library** → enable **Google Drive API**.
 3. **OAuth consent screen** (Google Auth Platform): External, app name, support
-   email, logo, homepage, privacy policy URL `https://sternbj.github.io/ownscreen/privacy.html`.
+   email, logo, homepage `https://sternberg-consulting.com/en/ownscreen/`, privacy policy URL `https://sternberg-consulting.com/en/ownscreen/#privacy`.
    Scope: `.../auth/drive.file` only. This scope only sees files the app creates
    and is not a restricted scope, so no security audit is required.
-4. **Clients → Create client** → type **Web application**. Authorized redirect URI:
-   `https://<extension-id>.chromiumapp.org/gdrive`. Copy the **Client ID**.
+4. **Clients → Create client** → type **Chrome Extension**. Use the Chrome Web
+   Store item ID and copy the **Client ID**. Chrome's Identity API manages access
+   token renewal for this client.
 5. While the app is in **Testing**, add your own Google account as a test user.
    Before release click **Publish app**; Google then checks the branding
    (usually a few days).
 
 ## 3. Test with your IDs
 
-Paste both client IDs under **Settings → Online storage → Use your own app ID**,
-click **Connect**, record a short video with save target **OneDrive** or
-**Google Drive**, and create a link in the editor.
+Build an unpacked package with the two environment variables below and
+`npm run package:extension`. Load the included `chrome-extension` folder, open
+**Settings → Online storage** and click **Connect** for each provider. Record a
+short test video for each drive and create a link in the editor.
 
 ## 4. Build the store version with the IDs inside
 
 ```sh
 CAPTURE_DESK_ONEDRIVE_CLIENT_ID=<microsoft-client-id> \
 CAPTURE_DESK_GDRIVE_CLIENT_ID=<google-client-id> \
-npm run package:extension:store
+node tools/package-extension.mjs --store
 ```
 
-Upload the new zip to the draft and submit it for review. In the store listing,
+The release build requires both client IDs. Upload
+`artifacts/OwnScreen-Chrome-Web-Store.zip` to the existing item and submit it for
+review after both providers have been tested. In the store listing,
 declare that the extension handles "website content" (recordings) and link the
 privacy policy.

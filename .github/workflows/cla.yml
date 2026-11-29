@@ -1,0 +1,41 @@
+# Checks that every commit author of a pull request has signed CLA.md
+# (see .github/scripts/cla-check.cjs). Runs with the base repository's code
+# only: pull request code is never checked out or run. Require the "CLA"
+# status in the branch protection of main to make it a merge gate.
+name: CLA
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    # Edited comments never sign (see cla-check.cjs), so only new ones count.
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: read
+  issues: write
+  statuses: write
+
+# One run per pull request at a time; runs of different pull requests that
+# record signatures together are reconciled in cla-check.cjs.
+concurrency:
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  cla:
+    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      # The base branch, never the pull request (the default for pull_request_target).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const claCheck = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/cla-check.cjs`);
+            await claCheck({ github, context });

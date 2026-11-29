@@ -8,6 +8,19 @@ const labels = [
   ["KI mit Transkript", "AI with transcript", "IA avec transcription", "IA con transcripción"],
   ["OwnScreen · Aufnahme beenden", "OwnScreen · Stop recording", "OwnScreen · Arrêter l’enregistrement", "OwnScreen · Detener la grabación"],
   ["Stoppen und speichern", "Stop and save", "Arrêter et enregistrer", "Detener y guardar"],
+  ["Chrome-Speicher", "Chrome storage", "Stockage Chrome", "Almacenamiento de Chrome"],
+  ["Aufnahmen in diesem Profil", "Recordings in this profile", "Enregistrements dans ce profil", "Grabaciones en este perfil"],
+  ["Belegter Chrome-Speicher", "Chrome storage used", "Stockage Chrome utilisé", "Almacenamiento de Chrome usado"],
+  ["Ca. {0} von {1} belegt", "About {0} of {1} used", "Environ {0} sur {1} utilisés", "Aproximadamente {0} de {1} en uso"],
+  ["Chrome hat keinen Speicherstand gemeldet.", "Chrome did not report storage usage.", "Chrome n’a pas indiqué l’espace utilisé.", "Chrome no indicó el espacio utilizado."],
+  ["Alte Videos automatisch aus Chrome löschen", "Automatically delete old videos from Chrome", "Supprimer automatiquement les anciennes vidéos de Chrome", "Eliminar automáticamente los vídeos antiguos de Chrome"],
+  ["Nach 7 Tagen", "After 7 days", "Après 7 jours", "Después de 7 días"],
+  ["Nach 30 Tagen", "After 30 days", "Après 30 jours", "Después de 30 días"],
+  ["Nach 90 Tagen", "After 90 days", "Après 90 jours", "Después de 90 días"],
+  ["Löscht abgeschlossene Videos aus „Aufnahmen in Chrome“, auch Videos, die nur dort gespeichert sind. Unterbrochene Aufnahmen und noch nicht im gewählten Ordner oder Online-Speicher gesicherte Videos bleiben erhalten.", "Deletes completed videos from Recordings in Chrome, including videos stored only there. Interrupted recordings and videos still waiting to be saved to the selected folder or online storage are kept.", "Supprime les vidéos terminées des enregistrements Chrome, y compris celles stockées uniquement à cet endroit. Les enregistrements interrompus et les vidéos en attente d’enregistrement dans le dossier ou le stockage en ligne sélectionné sont conservés.", "Elimina los vídeos completos de las grabaciones de Chrome, incluidos los que solo se guardaron allí. Se conservan las grabaciones interrumpidas y los vídeos pendientes de guardar en la carpeta o el almacenamiento en línea seleccionado."],
+  ["Der Chrome-Speicher ist fast voll. Lade wichtige Videos herunter und lösche alte Aufnahmen in Chrome.", "Chrome storage is nearly full. Download important videos and delete old recordings from Chrome.", "Le stockage Chrome est presque plein. Téléchargez les vidéos importantes et supprimez les anciens enregistrements de Chrome.", "El almacenamiento de Chrome está casi lleno. Descarga los vídeos importantes y elimina las grabaciones antiguas de Chrome."],
+  ["Der Chrome-Speicher ist voll. Lade wichtige Videos herunter und lösche alte Aufnahmen in Chrome.", "Chrome storage is full. Download important videos and delete old recordings from Chrome.", "Le stockage Chrome est plein. Téléchargez les vidéos importantes et supprimez les anciens enregistrements de Chrome.", "El almacenamiento de Chrome está lleno. Descarga los vídeos importantes y elimina las grabaciones antiguas de Chrome."],
+  ["Der Chrome-Speicher ist voll. Den gespeicherten Teil findest du unter „Aufnahmen in Chrome“.", "Chrome storage is full. Find the saved part under Recordings in Chrome.", "Le stockage Chrome est plein. Retrouvez la partie enregistrée dans les enregistrements Chrome.", "El almacenamiento de Chrome está lleno. Encuentra la parte guardada en las grabaciones de Chrome."],
 ];
 const rows = [...capture, ...editing, ...labels];
 const key = value => value.replace(/\s+/g, " ").trim();
@@ -21,7 +34,7 @@ const patterns = rows.filter(row => /\{\d+\}/.test(row[0])).map(row => {
 const translatedNodes = new WeakMap();
 const translatedAttributes = new WeakMap();
 const documents = new Map();
-const attributes = ["aria-label", "title", "placeholder", "alt"];
+const attributes = ["aria-label", "title", "placeholder", "alt", "data-tip"];
 const ignored = "script,style,code,pre,.cd-assistant,.recording-card strong,.recording-card small,[data-user-title]";
 const initialLanguage = typeof document !== "undefined" ? document.documentElement.lang : "de";
 let locale = "de";
@@ -34,7 +47,15 @@ function preferredLocale(preference) {
   return languages.includes(language) ? language : "en";
 }
 
+// The texts name Chrome. In Firefox they name Firefox, except the store's name.
+const browser = typeof navigator !== "undefined" && /Firefox\//.test(navigator.userAgent) ? "Firefox" : "Chrome";
+export function nameBrowser(text, name = browser) {
+  return name === "Chrome" || !text ? text : text.replace(/\bChrome\b(?! Web Store)/g, name);
+}
 export function translateText(original, language = locale) {
+  return nameBrowser(translatedText(original, language));
+}
+function translatedText(original, language) {
   const index = languages.indexOf(language);
   if (index < 1 || !original?.trim()) return original;
   const value = key(original);

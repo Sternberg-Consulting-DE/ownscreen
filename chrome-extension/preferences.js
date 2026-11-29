@@ -14,6 +14,7 @@ export const defaultPreferences = Object.freeze({
   theme: "system",
   showContextMenu: true,
   filenamePrefix: "Screenshot",
+  copyScreenshotToClipboard: true,
 });
 
 const choices = (value, allowed, fallback) => allowed.includes(value) ? value : fallback;
@@ -56,6 +57,7 @@ export function normalizePreferences(input = {}) {
     theme: choices(input.theme, ["system", "light", "dark"], defaultPreferences.theme),
     showContextMenu: boolean(input.showContextMenu, defaultPreferences.showContextMenu),
     filenamePrefix,
+    copyScreenshotToClipboard: boolean(input.copyScreenshotToClipboard, defaultPreferences.copyScreenshotToClipboard),
   };
 }
 
@@ -79,6 +81,8 @@ export async function updateCapturePreferences(storage, input = {}) {
     countdown: seconds(input.countdown, [0, 3, 5, 10], 3),
     autoStopSeconds: Number.isFinite(duration) && duration >= 0 ? Math.min(21600, Math.round(duration)) : 0,
     microphoneReminder: boolean(input.microphoneReminder, true),
+    // A page opened before an opt-out sends no value and keeps the saved one.
+    sourceAudioWarning: boolean(input.sourceAudioWarning, existing.sourceAudioWarning !== false),
   };
   await storage.set({ captureSettings: settings });
   return settings;

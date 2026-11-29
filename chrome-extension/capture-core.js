@@ -19,7 +19,9 @@ async function transaction(stores, mode, work) {
     let result;
     try { result = work(tx); } catch (error) { tx.abort(); reject(error); return; }
     tx.oncomplete = () => resolve(typeof result === "function" ? result() : result);
-    tx.onerror = tx.onabort = () => reject(tx.error || new Error("Browser storage write failed"));
+    // The request error bubbles before the transaction's abort reason is set.
+    tx.onabort = () => reject(tx.error?.name === "QuotaExceededError"
+      ? new DOMException(STORAGE_FULL, "QuotaExceededError") : tx.error || new Error("Browser storage write failed"));
   });
 }
 export const ExtensionStore = {
@@ -119,6 +121,26 @@ export const ExtensionStore = {
       tx.objectStore("chunks").delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
     });
   },
+  async removeExpiredVideos(cutoff, isProtected) {
+    return transaction(["recordings", "chunks"], "readwrite", tx => {
+      const removed = [];
+      const recordings = tx.objectStore("recordings");
+      const chunks = tx.objectStore("chunks");
+      const request = recordings.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const record = cursor.value;
+        if (canExpireVideo(record, cutoff) && !isProtected(record.id, record)) {
+          chunks.delete(IDBKeyRange.bound([record.id, 0], [record.id, Number.MAX_SAFE_INTEGER]));
+          cursor.delete();
+          removed.push(record.id);
+        }
+        cursor.continue();
+      };
+      return removed;
+    });
+  },
 };
 
 export function isFinishedVideo(recording) {
@@ -126,6 +148,44 @@ export function isFinishedVideo(recording) {
   return recording.kind === "video" || (!recording.kind && recording.mimeType?.startsWith("video/") === true);
 }
 
+export const RECORDING_RETENTION_KEY = "recordingRetentionDays";
+// Echo removal for recordings over speakers: on unless switched off in the
+// options. Chrome's own microphone processing remains the fallback.
+export const ECHO_CANCELLATION_KEY = "echoCancellation";
+export const echoCancellationEnabled = stored => stored?.[ECHO_CANCELLATION_KEY] !== false;
+export const STORAGE_WARNING = "Der Chrome-Speicher ist fast voll. Lade wichtige Videos herunter und lösche alte Aufnahmen in Chrome.";
+export const STORAGE_FULL = "Der Chrome-Speicher ist voll. Lade wichtige Videos herunter und lösche alte Aufnahmen in Chrome.";
+// Off only when switched off explicitly; otherwise 30 days.
+export function normalizeRecordingRetention(value) {
+  if (value === 0 || value === "0") return 0;
+  return [7, 30, 90].includes(Number(value)) ? Number(value) : 30;
+}
+export function canExpireVideo(record, cutoff) {
+  if (!isFinishedVideo(record) || !(record.createdAt > 0 && record.createdAt < cutoff)) return false;
+  // Only a folder receipt counts, also after a later manual save. Videos kept
+  // only in the browser or only online are never deleted automatically.
+  return Boolean(record.folderSavedAt);
+}
+// A receipt only says a copy was made once; it may have been deleted since.
+// Auto-delete needs the folder check to answer exactly true. An error, a
+// missing permission or any other answer keeps the video.
+export async function externalCopyConfirmed(record, { folderCopyExists }) {
+  if (!record?.folderSavedAt || !record.folderFile) return false;
+  try { return await folderCopyExists(record) === true; } catch { return false; }
+}
+export async function browserStorageEstimate(storage = globalThis.navigator?.storage) {
+  try {
+    const estimate = await storage?.estimate();
+    if (Number.isFinite(estimate?.usage) && estimate.usage >= 0 && Number.isFinite(estimate.quota) && estimate.quota > 0)
+      return { usage: estimate.usage, quota: estimate.quota };
+  } catch { /* Quotas are unavailable when Chrome disallows local storage. */ }
+  return null;
+}
+export function browserStorageWarning(estimate) {
+  if (!estimate) return "";
+  if (estimate.usage >= estimate.quota) return STORAGE_FULL;
+  return estimate.usage / estimate.quota >= 0.9 || estimate.quota - estimate.usage < 128 * 1024 * 1024 ? STORAGE_WARNING : "";
+}
 export function normalizeRegion(region) {
   if (!region || !["x", "y", "width", "height", "viewportWidth", "viewportHeight"].every(key => Number.isFinite(region[key]))) return null;
   const { x, y, viewportWidth, viewportHeight } = region;
@@ -139,22 +199,38 @@ export function screenshotSaveDestination(settings = {}) {
   if (["local", "cloud"].includes(settings.screenshotDestination)) return settings.screenshotDestination;
   return ["local", "folder", ...CLOUD_DESTINATIONS].includes(settings.saveDestination) ? "local" : "cloud";
 }
+// The tab-region sound switch. Settings saved before it had its own field
+// keep their old "Ton der Quelle" choice.
+export function tabRegionAudioOf(settings = {}) {
+  return typeof settings.tabRegionAudio === "boolean" ? settings.tabRegionAudio : settings.systemAudio !== false;
+}
 export function normalizeOptions(input = {}) {
   const source = ["tab", "window", "screen", "camera"].includes(input.source) ? input.source : "tab";
-  const regionCapture = source !== "camera" && input.regionCapture === true;
+  // Audio-only keeps a shared source just for its sound; no picture is saved.
+  const audioOnly = source !== "camera" && input.audioOnly === true;
+  const regionCapture = source !== "camera" && !audioOnly && input.regionCapture === true;
   return {
-    source, name: String(input.name || "Screen recording").trim().slice(0, 120) || "Screen recording",
-    microphone: input.microphone !== false, systemAudio: source !== "camera" && input.systemAudio !== false,
+    source, audioOnly, name: String(input.name || "Screen recording").trim().slice(0, 120) || "Screen recording",
+    // Chrome's share dialog has its own pre-ticked "Also share system audio"
+    // box, so source sound is always requested there. Only a tab region,
+    // captured without that dialog, keeps its own choice.
+    microphone: input.microphone !== false,
+    systemAudio: audioOnly || (source !== "camera" && (!(source === "tab" && regionCapture) || tabRegionAudioOf(input))),
+    // Kept separately so recordings of other sources never overwrite it.
+    tabRegionAudio: tabRegionAudioOf(input),
+    sourceAudioWarning: input.sourceAudioWarning !== false,
     microphoneDeviceId: typeof input.microphoneDeviceId === "string" ? input.microphoneDeviceId.slice(0, 256) : "",
     cameraDeviceId: typeof input.cameraDeviceId === "string" ? input.cameraDeviceId.slice(0, 256) : "",
     format: ["mp4", "webm", "auto"].includes(input.format) ? input.format : "auto",
     saveDestination: ["local", "folder", ...CLOUD_DESTINATIONS].includes(input.saveDestination) ? input.saveDestination : "cloud",
     screenshotDestination: screenshotSaveDestination(input),
     controlBar: input.controlBar !== false,
-    camera: source === "camera" || input.camera === true,
+    camera: source === "camera" || (!audioOnly && input.camera === true),
     regionCapture,
     region: regionCapture ? normalizeRegion(input.region) : null,
     microphoneReminder: input.microphoneReminder !== false,
+    // Set for every start from the stored option (see echoCancellationEnabled).
+    echoCancellation: input.echoCancellation === true,
     autoStopSeconds: Number.isFinite(Number(input.autoStopSeconds)) ? Math.min(21600, Math.max(0, Math.round(Number(input.autoStopSeconds)))) : 0,
     cameraPosition: ["bottom-right", "bottom-left", "top-right", "top-left"].includes(input.cameraPosition) ? input.cameraPosition : "bottom-right",
     frameRate: [24, 30, 60].includes(Number(input.frameRate)) ? Number(input.frameRate) : 30,
@@ -162,6 +238,38 @@ export function normalizeOptions(input = {}) {
     resolution: [720, 1080, 2160].includes(Number(input.resolution)) ? Number(input.resolution) : "source",
     countdown: [0, 3, 5, 10].includes(Number(input.countdown)) ? Number(input.countdown) : 3,
   };
+}
+// Running time for the small toolbar badge: minutes and seconds, from one hour
+// on hours and minutes. Below ten minutes the leading zero is dropped, because
+// the badge only has room for about four characters.
+export function badgeTime(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000)), minutes = Math.floor(seconds / 60);
+  const pair = (major, minor) => `${major}:${String(minor).padStart(2, "0")}`;
+  return minutes >= 60 ? pair(Math.floor(minutes / 60), minutes % 60) : pair(minutes, seconds % 60);
+}
+// Which requested sound is missing once Chrome has returned the shared source.
+// "source" is the sound of the other meeting participants.
+export function missingAudio(options = {}, media = {}) {
+  const missing = [];
+  if (options.systemAudio && options.source !== "camera" && media.sourceAudioAvailable !== true) missing.push("source");
+  if (options.microphone && media.microphoneAvailable !== true) missing.push("microphone");
+  return missing;
+}
+export const MEETING_ORIGINS = ["https://meet.google.com/*", "https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*", "https://*.zoom.us/*"];
+export function isMeetingUrl(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" && (["meet.google.com", "teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"].includes(hostname) || hostname === "zoom.us" || hostname.endsWith(".zoom.us"));
+  } catch { return false; }
+}
+const AUDIO_FORMATS = { mp4: ["audio/mp4;codecs=mp4a.40.2", "audio/mp4"], webm: ["audio/webm;codecs=opus", "audio/webm"] };
+export function audioRecordingMimeType(format = "auto", Recorder = globalThis.MediaRecorder) {
+  // Opus in WebM is the reliable Chrome default; MP4 only on explicit request.
+  for (const value of format === "mp4" ? ["mp4", "webm"] : ["webm", "mp4"]) {
+    const supported = AUDIO_FORMATS[value].find(type => Recorder?.isTypeSupported?.(type));
+    if (supported) return supported;
+  }
+  throw new Error("Diese Chrome-Version kann keine reine Tonaufnahme speichern.");
 }
 const RECORDING_FORMATS = {
   mp4: ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"],
@@ -181,10 +289,33 @@ export function recordingMimeType(format = "auto", Recorder = globalThis.MediaRe
   throw new Error(`${label} wird von dieser Chrome-Version nicht unterstützt. Wähle ein verfügbares Videoformat.`);
 }
 export function safeFilename(record) {
-  const extension = record.mimeType?.includes("png") ? "png" : record.mimeType?.includes("jpeg") ? "jpg" : record.mimeType?.includes("webp") ? "webp" : record.mimeType?.includes("mp4") ? "mp4" : "webm";
+  const extension = record.mimeType?.includes("png") ? "png" : record.mimeType?.includes("jpeg") ? "jpg" : record.mimeType?.includes("webp") ? "webp" : record.mimeType?.startsWith("audio/mp4") ? "m4a" : record.mimeType?.includes("mp4") ? "mp4" : "webm";
   return `${String(record.name || "recording").replace(/[\\/:*?"<>|\x00-\x1f]/g, "-").slice(0, 120)}.${extension}`;
 }
 
+// One link per recording, shared by every page that opens it. Pages opening it at
+// the same time wait for the same load, so revoking the cached link frees the video.
+export function recordingUrlCache({ create = blob => URL.createObjectURL(blob), revoke = url => URL.revokeObjectURL(url) } = {}) {
+  const links = new Map();
+  return {
+    get(id, load) {
+      if (!links.has(id)) {
+        const link = load().then(create);
+        links.set(id, link);
+        link.catch(() => { if (links.get(id) === link) links.delete(id); });
+      }
+      return links.get(id);
+    },
+    async revoke(ids) {
+      for (const id of ids) {
+        const link = links.get(id);
+        if (!link) continue;
+        links.delete(id);
+        await link.then(revoke, () => {});
+      }
+    },
+  };
+}
 // Adds duration to Chrome's live-header WebM without rewriting media clusters.
 export async function finalizeWebm(blob, durationMs) {
   if (!blob.type.includes("webm") || !(durationMs > 0)) return blob;
@@ -235,4 +366,18 @@ export async function finalizeWebm(blob, durationMs) {
     sizeBytes[0] |= 1 << (8 - length);
     return new Blob([blob.slice(0, info.offset), new Uint8Array([0x15, 0x49, 0xa9, 0x66]), sizeBytes, blob.slice(info.start, info.end), duration, blob.slice(info.end)], { type: blob.type });
   } catch { return blob; }
+}
+// Chrome's worker sends without a URL or as background.js; Firefox's
+// background page has a generated URL.
+export function sentByBackground(sender, runtime = globalThis.chrome?.runtime) {
+  return sender?.id === runtime?.id && (!sender.url || ["background.js", "_generated_background_page.html"].some(path => sender.url === runtime.getURL(path)));
+}
+// Firefox has no tab capture, no chooser for screens and no folder access.
+// Elements marked data-needs="<feature>" are hidden where the feature is missing.
+export function missingFeatures(scope = globalThis) {
+  return Object.entries({ tabCapture: scope.chrome?.tabCapture, desktopCapture: scope.chrome?.desktopCapture, folder: scope.showDirectoryPicker })
+    .filter(([, api]) => !api).map(([feature]) => feature);
+}
+export function hideMissingFeatures(root = document) {
+  for (const feature of missingFeatures()) for (const node of root.querySelectorAll(`[data-needs~="${feature}"]`)) node.hidden = true;
 }

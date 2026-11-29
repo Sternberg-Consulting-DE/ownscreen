@@ -1,0 +1,12 @@
+{
+  "name": "__MSG_app_name__",
+  "version": "1.5.4",
+  "minimumFirefoxVersion": "140.0",
+  "files": 154,
+  "bytes": 9110536,
+  "sha256": "2827611001154c998766b65494598d2cf0fe608d3e7ce179ae9815662bf928e3",
+  "cloudProviders": {
+    "onedrive": false,
+    "gdrive": false
+  }
+}

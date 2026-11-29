@@ -1,0 +1,20 @@
+#!/bin/sh
+# Blockiert Pushes, deren Commits noch nicht lokal in main gemerged sind.
+# Einrichtung: git config --local core.hooksPath .githooks
+ZERO="0000000000000000000000000000000000000000"
+
+if ! git show-ref --verify --quiet refs/heads/main; then
+  echo "pre-push: lokaler Branch 'main' fehlt. Bitte zuerst lokal in main mergen." >&2
+  exit 1
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "$local_sha" ] && continue
+  # Löschen eines Remote-Branches erlauben.
+  [ "$local_sha" = "$ZERO" ] && continue
+  if ! git merge-base --is-ancestor "$local_sha" refs/heads/main; then
+    echo "pre-push: Push blockiert – '$local_ref' ($local_sha) ist noch nicht lokal in 'main' gemerged." >&2
+    echo "Bitte zuerst lokal in 'main' mergen und testen, dann erneut pushen." >&2
+    exit 1
+  fi
+done

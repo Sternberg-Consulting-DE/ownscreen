@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
-import { normalizeOptions } from "../chrome-extension/capture-core.js";
+import { STORAGE_FULL, browserStorageWarning, normalizeOptions, recordingUrlCache } from "../chrome-extension/capture-core.js";
 
 const code = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8")).replace(/^import[^\n]+\n/m, "");
 
@@ -12,7 +13,7 @@ function deferred() {
   return { promise: new Promise(done => { resolve = done; }), resolve };
 }
 
-function captureEngine({ setupWait, nativeStop = true, failAfterBytes } = {}) {
+function captureEngine({ setupWait, nativeStop = true, failAfterBytes, quota = false, finalUpdateQuota = false, countdownUi } = {}) {
   class TestTrack extends EventTarget {
     readyState = "live";
     label = "Testbildschirm";
@@ -23,7 +24,7 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes } = {}) {
   }
   const sourceTrack = new TestTrack();
   const saved = new Map(), notifications = [];
-  let recorder, starts = 0, stops = 0;
+  let recorder, starts = 0, stops = 0, estimate, clock = Date.now();
   const makeVideo = () => ({
     style: {}, setAttribute() {}, remove() {}, play: async () => {},
     readyState: 2, videoWidth: 1280, videoHeight: 720,
@@ -32,9 +33,13 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes } = {}) {
   });
   const context = vm.createContext({
     AbortController,
-    chrome: { runtime: {
-      id: "test", onMessage: { addListener() {} },
-      async sendMessage(message) { notifications.push(message); },
+    addEventListener() {},
+    Date: { now: () => clock },
+    location: { href: countdownUi ? "chrome-extension://test/controls.html" : "chrome-extension://test/offscreen.html" },
+    crypto: webcrypto,
+    chrome: { tabs: { getCurrent: async () => ({ id: 7 }) }, runtime: {
+      id: "test", getURL: path => `chrome-extension://test/${path}`, onMessage: { addListener() {} },
+      async sendMessage(message) { notifications.push(message); return countdownUi?.(message); },
     } },
     setTimeout: (callback, duration) => setTimeout(callback, duration === 8000 ? 15 : duration),
     clearTimeout, setInterval, clearInterval, Blob,
@@ -64,7 +69,9 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes } = {}) {
       }
       data(bytes) { this.ondataavailable?.({ data: new Blob([bytes]) }); }
     },
-    normalizeOptions,
+    normalizeOptions, recordingUrlCache, STORAGE_FULL,
+    browserStorageWarning,
+    browserStorageEstimate: async () => estimate,
     recordingMimeType: () => "video/webm",
     ExtensionStore: {
       async begin(record) {
@@ -75,10 +82,13 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes } = {}) {
       },
       async append(id, blob) {
         const record = saved.get(id);
-        if (record.bytes >= failAfterBytes) throw new Error("Storage exhausted");
+        if (record.bytes >= failAfterBytes) throw quota ? new DOMException(STORAGE_FULL, "QuotaExceededError") : new Error("Storage exhausted");
         record.bytes += blob.size;
       },
-      async update(id, patch) { return { ...Object.assign(saved.get(id), patch) }; },
+      async update(id, patch) {
+        if (finalUpdateQuota) throw new DOMException(STORAGE_FULL, "QuotaExceededError");
+        return { ...Object.assign(saved.get(id), patch) };
+      },
     },
   });
   const api = vm.runInContext(code + "\n({ prepare, begin, pause, finish, publicState })", context);
@@ -89,6 +99,7 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes } = {}) {
       stream: { getVideoTracks: () => [sourceTrack], getTracks: () => [sourceTrack], getAudioTracks: () => [] },
     }),
     recorder: () => recorder, starts: () => starts, stops: () => stops,
+    changeEstimate(usage, limit) { clock += 6000; estimate = { usage, quota: limit }; },
     completions: () => notifications.filter(message => message.type === "RECORDING_FINISHED"),
   };
 }
@@ -105,6 +116,54 @@ test("ending display sharing during the countdown cancels promptly and creates n
   assert.equal(engine.saved.size, 0);
   assert.equal(engine.starts(), 0);
   assert.equal(engine.completions().length, 0);
+});
+
+test("the recorder waits for the visible countdown to close before creating a recording", async () => {
+  const hiding = deferred(), closeCountdown = deferred();
+  const engine = captureEngine({ countdownUi(message) {
+    if (message.type === "COUNTDOWN_SHOW") return { ok: true, until: 1 };
+    if (message.type === "COUNTDOWN_HIDE") { hiding.resolve(message); return closeCountdown.promise; }
+  } });
+  await engine.prepare({ countdown: 3 });
+  const starting = engine.begin();
+  const hide = await hiding.promise;
+  const show = engine.notifications.find(message => message.type === "COUNTDOWN_SHOW");
+  assert.equal(show.seconds, 3);
+  assert.equal(hide.token, show.token);
+  assert.equal(show.controllerTabId, 7);
+  assert.equal(engine.starts(), 0);
+  assert.equal(engine.saved.size, 0);
+  closeCountdown.resolve({ ok: true });
+  await starting;
+  assert.equal(engine.starts(), 1);
+  await engine.finish();
+});
+
+test("ending sharing hides the visible countdown and keeps the capture stopped", async () => {
+  const showing = deferred();
+  const engine = captureEngine({ countdownUi(message) {
+    if (message.type === "COUNTDOWN_SHOW") {
+      showing.resolve(message);
+      return { ok: true, until: Date.now() + 10000 };
+    }
+    if (message.type === "COUNTDOWN_HIDE") return { ok: true };
+  } });
+  await engine.prepare({ countdown: 10 });
+  const starting = engine.begin();
+  const show = await showing.promise;
+  engine.sourceTrack.endSharing();
+  await assert.rejects(starting, /Bildschirmfreigabe.*beendet/);
+  assert.equal(engine.notifications.find(message => message.type === "COUNTDOWN_HIDE").token, show.token);
+  assert.equal(engine.starts(), 0);
+  assert.equal(engine.saved.size, 0);
+});
+
+test("a disabled countdown makes no countdown window requests", async () => {
+  const engine = captureEngine({ countdownUi() {} });
+  await engine.prepare({ countdown: 0 });
+  await engine.begin();
+  assert.equal(engine.notifications.some(message => message.type.startsWith("COUNTDOWN_")), false);
+  await engine.finish();
 });
 
 test("a source that ends during the initial database write cannot start a recorder", async () => {
@@ -182,6 +241,34 @@ test("a database write failure retains earlier committed chunks", async () => {
   assert.equal(result.state.status, "error");
   assert.match(result.state.error, /Aufnahmen in Chrome/);
   assert.equal(engine.completions().length, 1);
+});
+
+test("a running capture warns as storage fills and keeps committed chunks after a quota failure", async () => {
+  const engine = captureEngine({ failAfterBytes: 5, quota: true });
+  engine.changeEstimate(500_000_000, 1_000_000_000);
+  await engine.prepare();
+  await engine.begin();
+  assert.equal(engine.publicState().storageWarning, "");
+  engine.changeEstimate(950_000_000, 1_000_000_000);
+  engine.recorder().data("first");
+  await nextTurn();
+  assert.match(engine.publicState().storageWarning, /fast voll/);
+  engine.recorder().data("failed");
+  const result = await engine.finish();
+  assert.equal(result.recording.bytes, 5);
+  assert.equal(result.recording.status, "interrupted");
+  assert.match(result.state.error, /Chrome-Speicher ist voll.*Aufnahmen in Chrome/);
+  assert.equal(result.state.storageWarning, "");
+});
+
+test("a full quota is still reported if writing final metadata fails", async () => {
+  const engine = captureEngine({ finalUpdateQuota: true });
+  await engine.prepare();
+  await engine.begin();
+  engine.recorder().data("committed chunk");
+  const result = await engine.finish();
+  assert.equal(engine.saved.get("capture").bytes, 15);
+  assert.match(result.state.error, /Chrome-Speicher ist voll.*Aufnahmen in Chrome/);
 });
 
 test("empty captures and timeouts are reported as interrupted", async () => {

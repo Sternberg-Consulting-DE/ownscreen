@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Graba la pantalla o una zona, haz capturas y edita y guarda los archivos localmente."
+    "message": "Versión alfa del grabador de pantalla gratuito. Guarda en tu equipo o prueba las subidas a OneDrive y Google Drive."
   },
   "pause_resume": {
     "message": "Pausar o reanudar"
@@ -22,5 +22,9 @@
   },
   "start_recording": {
     "message": "Iniciar con los últimos ajustes"
+  },
+  "app_name": {
+    "message": "OwnScreen – Grabador de pantalla gratis y capturas – Alfa",
+    "description": "Store and extension name"
   }
 }

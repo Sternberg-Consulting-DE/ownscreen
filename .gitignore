@@ -1,10 +1,24 @@
-node_modules/
-artifacts/
-chrome-extension/vendor/ocr/
+# Without the slash it also matches a worktree's symlink to node_modules.
+node_modules
+recordings/
+.test-recordings/
 test-results/
 playwright-report/
 .DS_Store
+
+.qa-recordings/
+release.json
+
+# Testbilder, Testvideos und Pakete bleiben lokal.
+artifacts/*
+# The store record says which version was uploaded last (tools/store-version.mjs).
+!artifacts/chrome-web-store-package.json
+!artifacts/chrome-web-store-uploaded.json
+
+# Secrets nie einchecken.
 .env
 .env.*
-*.pem
-*.key
+!.env.deploy.example
+
+# Local verification results (machine paths and browser profiles) stay local.
+verification/

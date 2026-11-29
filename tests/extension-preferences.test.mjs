@@ -29,6 +29,12 @@ test("preference normalization accepts configured capture formats and bounded de
   assert.equal(invalid.theme, "system");
 });
 
+test("screenshots are copied to the clipboard by default and a saved opt-out is kept", () => {
+  assert.equal(defaultPreferences.copyScreenshotToClipboard, true);
+  assert.equal(normalizePreferences({ copyScreenshotToClipboard: false }).copyScreenshotToClipboard, false);
+  assert.equal(normalizePreferences({ copyScreenshotToClipboard: "false" }).copyScreenshotToClipboard, true);
+});
+
 test("download subfolders reject traversal, absolute locations, empty segments and reserved names", () => {
   for (const invalid of ["../private", "Screenshots/../Secrets", "/tmp/private", "C:\\Users\\Jonathan", "~/.ssh", "//server/share", "Fotos//Kunden", "./Fotos", "Fotos/.", "con", "Fotos/COM1.txt", "x".repeat(161)])
     assert.equal(safeDownloadDirectory(invalid), "", invalid);
@@ -64,8 +70,11 @@ test("saving one preference preserves other configured preferences and future st
 test("saving recording preferences preserves current source, microphone, camera, format and storage choices", async () => {
   const original = { source: "camera", microphone: false, microphoneDeviceId: "usb-mic", cameraDeviceId: "webcam", format: "mp4", saveDestination: "local" };
   const store = storage({ captureSettings: original });
-  const saved = await updateCapturePreferences(store, { countdown: 10, autoStopSeconds: 90, microphoneReminder: false });
-  assert.deepEqual(saved, { ...original, countdown: 10, autoStopSeconds: 90, microphoneReminder: false });
+  const saved = await updateCapturePreferences(store, { countdown: 10, autoStopSeconds: 90, microphoneReminder: false, sourceAudioWarning: false });
+  assert.deepEqual(saved, { ...original, countdown: 10, autoStopSeconds: 90, microphoneReminder: false, sourceAudioWarning: false });
+  // A save without the field (e.g. an options page opened before the opt-out) keeps it.
+  assert.equal((await updateCapturePreferences(store, {})).sourceAudioWarning, false);
+  assert.equal((await updateCapturePreferences(store, { sourceAudioWarning: true })).sourceAudioWarning, true);
   assert.equal((await updateCapturePreferences(store, { countdown: 999, autoStopSeconds: Infinity })).autoStopSeconds, 0);
   assert.equal(store.values.captureSettings.countdown, 3);
   assert.equal((await updateCapturePreferences(store, { autoStopSeconds: 99999 })).autoStopSeconds, 21600);

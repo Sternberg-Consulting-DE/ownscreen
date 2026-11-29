@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Enregistrez votre écran ou une zone, faites des captures et modifiez et enregistrez vos fichiers localement."
+    "message": "Version alpha de l’enregistreur d’écran gratuit. Enregistrez en local ou testez OneDrive et Google Drive."
   },
   "pause_resume": {
     "message": "Mettre en pause ou reprendre"
@@ -22,5 +22,9 @@
   },
   "start_recording": {
     "message": "Démarrer avec les derniers réglages"
+  },
+  "app_name": {
+    "message": "OwnScreen – Enregistreur d’écran gratuit & captures – Alpha",
+    "description": "Store and extension name"
   }
 }

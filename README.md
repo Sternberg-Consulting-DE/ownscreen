@@ -7,7 +7,7 @@ OwnScreen records your screen or a selected rectangle and keeps the result in yo
 - **Optional online storage** — save recordings straight from your browser to your own OneDrive or Google Drive and create a share link (anyone with the link, or only your organization). No OwnScreen server is involved.
 - **Optional AI assistant** — analyze screenshots or supplied text and transcripts with OpenAI, Anthropic, OpenRouter or Ollama. The recorder interface is available in English, German, French and Spanish.
 
-[Open the browser app](https://sternbj.github.io/ownscreen/standalone/) · [Download Chrome builds](https://github.com/sternbj/ownscreen/releases) · [Data use](https://sternbj.github.io/ownscreen/privacy.html)
+[Homepage & Privacy](https://sternberg-consulting.com/en/ownscreen/) · [Open the browser app](https://ownscreen.sternberg-consulting.com/standalone/) · [Download Chrome builds](https://github.com/Sternberg-Consulting-DE/ownscreen/releases) · [Data use](https://sternberg-consulting.com/en/ownscreen/#privacy)
 
 ## Record
 
@@ -26,30 +26,56 @@ Open **AI assistant** and choose the provider and model. For a video, paste its 
 | OpenRouter | Enter your own OpenRouter API key and choose a model supporting the input you plan to send. |
 | Ollama | Run Ollama on the same computer. Pull a model, such as `gemma3:4b` for image and text input, and use `http://127.0.0.1:11434`. |
 
-Keep cloud API keys private. OwnScreen holds a key only while the assistant dialog is open. The selected cloud provider can charge for requests. A local Ollama setup can use `OLLAMA_NO_CLOUD=1`. If Ollama rejects requests from the browser, allow the exact app origin via `OLLAMA_ORIGINS` in Ollama's process environment and restart Ollama. Use `http://127.0.0.1:4173` for the default local website or `https://sternbj.github.io` for GitHub Pages. For Chrome, use `chrome-extension://<id>` with the ID shown on the OwnScreen extension card in `chrome://extensions`. Use a local model and the [Ollama configuration guide](https://docs.ollama.com/faq).
+Keep cloud API keys private. OwnScreen holds a key only while the assistant dialog is open. The selected cloud provider can charge for requests. A local Ollama setup can use `OLLAMA_NO_CLOUD=1`. If Ollama rejects requests from the browser, allow the exact app origin via `OLLAMA_ORIGINS` in Ollama's process environment and restart Ollama. Use `http://127.0.0.1:5173` for the local app from `npm run start:local` or `https://ownscreen.sternberg-consulting.com` for the hosted app. For Chrome, use `chrome-extension://<id>` with the ID shown on the OwnScreen extension card in `chrome://extensions`. Use a local model and the [Ollama configuration guide](https://docs.ollama.com/faq).
 
 For a long transcript, choose a model whose context window can fit the input or process the sections separately. If the browser asks for local network access to reach Ollama, allow it for the recorder page after checking the local address.
 
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `chrome-extension/` | The Chrome and Firefox extension |
+| `standalone/` | The browser app for Firefox, Safari and Chromium |
+| `website/` | The pages served at ownscreen.sternberg-consulting.com, including the Google Drive folder picker |
+| `server.mjs`, `lib/`, root `*.js` | The optional self-hosted companion server and its web app |
+| `tests/`, `tools/` | Tests, build and release scripts |
+
 ## Run from source
 
-Requirements for development are Node.js 22+, npm, and the `zip` and `unzip` command-line tools. FFmpeg is used by some verification scripts.
+Use Node.js 22.12 or newer, npm, FFmpeg, `zip`, `unzip`, and Gitleaks. On macOS, install FFmpeg and Gitleaks with `brew install ffmpeg gitleaks`.
 
 ```sh
 npm ci
+git config --local core.hooksPath .githooks
+git config --local pull.rebase true
 npm run ocr:extension
-npm run package:extension
-npm run package:store
-npm start
+npm run aec:extension
+npm run start:local
 ```
 
-Open [the local browser app](http://127.0.0.1:4173/standalone/). The server in this command serves local files only. To load the Chrome extension during development, open `chrome://extensions`, turn on Developer mode and use **Load unpacked** with the `chrome-extension` directory. GitHub release archives include the generated OCR files.
+Open `http://127.0.0.1:5173`. To try the Chrome extension, open `chrome://extensions`, turn on Developer mode and use **Load unpacked** with the `chrome-extension` directory. GitHub release archives include the generated OCR and echo-removal files.
 
-Run the tests with `npx playwright install chromium firefox webkit` followed by `npm test`. Recording tests use synthetic sources and the AI tests use fixture responses.
+## Check changes
+
+```sh
+npx playwright install chromium firefox webkit
+npm run check
+npm test
+```
+
+`npm test` runs backend, extension and browser tests. Recording tests use synthetic sources and the AI tests use fixture responses. On Linux, install the Chromium and Firefox dependencies with `npx playwright install --with-deps chromium firefox` and use `npm test -- --project=chromium --project=firefox`. Playwright's Linux WebKit build lacks `MediaRecorder`, so GitHub Actions runs the WebKit tests on macOS. See [AGENTS.md](AGENTS.md) for the contribution checklist.
+
+## Release
+
+1. Update [CHANGELOG.md](CHANGELOG.md), review security-sensitive changes and build the extension packages from the release commit.
+2. Run `npm run package:extension:store` for Chrome and `npm run package:extension:firefox` for Firefox. Follow the [Chrome Store build guide](docs/chrome-web-store.md) for the OAuth settings and version record; it requires both cloud client IDs. Verify each ZIP in its target browser and check its package report and version.
+3. Tag the tested commit `vX.Y.Z`, attach the ZIPs to the GitHub Release and use the changelog for the release notes. Submit Store packages separately.
+4. For the companion server, copy `.env.deploy.example` to `.env.deploy` and fill in your server. Use `tools/release.sh` to prepare a release, `tools/stage.sh` for acceptance and `tools/switch.sh` for the production switch. Run `switch.sh` on the server with `OWNSCREEN_DOMAIN` set to the server's domain and the backup folder of the running release as the second argument.
 
 ## Feedback and contributing
 
-Found a bug or have an idea? Use **Feedback** in the extension menu or [open an issue](https://github.com/sternbj/ownscreen/issues/new?template=feedback.yml). Pull requests are welcome.
+Found a bug or have an idea? Use **Feedback** in the extension menu or [open an issue](https://github.com/Sternberg-Consulting-DE/ownscreen/issues/new?template=feedback.yml). Pull requests are welcome; see [Contributing](CONTRIBUTING.md). Contributors sign the [Contributor License Agreement](CLA.md) once.
 
 Copyright © 2026 Jonathan Sternberg. Licensed under the GNU GPL v3 or later.
 
-[Chrome Web Store publishing and updates](docs/chrome-web-store.md) · [GPLv3 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Chrome Web Store publishing and updates](docs/chrome-web-store.md) · [GPLv3 license](LICENSE) · [Contributor License Agreement](CLA.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
