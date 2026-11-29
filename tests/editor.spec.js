@@ -470,7 +470,12 @@ test('a video opens in the web app layout: the player beside a panel with its ac
   // Trim or edit leads to the trim fields below the player.
   await panel.getByRole('button', { name: 'Schneiden oder bearbeiten' }).click();
   await expect(page.locator('#videoTrimStart')).toBeFocused();
-  expect((await page.locator('.video-edit-controls').boundingBox()).y).toBeGreaterThan(player.y + player.height - 1);
+  // The click scrolls smoothly to the trim fields, so the player and the fields are measured in the same frame.
+  const trimGap = () => page.evaluate(() => document.querySelector('.video-edit-controls').getBoundingClientRect().top - document.getElementById('recordedVideo').getBoundingClientRect().bottom);
+  expect(await trimGap()).toBeGreaterThan(-1);
+  // Once the scroll has settled, the screenshot shows the page at rest.
+  await expect.poll(async () => { const before = await page.evaluate(() => scrollY); await page.waitForTimeout(100); return await page.evaluate(() => scrollY) - before; }).toBe(0);
+  expect(await trimGap()).toBeGreaterThan(-1);
   await page.screenshot({ path: 'artifacts/ScreenRecorder-VideoEditor-Light.png' });
   // On a wide window the player and panel stay centred at the design's width instead of filling the screen.
   await page.setViewportSize({ width: 2000, height: 1000 });
