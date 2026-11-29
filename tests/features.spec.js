@@ -497,9 +497,10 @@ test("transcript search, timestamp seeking and Word/subtitle links use existing 
   await expect(page.locator("#transcriptFormats a")).toHaveCount(4);
 });
 
-test("a screen whose size arrives after its metadata still becomes ready to record", async ({ page }) => {
-  // Newer Firefox fires loadedmetadata on a shared screen before it knows the size;
-  // the size follows with a resize event. Hide the size until then.
+// Newer Firefox fires loadedmetadata on a shared screen before it knows the size;
+// the size follows with a resize event. hidePreviewSize keeps the size at 0×0 until
+// window.__sizeKnown is set.
+async function hidePreviewSize(page) {
   await page.evaluate(() => {
     const video = document.getElementById("previewVideo");
     for (const key of ["videoWidth", "videoHeight"]) {
@@ -507,10 +508,40 @@ test("a screen whose size arrives after its metadata still becomes ready to reco
       Object.defineProperty(video, key, { configurable: true, get() { return window.__sizeKnown ? real.call(this) : 0; } });
     }
   });
+}
+
+test("a screen whose size arrives after its metadata becomes ready once the size is known", async ({ page }) => {
+  await hidePreviewSize(page);
   await page.locator("#sourceButton").click();
   await expect(page.locator("#previewVideo")).toHaveJSProperty("readyState", 4);
   await page.waitForTimeout(300);
   await expect(page.locator("#recordButton")).toBeDisabled();
   await page.evaluate(() => { window.__sizeKnown = true; document.getElementById("previewVideo").dispatchEvent(new Event("resize")); });
+  // Well within the five-second limit, so only the resize event can enable Record.
+  await expect(page.locator("#recordButton")).toBeEnabled({ timeout: 2000 });
+});
+
+test("a screen that never reports a size asks to choose it again and stops sharing", async ({ page }) => {
+  await hidePreviewSize(page);
+  await page.locator("#sourceButton").click();
+  await expect(page.locator("#statusText")).toHaveText("The source could not be previewed. Choose it again.", { timeout: 8000 });
+  await expect(page.locator("#recordButton")).toBeDisabled();
+  expect(await page.evaluate(() => state.displayStream)).toBeNull();
+  // Choosing again works once the size is known.
+  await page.evaluate(() => { window.__sizeKnown = true; });
+  await page.locator("#sourceButton").click();
   await expect(page.locator("#recordButton")).toBeEnabled();
+});
+
+test("a screen that ends while its size is unknown is not offered for recording", async ({ page, browserName }) => {
+  // Firefox canvas tracks ignore dispatched events (see the direct capture test above).
+  test.skip(browserName === "firefox", "Firefox canvas tracks ignore a dispatched ended event.");
+  await hidePreviewSize(page);
+  await page.locator("#sourceButton").click();
+  await expect(page.locator("#previewVideo")).toHaveJSProperty("readyState", 4);
+  await page.evaluate(() => { const [track] = state.displayStream.getVideoTracks(); track.stop(); track.dispatchEvent(new Event("ended")); });
+  await expect(page.locator("#statusText")).toHaveText("Source ended. Choose a new source.");
+  await page.waitForTimeout(5500);
+  await expect(page.locator("#statusText")).toHaveText("Source ended. Choose a new source.");
+  await expect(page.locator("#recordButton")).toBeDisabled();
 });

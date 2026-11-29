@@ -118,3 +118,20 @@ test("portable recorder reloads offline after a visit to its static subpath", as
     await stopServer();
   }
 });
+
+test("portable recorder accepts a screen whose size arrives after its metadata", async ({ page }) => {
+  await openPortable(page);
+  await page.locator("#displayAudio").uncheck();
+  await page.evaluate(() => {
+    const video = document.getElementById("preview");
+    for (const key of ["videoWidth", "videoHeight"]) {
+      const real = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, key).get;
+      Object.defineProperty(video, key, { configurable: true, get() { return window.__sizeKnown ? real.call(this) : 0; } });
+    }
+  });
+  await page.locator("#source").click();
+  await page.waitForTimeout(500);
+  await expect(page.locator("#status")).not.toHaveText("Source ready");
+  await page.evaluate(() => { window.__sizeKnown = true; document.getElementById("preview").dispatchEvent(new Event("resize")); });
+  await expect(page.locator("#status")).toHaveText("Source ready", { timeout: 2000 });
+});

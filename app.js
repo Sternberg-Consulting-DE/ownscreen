@@ -532,7 +532,7 @@ async function chooseSource() {
     videoTrack.addEventListener("ended", handleSourceEnded);
     els.previewVideo.srcObject = stream;
     await els.previewVideo.play();
-    await waitForVideoMetadata(els.previewVideo);
+    await waitForVideoMetadata(els.previewVideo, { track: videoTrack });
 
     state.sourceReady = true;
     updatePreviewFrameSize();
@@ -548,6 +548,13 @@ async function chooseSource() {
       await startRecording();
     }
   } catch (error) {
+    if (error?.name === "SourcePreviewError") {
+      // A source without a usable picture is let go, so sharing stops and Record stays off.
+      stopStream(state.displayStream);
+      state.displayStream = null;
+      state.sourceReady = false;
+      els.previewVideo.srcObject = null;
+    }
     setStatus(getMediaErrorMessage(error, "Could not start capture"));
     if (!isExpectedMediaError(error)) {
       console.error(error);
@@ -568,24 +575,33 @@ function handleSourceEnded() {
 }
 // Waits until the video knows its size. Newer Firefox fires loadedmetadata on a
 // shared screen before the size is known and reports it with a later resize
-// event. After the time limit the source still opens rather than hang.
-function waitForVideoMetadata(video, timeoutMs = 5000) {
+// event. Ending the source, or no size within the time limit, rejects with a
+// SourcePreviewError, so the user can choose the source again.
+function waitForVideoMetadata(video, { track, timeoutMs = 5000 } = {}) {
   if (video.videoWidth && video.videoHeight) {
     return Promise.resolve();
   }
-  return new Promise((resolve) => {
-    const finish = () => {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
       clearTimeout(timer);
       video.removeEventListener("loadedmetadata", check);
       video.removeEventListener("resize", check);
-      resolve();
+      track?.removeEventListener("ended", ended);
     };
     const check = () => {
-      if (video.videoWidth && video.videoHeight) finish();
+      if (!video.videoWidth || !video.videoHeight) return;
+      cleanup();
+      resolve();
     };
-    const timer = setTimeout(finish, timeoutMs);
+    const fail = (message) => {
+      cleanup();
+      reject(Object.assign(new Error(message), { name: "SourcePreviewError" }));
+    };
+    const ended = () => fail("Source ended. Choose a new source.");
+    const timer = setTimeout(() => fail("The source could not be previewed. Choose it again."), timeoutMs);
     video.addEventListener("loadedmetadata", check);
     video.addEventListener("resize", check);
+    track?.addEventListener("ended", ended);
   });
 }
 
@@ -660,6 +676,7 @@ function getSourceLabel(videoTrack) {
 
 function getMediaErrorMessage(error, fallback) {
   if (!error) return fallback;
+  if (error.name === "SourcePreviewError") return error.message;
   if (error.name === "NotAllowedError") return "Permission was cancelled";
   if (error.name === "AbortError") return "No source was selected";
   if (error.name === "NotReadableError")
@@ -739,6 +756,7 @@ function isExpectedMediaError(error) {
     "NotReadableError",
     "NotFoundError",
     "OverconstrainedError",
+    "SourcePreviewError",
   ].includes(error?.name);
 }
 
@@ -828,7 +846,7 @@ async function ensureCamera() {
   els.cameraPreview.hidden = false;
   els.cameraDragHandle.hidden = false;
   await els.cameraPreview.play();
-  await waitForVideoMetadata(els.cameraPreview);
+  await waitForVideoMetadata(els.cameraPreview, { track: state.cameraStream.getVideoTracks()[0] });
   await refreshDevices();
   updateCameraPreviewStyle();
   return state.cameraStream;
