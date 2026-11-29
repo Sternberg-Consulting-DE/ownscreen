@@ -207,8 +207,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   const openLinkWarning = () => openScope() ? ` Achtung: Der frühere Link „${ACCESS.find(([value]) => value === openScope())[1]}“ funktioniert weiterhin.` : "";
   // Google's download block applies to the whole file, OneDrive's to each link.
   // A null block is unknown: a refused invitation may have changed it.
+  const blockUnknown = () => stored().blockDownload === null;
   const fitsChoice = candidate => Boolean(candidate) && candidate.scope === mode() && candidate.days === days()
-    && (provider === "gdrive" ? stored().blockDownload !== null && blockChosen() === Boolean(stored().blockDownload) : blockChosen() === candidate.block);
+    && (provider === "gdrive" ? !blockUnknown() && blockChosen() === Boolean(stored().blockDownload) : blockChosen() === candidate.block);
   const reusableLink = () => mode() === "people" ? null : fitsChoice(openLink) ? openLink.url : null;
   function showResult() {
     const url = mode() === "people" ? peopleLink : reusableLink();
@@ -345,7 +346,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     render();
   }
   function showOptions() {
-    block.checked = Boolean(stored().blockDownload);
+    // An unknown block starts on, so Copy link sets it instead of lifting it.
+    block.checked = stored().blockDownload !== false && stored().blockDownload !== undefined;
     features = BASIC_FEATURES;
     featuresReady = false;
     options.hidden = false;
@@ -378,7 +380,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     const can = allowed(), values = {};
     if (days()) values.expiresAt = new Date(Date.now() + days() * 86400000).toISOString();
     // Sent when on, to lift a block set before, or when the block is unknown.
-    if (can.blockDownload && (block.checked || stored().blockDownload !== undefined && stored().blockDownload !== false)) values.blockDownload = block.checked;
+    if (can.blockDownload && (block.checked || stored().blockDownload || blockUnknown())) values.blockDownload = block.checked;
     return values;
   }
   function remember(receipt) {

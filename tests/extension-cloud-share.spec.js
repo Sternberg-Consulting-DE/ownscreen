@@ -21,7 +21,10 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
       <script type="module">
         import { createCloudShare } from "./cloud-share.js";
         const providers = ${both ? '[{ id: "onedrive", name: "OneDrive" }, { id: "gdrive", name: "Google Drive" }]' : `[{ id: "${provider}", name: "${provider === "gdrive" ? "Google Drive" : "OneDrive"}" }]`};
-        document.getElementById("host").append(createCloudShare({ recording: ${JSON.stringify(recording)}, providers, api: window.fakeApi }));
+        // The menu keeps one recording object and makes a new panel when "Online teilen" opens again.
+        const recording = ${JSON.stringify(recording)};
+        window.__reopen = () => document.getElementById("host").replaceChildren(createCloudShare({ recording, providers, api: window.fakeApi }));
+        window.__reopen();
       </script></body></html>` });
     const type = { js: "text/javascript", css: "text/css", png: "image/png", svg: "image/svg+xml", woff2: "font/woff2" }[name.split(".").pop()];
     if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
@@ -444,4 +447,21 @@ test("a late account check of the previous provider does not unlock the panel of
   await page.evaluate(() => window.__open("gdrive"));
   await expect(page.getByRole("button", { name: "Link kopieren" })).toBeEnabled();
   await expect(page.getByRole("switch", { name: "Downloads sperren" })).toBeVisible();
+});
+
+test("reopening the panel after a refused Google invitation keeps the download block on", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE, inviteError: "Google Drive konnte die Person nicht einladen.",
+    recording: { id: "rec1", cloud: { gdrive: { ...STORED_OPEN_LINK, blockDownload: true } } } });
+  await page.getByRole("radio", { name: /Bestimmte Personen/ }).check();
+  await people(page).fill("klaus@gmail.com");
+  await people(page).press("Enter");
+  await page.getByRole("button", { name: "1 Person einladen" }).click();
+  await expect(page.getByRole("status")).toHaveText("Google Drive konnte die Person nicht einladen.");
+  await page.evaluate(() => window.__reopen());
+  await page.getByRole("radio", { name: /Jeder mit dem Link/ }).check();
+  await expect(page.getByRole("switch", { name: "Downloads sperren" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Link kopieren" })).toBeEnabled();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByRole("status")).not.toBeEmpty();
+  expect((await messages(page, "CREATE_CLOUD_LINK")).map(message => message.blockDownload)).not.toContain(false);
 });
