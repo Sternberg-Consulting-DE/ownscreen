@@ -73,7 +73,16 @@ jobs:
       - name: Install Playwright WebKit
         run: npx playwright install webkit
       - name: Run WebKit tests
-        run: npx playwright test --project=webkit --reporter=line --retries=1
+        # Leave time to upload diagnostics before the job timeout.
+        run: npx playwright test --project=webkit --reporter=line --retries=1 --global-timeout=840000
+      - name: Upload WebKit failure diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webkit-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   test:
     name: Check and test
