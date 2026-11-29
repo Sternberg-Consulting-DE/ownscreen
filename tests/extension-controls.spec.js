@@ -72,6 +72,7 @@ async function popup(page, values = {}, { host = false, bar = false, options = f
           if (message.type === "GET_RECORDING") return window.__recordingUrls?.[message.id] ? { ok: true, objectUrl: window.__recordingUrls[message.id] } : { ok: false, error: "Recording not found" };
           if (message.type === "UPLOAD_TO_CLOUD") return { ok: true, item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
           if (message.type === "CREATE_CLOUD_LINK") return { ok: true, url: "https://example.test/link", item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
+          if (message.type === "CLOUD_SHARING_FEATURES") return { ok: true, features: { account: "business", domain: "firma.de", organization: true, link: { expiry: true, blockDownload: true }, people: { expiry: false, blockDownload: false } } };
           if (message.type === "STOP_RECORDING" && values.stopResult) window.__setExtensionState(values.stopResult);
           if (message.type === "CONFIRM_CAPTURE_REGION") window.__setExtensionState({ status: "recording", choosingRegion: false, controlsHidden: true });
           if (message.type === "CANCEL_CAPTURE_REGION") window.__setExtensionState({ status: "idle", choosingRegion: false, controlsHidden: true });
@@ -1540,7 +1541,7 @@ test("uploading and sharing from an open row updates its pill and actions withou
   await expect(row.getByRole("button", { name: "Im Aufnahmeordner speichern" })).toHaveCount(1);
   await expect(item.locator(".cloud-share")).toBeVisible();
   await expect(row.getByRole("button", { name: "Online teilen…" })).toHaveAttribute("aria-expanded", "true");
-  await item.getByRole("button", { name: "Jeder mit dem Link" }).click();
+  await item.getByRole("button", { name: "Link kopieren" }).click();
   await expect(row.locator(".location-pill")).toHaveText("Geteilt");
   await expect(item.locator(".cloud-link")).toHaveValue("https://example.test/link");
   expect(await reloads()).toBe(before);

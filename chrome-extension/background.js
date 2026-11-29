@@ -1158,12 +1158,22 @@ function saveToCloud(id, provider) {
   cloudUploads.set(key, job);
   return job;
 }
-async function shareFromCloud(id, provider, scope) {
-  const { item } = await saveToCloud(id, provider);
-  const url = await cloud().createLink(provider, item.itemId, scope);
+async function rememberShare(id, provider, item, url, scope, { expiresAt, blockDownload } = {}) {
   const latest = await ExtensionStore.get(id);
-  await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...item, shareUrl: url, scope } } });
+  await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...item, shareUrl: url, scope, expiresAt: expiresAt || null, blockDownload: Boolean(blockDownload) } } });
+}
+// options: expiresAt and blockDownload, where the account supports them.
+async function shareFromCloud(id, provider, scope, options = {}) {
+  const { item } = await saveToCloud(id, provider);
+  const url = await cloud().createLink(provider, item.itemId, scope, options);
+  await rememberShare(id, provider, item, url, scope, options);
   return { url, item };
+}
+async function inviteFromCloud(id, provider, { recipients, message, expiresAt, blockDownload }) {
+  const { item } = await saveToCloud(id, provider);
+  const { url, invited, failed } = await cloud().invite(provider, item.itemId, { recipients, message, expiresAt, blockDownload });
+  await rememberShare(id, provider, item, url, "people", { blockDownload });
+  return { url, item, invited, failed };
 }
 function saveVideoToFolder(recording) {
   if (!isFinishedVideo(recording)) throw new Error("Wähle unter „Aufnahmen in Chrome“ ein vollständig gespeichertes Video.");
@@ -1778,7 +1788,9 @@ async function handle(message, sender) {
     case "CLOUD_SET_FOLDER": await cloud().setFolder(cloudProvider(message.provider), message.folderId); return { providers: await cloud().status() };
     case "CLOUD_PICK_FOLDER": { const picked = await cloud().pickFolder(cloudProvider(message.provider)); return { picked: picked || null, providers: await cloud().status() }; }
     case "UPLOAD_TO_CLOUD": return saveToCloud(message.id, message.provider);
-    case "CREATE_CLOUD_LINK": return shareFromCloud(message.id, message.provider, message.scope);
+    case "CREATE_CLOUD_LINK": return shareFromCloud(message.id, message.provider, message.scope, { expiresAt: message.expiresAt, blockDownload: message.blockDownload });
+    case "CLOUD_INVITE": return inviteFromCloud(message.id, cloudProvider(message.provider), message);
+    case "CLOUD_SHARING_FEATURES": return { features: await cloud().sharingFeatures(cloudProvider(message.provider)) };
     case "RENAME_RECORDING": {
       const name = String(message.name || "").trim().slice(0, 120);
       if (!name) throw new Error("Gib einen Namen ein.");

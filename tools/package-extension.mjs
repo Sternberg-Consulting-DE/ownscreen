@@ -77,7 +77,7 @@ const required = [
   "echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm", "vendor/aec3/LICENSE.txt", "vendor/aec3/LICENSE-Apache-2.0.txt",
   "offscreen.html", "offscreen.js", "capture-core.js", "bridge.js",
   "app-config.js", "confirm-button.js", "recording-thumbnail.js", "cloud-storage.js",
-  "cloud-share.js", "cloud-share.css",
+  "cloud-share.js", "cloud-share.css", "share-contacts.js",
   "assist-panel.js", "assist-panel.css", "ai-providers.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);

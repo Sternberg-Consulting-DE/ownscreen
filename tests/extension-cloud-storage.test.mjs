@@ -558,3 +558,151 @@ test("a Google Drive file in the trash counts as gone, and other failures are re
   assert.equal(await cloud.itemExists("gdrive", "deleted"), false);
   await assert.rejects(cloud.itemExists("gdrive", "broken"), /Backend Error/);
 });
+
+// Sharing with people, link settings and what each account can do.
+const IN_A_WEEK = new Date(Date.now() + 7 * 86400000).toISOString();
+const oneDriveAccount = (driveType, mail) => url => {
+  if (url.includes("/me/drive?")) return json({ driveType });
+  if (url.includes("/me?")) return json({ mail, userPrincipalName: mail });
+  return null;
+};
+const googleAccount = email => url => url.includes("/about?") ? json({ user: { emailAddress: email } }) : null;
+
+test("each account reports what it can share: organization, link expiry, download block and expiry per person", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid, gdrive: valid } });
+  const features = async (provider, answer) => createCloudStorage({ chrome, fetch: recorder(url => answer(url) || json({})).fetch }).sharingFeatures(provider);
+  assert.deepEqual(await features("onedrive", oneDriveAccount("business", "Me@Firma.de")), {
+    account: "business", domain: "firma.de", organization: true,
+    link: { expiry: true, blockDownload: true }, people: { expiry: false, blockDownload: false },
+  });
+  assert.deepEqual(await features("onedrive", oneDriveAccount("personal", "me@outlook.com")), {
+    account: "personal", domain: "", organization: false,
+    link: { expiry: false, blockDownload: false }, people: { expiry: false, blockDownload: false },
+  });
+  assert.deepEqual(await features("gdrive", googleAccount("me@firma.de")), {
+    account: "workspace", domain: "firma.de", organization: true,
+    link: { expiry: false, blockDownload: true }, people: { expiry: true, blockDownload: true },
+  });
+  assert.deepEqual(await features("gdrive", googleAccount("me@gmail.com")), {
+    account: "personal", domain: "", organization: false,
+    link: { expiry: false, blockDownload: true }, people: { expiry: true, blockDownload: true },
+  });
+});
+
+test("OneDrive invites people read-only with sign-in, Microsoft's invitation email and the personal message", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => url.endsWith("/invite")
+    ? json({ value: [{ id: "p1" }, { id: "p2" }] }) : json({ webUrl: "https://firma-my.sharepoint.com/item1" }));
+  const result = await createCloudStorage({ chrome, fetch }).invite("onedrive", "item1", { recipients: ["klaus@gmail.com", " Pat@Firma.de "], message: "Bitte bis Freitag ansehen." });
+  const invite = calls.find(call => call.url.endsWith("/invite"));
+  assert.equal(invite.url, "https://graph.microsoft.com/v1.0/me/drive/items/item1/invite");
+  assert.equal(invite.method, "POST");
+  assert.deepEqual(JSON.parse(invite.body), {
+    recipients: [{ email: "klaus@gmail.com" }, { email: "pat@firma.de" }],
+    roles: ["read"], requireSignIn: true, sendInvitation: true, message: "Bitte bis Freitag ansehen.",
+  });
+  assert.deepEqual(result, { url: "https://firma-my.sharepoint.com/item1", invited: ["klaus@gmail.com", "pat@firma.de"], failed: [] });
+});
+
+test("OneDrive leaves out an empty message and reports the invitations Microsoft refused", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => url.endsWith("/invite")
+    ? json({ value: [{ id: "p1" }, { error: { code: "notAllowed", message: "accountVerificationRequired" } }] }, 207) : json({ webUrl: "https://onedrive.example/item1" }));
+  const result = await createCloudStorage({ chrome, fetch }).invite("onedrive", "item1", { recipients: ["klaus@gmail.com", "petra@example.org"], message: "   " });
+  assert.equal("message" in JSON.parse(calls.find(call => call.url.endsWith("/invite")).body), false);
+  assert.deepEqual(result, { url: "https://onedrive.example/item1", invited: ["klaus@gmail.com"], failed: ["petra@example.org"] });
+});
+
+test("Google invites each person as a reader with Google's notification email and the message", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { calls, fetch } = recorder(url => url.includes("/permissions?") ? json({ id: "perm" }) : json({ webViewLink: "https://drive.google.com/file/d/file1/view" }));
+  const result = await createCloudStorage({ chrome, fetch }).invite("gdrive", "file1", { recipients: ["klaus@gmail.com", "pat@firma.de"], message: "Bitte ansehen & Feedback geben" });
+  const invites = calls.filter(call => call.url.includes("/permissions?"));
+  assert.equal(invites.length, 2);
+  for (const call of invites) {
+    const url = new URL(call.url);
+    assert.equal(url.pathname, "/drive/v3/files/file1/permissions");
+    assert.equal(url.searchParams.get("sendNotificationEmail"), "true");
+    assert.equal(url.searchParams.get("emailMessage"), "Bitte ansehen & Feedback geben");
+    assert.equal(url.searchParams.get("supportsAllDrives"), "true");
+  }
+  assert.deepEqual(invites.map(call => JSON.parse(call.body)), [
+    { type: "user", role: "reader", emailAddress: "klaus@gmail.com" },
+    { type: "user", role: "reader", emailAddress: "pat@firma.de" },
+  ]);
+  assert.deepEqual(result, { url: "https://drive.google.com/file/d/file1/view", invited: ["klaus@gmail.com", "pat@firma.de"], failed: [] });
+});
+
+test("Google gives invited people an expiry date and blocks downloads for the whole file", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { calls, fetch } = recorder(url => url.includes("/permissions?") ? json({ id: "perm" }) : json({ webViewLink: "https://drive.google.com/x" }));
+  await createCloudStorage({ chrome, fetch }).invite("gdrive", "file1", { recipients: ["klaus@gmail.com"], expiresAt: IN_A_WEEK, blockDownload: true });
+  assert.deepEqual(JSON.parse(calls.find(call => call.url.includes("/permissions?")).body),
+    { type: "user", role: "reader", emailAddress: "klaus@gmail.com", expirationTime: IN_A_WEEK });
+  const update = calls.find(call => call.method === "PATCH");
+  assert.equal(new URL(update.url).pathname, "/drive/v3/files/file1");
+  assert.deepEqual(JSON.parse(update.body), { copyRequiresWriterPermission: true });
+  assert.equal(new URL(calls.find(call => call.url.includes("/permissions?")).url).searchParams.has("emailMessage"), false, "no message, no message parameter");
+});
+
+test("Google reports the addresses it could not invite and keeps the others", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { fetch } = recorder((url, options) => {
+    if (url.includes("/permissions?")) return JSON.parse(options.body).emailAddress === "petra@example.org"
+      ? json({ error: { message: "Invalid sharing request" } }, 400) : json({ id: "perm" });
+    return json({ webViewLink: "https://drive.google.com/x" });
+  });
+  const result = await createCloudStorage({ chrome, fetch }).invite("gdrive", "file1", { recipients: ["klaus@gmail.com", "petra@example.org"] });
+  assert.deepEqual(result, { url: "https://drive.google.com/x", invited: ["klaus@gmail.com"], failed: ["petra@example.org"] });
+});
+
+test("an invitation without valid people, with a too long message or an unsupported setting sends nothing", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid, gdrive: valid } });
+  const { calls, fetch } = recorder(url => oneDriveAccount("business", "me@firma.de")(url) || json({}));
+  const cloud = createCloudStorage({ chrome, fetch });
+  await assert.rejects(cloud.invite("onedrive", "item1", { recipients: [] }), /mindestens eine Person/);
+  await assert.rejects(cloud.invite("onedrive", "item1", { recipients: ["klaus@gmail"] }), /„klaus@gmail“ ist keine gültige E-Mail-Adresse/);
+  await assert.rejects(cloud.invite("onedrive", "item1", { recipients: ["klaus@gmail.com"], message: "x".repeat(2001) }), /2000 Zeichen/);
+  await assert.rejects(cloud.invite("gdrive", "file1", { recipients: ["klaus@gmail.com"], expiresAt: new Date(Date.now() + 400 * 86400000).toISOString() }), /höchstens ein Jahr/);
+  assert.equal(calls.filter(call => call.method === "POST" || call.method === "PATCH").length, 0);
+  await assert.rejects(cloud.invite("onedrive", "item1", { recipients: ["klaus@gmail.com"], expiresAt: IN_A_WEEK }), /Einladungen.*kein Ablaufdatum/);
+  await assert.rejects(cloud.invite("onedrive", "item1", { recipients: ["klaus@gmail.com"], blockDownload: true }), /Einladungen.*Downloads nicht sperren/);
+  assert.equal(calls.some(call => call.url.endsWith("/invite")), false);
+});
+
+test("OneDrive work accounts create links that expire and block downloads", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => oneDriveAccount("business", "me@firma.de")(url) || json({ link: { webUrl: "https://firma-my.sharepoint.com/:v:/x" } }));
+  assert.equal(await createCloudStorage({ chrome, fetch }).createLink("onedrive", "item1", "organization", { expiresAt: IN_A_WEEK, blockDownload: true }), "https://firma-my.sharepoint.com/:v:/x");
+  assert.deepEqual(JSON.parse(calls.find(call => call.url.endsWith("/createLink")).body),
+    { type: "blocksDownload", scope: "organization", expirationDateTime: IN_A_WEEK });
+});
+
+test("a personal OneDrive refuses link expiry and download block instead of ignoring them", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { calls, fetch } = recorder(url => oneDriveAccount("personal", "me@outlook.com")(url) || json({ link: { webUrl: "https://1drv.ms/v/abc" } }));
+  const cloud = createCloudStorage({ chrome, fetch });
+  await assert.rejects(cloud.createLink("onedrive", "item1", "anyone", { expiresAt: IN_A_WEEK }), /Microsoft 365 Business/);
+  await assert.rejects(cloud.createLink("onedrive", "item1", "anyone", { blockDownload: true }), /Microsoft 365 Business/);
+  assert.equal(calls.some(call => call.url.endsWith("/createLink")), false);
+  await cloud.createLink("onedrive", "item1", "anyone");
+  assert.deepEqual(JSON.parse(calls.find(call => call.url.endsWith("/createLink")).body), { type: "view", scope: "anonymous" });
+});
+
+test("Google blocks downloads of a linked file and refuses a link expiry it cannot set", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { calls, fetch } = recorder(url => url.includes("/permissions?") ? json({ id: "perm" }) : json({ webViewLink: "https://drive.google.com/x" }));
+  const cloud = createCloudStorage({ chrome, fetch });
+  await assert.rejects(cloud.createLink("gdrive", "file1", "anyone", { expiresAt: IN_A_WEEK }), /Google Drive kennt für Links kein Ablaufdatum/);
+  assert.equal(calls.length, 0);
+  await cloud.createLink("gdrive", "file1", "anyone", { blockDownload: true });
+  assert.deepEqual(JSON.parse(calls.find(call => call.method === "PATCH").body), { copyRequiresWriterPermission: true });
+  assert.deepEqual(JSON.parse(calls.find(call => call.url.includes("/permissions?")).body), { role: "reader", type: "anyone" });
+});
+
+test("without a download block a later link lifts Google's earlier block again", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { calls, fetch } = recorder(url => url.includes("/permissions?") ? json({ id: "perm" }) : json({ webViewLink: "https://drive.google.com/x" }));
+  await createCloudStorage({ chrome, fetch }).createLink("gdrive", "file1", "anyone", { blockDownload: false });
+  assert.deepEqual(JSON.parse(calls.find(call => call.method === "PATCH").body), { copyRequiresWriterPermission: false });
+});

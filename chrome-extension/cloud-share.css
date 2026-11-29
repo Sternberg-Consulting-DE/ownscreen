@@ -1,2 +1,57 @@
 .cloud-share{display:flex;flex-direction:column;gap:8px;margin:10px 0}.cloud-actions,.cloud-choice,.cloud-result{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.cloud-choice-label{font-size:11px;color:var(--muted);width:100%}.cloud-status{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}.cloud-status.error{color:var(--error,var(--danger))}.cloud-link{flex:1;min-width:180px;min-height:30px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--panel);color:var(--text);font-size:11px}.recording-card .cloud-share{margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .recording-card .cloud-share .button{min-height:28px;padding:0 8px;font-size:9px}.recording-card .cloud-link{min-width:120px;font-size:9px}
+/* Sharing: who may open it, selected people, link settings. */
+.cloud-share{--share-ext-bg:#fff1db;--share-ext-text:#8a4b00;--share-chip-bg:var(--panel-2,var(--bg));--share-on:var(--accent-bg,var(--accent))}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .cloud-share{--share-ext-bg:#3a2a12;--share-ext-text:#ffc982}}
+:root[data-theme=dark] .cloud-share{--share-ext-bg:#3a2a12;--share-ext-text:#ffc982}
+.cloud-options{display:flex;flex-direction:column;gap:8px}
+.cloud-access{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}
+.cloud-access-option{position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);cursor:pointer}
+.cloud-access-option:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.cloud-access-option:has(input:focus-visible){outline:2px solid var(--focus,var(--accent));outline-offset:2px}
+.cloud-access-option input{margin:2px 0 0;accent-color:var(--accent)}
+.cloud-access-option span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cloud-access-option strong{font-size:12px;font-weight:600}
+.cloud-access-option small{font-size:11px;color:var(--muted)}
+.cloud-people,.cloud-message{display:flex;flex-direction:column;gap:6px}
+.share-combo{position:relative}
+.share-token-field{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:38px;padding:4px 6px;border:1px solid var(--field,var(--line));border-radius:9px;background:var(--panel);cursor:text}
+.share-token-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.share-chips{display:contents}
+.share-search{flex:1;min-width:140px;min-height:28px!important;border:0!important;padding:2px 4px!important;background:transparent!important;color:var(--text);font-size:12px;outline:none}
+.share-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:2px 2px 2px 3px;border:1px solid var(--line);border-radius:999px;background:var(--share-chip-bg);color:var(--text);font-size:12px}
+.share-chip-text{display:flex;align-items:center;gap:6px;min-width:0}
+.share-chip-text strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-chip-remove{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:15px;line-height:1}
+.share-chip-remove:hover{background:var(--line);color:var(--text)}
+.share-avatar{flex:0 0 auto;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:700}
+.share-avatar.is-external,.share-chip.is-external .share-avatar{background:var(--share-ext-bg);color:var(--share-ext-text)}
+.share-tag{flex:0 0 auto;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600}
+.share-tag.is-external{background:var(--share-ext-bg);color:var(--share-ext-text)}
+.share-suggestions{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:260px;overflow:auto}
+.share-suggestion{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 8px;border-radius:7px;color:var(--text);cursor:pointer}
+.share-suggestion[aria-selected=true]{background:var(--accent-soft)}
+.share-suggestion-text{display:flex;flex-direction:column;flex:1;min-width:0;font-size:12px}
+.share-suggestion-text strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-suggestion-text small{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-add-row .share-suggestion-text{font-weight:600}
+.cloud-message textarea{width:100%;min-height:54px;border:1px solid var(--field,var(--line));border-radius:9px;padding:6px 8px;background:var(--panel);color:var(--text);font-size:12px;resize:vertical}
+.cloud-setting{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--text)}
+.cloud-setting .cloud-choice-label{width:auto}
+.cloud-expiry{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:8px;background:var(--share-chip-bg);border:1px solid var(--line)}
+.cloud-expiry-option{position:relative;cursor:pointer}
+.cloud-expiry-option input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.cloud-expiry-option span{display:block;padding:4px 9px;border-radius:6px;font-size:11px;font-weight:600;color:var(--muted)}
+.cloud-expiry-option:has(input:checked) span{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.cloud-expiry-option:has(input:focus-visible) span{outline:2px solid var(--focus,var(--accent));outline-offset:1px}
+.cloud-switch{cursor:pointer}
+.cloud-switch input{appearance:none;flex:0 0 auto;width:36px;height:20px;margin:0;border-radius:999px;background:var(--field,var(--line));position:relative;cursor:pointer;transition:background .15s}
+.cloud-switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.cloud-switch input:checked{background:var(--share-on)}
+.cloud-switch input:checked::after{transform:translateX(16px)}
+.cloud-switch input:focus-visible{outline:2px solid var(--focus,var(--accent));outline-offset:2px}
+.cloud-share-note{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
+.cloud-share-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.cloud-share-buttons .button{flex:1 1 140px}
+.cloud-share .button.primary,.recordings-list .recording-item .cloud-share .button.primary{background:var(--accent-bg,var(--accent));border-color:var(--accent-bg,var(--accent));color:#fff}
+.cloud-share .share-search:focus-visible{outline:none}
