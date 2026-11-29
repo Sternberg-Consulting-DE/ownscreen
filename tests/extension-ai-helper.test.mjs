@@ -311,4 +311,6 @@ test("a lock left by a crashed helper is taken over by exactly one waiting proce
   await Promise.all([1, 2, 3].map(() => createChatGPT({ folder, fetcher }).status()));
   assert.equal(refreshes, 1);
   await assert.rejects(stat(file + ".lock"), { code: "ENOENT" }, "the lock is released afterwards");
+  const { readdir } = await import("node:fs/promises");
+  assert.deepEqual((await readdir(folder)).sort(), ["chatgpt.json"], "no owner records are left behind");
 });

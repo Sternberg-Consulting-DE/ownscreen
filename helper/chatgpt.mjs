@@ -4,7 +4,7 @@
 // Tokens stay in a file only this user can read, never in the browser.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HelperError } from "./cli-routes.mjs";
 
@@ -30,22 +30,28 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
   // each change re-reads the token file inside the lock. OpenAI rotates the
   // refresh token on every use, and a sign-out must never be undone by a refresh.
   // A lock counts as abandoned only when its owner process is gone, never by age.
+  // The owner record is written to a private file first and then hard-linked
+  // into place: the link either fails because a lock exists, or the lock appears
+  // already complete, so no process ever sees an empty lock.
   async function locked(task) {
     const id = `${process.pid}:${randomUUID()}`, deadline = Date.now() + LOCK_WAIT;
     const owner = () => readFile(lock, "utf8").catch(() => null);
-    for (;;) {
-      try { await writeFile(lock, id, { flag: "wx", mode: 0o600 }); break; }
-      catch (error) {
-        if (error.code !== "EEXIST") throw error;
-        const seen = await owner();
-        // An empty lock is one whose owner died between creating and writing it.
-        const abandoned = seen !== null && (seen === "" || !processAlive(Number(seen.split(":")[0])));
-        // Re-read right before removing, so a lock another waiter just took over stays.
-        if (abandoned && await owner() === seen) await rm(lock, { force: true });
-        else if (Date.now() > deadline) throw new HelperError("failed", "Another OwnScreen request is still using the ChatGPT sign-in. Try again.");
-        else await new Promise(resolve => setTimeout(resolve, 50));
+    const record = `${lock}.${randomUUID()}`;
+    await writeFile(record, id, { mode: 0o600 });
+    try {
+      for (;;) {
+        try { await link(record, lock); break; }
+        catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          const seen = await owner();
+          const abandoned = seen !== null && !processAlive(Number(seen.split(":")[0]));
+          // Re-read right before removing, so a lock another waiter just took over stays.
+          if (abandoned && await owner() === seen) await rm(lock, { force: true });
+          else if (Date.now() > deadline) throw new HelperError("failed", "Another OwnScreen request is still using the ChatGPT sign-in. Try again.");
+          else await new Promise(resolve => setTimeout(resolve, 50));
+        }
       }
-    }
+    } finally { await rm(record, { force: true }); }
     try { return await task(); } finally { if (await owner() === id) await rm(lock, { force: true }); }
   }
   async function load() {
@@ -207,7 +213,7 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
 }
 
 function processAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (!Number.isInteger(pid) || pid <= 0) return false; // not an owner record OwnScreen wrote
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
 }
 
