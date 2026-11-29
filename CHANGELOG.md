@@ -4,6 +4,7 @@
 
 - The post-recording review prompt now appears every ten finished recordings with a "Don't ask again" checkbox, a personal header with portrait and ISO consulting link, and direct Chrome Web Store and Google review buttons with icons.
 - Saved videos open again after their previous editor tab has closed.
+- The editor has a two-row header like the web app: My recordings, Feedback, Settings, the theme switch and New recording on top, then the title with its date and a "…" menu. After a recording, the player and its side panel stay centred on wide screens.
 - GitHub Actions runs the backend, extension and browser checks on pushes and pull requests. Dependabot monitors dependency updates.
 
 ## 1.5.3
