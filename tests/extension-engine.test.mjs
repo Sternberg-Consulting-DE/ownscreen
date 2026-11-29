@@ -826,7 +826,11 @@ test("a share link reuses the uploaded item, stores the chosen scope and rejects
   assert.equal(shared.url, "https://share.example/organization");
   await run.api("CREATE_CLOUD_LINK", { id: "video", provider: "gdrive", scope: "anyone" });
   assert.equal(run.cloudCalls.filter(call => call.call === "upload").length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(run.media.cloud.gdrive)), { itemId: "item-gdrive", webUrl: "https://drive.example/gdrive", name: run.cloudCalls[0].filename, shareUrl: "https://share.example/anyone", scope: "anyone", expiresAt: null, blockDownload: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(run.media.cloud.gdrive)), { itemId: "item-gdrive", webUrl: "https://drive.example/gdrive", name: run.cloudCalls[0].filename, shareUrl: "https://share.example/anyone", scope: "anyone", openScope: "anyone", expiresAt: null, blockDownload: false });
+  // An invitation does not remove the open link, so the record keeps it.
+  await run.api("CLOUD_INVITE", { id: "video", provider: "gdrive", recipients: ["x@example.org", "klaus@gmail.com"] });
+  assert.equal(run.media.cloud.gdrive.scope, "people");
+  assert.equal(run.media.cloud.gdrive.openScope, "anyone");
   await assert.rejects(run.api("UPLOAD_TO_CLOUD", { id: "video", provider: "dropbox" }), /Online-Speicher/);
 });
 test("link settings reach the provider and are stored with the link", async () => {
@@ -836,7 +840,7 @@ test("link settings reach the provider and are stored with the link", async () =
   const plain = value => JSON.parse(JSON.stringify(value));
   assert.deepEqual(plain(run.cloudCalls.find(call => call.call === "link").options), { expiresAt, blockDownload: true });
   assert.deepEqual(plain({ ...run.media.cloud.onedrive, name: undefined }), { itemId: "item-onedrive", webUrl: "https://drive.example/onedrive",
-    shareUrl: "https://share.example/organization", scope: "organization", expiresAt, blockDownload: true });
+    shareUrl: "https://share.example/organization", scope: "organization", openScope: "organization", expiresAt, blockDownload: true });
 });
 test("inviting people uploads once, passes the invitation on and reports who was not invited", async () => {
   const run = await background();
@@ -847,6 +851,8 @@ test("inviting people uploads once, passes the invitation on and reports who was
   assert.deepEqual(plain(invite.options), { recipients: ["petra@example.org", "klaus@gmail.com"], message: "Bitte ansehen", blockDownload: true });
   assert.equal(invite.itemId, "item-gdrive");
   assert.equal(run.media.cloud.gdrive.scope, "people");
+  assert.equal(run.media.cloud.gdrive.blockDownload, true);
+  assert.equal(run.media.cloud.gdrive.openScope, undefined);
   assert.equal((await run.api("CLOUD_SHARING_FEATURES", { provider: "gdrive" })).features.account, "business");
   await assert.rejects(run.api("CLOUD_INVITE", { id: "video", provider: "dropbox", recipients: ["a@b.de"] }), /Online-Speicher/);
 });

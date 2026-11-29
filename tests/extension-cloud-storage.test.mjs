@@ -674,9 +674,37 @@ test("OneDrive work accounts create links that expire and block downloads", asyn
   const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
   const { calls, fetch } = recorder(url => oneDriveAccount("business", "me@firma.de")(url) || json({ link: { webUrl: "https://firma-my.sharepoint.com/:v:/x" } }));
   assert.equal(await createCloudStorage({ chrome, fetch }).createLink("onedrive", "item1", "organization", { expiresAt: IN_A_WEEK, blockDownload: true }), "https://firma-my.sharepoint.com/:v:/x");
-  assert.deepEqual(JSON.parse(calls.find(call => call.url.endsWith("/createLink")).body),
-    { type: "blocksDownload", scope: "organization", expirationDateTime: IN_A_WEEK });
+  const request = calls.find(call => call.url.endsWith("/createLink"));
+  // Graph documents the blocksDownload link type only for its beta endpoint.
+  assert.equal(request.url, "https://graph.microsoft.com/beta/me/drive/items/item1/createLink");
+  assert.deepEqual(JSON.parse(request.body), { type: "blocksDownload", scope: "organization", expirationDateTime: IN_A_WEEK });
+  await createCloudStorage({ chrome, fetch }).createLink("onedrive", "item1", "organization", { expiresAt: IN_A_WEEK });
+  assert.equal(calls.filter(call => call.url.endsWith("/createLink"))[1].url, "https://graph.microsoft.com/v1.0/me/drive/items/item1/createLink");
 });
+
+test("a refused OneDrive download block is reported as such", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid } });
+  const { fetch } = recorder(url => oneDriveAccount("business", "me@firma.de")(url) || json({ error: { message: "Invalid request" } }, 400));
+  await assert.rejects(createCloudStorage({ chrome, fetch }).createLink("onedrive", "item1", "anyone", { blockDownload: true }), /OneDrive hat die Download-Sperre für diesen Link abgelehnt/);
+});
+
+test("invitations already sent are reported even when the connection drops or the file link cannot be read", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid, onedrive: valid } });
+  const google = recorder((url, options) => {
+    if (url.includes("/permissions?")) {
+      if (JSON.parse(options.body).emailAddress === "klaus@gmail.com") return json({ id: "perm" });
+      throw new TypeError("Failed to fetch");
+    }
+    return json({ webViewLink: "https://drive.google.com/x" });
+  });
+  assert.deepEqual(await createCloudStorage({ chrome, fetch: google.fetch }).invite("gdrive", "file1", { recipients: ["klaus@gmail.com", "petra@example.org", "pat@firma.de"] }),
+    { url: "https://drive.google.com/x", invited: ["klaus@gmail.com"], failed: ["petra@example.org", "pat@firma.de"] });
+  assert.equal(google.calls.filter(call => call.url.includes("/permissions?")).length, 2, "stops after the connection dropped");
+  const microsoft = recorder(url => url.endsWith("/invite") ? json({ value: [{ id: "p1" }] }) : json({ error: { message: "busy" } }, 503));
+  assert.deepEqual(await createCloudStorage({ chrome, fetch: microsoft.fetch }).invite("onedrive", "item1", { recipients: ["klaus@gmail.com"] }),
+    { url: null, invited: ["klaus@gmail.com"], failed: [] });
+});
+
 
 test("a personal OneDrive refuses link expiry and download block instead of ignoring them", async () => {
   const { chrome } = fakeChrome({ tokens: { onedrive: valid } });

@@ -328,7 +328,8 @@ async function refreshCloud(showError = false) {
 async function renderContacts() {
   const contacts = await loadContacts(chrome.storage.local).catch(() => []);
   $("shareContactsEmpty").hidden = contacts.length > 0;
-  $("shareContactList").replaceChildren(...contacts.map(({ name, email }) => {
+  $("shareContactList").replaceChildren(...contacts.map(({ name: savedName, email }) => {
+    let name = savedName;
     const row = document.createElement("li");
     row.className = "share-contact";
     const input = document.createElement("input");
@@ -336,7 +337,7 @@ async function renderContacts() {
     input.setAttribute("aria-label", `Name für ${email}`);
     const rename = async () => {
       if (input.value.trim() === name) return;
-      try { await renameContact(chrome.storage.local, email, input.value); status("Kontakt gespeichert."); }
+      try { await renameContact(chrome.storage.local, email, input.value); name = input.value.trim(); status("Kontakt gespeichert."); }
       catch { status("Der Kontakt konnte nicht gespeichert werden.", true); }
     };
     input.onchange = rename;

@@ -23,6 +23,8 @@ const DRIVE_FOLDER = "application/vnd.google-apps.folder";
 const INVALID_FOLDER_NAME = /[\\/:*?"<>|]/;
 const MICROSOFT = "https://login.microsoftonline.com/common/oauth2/v2.0";
 const GRAPH = "https://graph.microsoft.com/v1.0";
+// Graph documents the blocksDownload link type only here.
+const GRAPH_BETA = "https://graph.microsoft.com/beta";
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
 const REVOKE_TIMEOUT_MS = 8000;
@@ -601,10 +603,11 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
     if (provider === "onedrive") {
       if ((expiresAt || blockDownload) && !await oneDriveIsBusiness())
         throw new Error("Ablaufdatum und Download-Sperre gibt es bei OneDrive nur mit Microsoft 365 Business.");
-      const response = await call("onedrive", `${GRAPH}/me/drive/items/${encodeURIComponent(itemId)}/createLink`, {
+      const response = await call("onedrive", `${blockDownload ? GRAPH_BETA : GRAPH}/me/drive/items/${encodeURIComponent(itemId)}/createLink`, {
         method: "POST", json: { type: blockDownload ? "blocksDownload" : "view", scope: scope === "anyone" ? "anonymous" : "organization",
           ...(expiresAt ? { expirationDateTime: expiresAt } : {}) },
-      }, scope === "anyone"
+      }, blockDownload ? "OneDrive hat die Download-Sperre für diesen Link abgelehnt. Versuche es ohne Sperre."
+        : scope === "anyone"
         ? "OneDrive erlaubt für dieses Konto keine öffentlichen Links. Wähle „Nur meine Organisation“."
         : "OneDrive erlaubt Organisationslinks nur für Geschäfts- oder Schulkonten.");
       return (await response.json()).link.webUrl;
@@ -652,16 +655,21 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
           await call("gdrive", driveFiles(`/${id}/permissions`, query), { method: "POST",
             json: { type: "user", role: "reader", emailAddress: email, ...(expiresAt ? { expirationTime: expiresAt } : {}) } }, "Google Drive konnte die Person nicht einladen.");
         } catch (error) {
-          if (!error.status) throw error; // Connection or sign-in problems concern everyone.
           failed.push(email); firstError ||= error.message;
+          // A lost connection or sign-in concerns everyone left: stop, but keep who was invited.
+          if (!error.status || error.status === 401) { failed.push(...emails.slice(emails.indexOf(email) + 1)); break; }
         }
       }
     }
     const invited = emails.filter(email => !failed.includes(email));
     if (!invited.length) throw new Error(firstError || "Niemand konnte eingeladen werden.");
-    const url = provider === "onedrive"
-      ? (await (await call("onedrive", `${GRAPH}/me/drive/items/${id}?$select=webUrl`)).json()).webUrl
-      : await googleViewLink(id);
+    // The invitations are sent; a missing file link must not hide that.
+    let url = null;
+    try {
+      url = provider === "onedrive"
+        ? (await (await call("onedrive", `${GRAPH}/me/drive/items/${id}?$select=webUrl`)).json()).webUrl
+        : await googleViewLink(id);
+    } catch { /* The caller falls back to the uploaded item's link. */ }
     return { url, invited, failed };
   }
 

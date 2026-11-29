@@ -1158,9 +1158,13 @@ function saveToCloud(id, provider) {
   cloudUploads.set(key, job);
   return job;
 }
+// openScope: the open link that still works, since an invitation does not remove it.
 async function rememberShare(id, provider, item, url, scope, { expiresAt, blockDownload } = {}) {
   const latest = await ExtensionStore.get(id);
-  await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...item, shareUrl: url, scope, expiresAt: expiresAt || null, blockDownload: Boolean(blockDownload) } } });
+  const previous = latest?.cloud?.[provider]?.itemId === item.itemId ? latest.cloud[provider] : {};
+  const openScope = scope === "people" ? previous.openScope ?? (["anyone", "organization"].includes(previous.scope) ? previous.scope : undefined) : scope;
+  await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...item, shareUrl: url, scope, ...(openScope ? { openScope } : {}),
+    expiresAt: expiresAt || null, blockDownload: blockDownload ?? Boolean(previous.blockDownload) } } });
 }
 // options: expiresAt and blockDownload, where the account supports them.
 async function shareFromCloud(id, provider, scope, options = {}) {
@@ -1171,9 +1175,10 @@ async function shareFromCloud(id, provider, scope, options = {}) {
 }
 async function inviteFromCloud(id, provider, { recipients, message, expiresAt, blockDownload }) {
   const { item } = await saveToCloud(id, provider);
-  const { url, invited, failed } = await cloud().invite(provider, item.itemId, { recipients, message, expiresAt, blockDownload });
+  const result = await cloud().invite(provider, item.itemId, { recipients, message, expiresAt, blockDownload });
+  const url = result.url || item.webUrl;
   await rememberShare(id, provider, item, url, "people", { blockDownload });
-  return { url, item, invited, failed };
+  return { url, item, invited: result.invited, failed: result.failed };
 }
 function saveVideoToFolder(recording) {
   if (!isFinishedVideo(recording)) throw new Error("Wähle unter „Aufnahmen in Chrome“ ein vollständig gespeichertes Video.");

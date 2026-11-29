@@ -10,7 +10,8 @@ const PAT = { name: "Pat Kollege", email: "pat@firma.de" };
 
 // The share panel on its own page; the service worker and chrome.storage are simulated.
 // features: what CLOUD_SHARING_FEATURES answers; invite: extra fields for CLOUD_INVITE.
-async function sharePanel(page, { provider = "onedrive", features = BUSINESS, contacts = [KLAUS, PAT], invite = {}, theme = "light" } = {}) {
+// recording: the stored recording; with a share link the panel opens without uploading.
+async function sharePanel(page, { provider = "onedrive", features = BUSINESS, contacts = [KLAUS, PAT], invite = {}, theme = "light", recording = { id: "rec1" } } = {}) {
   await page.route("**/share-ui/**", async route => {
     const name = new URL(route.request().url()).pathname.slice("/share-ui/".length);
     if (name === "host.html") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="de" data-theme="${theme}"><head><meta charset="utf-8">
@@ -19,7 +20,7 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
       <script type="module">
         import { createCloudShare } from "./cloud-share.js";
         const providers = [{ id: "${provider}", name: "${provider === "gdrive" ? "Google Drive" : "OneDrive"}" }];
-        document.getElementById("host").append(createCloudShare({ recording: { id: "rec1" }, providers, api: window.fakeApi }));
+        document.getElementById("host").append(createCloudShare({ recording: ${JSON.stringify(recording)}, providers, api: window.fakeApi }));
       </script></body></html>` });
     const type = { js: "text/javascript", css: "text/css", png: "image/png", svg: "image/svg+xml", woff2: "font/woff2" }[name.split(".").pop()];
     if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
@@ -55,7 +56,7 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
     } });
   }, { provider, features, contacts, invite });
   await page.goto("/share-ui/host.html");
-  await page.getByRole("button", { name: provider === "gdrive" ? "In Google Drive speichern" : "In OneDrive speichern" }).click();
+  if (!recording.cloud?.[provider]?.shareUrl) await page.getByRole("button", { name: provider === "gdrive" ? "In Google Drive speichern" : "In OneDrive speichern" }).click();
   await expect(page.getByRole("radiogroup", { name: "Wer darf es öffnen?" })).toBeVisible();
 }
 const messages = (page, type) => page.evaluate(type => window.__messages.filter(message => message.type === type), type);
@@ -121,6 +122,18 @@ test("arrow keys move the highlight, Escape closes the list, Backspace removes t
   await people(page).fill("");
   await people(page).press("Backspace");
   await expect(page.locator(".share-chip")).toHaveCount(0);
+});
+
+test("after Escape, Enter takes the typed text instead of the hidden suggestion", async ({ page }) => {
+  await sharePanel(page);
+  await page.getByRole("radio", { name: /Bestimmte Personen/ }).check();
+  await people(page).fill("kl");
+  await people(page).press("ArrowDown");
+  await people(page).press("Escape");
+  await expect(people(page)).not.toHaveAttribute("aria-activedescendant", /.+/);
+  await people(page).press("Enter");
+  await expect(page.locator(".share-chip")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("„kl“ ist keine gültige E-Mail-Adresse.");
 });
 
 test("an invalid address is refused and a chip can be removed with its button", async ({ page }) => {
@@ -291,4 +304,59 @@ test("without saved contacts the settings say where contacts come from", async (
   test.skip(browserName !== "chromium", "The Chrome extension settings run in Chromium.");
   await contactSettings(page, []);
   await expect(page.getByRole("region", { name: "Kontakte" })).toContainText("Noch keine Kontakte. Adressen, mit denen du teilst, werden hier gespeichert. Sie bleiben nur in diesem Browser.");
+});
+
+test("switching to selected people hides the earlier open link and warns that it still works", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE });
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByLabel("Freigabelink")).toHaveValue("https://files.example/link1");
+  await page.getByRole("radio", { name: /Bestimmte Personen/ }).check();
+  await expect(page.getByLabel("Freigabelink")).toBeHidden();
+  await people(page).fill("klaus@gmail.com");
+  await people(page).press("Enter");
+  await page.getByRole("button", { name: "1 Person einladen" }).click();
+  await expect(page.getByRole("status")).toHaveText("Google hat 1 Person eine Einladung geschickt. Achtung: Der frühere Link „Jeder mit dem Link“ funktioniert weiterhin.");
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByRole("status")).toHaveText("Link kopiert. Achtung: Der frühere Link „Jeder mit dem Link“ funktioniert weiterhin.");
+});
+
+test("a stored open link is remembered when the panel opens again", async ({ page }) => {
+  await sharePanel(page, { features: BUSINESS, recording: { id: "rec1", cloud: { onedrive: { itemId: "item1", webUrl: "https://files.example/item1",
+    shareUrl: "https://files.example/item1", scope: "people", openScope: "organization" } } } });
+  await expect(page.getByRole("radio", { name: /Bestimmte Personen/ })).toBeChecked();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByRole("status")).toHaveText("Link kopiert. Achtung: Der frühere Link „Nur meine Organisation“ funktioniert weiterhin.");
+});
+
+test("a stored Google download block stays on unless the user turns it off", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE, recording: { id: "rec1", cloud: { gdrive: { itemId: "item1", webUrl: "https://files.example/item1",
+    shareUrl: "https://files.example/link0", scope: "anyone", openScope: "anyone", blockDownload: true } } } });
+  await expect(page.getByRole("switch", { name: "Downloads sperren" })).toBeChecked();
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await expect(page.getByRole("status")).toHaveText("Link kopiert.");
+  expect(await messages(page, "CREATE_CLOUD_LINK")).toHaveLength(0);
+  // People invited with the block on; turning it off later lifts it.
+  await page.getByRole("radio", { name: /Bestimmte Personen/ }).check();
+  await people(page).fill("klaus@gmail.com");
+  await people(page).press("Enter");
+  await page.getByRole("button", { name: "1 Person einladen" }).click();
+  await expect(page.getByRole("status")).toContainText("Google hat 1 Person");
+  await page.getByRole("switch", { name: "Downloads sperren" }).uncheck();
+  await people(page).fill("pat@firma.de");
+  await people(page).press("Enter");
+  await page.getByRole("button", { name: "1 Person einladen" }).click();
+  await expect.poll(async () => (await messages(page, "CLOUD_INVITE")).map(message => message.blockDownload)).toEqual([true, false]);
+});
+
+test("a renamed contact can be renamed back in the same field", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The Chrome extension settings run in Chromium.");
+  await contactSettings(page, [KLAUS]);
+  const name = page.getByRole("textbox", { name: "Name für klaus@gmail.com" });
+  const stored = () => page.evaluate(() => window.__store.shareContacts[0].name);
+  await name.fill("Klaus Test");
+  await name.press("Enter");
+  await expect.poll(stored).toBe("Klaus Test");
+  await name.fill("Klaus Berater");
+  await name.press("Enter");
+  await expect.poll(stored).toBe("Klaus Berater");
 });

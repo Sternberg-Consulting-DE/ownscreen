@@ -180,8 +180,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
 
   let provider = null, item = null, busy = false, features = BASIC_FEATURES;
   let saved = [], recipients = [], active = 0;
-  // The link made with the current settings, so Copy link reuses it.
-  let current = null;
+  // The link made with the current settings, so Copy link reuses it; shown: what the link field shows.
+  // A null key stands for a stored link whose settings are checked once the account's features are known.
+  let current = null, shown = null;
   const say = (text, error = false) => { status.textContent = text; status.hidden = !text; status.classList.toggle("error", error); };
   const mode = () => Object.entries(accessRadios).find(([, { input }]) => input.checked)?.[0] || "anyone";
   const allowed = () => features[mode() === "people" ? "people" : "link"];
@@ -200,7 +201,12 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     setBusy(true);
     try { await task(); } catch (error) { say(error.message, true); } finally { setBusy(false); }
   }
-  function showLink(url) {
+  const stored = () => recording.cloud?.[provider] || {};
+  // An invitation does not remove an open link made before.
+  const openScope = () => stored().openScope || (["anyone", "organization"].includes(stored().scope) ? stored().scope : null);
+  const openLinkWarning = () => openScope() ? ` Achtung: Der frühere Link „${ACCESS.find(([value]) => value === openScope())[1]}“ funktioniert weiterhin.` : "";
+  function showLink(url, key = settingsKey()) {
+    shown = { url, key };
     link.value = url;
     open.href = item?.webUrl || url;
     open.textContent = `In ${providers.find(entry => entry.id === provider)?.name || "Speicher"} öffnen`;
@@ -248,15 +254,17 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
       if (external) row.append(element("span", "share-tag is-external", "Extern"));
       return row;
     }));
-    const shown = Boolean(found.length) && document.activeElement === search;
-    list.hidden = !shown;
-    search.setAttribute("aria-expanded", String(shown));
+    const visible = Boolean(found.length) && document.activeElement === search;
+    list.hidden = !visible;
+    search.setAttribute("aria-expanded", String(visible));
     const highlighted = list.querySelector('[aria-selected="true"]');
-    if (shown && highlighted) search.setAttribute("aria-activedescendant", highlighted.id);
+    if (visible && highlighted) search.setAttribute("aria-activedescendant", highlighted.id);
     else search.removeAttribute("aria-activedescendant");
     search.placeholder = recipients.length ? "Weitere Personen hinzufügen" : "Name oder E-Mail-Adresse";
   }
   function render() {
+    // A link made with other settings would be misleading next to the new ones.
+    if (shown) result.hidden = shown.key !== null && shown.key !== settingsKey();
     accessRadios.organization.wrap.hidden = !features.organization;
     if (!features.organization && accessRadios.organization.input.checked) accessRadios.anyone.input.checked = true;
     const people = mode() === "people", can = allowed();
@@ -280,8 +288,14 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     render(); search.focus();
   }
   search.oninput = () => { active = 0; render(); };
+  search.onclick = () => render();
   search.onfocus = () => render();
-  search.onblur = () => { list.hidden = true; search.setAttribute("aria-expanded", "false"); };
+  function hideList() {
+    list.hidden = true; active = 0;
+    search.setAttribute("aria-expanded", "false");
+    search.removeAttribute("aria-activedescendant");
+  }
+  search.onblur = hideList;
   field.onclick = event => { if (!event.target.closest("button")) search.focus(); };
   search.onkeydown = event => {
     const count = suggestions().length;
@@ -292,10 +306,11 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (!search.value.trim()) return;
-      addPerson(suggestions()[active]?.email ?? search.value);
+      // Only a suggestion the user can see counts.
+      addPerson(!list.hidden && suggestions()[active]?.email || search.value);
     } else if (event.key === "Escape" && !list.hidden) {
       event.preventDefault(); event.stopPropagation();
-      list.hidden = true; search.setAttribute("aria-expanded", "false");
+      hideList();
     } else if (event.key === "Backspace" && !search.value && recipients.length) {
       recipients.pop(); render();
     }
@@ -314,9 +329,15 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   async function loadFeatures() {
     try { features = (await api("CLOUD_SHARING_FEATURES", { provider })).features || BASIC_FEATURES; }
     catch { features = BASIC_FEATURES; }
+    // A stored link belongs to the settings it was made with, now that they can be compared.
+    if (shown?.key === null) {
+      shown.key = settingsKey();
+      if (stored().scope !== "people" && !stored().expiresAt) current = { url: shown.url, key: shown.key };
+    }
     render();
   }
   function showOptions() {
+    block.checked = Boolean(stored().blockDownload);
     options.hidden = false;
     render();
     void loadFeatures();
@@ -346,8 +367,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   function linkSettings() {
     const can = allowed(), values = {};
     if (days()) values.expiresAt = new Date(Date.now() + days() * 86400000).toISOString();
-    // Sent when on, or to lift a block an earlier link set.
-    if (can.blockDownload && (block.checked || recording.cloud?.[provider]?.blockDownload)) values.blockDownload = block.checked;
+    // Sent when on, or to lift a block set before.
+    if (can.blockDownload && (block.checked || stored().blockDownload)) values.blockDownload = block.checked;
     return values;
   }
   function remember(receipt) {
@@ -358,14 +379,14 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     const settings = linkSettings(), key = settingsKey();
     const { url, item: shared } = await api("CREATE_CLOUD_LINK", { id: recording.id, provider, scope: mode(), ...settings });
     item = shared || item;
-    remember({ shareUrl: url, scope: mode(), blockDownload: Boolean(settings.blockDownload) });
+    remember({ shareUrl: url, scope: mode(), openScope: mode(), ...("blockDownload" in settings ? { blockDownload: settings.blockDownload } : {}) });
     current = { url, key };
-    showLink(url);
+    showLink(url, key);
     return url;
   }
   copy.onclick = () => run(async () => {
     if (mode() === "people") {
-      await navigator.clipboard.writeText(item.webUrl).then(() => say("Link kopiert. Nur Personen, die du eingeladen hast, können ihn öffnen."),
+      await navigator.clipboard.writeText(item.webUrl).then(() => say(`Link kopiert.${openLinkWarning() || " Nur Personen, die du eingeladen hast, können ihn öffnen."}`),
         () => { showLink(item.webUrl); link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); });
       return;
     }
@@ -389,16 +410,17 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     if (!recipients.length) return;
     await connect(provider);
     const text = message.value.trim();
+    const settings = linkSettings();
     const { url, item: shared, invited = [], failed = [] } = await api("CLOUD_INVITE", { id: recording.id, provider, recipients: [...recipients],
-      ...(text ? { message: text } : {}), ...linkSettings() });
+      ...(text ? { message: text } : {}), ...settings });
     item = shared || item;
-    remember({ shareUrl: url, scope: "people" });
+    remember({ shareUrl: url, scope: "people", ...("blockDownload" in settings ? { blockDownload: settings.blockDownload } : {}) });
     showLink(url);
     try { if (contacts) await rememberContacts(contacts, invited); } catch { /* The invitation counts even if the contacts cannot be saved. */ }
     recipients = recipients.filter(email => failed.includes(email));
     message.value = "";
     say(`${COMPANY[provider]} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.${failed.length
-      ? ` Nicht eingeladen: ${failed.join(", ")}.` : " Nur sie können den Link öffnen."}`);
+      ? ` Nicht eingeladen: ${failed.join(", ")}.` : ""}${openLinkWarning() || (failed.length ? "" : " Nur sie können den Link öffnen.")}`);
     await refreshContacts();
   });
   for (const entry of providers) {
@@ -413,10 +435,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     [provider, item] = existing;
     if (accessRadios[item.scope]) accessRadios[item.scope].input.checked = true;
     else accessRadios.anyone.input.checked = true;
-    showLink(item.shareUrl);
     showOptions();
-    // A link from before is reused only for the settings it was made with.
-    if (item.scope !== "people" && !item.expiresAt && !item.blockDownload) current = { url: item.shareUrl, key: settingsKey() };
+    // Checked against the settings once the account's features are known (loadFeatures).
+    showLink(item.shareUrl, null);
   } else {
     accessRadios.anyone.input.checked = true;
     if (autoProvider && providers.some(entry => entry.id === autoProvider)) run(() => upload(autoProvider));
