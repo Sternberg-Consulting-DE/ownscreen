@@ -6,6 +6,7 @@
 - Saved videos open again after their previous editor tab has closed.
 - The editor has a two-row header like the web app: My recordings, Feedback, Settings, the theme switch and New recording on top, then the title with its date and a "…" menu. After a recording, the player and its side panel stay centred on wide screens.
 - GitHub Actions runs the backend, extension and browser checks on pushes and pull requests. Dependabot monitors dependency updates.
+- Sharing from the extension after saving to OneDrive or Google Drive offers "Anyone with the link", "My organization" and "Selected people". Selected people get an invitation email from Microsoft or Google, with an optional message. Saved contacts are suggested while typing and stay in this browser; Settings has a new "Kontakte" section to rename or delete them. "Copy link" creates the link with the current settings and copies it in one click. Link expiry and blocking downloads appear only where the account supports them; otherwise the panel says why.
 
 ## 1.5.3
 
