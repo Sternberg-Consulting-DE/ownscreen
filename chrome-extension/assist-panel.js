@@ -1,20 +1,21 @@
 import { AI_PROVIDERS, aiHostPermission, runBrowserAI } from "./ai-providers.js";
+import { aiSetupFor, loadAISettings, normalizeAISettings } from "./ai-settings.js";
 
 const words = {
   de: {
-    title: "KI-Assistent", close: "Schließen", provider: "Anbieter", model: "Modell", key: "Eigener API-Schlüssel", local: "Ollama-Adresse", action: "Funktion", analyze: "Zusammenfassen", ask: "Frage stellen", translate: "Übersetzen", question: "Deine Frage", language: "Sprache der Antwort", source: "Text oder Transkript", upload: "Transkript aus Datei", send: "Ausführen", waiting: "Anfrage läuft…", stop: "Abbrechen", result: "Ergebnis", copy: "Kopieren", copied: "Ergebnis kopiert.", copyError: "Kopiere den Text direkt aus dem Ergebnisfeld.", fileError: "Wähle eine TXT-, SRT- oder VTT-Datei mit höchstens 1 MB.", keyNote: "Der Schlüssel gilt nur für dieses offene Fenster.", denied: "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.", needsSource: "Füge zuerst Text oder ein Transkript ein.", image: "Bild für die Analyse", imageError: "Das Bild konnte nicht gelesen werden.",
+    title: "KI-Assistent", close: "Schließen", provider: "Anbieter", model: "Modell", key: "Eigener API-Schlüssel", local: "Ollama-Adresse", action: "Funktion", analyze: "Zusammenfassen", ask: "Frage stellen", translate: "Übersetzen", question: "Deine Frage", language: "Sprache der Antwort", source: "Text oder Transkript", upload: "Transkript aus Datei", send: "Ausführen", waiting: "Anfrage läuft…", stop: "Abbrechen", result: "Ergebnis", copy: "Kopieren", copied: "Ergebnis kopiert.", copyError: "Kopiere den Text direkt aus dem Ergebnisfeld.", fileError: "Wähle eine TXT-, SRT- oder VTT-Datei mit höchstens 1 MB.", keyNote: "Ein hier eingegebener Schlüssel gilt nur für dieses offene Fenster. Dauerhaft speichern kannst du ihn in den Einstellungen unter „KI-Assistent“.", savedKey: "Der Schlüssel aus den Einstellungen wird verwendet.", denied: "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.", needsSource: "Füge zuerst Text oder ein Transkript ein.", image: "Bild für die Analyse", imageError: "Das Bild konnte nicht gelesen werden.",
     disclosure: "Nur die hier gewählten Inhalte gehen an {provider}. Der Anbieter kann Gebühren berechnen.", ollama: "Die Anfrage geht an Ollama auf diesem Computer. Ollama muss laufen und Zugriffe von dieser Seite erlauben.",
   },
   en: {
-    title: "AI assistant", close: "Close", provider: "Provider", model: "Model", key: "Your API key", local: "Ollama address", action: "Action", analyze: "Summarize", ask: "Ask a question", translate: "Translate", question: "Your question", language: "Response language", source: "Text or transcript", upload: "Load transcript from file", send: "Run", waiting: "Sending request…", stop: "Cancel", result: "Result", copy: "Copy", copied: "Result copied.", copyError: "Select and copy the result directly.", fileError: "Choose a TXT, SRT or VTT file up to 1 MB.", keyNote: "The key is kept only while this dialog is open.", denied: "Access to the selected provider was declined.", needsSource: "Add text or a transcript first.", image: "Image for analysis", imageError: "The image could not be read.",
+    title: "AI assistant", close: "Close", provider: "Provider", model: "Model", key: "Your API key", local: "Ollama address", action: "Action", analyze: "Summarize", ask: "Ask a question", translate: "Translate", question: "Your question", language: "Response language", source: "Text or transcript", upload: "Load transcript from file", send: "Run", waiting: "Sending request…", stop: "Cancel", result: "Result", copy: "Copy", copied: "Result copied.", copyError: "Select and copy the result directly.", fileError: "Choose a TXT, SRT or VTT file up to 1 MB.", keyNote: "A key entered here is kept only while this dialog is open. To keep it, save it in the settings under AI assistant.", savedKey: "Using the key saved in the settings.", denied: "Access to the selected provider was declined.", needsSource: "Add text or a transcript first.", image: "Image for analysis", imageError: "The image could not be read.",
     disclosure: "Only the contents selected here go to {provider}. Your provider may charge for requests.", ollama: "The request goes to Ollama on this computer. Ollama must be running and allow requests from this page.",
   },
   fr: {
-    title: "Assistant IA", close: "Fermer", provider: "Fournisseur", model: "Modèle", key: "Votre clé API", local: "Adresse Ollama", action: "Action", analyze: "Résumer", ask: "Poser une question", translate: "Traduire", question: "Votre question", language: "Langue de la réponse", source: "Texte ou transcription", upload: "Charger un fichier de transcription", send: "Exécuter", waiting: "Envoi de la demande…", stop: "Annuler", result: "Résultat", copy: "Copier", copied: "Résultat copié.", copyError: "Sélectionnez et copiez directement le résultat.", fileError: "Choisissez un fichier TXT, SRT ou VTT de 1 Mo maximum.", keyNote: "La clé est conservée uniquement pendant l’ouverture de cette fenêtre.", denied: "L’accès au fournisseur choisi a été refusé.", needsSource: "Ajoutez d’abord du texte ou une transcription.", image: "Image à analyser", imageError: "Impossible de lire l’image.",
+    title: "Assistant IA", close: "Fermer", provider: "Fournisseur", model: "Modèle", key: "Votre clé API", local: "Adresse Ollama", action: "Action", analyze: "Résumer", ask: "Poser une question", translate: "Traduire", question: "Votre question", language: "Langue de la réponse", source: "Texte ou transcription", upload: "Charger un fichier de transcription", send: "Exécuter", waiting: "Envoi de la demande…", stop: "Annuler", result: "Résultat", copy: "Copier", copied: "Résultat copié.", copyError: "Sélectionnez et copiez directement le résultat.", fileError: "Choisissez un fichier TXT, SRT ou VTT de 1 Mo maximum.", keyNote: "Une clé saisie ici n’est conservée que pendant l’ouverture de cette fenêtre. Pour la garder, enregistrez-la dans les paramètres, section Assistant IA.", savedKey: "La clé enregistrée dans les paramètres est utilisée.", denied: "L’accès au fournisseur choisi a été refusé.", needsSource: "Ajoutez d’abord du texte ou une transcription.", image: "Image à analyser", imageError: "Impossible de lire l’image.",
     disclosure: "Seuls les contenus sélectionnés ici sont envoyés à {provider}. Ce fournisseur peut facturer les demandes.", ollama: "La demande est envoyée à Ollama sur cet ordinateur. Ollama doit être actif et accepter les demandes de cette page.",
   },
   es: {
-    title: "Asistente de IA", close: "Cerrar", provider: "Proveedor", model: "Modelo", key: "Tu clave de API", local: "Dirección de Ollama", action: "Acción", analyze: "Resumir", ask: "Hacer una pregunta", translate: "Traducir", question: "Tu pregunta", language: "Idioma de la respuesta", source: "Texto o transcripción", upload: "Cargar un archivo de transcripción", send: "Ejecutar", waiting: "Enviando la solicitud…", stop: "Cancelar", result: "Resultado", copy: "Copiar", copied: "Resultado copiado.", copyError: "Selecciona y copia directamente el resultado.", fileError: "Elige un archivo TXT, SRT o VTT de hasta 1 MB.", keyNote: "La clave solo se conserva mientras el cuadro está abierto.", denied: "Se rechazó el acceso al proveedor seleccionado.", needsSource: "Primero añade texto o una transcripción.", image: "Imagen para analizar", imageError: "No se pudo leer la imagen.",
+    title: "Asistente de IA", close: "Cerrar", provider: "Proveedor", model: "Modelo", key: "Tu clave de API", local: "Dirección de Ollama", action: "Acción", analyze: "Resumir", ask: "Hacer una pregunta", translate: "Traducir", question: "Tu pregunta", language: "Idioma de la respuesta", source: "Texto o transcripción", upload: "Cargar un archivo de transcripción", send: "Ejecutar", waiting: "Enviando la solicitud…", stop: "Cancelar", result: "Resultado", copy: "Copiar", copied: "Resultado copiado.", copyError: "Selecciona y copia directamente el resultado.", fileError: "Elige un archivo TXT, SRT o VTT de hasta 1 MB.", keyNote: "Una clave escrita aquí solo se conserva mientras el cuadro está abierto. Para conservarla, guárdala en la configuración, en Asistente de IA.", savedKey: "Se usa la clave guardada en la configuración.", denied: "Se rechazó el acceso al proveedor seleccionado.", needsSource: "Primero añade texto o una transcripción.", image: "Imagen para analizar", imageError: "No se pudo leer la imagen.",
     disclosure: "Solo se envía a {provider} el contenido seleccionado aquí. El proveedor puede cobrar por las solicitudes.", ollama: "La solicitud va a Ollama en este equipo. Ollama debe estar en ejecución y permitir solicitudes desde esta página.",
   },
 };
@@ -66,7 +67,7 @@ export function openAssistant({ name = "", image } = {}) {
     <label>${l.action}<select name="action"><option value="analyze">${l.analyze}</option><option value="ask">${l.ask}</option><option value="translate">${l.translate}</option></select></label>
     <label>${l.language}<select name="language"></select></label>
   </div>
-  <p id="cd-key-note">${l.keyNote}</p>
+  <p id="cd-key-note" data-key-note>${l.keyNote}</p>
   <label data-question hidden>${l.question}<textarea name="question" rows="2" maxlength="2000"></textarea></label>
   <section data-text>
     <label>${l.source}<textarea name="source" rows="5" maxlength="80000"></textarea></label>
@@ -92,10 +93,14 @@ export function openAssistant({ name = "", image } = {}) {
   for (const [id, provider] of Object.entries(AI_PROVIDERS)) fields.provider.append(new Option(provider.label, id));
   for (const [id, label] of Object.entries(languages)) fields.language.append(new Option(label, id));
   fields.language.value = languages[locale] ? locale : "en";
+  // The setup saved in the settings fills the fields; keys typed here are never saved.
+  let saved = normalizeAISettings(), touched = false;
   const refreshProvider = () => {
-    const id = fields.provider.value, selected = AI_PROVIDERS[id], local = id === "ollama";
-    fields.model.value = selected.model;
-    fields.key.value = "";
+    const id = fields.provider.value, selected = AI_PROVIDERS[id], local = id === "ollama", setup = aiSetupFor(saved, id);
+    fields.model.value = setup.model;
+    fields.key.value = setup.key;
+    fields.baseUrl.value = setup.baseUrl;
+    element("key-note").textContent = setup.key ? l.savedKey : l.keyNote;
     fields.key.required = !local;
     fields.baseUrl.disabled = !local;
     element("key").hidden = local;
@@ -104,6 +109,13 @@ export function openAssistant({ name = "", image } = {}) {
   };
   refreshProvider();
   fields.provider.onchange = refreshProvider;
+  form.addEventListener("input", () => { touched = true; }, { once: true });
+  loadAISettings().then(settings => {
+    if (touched || !dialog.isConnected) return;
+    saved = settings;
+    fields.provider.value = settings.provider;
+    refreshProvider();
+  });
   fields.action.onchange = () => {
     fields.question.required = fields.action.value === "ask";
     element("question").hidden = !fields.question.required;

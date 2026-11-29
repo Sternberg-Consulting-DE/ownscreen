@@ -74,6 +74,18 @@
         <div class="section-heading"><h2 id="cloudHeading"><span class="i" data-icon="cloud" aria-hidden="true"></span>Online-Speicher</h2><p>Dein eigenes OneDrive oder Google Drive</p></div>
         <div id="cloudProviders" class="fields"></div>
       </section>
+      <section class="settings-section" aria-labelledby="aiHeading">
+        <div class="section-heading"><h2 id="aiHeading"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</h2><p>Dein eigener Anbieter und API-Schlüssel</p></div>
+        <div class="fields">
+          <label class="field"><span>Anbieter</span><select id="aiProvider"></select></label>
+          <label class="field"><span>Modell</span><input id="aiModel" type="text" maxlength="160" autocomplete="off" spellcheck="false"><small>Leer lassen für das Standardmodell.</small></label>
+          <label class="field wide" id="aiKeyField"><span>API-Schlüssel</span><input id="aiKey" type="password" maxlength="1024" autocomplete="off" spellcheck="false"><small id="aiKeyHint"><a target="_blank" rel="noopener">Schlüssel beim Anbieter erstellen</a></small></label>
+          <label class="field wide" id="aiBaseUrlField" hidden><span>Ollama-Adresse</span><input id="aiBaseUrl" type="url" maxlength="100" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"><small>Ollama läuft auf diesem Computer und braucht keinen Schlüssel.</small></label>
+          <div class="folder-actions wide"><button id="aiRemoveKey" type="button" hidden>Schlüssel entfernen</button></div>
+          <p class="wide ai-note">Ein ChatGPT-, Claude- oder Gemini-Abo lässt sich hier nicht verwenden. Du brauchst einen API-Schlüssel des Anbieters, der Anfragen getrennt abrechnet. Der Schlüssel bleibt in diesem Chrome-Profil gespeichert und geht nur an den gewählten Anbieter.</p>
+          <p id="aiStatus" class="wide" role="status" aria-live="polite"></p>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="recordHeading">
         <div class="section-heading"><h2 id="recordHeading"><span class="i" data-icon="video" aria-hidden="true"></span>Videoaufnahme</h2><p>Start und Aufnahmezeit</p></div>
         <div class="fields">

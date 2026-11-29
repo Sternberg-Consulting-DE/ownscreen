@@ -1,8 +1,10 @@
 export const AI_PROVIDERS = Object.freeze({
-  openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions" }),
-  openai: Object.freeze({ label: "OpenAI", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions" }),
-  anthropic: Object.freeze({ label: "Anthropic", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages" }),
+  openai: Object.freeze({ label: "OpenAI (ChatGPT)", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions", keyUrl: "https://platform.openai.com/api-keys" }),
+  anthropic: Object.freeze({ label: "Anthropic (Claude)", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages", keyUrl: "https://console.anthropic.com/settings/keys" }),
+  // Google's OpenAI-compatible endpoint, so Gemini shares the chat completions request.
+  gemini: Object.freeze({ label: "Google Gemini", model: "gemini-2.5-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai", path: "/chat/completions", keyUrl: "https://aistudio.google.com/apikey" }),
   ollama: Object.freeze({ label: "Ollama", model: "gemma3:4b", url: "http://127.0.0.1:11434", path: "/api/chat" }),
+  openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions", keyUrl: "https://openrouter.ai/keys" }),
 });
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 const actions = new Set(["analyze", "ask", "translate"]);
@@ -80,6 +82,8 @@ function providerRequest({ provider, model, key, maxTokens, browser }, text, ima
     if (provider === "openrouter") {
       headers["X-Title"] = "OwnScreen";
       Object.assign(body, { temperature: .2, max_tokens: maxTokens });
+    } else if (provider === "gemini") {
+      body.max_tokens = maxTokens;
     } else {
       body.max_completion_tokens = maxTokens;
     }

@@ -4,6 +4,8 @@ import { ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled
 import { initializeTheme, setTheme } from "./theme.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { openAssistant } from "./assist-panel.js";
+import { AI_PROVIDERS, aiEndpoint, aiModel } from "./ai-providers.js";
+import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
 import { enableLanguagePicker } from "./i18n.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
@@ -58,6 +60,62 @@ function fill(preferences, capture = {}) {
   $("microphoneReminder").checked = capture.microphoneReminder !== false;
   $("sourceAudioWarning").checked = capture.sourceAudioWarning !== false;
 }
+// AI setup: edits for every provider stay in this draft until Speichern.
+let aiDraft = normalizeAISettings();
+for (const [id, provider] of Object.entries(AI_PROVIDERS)) $("aiProvider").append(new Option(provider.label, id));
+function aiStatus(text = "", error = false) {
+  $("aiStatus").textContent = text;
+  $("aiStatus").dataset.error = String(error);
+}
+function keepAIInput() {
+  const id = aiDraft.provider;
+  aiDraft = { ...aiDraft, models: { ...aiDraft.models, [id]: $("aiModel").value.trim() }, baseUrl: $("aiBaseUrl").value.trim() };
+  if (id !== "ollama") aiDraft.keys = { ...aiDraft.keys, [id]: $("aiKey").value.trim() };
+}
+function showAIProvider(id = aiDraft.provider) {
+  const provider = AI_PROVIDERS[id], local = id === "ollama";
+  aiDraft = { ...aiDraft, provider: id };
+  $("aiProvider").value = id;
+  $("aiModel").placeholder = provider.model;
+  $("aiModel").value = aiDraft.models[id] || "";
+  $("aiKey").value = aiDraft.keys[id] || "";
+  $("aiBaseUrl").value = aiDraft.baseUrl;
+  $("aiKeyField").hidden = local;
+  $("aiBaseUrlField").hidden = !local;
+  $("aiKeyHint").querySelector("a").href = provider.keyUrl || "";
+  $("aiRemoveKey").hidden = local || !$("aiKey").value;
+  for (const input of [$("aiModel"), $("aiBaseUrl")]) input.setCustomValidity("");
+}
+function validateAI() {
+  const id = $("aiProvider").value, model = $("aiModel").value.trim();
+  $("aiModel").setCustomValidity(model && !aiModel(id, model) ? "Gib einen gültigen Modellnamen für diesen Anbieter an." : "");
+  let address = "";
+  if (id === "ollama") {
+    try { aiEndpoint("ollama", $("aiBaseUrl").value.trim()); }
+    catch { address = "Nutze eine Ollama-Adresse auf diesem Computer, zum Beispiel http://127.0.0.1:11434."; }
+  }
+  $("aiBaseUrl").setCustomValidity(address);
+}
+$("aiProvider").addEventListener("change", () => {
+  const next = $("aiProvider").value;
+  $("aiProvider").value = aiDraft.provider;
+  keepAIInput();
+  showAIProvider(next);
+});
+$("aiKey").addEventListener("input", () => { $("aiRemoveKey").hidden = !$("aiKey").value; });
+// Removing a key saves at once, without saving other changes on the page.
+$("aiRemoveKey").addEventListener("click", async () => {
+  const id = aiDraft.provider;
+  try {
+    const saved = await loadAISettings();
+    delete saved.keys[id];
+    await saveAISettings(saved);
+    aiDraft = { ...aiDraft, keys: { ...aiDraft.keys, [id]: "" } };
+    showAIProvider(id);
+    aiStatus("Schlüssel entfernt.");
+  } catch (error) { aiStatus(error.message || "Der Schlüssel konnte nicht entfernt werden.", true); }
+});
+showAIProvider();
 function readPreferences() {
   return normalizePreferences(Object.fromEntries(Object.keys(defaultPreferences).map(key => {
     const input = $(key);
@@ -142,7 +200,7 @@ $("removeRecordingFolder").addEventListener("click", async () => {
   } catch (error) { folderStatus(error.message || "Die Ordnerauswahl konnte nicht aufgehoben werden.", true); }
   finally { setBusy(false); }
 });
-async function save(preferences, capture, resetFolder = false) {
+async function save(preferences, capture, resetFolder = false, ai = null) {
   if (busy) return;
   setBusy(true);
   try {
@@ -158,6 +216,11 @@ async function save(preferences, capture, resetFolder = false) {
     const retention = normalizeRecordingRetention(resetFolder ? undefined : $(RECORDING_RETENTION_KEY).value);
     await chrome.storage.local.set({ [RECORDING_RETENTION_KEY]: retention });
     $(RECORDING_RETENTION_KEY).value = String(retention);
+    if (ai) {
+      aiDraft = await saveAISettings(ai);
+      showAIProvider();
+      aiStatus();
+    }
     void refreshStorageUsage();
     status("Gespeichert.");
   } catch (error) { status(error.message || "Die Einstellungen konnten nicht gespeichert werden.", true); }
@@ -168,15 +231,17 @@ form.addEventListener("submit", event => {
   const directory = $("downloadDirectory").value.trim();
   $("downloadDirectory").setCustomValidity(directory && !safeDownloadDirectory(directory)
     ? "Gib einen Unterordner ohne Laufwerk, führenden Schrägstrich oder .. an." : "");
+  validateAI();
   if (!form.reportValidity()) return;
+  keepAIInput();
   save(readPreferences(), {
     countdown: Number($("countdown").value),
     autoStopSeconds: Number($("autoStopMinutes").value) * 60,
     microphoneReminder: $("microphoneReminder").checked,
-  });
+  }, false, aiDraft);
 });
 form.addEventListener("input", () => {
-  $("downloadDirectory").setCustomValidity("");
+  for (const input of [$("downloadDirectory"), $("aiModel"), $("aiBaseUrl")]) input.setCustomValidity("");
   status("Noch nicht gespeichert.");
 });
 $("theme").addEventListener("change", () => setTheme($("theme").value)
@@ -329,6 +394,8 @@ try {
   const values = await chrome.storage.local.get(["recorderPreferences", "captureSettings", RECORDING_RETENTION_KEY]);
   fill(normalizePreferences(values.recorderPreferences), values.captureSettings);
   $(RECORDING_RETENTION_KEY).value = String(normalizeRecordingRetention(values[RECORDING_RETENTION_KEY]));
+  aiDraft = await loadAISettings();
+  showAIProvider();
   void refreshStorageUsage();
   try {
     showFolder(await getRecordingFolder());

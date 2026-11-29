@@ -6,6 +6,7 @@
 .recording-folder h3{margin:0 0 6px;font-size:13px}
 .recording-folder p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
 #recordingFolderName{margin:12px 0 8px;color:var(--text);font-weight:550;overflow-wrap:anywhere}
+.ai-note,#aiStatus{margin:0;color:var(--muted);font-size:12px;line-height:1.5}#aiStatus[data-error=true]{color:var(--error)}#aiStatus:empty,.folder-actions:has(>[hidden]:only-child){display:none}
 .folder-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px}
 #recordingFolderStatus:not(:empty){margin-top:7px}
 #recordingFolderStatus[data-error=true]{color:var(--error)}

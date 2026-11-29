@@ -30,6 +30,17 @@ const cases = [
     reply: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(result) }] },
   },
   {
+    provider: "gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    verify: (headers, body) => {
+      assert.equal(headers.get("authorization"), "Bearer example-key");
+      assert.equal(body.max_tokens, 5000);
+      assert.equal(body.max_completion_tokens, undefined);
+      assert.deepEqual(body.response_format, { type: "json_object" });
+      assert.equal(body.messages[1].content[1].image_url.url, "data:image/png;base64,iVBORw0KGgo=");
+    },
+    reply: { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(result) } }] },
+  },
+  {
     provider: "openrouter", endpoint: "https://openrouter.ai/api/v1/chat/completions",
     verify: (headers, body) => {
       assert.equal(headers.get("authorization"), "Bearer example-key");

@@ -21,6 +21,18 @@ const labels = [
   ["Der Chrome-Speicher ist fast voll. Lade wichtige Videos herunter und lösche alte Aufnahmen in Chrome.", "Chrome storage is nearly full. Download important videos and delete old recordings from Chrome.", "Le stockage Chrome est presque plein. Téléchargez les vidéos importantes et supprimez les anciens enregistrements de Chrome.", "El almacenamiento de Chrome está casi lleno. Descarga los vídeos importantes y elimina las grabaciones antiguas de Chrome."],
   ["Der Chrome-Speicher ist voll. Lade wichtige Videos herunter und lösche alte Aufnahmen in Chrome.", "Chrome storage is full. Download important videos and delete old recordings from Chrome.", "Le stockage Chrome est plein. Téléchargez les vidéos importantes et supprimez les anciens enregistrements de Chrome.", "El almacenamiento de Chrome está lleno. Descarga los vídeos importantes y elimina las grabaciones antiguas de Chrome."],
   ["Der Chrome-Speicher ist voll. Den gespeicherten Teil findest du unter „Aufnahmen in Chrome“.", "Chrome storage is full. Find the saved part under Recordings in Chrome.", "Le stockage Chrome est plein. Retrouvez la partie enregistrée dans les enregistrements Chrome.", "El almacenamiento de Chrome está lleno. Encuentra la parte guardada en las grabaciones de Chrome."],
+  ["Dein eigener Anbieter und API-Schlüssel", "Your own provider and API key", "Votre propre fournisseur et clé API", "Tu propio proveedor y clave de API"],
+  ["Anbieter", "Provider", "Fournisseur", "Proveedor"],
+  ["Modell", "Model", "Modèle", "Modelo"],
+  ["Leer lassen für das Standardmodell.", "Leave empty for the default model.", "Laissez vide pour le modèle par défaut.", "Déjalo vacío para usar el modelo predeterminado."],
+  ["API-Schlüssel", "API key", "Clé API", "Clave de API"],
+  ["Schlüssel beim Anbieter erstellen", "Create a key with the provider", "Créer une clé chez le fournisseur", "Crear una clave en el proveedor"],
+  ["Ollama-Adresse", "Ollama address", "Adresse Ollama", "Dirección de Ollama"],
+  ["Ollama läuft auf diesem Computer und braucht keinen Schlüssel.", "Ollama runs on this computer and needs no key.", "Ollama fonctionne sur cet ordinateur et n’a pas besoin de clé.", "Ollama se ejecuta en este equipo y no necesita clave."],
+  ["Schlüssel entfernen", "Remove key", "Supprimer la clé", "Quitar la clave"],
+  ["Ein ChatGPT-, Claude- oder Gemini-Abo lässt sich hier nicht verwenden. Du brauchst einen API-Schlüssel des Anbieters, der Anfragen getrennt abrechnet. Der Schlüssel bleibt in diesem Chrome-Profil gespeichert und geht nur an den gewählten Anbieter.", "A ChatGPT, Claude or Gemini subscription cannot be used here. You need an API key from the provider, which bills requests separately. The key stays saved in this Chrome profile and goes only to the selected provider.", "Un abonnement ChatGPT, Claude ou Gemini ne peut pas être utilisé ici. Il vous faut une clé API du fournisseur, qui facture les demandes séparément. La clé reste enregistrée dans ce profil Chrome et n’est envoyée qu’au fournisseur choisi.", "Aquí no se puede usar una suscripción de ChatGPT, Claude o Gemini. Necesitas una clave de API del proveedor, que cobra las solicitudes por separado. La clave queda guardada en este perfil de Chrome y solo se envía al proveedor elegido."],
+  ["Schlüssel entfernt.", "Key removed.", "Clé supprimée.", "Clave eliminada."],
+  ["Der Schlüssel konnte nicht entfernt werden.", "The key could not be removed.", "Impossible de supprimer la clé.", "No se pudo quitar la clave."],
 ];
 const rows = [...capture, ...editing, ...labels];
 const key = value => value.replace(/\s+/g, " ").trim();
