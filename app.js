@@ -843,7 +843,7 @@ async function ensureCamera() {
     return state.cameraStream;
   }
 
-  state.cameraStream = await navigator.mediaDevices.getUserMedia({
+  const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
     video: {
       deviceId: getSelectedDeviceConstraint(els.cameraDeviceSelect),
@@ -852,14 +852,17 @@ async function ensureCamera() {
       frameRate: { ideal: 30, max: 30 },
     },
   });
-  els.cameraPreview.srcObject = state.cameraStream;
+  state.cameraStream = stream;
+  els.cameraPreview.srcObject = stream;
   els.cameraPreview.hidden = false;
   els.cameraDragHandle.hidden = false;
   try {
-    await playUntilSized(els.cameraPreview, state.cameraStream.getVideoTracks()[0]);
+    await playUntilSized(els.cameraPreview, stream.getVideoTracks()[0]);
   } catch (error) {
     // A camera without a picture is switched off completely, so its light goes out too.
-    stopStream(state.cameraStream);
+    stopStream(stream);
+    // A newer camera choice took over meanwhile: leave its stream, preview and switch alone.
+    if (state.cameraStream !== stream) return state.cameraStream;
     state.cameraStream = null;
     els.cameraPreview.srcObject = null;
     els.cameraPreview.hidden = true;

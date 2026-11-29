@@ -567,3 +567,23 @@ test("a camera that never reports a size is switched off completely", async ({ p
   await expect(page.locator("#cameraPreview")).toBeHidden();
   await expect(page.locator("#cameraDragHandle")).toBeHidden();
 });
+
+test("switching cameras while the first shows no picture keeps the new camera on", async ({ page }) => {
+  await page.locator("#sourceButton").click();
+  await expect(page.locator("#recordButton")).toBeEnabled();
+  await hidePreviewSize(page, "cameraPreview");
+  // t=0: the first camera starts and never shows a size; its limit ends at about t=5 s.
+  await page.locator("#cameraToggle").check({ force: true });
+  const firstCamera = await page.evaluate(() => state.cameraStream?.id);
+  // t≈2 s: switch cameras. The new one is still starting when the first one's limit ends.
+  await page.waitForTimeout(2000);
+  await openRecordingSettings(page);
+  await page.locator("#cameraDeviceSelect").selectOption("camera-brio");
+  await closeRecordingSettings(page);
+  // t≈6 s: past the first camera's limit, the new camera reports its size.
+  await page.waitForTimeout(4000);
+  await page.evaluate(() => { window.__sizeKnown = true; document.getElementById("cameraPreview").dispatchEvent(new Event("resize")); });
+  await expect(page.locator("#cameraToggle")).toBeChecked();
+  expect(await page.evaluate((first) => Boolean(state.cameraStream?.active && state.cameraStream.id !== first), firstCamera)).toBe(true);
+  await expect(page.locator("#cameraPreview")).toBeVisible();
+});
