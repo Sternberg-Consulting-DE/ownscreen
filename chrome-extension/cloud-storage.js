@@ -2,11 +2,17 @@
 // worker. Chrome manages the built-in Google OAuth connection. Microsoft and
 // custom Google client IDs use chrome.identity.launchWebAuthFlow.
 import { CLOUD_CLIENT_IDS, GOOGLE_FOLDER_PICKER_URL } from "./app-config.js";
+import { isEmail, normalizeEmail } from "./share-contacts.js";
 
 // OneDrive needs multiples of 320 KiB, Google Drive multiples of 256 KiB.
 // 5 MiB satisfies both and keeps each request well below their limits.
 export const CHUNK_BYTES = 5 * 1024 * 1024;
 export const LINK_SCOPES = ["anyone", "organization"];
+// Graph's limit for the invitation message; Google takes the same text.
+export const INVITE_MESSAGE_MAX = 2000;
+// Google refuses a permission that expires more than a year ahead.
+const MAX_EXPIRY_MS = 365 * 86400000;
+const GOOGLE_CONSUMER_DOMAINS = ["gmail.com", "googlemail.com"];
 
 // The suggested folder name; the user chooses the actual folder.
 export const CLOUD_FOLDER = "OwnScreen";
@@ -17,6 +23,8 @@ const DRIVE_FOLDER = "application/vnd.google-apps.folder";
 const INVALID_FOLDER_NAME = /[\\/:*?"<>|]/;
 const MICROSOFT = "https://login.microsoftonline.com/common/oauth2/v2.0";
 const GRAPH = "https://graph.microsoft.com/v1.0";
+// Graph documents the blocksDownload link type only here.
+const GRAPH_BETA = "https://graph.microsoft.com/beta";
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
 const REVOKE_TIMEOUT_MS = 8000;
@@ -548,27 +556,123 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
     return { itemId: item.id, webUrl: item.webViewLink, name: item.name, folderId: parent, ...(item.headRevisionId ? { revision: item.headRevisionId } : {}) };
   }
 
-  async function createLink(provider, itemId, scope) {
-    if (!LINK_SCOPES.includes(scope)) throw new Error("Wähle, wer den Link öffnen darf.");
+  // Settings checked before anything is shared. blockDownload stays undefined when not given.
+  function shareSettings({ expiresAt, blockDownload } = {}) {
+    let expiry = null;
+    if (expiresAt) {
+      const time = Date.parse(expiresAt);
+      if (!(time > Date.now())) throw new Error("Wähle ein Ablaufdatum in der Zukunft.");
+      if (time - Date.now() > MAX_EXPIRY_MS) throw new Error("Das Ablaufdatum darf höchstens ein Jahr in der Zukunft liegen.");
+      expiry = new Date(time).toISOString();
+    }
+    return { expiresAt: expiry, blockDownload: blockDownload === undefined ? undefined : Boolean(blockDownload) };
+  }
+  async function oneDriveIsBusiness() {
+    return (await (await call("onedrive", `${GRAPH}/me/drive?$select=driveType`)).json()).driveType !== "personal";
+  }
+  // The Workspace domain, or "" for a personal Google account.
+  async function googleDomain() {
+    const about = await (await call("gdrive", `${DRIVE}/about?fields=user(emailAddress)`)).json();
+    const domain = normalizeEmail(about.user?.emailAddress).split("@")[1] || "";
+    return GOOGLE_CONSUMER_DOMAINS.includes(domain) ? "" : domain;
+  }
+  async function sharingFeatures(provider) {
     if (provider === "onedrive") {
-      const response = await call("onedrive", `${GRAPH}/me/drive/items/${encodeURIComponent(itemId)}/createLink`, {
-        method: "POST", json: { type: "view", scope: scope === "anyone" ? "anonymous" : "organization" },
-      }, scope === "anyone"
+      const [business, me] = await Promise.all([oneDriveIsBusiness(),
+        call("onedrive", `${GRAPH}/me?$select=mail,userPrincipalName`).then(response => response.json())]);
+      const domain = business ? normalizeEmail(me.mail || me.userPrincipalName).split("@")[1] || "" : "";
+      // Graph applies an invitation's expiry only to sharing links, and invitations cannot block downloads.
+      return { account: business ? "business" : "personal", domain, organization: business,
+        link: { expiry: business, blockDownload: business }, people: { expiry: false, blockDownload: false } };
+    }
+    const domain = await googleDomain();
+    // Google sets an expiry only per person; the download block applies to the whole file.
+    return { account: domain ? "workspace" : "personal", domain, organization: Boolean(domain),
+      link: { expiry: false, blockDownload: true }, people: { expiry: true, blockDownload: true } };
+  }
+  function setGoogleDownloadBlock(id, block) {
+    return call("gdrive", driveFiles(`/${id}`), { method: "PATCH", json: { copyRequiresWriterPermission: block } }, "Google Drive konnte die Download-Sperre nicht ändern.");
+  }
+  async function googleViewLink(id) {
+    return (await (await call("gdrive", driveFiles(`/${id}`, "fields=webViewLink"))).json()).webViewLink;
+  }
+
+  async function createLink(provider, itemId, scope, options) {
+    if (!LINK_SCOPES.includes(scope)) throw new Error("Wähle, wer den Link öffnen darf.");
+    const { expiresAt, blockDownload } = shareSettings(options);
+    if (provider === "onedrive") {
+      if ((expiresAt || blockDownload) && !await oneDriveIsBusiness())
+        throw new Error("Ablaufdatum und Download-Sperre gibt es bei OneDrive nur mit Microsoft 365 Business.");
+      const response = await call("onedrive", `${blockDownload ? GRAPH_BETA : GRAPH}/me/drive/items/${encodeURIComponent(itemId)}/createLink`, {
+        method: "POST", json: { type: blockDownload ? "blocksDownload" : "view", scope: scope === "anyone" ? "anonymous" : "organization",
+          ...(expiresAt ? { expirationDateTime: expiresAt } : {}) },
+      }, blockDownload ? "OneDrive hat die Download-Sperre für diesen Link abgelehnt. Versuche es ohne Sperre."
+        : scope === "anyone"
         ? "OneDrive erlaubt für dieses Konto keine öffentlichen Links. Wähle „Nur meine Organisation“."
         : "OneDrive erlaubt Organisationslinks nur für Geschäfts- oder Schulkonten.");
       return (await response.json()).link.webUrl;
     }
+    if (expiresAt) throw new Error("Google Drive kennt für Links kein Ablaufdatum, nur für eingeladene Personen.");
     const id = encodeURIComponent(itemId);
     let permission = { role: "reader", type: "anyone" };
     if (scope === "organization") {
-      const about = await (await call("gdrive", `${DRIVE}/about?fields=user(emailAddress)`)).json();
-      const domain = String(about.user?.emailAddress || "").split("@")[1];
-      if (!domain || domain === "gmail.com" || domain === "googlemail.com")
-        throw new Error("Organisationslinks gibt es nur mit einem Google-Workspace-Konto. Wähle „Jeder mit dem Link“.");
+      const domain = await googleDomain();
+      if (!domain) throw new Error("Organisationslinks gibt es nur mit einem Google-Workspace-Konto. Wähle „Jeder mit dem Link“.");
       permission = { role: "reader", type: "domain", domain };
     }
+    if (blockDownload !== undefined) await setGoogleDownloadBlock(id, blockDownload);
     await call("gdrive", driveFiles(`/${id}/permissions`), { method: "POST", json: permission }, "Google Drive konnte die Freigabe nicht setzen.");
-    return (await (await call("gdrive", driveFiles(`/${id}`, "fields=webViewLink"))).json()).webViewLink;
+    return googleViewLink(id);
+  }
+
+  // Microsoft and Google send the invitation emails and check the recipients.
+  // Returns the file link, who was invited and who was not.
+  async function invite(provider, itemId, { recipients, message, ...options } = {}) {
+    const emails = [...new Set((Array.isArray(recipients) ? recipients : []).map(normalizeEmail))];
+    if (!emails.length) throw new Error("Füge mindestens eine Person hinzu.");
+    const invalid = emails.find(email => !isEmail(email));
+    if (invalid) throw new Error(`„${invalid}“ ist keine gültige E-Mail-Adresse.`);
+    const note = String(message ?? "").trim();
+    if (note.length > INVITE_MESSAGE_MAX) throw new Error(`Die Nachricht darf höchstens ${INVITE_MESSAGE_MAX} Zeichen lang sein.`);
+    const { expiresAt, blockDownload } = shareSettings(options);
+    const id = encodeURIComponent(itemId);
+    let failed = [], firstError = "", blockChanged = false;
+    if (provider === "onedrive") {
+      if (expiresAt) throw new Error("OneDrive setzt bei Einladungen kein Ablaufdatum. Wähle dafür einen Link.");
+      if (blockDownload) throw new Error("OneDrive kann bei Einladungen Downloads nicht sperren. Wähle dafür einen Link.");
+      const response = await call("onedrive", `${GRAPH}/me/drive/items/${id}/invite`, { method: "POST", json: {
+        recipients: emails.map(email => ({ email })), roles: ["read"], requireSignIn: true, sendInvitation: true, ...(note ? { message: note } : {}),
+      } }, "OneDrive konnte die Personen nicht einladen.");
+      // With 207 Multi-Status each refused recipient has an error in its place.
+      const { value = [] } = await response.json();
+      failed = emails.filter((email, index) => value[index]?.error);
+      firstError = value.find(entry => entry?.error)?.error.message || "";
+    } else {
+      if (blockDownload !== undefined) await setGoogleDownloadBlock(id, blockDownload);
+      blockChanged = blockDownload !== undefined;
+      const query = `sendNotificationEmail=true${note ? `&emailMessage=${encodeURIComponent(note)}` : ""}`;
+      for (const email of emails) {
+        try {
+          await call("gdrive", driveFiles(`/${id}/permissions`, query), { method: "POST",
+            json: { type: "user", role: "reader", emailAddress: email, ...(expiresAt ? { expirationTime: expiresAt } : {}) } }, "Google Drive konnte die Person nicht einladen.");
+        } catch (error) {
+          failed.push(email); firstError ||= error.message;
+          // A lost connection or sign-in concerns everyone left: stop, but keep who was invited.
+          if (!error.status || error.status === 401) { failed.push(...emails.slice(emails.indexOf(email) + 1)); break; }
+        }
+      }
+    }
+    const invited = emails.filter(email => !failed.includes(email));
+    // The file's download block changed even if nobody could be invited.
+    if (!invited.length) throw Object.assign(new Error(firstError || "Niemand konnte eingeladen werden."), blockChanged ? { blockDownload } : {});
+    // The invitations are sent; a missing file link must not hide that.
+    let url = null;
+    try {
+      url = provider === "onedrive"
+        ? (await (await call("onedrive", `${GRAPH}/me/drive/items/${id}?$select=webUrl`)).json()).webUrl
+        : await googleViewLink(id);
+    } catch { /* The caller falls back to the uploaded item's link. */ }
+    return { url, invited, failed };
   }
 
   return {
@@ -662,7 +766,9 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
       const id = await pickDriveFolder();
       return id ? this.setFolder(provider, id) : null;
     },
-    async createLink(provider, itemId, scope) { requireProvider(provider); return createLink(provider, itemId, scope); },
+    async createLink(provider, itemId, scope, options) { requireProvider(provider); return createLink(provider, itemId, scope, options); },
+    async invite(provider, itemId, options) { requireProvider(provider); return invite(provider, itemId, options); },
+    async sharingFeatures(provider) { requireProvider(provider); return sharingFeatures(provider); },
     // False when an uploaded file was deleted or moved to the trash; other failures throw.
     async itemExists(provider, itemId) {
       requireProvider(provider);

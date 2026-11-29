@@ -30,7 +30,11 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     requireFolder: async provider => { if (missingCloudFolders.has(provider)) throw new Error(`Kein Ordner in ${provider} gewählt`); return { id: "folder-" + provider }; },
     copyUnchanged: async (provider, item) => { cloudCalls.push({ call: "check", provider, itemId: item.itemId }); return true; },
     upload: async (provider, blob, filename) => { cloudCalls.push({ call: "upload", provider, filename, size: blob.size }); return { itemId: "item-" + provider, webUrl: "https://drive.example/" + provider, name: filename }; },
-    createLink: async (provider, itemId, scope) => { cloudCalls.push({ call: "link", provider, itemId, scope }); return "https://share.example/" + scope; },
+    createLink: async (provider, itemId, scope, options) => { cloudCalls.push({ call: "link", provider, itemId, scope, options }); return "https://share.example/" + scope; },
+    invite: async (provider, itemId, options) => { cloudCalls.push({ call: "invite", provider, itemId, options });
+      if (options.recipients.includes("refused@example.org")) throw Object.assign(new Error("Abgelehnt"), { blockDownload: options.blockDownload });
+      return { url: "https://drive.example/" + provider, invited: options.recipients.slice(1), failed: options.recipients.slice(0, 1) }; },
+    sharingFeatures: async provider => { cloudCalls.push({ call: "features", provider }); return { account: "business" }; },
     itemExists: async (provider, itemId) => { cloudCalls.push({ call: "check", provider, itemId }); if (itemCheckError) throw itemCheckError; return !missingItems.has(itemId); },
     status: async () => ({}), connect: async () => {}, disconnect: async () => {},
   };
@@ -824,8 +828,38 @@ test("a share link reuses the uploaded item, stores the chosen scope and rejects
   assert.equal(shared.url, "https://share.example/organization");
   await run.api("CREATE_CLOUD_LINK", { id: "video", provider: "gdrive", scope: "anyone" });
   assert.equal(run.cloudCalls.filter(call => call.call === "upload").length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(run.media.cloud.gdrive)), { itemId: "item-gdrive", webUrl: "https://drive.example/gdrive", name: run.cloudCalls[0].filename, shareUrl: "https://share.example/anyone", scope: "anyone" });
+  assert.deepEqual(JSON.parse(JSON.stringify(run.media.cloud.gdrive)), { itemId: "item-gdrive", webUrl: "https://drive.example/gdrive", name: run.cloudCalls[0].filename, shareUrl: "https://share.example/anyone", scope: "anyone", openScope: "anyone", expiresAt: null, blockDownload: false });
+  // An invitation does not remove the open link, so the record keeps it.
+  await run.api("CLOUD_INVITE", { id: "video", provider: "gdrive", recipients: ["x@example.org", "klaus@gmail.com"] });
+  assert.equal(run.media.cloud.gdrive.scope, "people");
+  assert.equal(run.media.cloud.gdrive.openScope, "anyone");
   await assert.rejects(run.api("UPLOAD_TO_CLOUD", { id: "video", provider: "dropbox" }), /Online-Speicher/);
+});
+test("link settings reach the provider and are stored with the link", async () => {
+  const run = await background();
+  const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+  await run.api("CREATE_CLOUD_LINK", { id: "video", provider: "onedrive", scope: "organization", expiresAt, blockDownload: true });
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(run.cloudCalls.find(call => call.call === "link").options), { expiresAt, blockDownload: true });
+  assert.deepEqual(plain({ ...run.media.cloud.onedrive, name: undefined }), { itemId: "item-onedrive", webUrl: "https://drive.example/onedrive",
+    shareUrl: "https://share.example/organization", scope: "organization", openScope: "organization", expiresAt, blockDownload: true });
+});
+test("inviting people uploads once, passes the invitation on and reports who was not invited", async () => {
+  const run = await background();
+  const result = await run.api("CLOUD_INVITE", { id: "video", provider: "gdrive", recipients: ["petra@example.org", "klaus@gmail.com"], message: "Bitte ansehen", blockDownload: true });
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain({ invited: result.invited, failed: result.failed, url: result.url }), { invited: ["klaus@gmail.com"], failed: ["petra@example.org"], url: "https://drive.example/gdrive" });
+  const invite = run.cloudCalls.find(call => call.call === "invite");
+  assert.deepEqual(plain(invite.options), { recipients: ["petra@example.org", "klaus@gmail.com"], message: "Bitte ansehen", blockDownload: true });
+  assert.equal(invite.itemId, "item-gdrive");
+  assert.equal(run.media.cloud.gdrive.scope, "people");
+  assert.equal(run.media.cloud.gdrive.blockDownload, true);
+  assert.equal(run.media.cloud.gdrive.openScope, undefined);
+  assert.equal((await run.api("CLOUD_SHARING_FEATURES", { provider: "gdrive" })).features.account, "business");
+  await assert.rejects(run.api("CLOUD_INVITE", { id: "video", provider: "dropbox", recipients: ["a@b.de"] }), /Online-Speicher/);
+  // The provider changed the file's download block before it refused the invitation.
+  await assert.rejects(run.api("CLOUD_INVITE", { id: "video", provider: "gdrive", recipients: ["refused@example.org"], blockDownload: false }), /Abgelehnt/);
+  assert.equal(run.media.cloud.gdrive.blockDownload, false);
 });
 test("a OneDrive file deleted since the last upload is uploaded again instead of reusing the cached item", async () => {
   const run = await background();

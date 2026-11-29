@@ -866,7 +866,10 @@ function cloudShareApi(recording, item) {
   return async (type, values = {}) => {
     const result = await api(type, values);
     const receipt = type === "UPLOAD_TO_CLOUD" && result.item ? result.item
-      : type === "CREATE_CLOUD_LINK" && result.url ? { ...result.item, shareUrl: result.url, scope: values.scope } : null;
+      : type === "CREATE_CLOUD_LINK" && result.url ? { ...result.item, shareUrl: result.url, scope: values.scope, openScope: values.scope, expiresAt: values.expiresAt || null }
+      : type === "CLOUD_INVITE" && result.url ? { ...result.item, shareUrl: result.url, scope: "people" } : null;
+    // Unsent means unchanged: the service worker keeps the earlier download block.
+    if (receipt && "blockDownload" in values) receipt.blockDownload = values.blockDownload;
     if (receipt) {
       recording.cloud = { ...recording.cloud, [values.provider]: { ...recording.cloud?.[values.provider], ...receipt } };
       const row = item.querySelector(".recording-row");

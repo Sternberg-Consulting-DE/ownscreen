@@ -9,6 +9,7 @@ import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
 import { cloudErrorText } from "./cloud-share.js";
 import { chooseCloudFolder, FOLDER_PICKER_PROVIDERS, renderCloudFolder } from "./cloud-folder-picker.js";
+import { CONTACTS_KEY, deleteContact, loadContacts, renameContact } from "./share-contacts.js";
 
 const $ = id => document.getElementById(id);
 const form = $("preferencesForm");
@@ -323,6 +324,44 @@ async function refreshCloud(showError = false) {
     if (showError) status(error.message, true);
   } finally { cloudStatusPending = false; }
 }
+// Saved share contacts: renamed on Enter or when leaving the field, deleted at once.
+async function renderContacts() {
+  const contacts = await loadContacts(chrome.storage.local).catch(() => []);
+  $("shareContactsEmpty").hidden = contacts.length > 0;
+  $("shareContactList").replaceChildren(...contacts.map(({ name: savedName, email }) => {
+    let name = savedName;
+    const row = document.createElement("li");
+    row.className = "share-contact";
+    const input = document.createElement("input");
+    Object.assign(input, { type: "text", value: name, placeholder: "Name", maxLength: 120, autocomplete: "off" });
+    input.setAttribute("aria-label", `Name für ${email}`);
+    const rename = async () => {
+      if (input.value.trim() === name) return;
+      try { await renameContact(chrome.storage.local, email, input.value); name = input.value.trim(); status("Kontakt gespeichert."); }
+      catch { status("Der Kontakt konnte nicht gespeichert werden.", true); }
+    };
+    input.onchange = rename;
+    input.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); void rename(); } };
+    const address = document.createElement("span");
+    address.className = "share-contact-email";
+    address.textContent = email;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Löschen";
+    remove.setAttribute("aria-label", `${name || email} löschen`);
+    remove.onclick = async () => {
+      try { await deleteContact(chrome.storage.local, email); await renderContacts(); status("Kontakt gelöscht."); }
+      catch { status("Der Kontakt konnte nicht gelöscht werden.", true); }
+    };
+    row.append(input, address, remove);
+    return row;
+  }));
+}
+void renderContacts();
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === "local" && changes[CONTACTS_KEY] && !$("shareContactList").contains(document.activeElement)) void renderContacts();
+});
+
 setBusy(true);
 try {
   await themeReady;
