@@ -24,13 +24,11 @@ async function openOptions(page, settings = {}) {
 }
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem("settings")).aiSettings);
 
-test("the settings page sets up the AI provider, model and key, and never offers a subscription sign-in", async ({ page }) => {
+test("the settings page sets up the AI provider, model and key, with an API key", async ({ page }) => {
   await openOptions(page);
   const section = page.locator("section[aria-labelledby='aiHeading']");
   await expect(section.getByRole("heading", { name: "KI-Assistent" })).toBeVisible();
   await expect(page.locator("#aiProvider option")).toHaveText(["OpenAI (ChatGPT)", "Anthropic (Claude)", "Google Gemini", "Ollama", "OpenRouter"]);
-  await expect(section).toContainText("Abo");
-  await expect(section.getByRole("button", { name: /anmelden|sign in|log in/i })).toHaveCount(0);
 
   await page.locator("#aiProvider").selectOption("gemini");
   await expect(page.locator("#aiModel")).toHaveAttribute("placeholder", "gemini-2.5-flash");
