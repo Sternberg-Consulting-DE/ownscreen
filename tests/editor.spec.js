@@ -626,8 +626,10 @@ test('the "…" menu stays inside a 320px window and follows a resize while open
   await page.setViewportSize({ width: 320, height: 800 });
   await editor(page, { video: true });
   await page.getByLabel('Weitere Aktionen').click();
+  // The browser fires the menu's toggle event after the click, so the position settles a moment later.
+  await expect.poll(async () => (await page.locator('.more-list').boundingBox()).x).toBeGreaterThanOrEqual(8);
   let list = await page.locator('.more-list').boundingBox();
-  expect(list.x).toBeGreaterThanOrEqual(8); expect(list.x + list.width).toBeLessThanOrEqual(312);
+  expect(list.x + list.width).toBeLessThanOrEqual(312);
   await page.setViewportSize({ width: 1280, height: 800 }); await page.keyboard.press('Escape');
   await page.getByLabel('Weitere Aktionen').click();
   await page.setViewportSize({ width: 560, height: 800 });
