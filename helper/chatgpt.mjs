@@ -4,7 +4,7 @@
 // Tokens stay in a file only this user can read, never in the browser.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HelperError } from "./cli-routes.mjs";
 
@@ -13,6 +13,8 @@ const API = "https://api.openai.com/v1";
 const SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 const SIGN_IN_TIMEOUT = 5 * 60_000;
 const RUN_TIMEOUT = 180_000;
+const AUTH_TIMEOUT = 20_000;
+const LOCK_STALE = 30_000;
 const MODEL = /^[a-z0-9][a-z0-9._:/-]{0,159}$/i;
 const REFRESH_FAILURES = new Set(["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"]);
 const base64url = buffer => buffer.toString("base64url");
@@ -21,7 +23,24 @@ const callbackPage = text => `<!doctype html><meta charset="utf-8"><title>OwnScr
 
 export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now }) {
   const file = join(folder, "chatgpt.json");
-  let refreshing;
+  const lock = file + ".lock";
+
+  // The browser starts a new helper process for every message, so token changes
+  // are serialized across processes with a lock folder (mkdir is atomic), and
+  // each change re-reads the file inside the lock. OpenAI rotates the refresh
+  // token on every use, and a sign-out must never be undone by a refresh.
+  async function locked(task) {
+    for (;;) {
+      try { await mkdir(lock); break; }
+      catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        const age = await stat(lock).then(info => Date.now() - info.mtimeMs, () => 0);
+        if (age > LOCK_STALE) await rm(lock, { recursive: true, force: true });
+        else await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    }
+    try { return await task(); } finally { await rm(lock, { recursive: true, force: true }); }
+  }
 
   async function load() {
     try { return JSON.parse(await readFile(file, "utf8")); } catch { return {}; }
@@ -33,7 +52,7 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
   }
   async function tokenRequest(fields) {
     const response = await fetcher(AUTH + "/api/accounts/oauth/token", {
-      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields),
+      method: "POST", signal: AbortSignal.timeout(AUTH_TIMEOUT), headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new HelperError("signin_required", "Sign in with ChatGPT again."), { oauthError: body.error });
@@ -81,43 +100,48 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
         code_verifier: verifier, redirect_uri: redirectUri, resource: API });
       if (!String(tokens.scope || "").split(" ").includes("chatgpt.tokens.use.direct"))
         throw new HelperError("not_eligible", "This ChatGPT account cannot share its plan with apps.");
-      await save(stored({ ...state, clientId }, tokens));
+      await locked(async () => save(stored({ ...await load(), hostId: state.hostId, clientId }, tokens)));
       return { signedIn: true };
     } finally { server.close(); }
   }
 
+  const fresh = state => state.accessToken && state.expiresAt - 60_000 > now();
+
   async function accessToken() {
     const state = await load();
     if (!state.refreshToken) throw new HelperError("signin_required", "Sign in with ChatGPT first.");
-    if (state.accessToken && state.expiresAt - 60_000 > now()) return state.accessToken;
-    // One refresh at a time: OpenAI rotates the refresh token on every use.
-    refreshing ||= (async () => {
+    if (fresh(state)) return state.accessToken;
+    return locked(async () => {
+      const current = await load();
+      if (!current.refreshToken) throw new HelperError("signin_required", "Sign in with ChatGPT first.");
+      if (fresh(current)) return current.accessToken; // another helper process refreshed meanwhile
       try {
-        const tokens = await tokenRequest({ grant_type: "refresh_token", client_id: state.clientId, refresh_token: state.refreshToken, resource: API });
-        const next = stored(state, tokens);
+        const tokens = await tokenRequest({ grant_type: "refresh_token", client_id: current.clientId, refresh_token: current.refreshToken, resource: API });
+        const next = stored(current, tokens);
         await save(next);
         return next.accessToken;
       } catch (error) {
-        if (REFRESH_FAILURES.has(error.oauthError)) await save({ hostId: state.hostId, clientId: state.clientId });
+        if (REFRESH_FAILURES.has(error.oauthError)) await save({ hostId: current.hostId, clientId: current.clientId });
         throw error;
-      } finally { refreshing = undefined; }
-    })();
-    return refreshing;
+      }
+    });
   }
 
   async function signOut() {
-    const state = await load();
-    if (state.refreshToken) {
-      try {
-        const discovery = await (await fetcher(AUTH + "/.well-known/openid-configuration")).json();
-        if (discovery.revocation_endpoint?.startsWith(AUTH + "/")) await fetcher(discovery.revocation_endpoint, {
-          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ token: state.refreshToken, token_type_hint: "refresh_token", client_id: state.clientId }),
-        });
-      } catch { /* The tokens are deleted here even if OpenAI cannot be reached. */ }
-    }
-    await save({ hostId: state.hostId, clientId: state.clientId });
-    return { signedIn: false };
+    return locked(async () => {
+      const state = await load();
+      if (state.refreshToken) {
+        try {
+          const discovery = await (await fetcher(AUTH + "/.well-known/openid-configuration", { signal: AbortSignal.timeout(AUTH_TIMEOUT) })).json();
+          if (discovery.revocation_endpoint?.startsWith(AUTH + "/")) await fetcher(discovery.revocation_endpoint, {
+            method: "POST", signal: AbortSignal.timeout(AUTH_TIMEOUT), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ token: state.refreshToken, token_type_hint: "refresh_token", client_id: state.clientId }),
+          });
+        } catch { /* The tokens are deleted here even if OpenAI cannot be reached. */ }
+      }
+      await save({ hostId: state.hostId, clientId: state.clientId });
+      return { signedIn: false };
+    });
   }
 
   async function status() {
@@ -126,7 +150,8 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
     try {
       const response = await fetcher(API + "/models", { headers: { Authorization: "Bearer " + await accessToken() } });
       const body = response.ok ? await response.json() : {};
-      const models = (body.data || []).filter(model => model.visibility === undefined || model.visibility === "list").map(model => model.id).filter(id => MODEL.test(id));
+      // Documented shape: { models: [{ slug, display_name, visibility }] }; "list" marks models to offer.
+      const models = (body.models || []).filter(model => model.visibility === "list").map(model => model.slug).filter(slug => typeof slug === "string" && MODEL.test(slug));
       return { signedIn: true, models };
     } catch (error) {
       if (error.code === "signin_required") return { signedIn: false };

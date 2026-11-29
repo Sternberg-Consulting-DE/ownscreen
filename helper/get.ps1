@@ -21,6 +21,7 @@ try {
     Invoke-WebRequest -UseBasicParsing -Uri "$base/$file" -OutFile (Join-Path $folder $file)
   }
   node (Join-Path $folder "install.mjs")
+  if ($LASTEXITCODE -ne 0) { Write-Host "The OwnScreen helper could not be installed. The message above says why." -ForegroundColor Red }
 } finally {
   Remove-Item -Recurse -Force $folder
 }

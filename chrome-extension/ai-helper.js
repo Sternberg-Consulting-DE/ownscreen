@@ -1,6 +1,6 @@
 // Talks to the OwnScreen helper on this computer (helper/ in the repository)
 // through the browser's native messaging. The helper signs in with ChatGPT and
-// runs the user's signed-in Claude Code and Gemini CLI.
+// runs the user's signed-in Claude Code.
 export const HELPER_HOST = "com.sternberg_consulting.ownscreen";
 export const HELPER_GUIDE = "https://github.com/Sternberg-Consulting-DE/ownscreen/tree/main/helper#readme";
 const permission = { permissions: ["nativeMessaging"] };
@@ -22,7 +22,10 @@ export async function helperRequest(message) {
     throw new HelperError("permission", "Allow OwnScreen to use the helper on this computer.");
   let reply;
   try { reply = await chrome.runtime.sendNativeMessage(HELPER_HOST, message); }
-  catch { throw new HelperError("missing", "The OwnScreen helper is not installed on this computer."); }
+  catch (error) {
+    if (/not found/i.test(error?.message || "")) throw new HelperError("missing", "The OwnScreen helper is not installed on this computer.");
+    throw new HelperError("failed", "The OwnScreen helper did not start or stopped unexpectedly.");
+  }
   if (!reply?.ok) throw new HelperError(reply?.code || "failed", reply?.message || "The helper could not complete the request.");
   return reply;
 }
@@ -40,7 +43,6 @@ const LANGUAGES = { de: "German", en: "English", fr: "French", es: "Spanish" };
 const PLANS = {
   chatgpt: { name: "ChatGPT (Plus or Pro)" },
   claude: { name: "Claude (Pro or Max)", cli: "Claude Code", command: "claude", url: "https://docs.claude.com/en/docs/claude-code" },
-  gemini: { name: "Google Gemini", cli: "Gemini CLI", command: "gemini", url: "https://github.com/google-gemini/gemini-cli" },
 };
 
 // A prompt the user pastes into ChatGPT, Claude or Gemini, which then walks them
@@ -50,7 +52,7 @@ export function helperSetupPrompt({ route, os, browser, language, labels }) {
   const command = helperInstallCommand(os);
   const steps = [
     `Open ${system.terminal} (${system.open}). Check Node.js with \`node --version\`. It must be version 22 or later. If it is missing or older, help me install the LTS version from https://nodejs.org, then open a new ${system.terminal} window.`,
-    plan.cli && `Install ${plan.cli} (${plan.url}) and sign in once by running \`${plan.command}\` in ${system.terminal}.`,
+    plan.cli && `Install ${plan.cli} (${plan.url})${os === "win" ? " with its native Windows installer, not with npm" : ""} and sign in once by running \`${plan.command}\` in ${system.terminal}.`,
     `Install the OwnScreen helper: paste this command into ${system.terminal} and press Enter. It should end with “The OwnScreen helper is installed.”\n   ${command}`,
     `Go back to the OwnScreen settings, section “${labels.section}”, and click “${labels.check}”.` + (route === "chatgpt" ? ` Then click “${labels.signIn}” and sign in with ChatGPT in the tab that opens.` : ""),
   ].filter(Boolean);

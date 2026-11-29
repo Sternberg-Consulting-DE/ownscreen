@@ -5,7 +5,6 @@ import { helperRequest } from "./ai-helper.js";
 export const AI_PROVIDERS = Object.freeze({
   chatgpt: Object.freeze({ label: "ChatGPT plan", model: "gpt-6.2-sol", helper: "chatgpt" }),
   "claude-code": Object.freeze({ label: "Claude plan (Claude Code)", model: "sonnet", helper: "claude" }),
-  "gemini-cli": Object.freeze({ label: "Gemini (Gemini CLI)", model: "gemini-2.5-pro", helper: "gemini" }),
   openai: Object.freeze({ label: "OpenAI API", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions", keyUrl: "https://platform.openai.com/api-keys" }),
   anthropic: Object.freeze({ label: "Anthropic API", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages", keyUrl: "https://console.anthropic.com/settings/keys" }),
   // Google's OpenAI-compatible endpoint, so Gemini shares the chat completions request.
@@ -33,6 +32,8 @@ export function aiModel(provider, requested) {
 }
 
 export const usesHelper = provider => Boolean(AI_PROVIDERS[provider]?.helper);
+// A web page cannot reach the helper (native messaging), so it offers only API providers.
+export const availableProviders = native => Object.keys(AI_PROVIDERS).filter(id => native || !usesHelper(id));
 
 export function aiEndpoint(provider, baseUrl, { serverOverride = false } = {}) {
   if (!Object.hasOwn(AI_PROVIDERS, provider) || usesHelper(provider)) throw new Error("Choose a supported AI provider.");

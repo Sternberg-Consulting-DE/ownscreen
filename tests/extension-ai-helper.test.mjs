@@ -54,33 +54,14 @@ let input = ""; process.stdin.on("data", d => input += d).on("end", () => {
   assert.deepEqual(answer.content[1].source, { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" });
 });
 
-test("a signed-out Claude Code or Gemini CLI asks the user to sign in instead of hanging", { skip: process.platform === "win32" }, async () => {
+test("a signed-out Claude Code asks the user to sign in, and a missing one is reported as not found", { skip: process.platform === "win32" }, async () => {
   const claude = await fakeCli("claude", `process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login" })));`);
   await assert.rejects(withPath(claude, () => runCli("claude", { system: "S", text: "T" })), { code: "signin_required" });
-  const gemini = await fakeCli("gemini", `process.stdout.write("Opening authentication page in your browser. Do you want to continue? [Y/n]: "); setInterval(() => {}, 1000);`);
-  const started = Date.now();
-  await assert.rejects(withPath(gemini, () => runCli("gemini", { system: "S", text: "T" })), { code: "signin_required" });
-  assert.ok(Date.now() - started < 5000);
-  await assert.rejects(runCli("gemini", { system: "S", text: "T", image: { mime: "image/png", data: "AA==" } }), { code: "image_unsupported" });
+  await assert.rejects(runCli("gemini", { system: "S", text: "T" }), { code: "failed" }, "Gemini CLI no longer serves personal plans, so there is no route for it");
   const previous = process.env.PATH;
   process.env.PATH = await temp();
   try { await assert.rejects(runCli("claude", { system: "S", text: "T" }), { code: "not_found" }); }
   finally { process.env.PATH = previous; }
-});
-
-test("Gemini CLI gets the system prompt as its system file and the request on stdin", { skip: process.platform === "win32" }, async () => {
-  const bin = await fakeCli("gemini", `
-const fs = require("fs");
-let input = ""; process.stdin.on("data", d => input += d).on("end", () => {
-  const system = fs.readFileSync(process.env.GEMINI_SYSTEM_MD, "utf8");
-  console.log(JSON.stringify({ response: JSON.stringify({ system, input, args: process.argv.slice(2) }) }));
-});`);
-  const answer = JSON.parse(await withPath(bin, () => runCli("gemini", { system: "SYSTEM", text: "USER", model: "gemini-2.5-pro" })));
-  assert.equal(answer.system, "SYSTEM");
-  assert.equal(answer.input, "USER");
-  assert.equal(answer.args[answer.args.indexOf("--approval-mode") + 1], "plan");
-  assert.equal(answer.args[answer.args.indexOf("-e") + 1], "none");
-  assert.equal(answer.args[answer.args.indexOf("-m") + 1], "gemini-2.5-pro");
 });
 
 function fakeOpenAI(calls) {
@@ -91,7 +72,7 @@ function fakeOpenAI(calls) {
       return Response.json({ access_token: "access-" + form.get("grant_type"), refresh_token: "refresh-" + calls.length, expires_in: 3600,
         scope: "openid offline_access resource.invoke chatgpt.tokens.use.direct" });
     }
-    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "gpt-6.2-sol", visibility: "list" }, { id: "hidden", visibility: "hide" }] });
+    if (String(url).endsWith("/models")) return Response.json({ models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" }, { slug: "hidden", display_name: "Hidden", visibility: "hide" }] });
     if (String(url).endsWith("/responses")) {
       const events = [{ type: "response.output_text.delta", delta: '{"summary":' }, { type: "response.output_text.delta", delta: '"Hi"}' }, { type: "response.completed" }];
       return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
@@ -161,7 +142,7 @@ test("plan usage limits and unknown requests come back as clear helper errors", 
   assert.equal((await handle({ type: "unknown" })).code, "failed");
   const status = await handle({ type: "status" });
   assert.equal(status.claude.found, true);
-  assert.equal(status.gemini.found, false);
+  assert.equal(status.gemini, undefined);
 });
 
 test("the installer registers only the OwnScreen extension in Chrome-family browsers and Firefox", () => {
@@ -246,5 +227,69 @@ test("the setup prompt guides a non-technical user through the steps for their p
   assert.ok(chatgpt.includes(helperInstallCommand("win")));
   assert.match(chatgpt, /Mit ChatGPT anmelden/);
   assert.doesNotMatch(chatgpt, /Claude Code|Gemini CLI/);
-  assert.match(helperSetupPrompt({ route: "gemini", os: "linux", browser: "Firefox", language: "xx", labels }), /Reply in English[\s\S]*Gemini CLI/);
+  const linux = helperSetupPrompt({ route: "claude", os: "linux", browser: "Firefox", language: "xx", labels });
+  assert.match(linux, /Reply in English[\s\S]*Claude Code/);
+  assert.match(helperSetupPrompt({ route: "claude", os: "win", browser: "Chrome", language: "de", labels }), /native Windows installer/, "npm's claude.cmd cannot be started by the helper");
+});
+
+test("helper processes started side by side refresh the ChatGPT token once, and a sign-out is never undone by a refresh", { skip: process.platform === "win32" }, async () => {
+  const folder = await temp();
+  const file = join(folder, "chatgpt.json");
+  let refreshes = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetcher = async (url, init = {}) => {
+    if (String(url).endsWith("/oauth/token")) {
+      refreshes += 1;
+      await gate;
+      return Response.json({ access_token: "fresh", refresh_token: "rotated-" + refreshes, expires_in: 3600 });
+    }
+    if (String(url).includes("openid-configuration")) return Response.json({ revocation_endpoint: "https://auth.openai.com/oauth/revoke" });
+    if (String(url).endsWith("/models")) return Response.json({ models: [] });
+    return Response.json({});
+  };
+  const expired = { hostId: "h", clientId: "oaiapp_1", accessToken: "old", refreshToken: "first", expiresAt: 0 };
+  await writeFile(file, JSON.stringify(expired), { mode: 0o600 });
+  // Chrome starts a new helper process for every message: two instances share only the file.
+  const one = createChatGPT({ folder, fetcher }), two = createChatGPT({ folder, fetcher });
+  const both = Promise.all([one.status(), two.status()]);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  release();
+  await both;
+  assert.equal(refreshes, 1, "the second process waits and uses the rotated token");
+  assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, "rotated-1");
+
+  await writeFile(file, JSON.stringify({ ...expired, refreshToken: "rotated-1" }), { mode: 0o600 });
+  let releaseSecond;
+  const second = new Promise(resolve => { releaseSecond = resolve; });
+  const slow = async (url, init) => String(url).endsWith("/oauth/token") ? (await second, fetcher(url, init)) : fetcher(url, init);
+  const refreshing = createChatGPT({ folder, fetcher: slow }).status();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const signingOut = createChatGPT({ folder, fetcher }).signOut();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  releaseSecond();
+  await Promise.all([refreshing, signingOut]);
+  assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, undefined, "signed out stays signed out");
+});
+
+test("on Linux the installer follows XDG_CONFIG_HOME, where Chrome keeps its profile", () => {
+  const folders = manifestFolders("linux", "/home/a", { XDG_CONFIG_HOME: "/cfg" }).map(entry => entry.folder);
+  assert.ok(folders.includes("/cfg/google-chrome/NativeMessagingHosts"));
+  assert.ok(folders.includes("/home/a/.mozilla/native-messaging-hosts"));
+});
+
+test("only a helper that is not registered counts as missing; a helper that fails to start is reported as broken", async () => {
+  const { helperRequest } = await import("../chrome-extension/ai-helper.js");
+  const previous = globalThis.chrome;
+  const answer = error => { globalThis.chrome = { runtime: { id: "x", sendNativeMessage: async () => { throw new Error(error); } }, permissions: { contains: async () => true } }; };
+  try {
+    answer("Specified native messaging host not found.");
+    await assert.rejects(helperRequest({ type: "status" }), { code: "missing" });
+    answer("Native host has exited.");
+    await assert.rejects(helperRequest({ type: "status" }), { code: "failed" });
+  } finally { globalThis.chrome = previous; }
+});
+
+test("the PowerShell installer reports a failed install instead of finishing quietly", async () => {
+  const text = await readFile(new URL("../helper/get.ps1", import.meta.url), "utf8");
+  assert.match(text, /\$LASTEXITCODE -ne 0/);
 });

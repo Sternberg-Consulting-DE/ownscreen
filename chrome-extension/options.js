@@ -75,7 +75,7 @@ function keepAIInput() {
 }
 // The helper's answer to "status", or the error code why it did not answer.
 let helper = null;
-const CLI_NAMES = { claude: ["Claude Code", "claude"], gemini: ["Gemini CLI", "gemini"] };
+const CLI_NAMES = { claude: ["Claude Code", "claude"] };
 function showHelper() {
   const route = AI_PROVIDERS[aiDraft.provider].helper;
   $("aiHelperPanel").hidden = !route;
@@ -152,6 +152,7 @@ function showAIProvider(id = aiDraft.provider) {
   $("aiBaseUrl").value = aiDraft.baseUrl;
   $("aiKeyField").hidden = local || viaHelper;
   $("aiBaseUrlField").hidden = !local;
+  $("aiBaseUrl").disabled = !local; // a hidden, invalid address must not block saving
   $("aiKeyHint").querySelector("a").href = provider.keyUrl || "";
   $("aiRemoveKey").hidden = local || viaHelper || !$("aiKey").value;
   if (viaHelper && !helper) void refreshHelper();

@@ -1,4 +1,5 @@
-// Runs the user's own, already signed-in Claude Code or Gemini CLI.
+// Runs the user's own, already signed-in Claude Code. (Gemini CLI stopped
+// serving personal Google AI plans on June 18, 2026, so it has no route.)
 // Each run gets an empty temporary folder, no tools and no MCP servers, so
 // text from a recording can only ever produce an answer, never an action.
 import { spawn } from "node:child_process";
@@ -35,31 +36,6 @@ export const CLI_ROUTES = {
       if (!result) return null;
       if (result.is_error || result.subtype !== "success") throw failure(result.result, this.signedOut);
       return result.result;
-    },
-  },
-  gemini: {
-    command: "gemini",
-    name: "Gemini CLI",
-    login: "gemini",
-    // Headless Gemini CLI asks to open a browser when it is not signed in. It
-    // asks before any JSON output, so only text before the answer is watched.
-    signInPrompt: /opening authentication page|please set an auth method|do you want to continue\? \[y\/n\]/i,
-    images: false,
-    async prepare({ system, text, model }, folder) {
-      // GEMINI_SYSTEM_MD replaces Gemini CLI's own agent instructions.
-      const systemFile = join(folder, "system.md");
-      await writeFile(systemFile, system, { mode: 0o600 });
-      const args = ["-p", "Follow the system instructions. The request is the JSON on standard input.", "-o", "json",
-        "--approval-mode", "plan", "-e", "none", "--allowed-mcp-server-names", "ownscreen-none"];
-      if (model) args.push("-m", model);
-      return { args, input: text, env: { GEMINI_SYSTEM_MD: systemFile } };
-    },
-    answer(stdout) {
-      const start = stdout.indexOf("{");
-      if (start < 0) return null;
-      const result = JSON.parse(stdout.slice(start));
-      if (result.error) throw failure(result.error.message || String(result.error));
-      return typeof result.response === "string" ? result.response : null;
     },
   },
 };

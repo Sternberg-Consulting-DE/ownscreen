@@ -45,7 +45,7 @@ test("the settings page sets up the AI provider, model and key, with an API key"
   await openOptions(page);
   const section = page.locator("section[aria-labelledby='aiHeading']");
   await expect(section.getByRole("heading", { name: "KI-Assistent" })).toBeVisible();
-  await expect(page.locator("#aiProvider option")).toHaveText(["ChatGPT plan", "Claude plan (Claude Code)", "Gemini (Gemini CLI)", "OpenAI API", "Anthropic API", "Gemini API", "Ollama", "OpenRouter"]);
+  await expect(page.locator("#aiProvider option")).toHaveText(["ChatGPT plan", "Claude plan (Claude Code)", "OpenAI API", "Anthropic API", "Gemini API", "Ollama", "OpenRouter"]);
 
   await page.locator("#aiProvider").selectOption("gemini");
   await expect(page.locator("#aiModel")).toHaveAttribute("placeholder", "gemini-2.5-flash");
@@ -63,12 +63,14 @@ test("the settings page sets up the AI provider, model and key, with an API key"
 
   await page.locator("#aiProvider").selectOption("ollama");
   await expect(page.locator("#aiKey")).toBeHidden();
-  await page.locator("#aiBaseUrl").fill("https://remote.example.test");
+  await page.locator("#aiBaseUrl").fill("remote ollama");
   await page.locator("#saveButton").click();
   await expect(page.locator("#saveStatus")).not.toHaveText("Gespeichert.");
   expect((await stored(page)).provider).toBe("gemini");
 
   await page.locator("#aiProvider").selectOption("gemini");
+  await page.locator("#saveButton").click();
+  await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.", { timeout: 5000 });
   await page.locator("#aiRemoveKey").click();
   await expect(page.locator("#aiKey")).toHaveValue("");
   expect((await stored(page)).keys).toEqual({});
@@ -102,7 +104,7 @@ test("every text of the AI setup is translated into all interface languages", as
       .filter(node => !node.children.length || node.matches("small")).map(node => node.firstChild?.textContent?.trim()).filter(Boolean);
     texts.push("Schlüssel entfernt.", "Der Schlüssel konnte nicht entfernt werden.", "Helfer wird geprüft…",
       "Claude Code 2.1.0 gefunden. Falls nötig, melde dich einmal im Terminal mit „claude“ an.",
-      "Gemini CLI wurde nicht gefunden. Installiere es und melde dich im Terminal mit „gemini“ an.");
+      "Claude Code wurde nicht gefunden. Installiere es und melde dich im Terminal mit „claude“ an.");
     const brands = ["Node.js", "GitHub"];
     return texts.filter(text => !brands.includes(text)).filter(text => ["en", "fr", "es"].some(language => translateText(text, language) === text));
   });
@@ -137,8 +139,11 @@ test("plans run through the OwnScreen helper: allow it, install it, then sign in
   await page.locator("#aiProvider").selectOption("claude-code");
   await expect(state).toHaveText("Claude Code 2.1.323 gefunden. Falls nötig, melde dich einmal im Terminal mit „claude“ an.");
   await expect(page.locator("#aiChatGPTSignIn")).toBeHidden();
-  await page.locator("#aiProvider").selectOption("gemini-cli");
-  await expect(state).toHaveText("Gemini CLI wurde nicht gefunden. Installiere es und melde dich im Terminal mit „gemini“ an.");
+  await page.evaluate(() => { window.helperReplies.status.claude = { found: false }; });
+  await page.locator("#aiProvider").selectOption("chatgpt");
+  await page.locator("#aiHelperCheck").click();
+  await page.locator("#aiProvider").selectOption("claude-code");
+  await expect(state).toHaveText("Claude Code wurde nicht gefunden. Installiere es und melde dich im Terminal mit „claude“ an.");
   await page.locator("#aiProvider").selectOption("openai");
   await expect(page.locator("#aiHelperPanel")).toBeHidden();
   await expect(page.locator("#aiKey")).toBeVisible();
@@ -176,7 +181,7 @@ test("the helper panel explains why a plan needs it and copies the install comma
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
   });
   const panel = page.locator("#aiHelperPanel");
-  await expect(panel).toContainText("ChatGPT, Claude und Gemini lassen ihr Abo nicht direkt in fremden Apps nutzen.");
+  await expect(panel).toContainText("ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen.");
   await expect(panel).toContainText("Mit einem API-Schlüssel brauchst du keinen Helfer.");
   const prompt = page.locator("#aiHelperCopyPrompt");
   await expect(prompt).toBeHidden();
@@ -197,10 +202,13 @@ test("the helper panel explains why a plan needs it and copies the install comma
   await page.locator("#aiHelperCheck").click();
   await expect(page.locator("#aiChatGPTSignIn")).toBeVisible();
   await expect(prompt).toBeHidden();
-  await page.locator("#aiProvider").selectOption("gemini-cli");
-  await expect(prompt).toBeVisible();
-  await prompt.click();
-  expect(await page.evaluate(() => window.copied.at(-1))).toContain("Gemini CLI");
   await page.locator("#aiProvider").selectOption("claude-code");
   await expect(prompt).toBeHidden();
+  await page.evaluate(() => { window.helperReplies.status.claude = { found: false }; });
+  await page.locator("#aiProvider").selectOption("chatgpt");
+  await page.locator("#aiHelperCheck").click();
+  await page.locator("#aiProvider").selectOption("claude-code");
+  await expect(prompt).toBeVisible();
+  await prompt.click();
+  expect(await page.evaluate(() => window.copied.at(-1))).toContain("Claude Code");
 });

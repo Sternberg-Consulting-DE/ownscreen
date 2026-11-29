@@ -123,7 +123,7 @@ test("plans through the OwnScreen helper send the same prompt to the helper and 
   const messages = [];
   const helper = async message => { messages.push(message); return { ok: true, text: JSON.stringify(result) }; };
   const neverFetch = () => { assert.fail("a helper plan must not call a provider API from the browser"); };
-  for (const [provider, route] of [["chatgpt", "chatgpt"], ["claude-code", "claude"], ["gemini-cli", "gemini"]]) {
+  for (const [provider, route] of [["chatgpt", "chatgpt"], ["claude-code", "claude"]]) {
     assert.equal(aiHostPermission({ provider }), null);
     const analysis = await runBrowserAI({ provider }, { kind: "text", text: "Hello" }, { language: "en", helper }, neverFetch);
     assert.equal(analysis.summary, result.summary);
@@ -134,4 +134,12 @@ test("plans through the OwnScreen helper send the same prompt to the helper and 
   }
   await assert.rejects(runBrowserAI({ provider: "chatgpt" }, source, { language: "en", helper: async () => { throw Object.assign(new Error("limit"), { code: "usage_limit" }); } }),
     error => error.code === "usage_limit");
+});
+
+test("outside the extension, the assistant offers only providers a web page can reach", async () => {
+  const { AI_PROVIDERS, availableProviders } = await import("../chrome-extension/ai-providers.js");
+  assert.deepEqual(availableProviders(true), Object.keys(AI_PROVIDERS));
+  const web = availableProviders(false);
+  assert.equal(web[0], "openai");
+  assert.ok(!web.some(id => AI_PROVIDERS[id].helper));
 });

@@ -1,4 +1,4 @@
-import { AI_PROVIDERS, aiHostPermission, runBrowserAI, usesHelper } from "./ai-providers.js";
+import { AI_PROVIDERS, aiHostPermission, availableProviders, runBrowserAI, usesHelper } from "./ai-providers.js";
 import { requestHelperPermission } from "./ai-helper.js";
 import { aiSetupFor, loadAISettings, normalizeAISettings } from "./ai-settings.js";
 
@@ -23,10 +23,10 @@ const words = {
 
 // Why the OwnScreen helper could not answer, by its error code.
 const helperErrors = {
-  de: { missing: "Der OwnScreen-Helfer ist nicht installiert. Richte ihn in den Einstellungen unter „KI-Assistent“ ein.", permission: "Der Zugriff auf den OwnScreen-Helfer wurde nicht erlaubt.", signin_required: "Melde dich zuerst an: ChatGPT in den Einstellungen, Claude Code oder Gemini CLI im Terminal.", not_found: "Das Programm wurde auf diesem Computer nicht gefunden. Installiere Claude Code bzw. Gemini CLI.", usage_limit: "Das Kontingent deines Abos ist erreicht. Versuche es später erneut.", image_unsupported: "Gemini CLI kann hier keine Bilder auswerten. Wähle einen anderen Anbieter.", not_eligible: "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen.", timeout: "Die Anfrage hat zu lange gedauert." },
-  en: { missing: "The OwnScreen helper is not installed. Set it up in the settings under AI assistant.", permission: "Access to the OwnScreen helper was declined.", signin_required: "Sign in first: ChatGPT in the settings, Claude Code or Gemini CLI in the terminal.", not_found: "The program was not found on this computer. Install Claude Code or Gemini CLI.", usage_limit: "Your plan’s usage limit is reached. Try again later.", image_unsupported: "Gemini CLI cannot analyze images here. Choose another provider.", not_eligible: "This ChatGPT account cannot share its plan with apps.", timeout: "The request took too long." },
-  fr: { missing: "L’assistant OwnScreen n’est pas installé. Configurez-le dans les paramètres, section Assistant IA.", permission: "L’accès à l’assistant OwnScreen a été refusé.", signin_required: "Connectez-vous d’abord : ChatGPT dans les paramètres, Claude Code ou Gemini CLI dans le terminal.", not_found: "Le programme est introuvable sur cet ordinateur. Installez Claude Code ou Gemini CLI.", usage_limit: "La limite d’utilisation de votre abonnement est atteinte. Réessayez plus tard.", image_unsupported: "Gemini CLI ne peut pas analyser d’images ici. Choisissez un autre fournisseur.", not_eligible: "Ce compte ChatGPT ne peut pas partager son abonnement avec des applications.", timeout: "La demande a pris trop de temps." },
-  es: { missing: "El asistente de OwnScreen no está instalado. Configúralo en Asistente de IA, en la configuración.", permission: "Se rechazó el acceso al asistente de OwnScreen.", signin_required: "Primero inicia sesión: ChatGPT en la configuración, Claude Code o Gemini CLI en la terminal.", not_found: "No se encontró el programa en este equipo. Instala Claude Code o Gemini CLI.", usage_limit: "Se alcanzó el límite de uso de tu suscripción. Inténtalo más tarde.", image_unsupported: "Gemini CLI no puede analizar imágenes aquí. Elige otro proveedor.", not_eligible: "Esta cuenta de ChatGPT no puede compartir su suscripción con aplicaciones.", timeout: "La solicitud tardó demasiado." },
+  de: { missing: "Der OwnScreen-Helfer ist nicht installiert. Richte ihn in den Einstellungen unter „KI-Assistent“ ein.", permission: "Der Zugriff auf den OwnScreen-Helfer wurde nicht erlaubt.", signin_required: "Melde dich zuerst an: ChatGPT in den Einstellungen, Claude Code im Terminal.", not_found: "Das Programm wurde auf diesem Computer nicht gefunden. Installiere Claude Code.", usage_limit: "Das Kontingent deines Abos ist erreicht. Versuche es später erneut.", not_eligible: "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen.", timeout: "Die Anfrage hat zu lange gedauert." },
+  en: { missing: "The OwnScreen helper is not installed. Set it up in the settings under AI assistant.", permission: "Access to the OwnScreen helper was declined.", signin_required: "Sign in first: ChatGPT in the settings, Claude Code in the terminal.", not_found: "The program was not found on this computer. Install Claude Code.", usage_limit: "Your plan’s usage limit is reached. Try again later.", not_eligible: "This ChatGPT account cannot share its plan with apps.", timeout: "The request took too long." },
+  fr: { missing: "L’assistant OwnScreen n’est pas installé. Configurez-le dans les paramètres, section Assistant IA.", permission: "L’accès à l’assistant OwnScreen a été refusé.", signin_required: "Connectez-vous d’abord : ChatGPT dans les paramètres, Claude Code dans le terminal.", not_found: "Le programme est introuvable sur cet ordinateur. Installez Claude Code.", usage_limit: "La limite d’utilisation de votre abonnement est atteinte. Réessayez plus tard.", not_eligible: "Ce compte ChatGPT ne peut pas partager son abonnement avec des applications.", timeout: "La demande a pris trop de temps." },
+  es: { missing: "El asistente de OwnScreen no está instalado. Configúralo en Asistente de IA, en la configuración.", permission: "Se rechazó el acceso al asistente de OwnScreen.", signin_required: "Primero inicia sesión: ChatGPT en la configuración, Claude Code en la terminal.", not_found: "No se encontró el programa en este equipo. Instala Claude Code.", usage_limit: "Se alcanzó el límite de uso de tu suscripción. Inténtalo más tarde.", not_eligible: "Esta cuenta de ChatGPT no puede compartir su suscripción con aplicaciones.", timeout: "La solicitud tardó demasiado." },
 };
 const languages = { de: "Deutsch", en: "English", fr: "Français", es: "Español" };
 const requestErrors = {
@@ -98,7 +98,8 @@ export function openAssistant({ name = "", image } = {}) {
     element("stop").hidden = !running;
     submit.disabled = running;
   };
-  for (const [id, provider] of Object.entries(AI_PROVIDERS)) fields.provider.append(new Option(provider.label, id));
+  const providers = availableProviders(Boolean(globalThis.chrome?.runtime?.id));
+  for (const id of providers) fields.provider.append(new Option(AI_PROVIDERS[id].label, id));
   for (const [id, label] of Object.entries(languages)) fields.language.append(new Option(label, id));
   fields.language.value = languages[locale] ? locale : "en";
   // The setup saved in the settings fills the fields; keys typed here are never saved.
@@ -122,7 +123,7 @@ export function openAssistant({ name = "", image } = {}) {
   loadAISettings().then(settings => {
     if (touched || !dialog.isConnected) return;
     saved = settings;
-    fields.provider.value = settings.provider;
+    fields.provider.value = providers.includes(settings.provider) ? settings.provider : providers[0];
     refreshProvider();
   });
   fields.action.onchange = () => {

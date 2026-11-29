@@ -9,7 +9,7 @@ const memoryStorage = (initial = {}) => {
 };
 
 test("the AI setup offers the ChatGPT, Claude and Gemini plans first, then API keys and Ollama", () => {
-  assert.deepEqual(Object.keys(AI_PROVIDERS), ["chatgpt", "claude-code", "gemini-cli", "openai", "anthropic", "gemini", "ollama", "openrouter"]);
+  assert.deepEqual(Object.keys(AI_PROVIDERS), ["chatgpt", "claude-code", "openai", "anthropic", "gemini", "ollama", "openrouter"]);
   assert.equal(normalizeAISettings().provider, "chatgpt");
 });
 

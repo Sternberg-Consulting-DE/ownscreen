@@ -55,8 +55,8 @@ export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUr
       await mkdir(folder, { recursive: true, mode: 0o700 });
       switch (message?.type) {
         case "status": {
-          const [chatgptStatus, claude, gemini] = await Promise.all([chatgpt.status(), cli.cliStatus("claude"), cli.cliStatus("gemini")]);
-          return { ok: true, version: HELPER_VERSION, chatgpt: chatgptStatus, claude, gemini };
+          const [chatgptStatus, claude] = await Promise.all([chatgpt.status(), cli.cliStatus("claude")]);
+          return { ok: true, version: HELPER_VERSION, chatgpt: chatgptStatus, claude };
         }
         case "chatgpt.signIn": return { ok: true, ...await chatgpt.signIn() };
         case "chatgpt.signOut": return { ok: true, ...await chatgpt.signOut() };

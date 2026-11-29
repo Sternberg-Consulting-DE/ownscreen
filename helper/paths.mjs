@@ -15,9 +15,9 @@ export function dataFolder(platform = process.platform, env = process.env, home 
 
 // Where each browser looks for native messaging hosts of the current user.
 // Windows uses registry keys instead, see install.mjs.
-export function manifestFolders(platform = process.platform, home = homedir()) {
+export function manifestFolders(platform = process.platform, home = homedir(), env = process.env) {
   const mac = (...path) => join(home, "Library", "Application Support", ...path, "NativeMessagingHosts");
-  const linux = (...path) => join(home, ".config", ...path, "NativeMessagingHosts");
+  const linux = (...path) => join(env.XDG_CONFIG_HOME || join(home, ".config"), ...path, "NativeMessagingHosts");
   // `root` is the browser's own folder: it exists once the browser ran, while
   // NativeMessagingHosts inside it is often missing until a helper creates it.
   if (platform === "darwin") return [
