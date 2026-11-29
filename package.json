@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@ennuicastr/webrtcaec3.js": "0.3.0",
-    "@playwright/test": "1.61.1",
+    "@playwright/test": "1.65.1",
     "@tesseract.js-data/deu": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
     "puppeteer-core": "25.19.0",
