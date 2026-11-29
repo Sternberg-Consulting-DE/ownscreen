@@ -169,7 +169,8 @@ test("the installer registers only the OwnScreen extension in Chrome-family brow
   assert.deepEqual(chrome.allowed_origins, ["chrome-extension://ndmbcajobcjkchmnjnncojfpiokcijfk/"]);
   assert.equal(chrome.name, "com.sternberg_consulting.ownscreen");
   assert.deepEqual(hostManifest("firefox", "/x").allowed_extensions, ["ownscreen@sternberg-consulting.com"]);
-  assert.ok(manifestFolders("darwin", "/Users/a").some(entry => entry.folder === "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts"));
+  assert.ok(manifestFolders("darwin", "/Users/a").some(entry => entry.folder === "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+    && entry.root === "/Users/a/Library/Application Support/Google/Chrome"), "Chrome counts as installed before any helper created NativeMessagingHosts");
   assert.ok(manifestFolders("linux", "/home/a").some(entry => entry.folder === "/home/a/.mozilla/native-messaging-hosts"));
 });
 
@@ -182,4 +183,68 @@ test("the helper process answers a status request over stdio and exits when the 
   assert.equal(code, 0);
   assert.equal(replies[0].ok, true);
   assert.equal(replies[0].chatgpt.signedIn, false);
+});
+
+test("the one-command installers fetch exactly the helper's files and install it like the folder does", async () => {
+  const { HELPER_FILES } = await import("../helper/paths.mjs");
+  const expected = ["install.mjs", ...HELPER_FILES].sort();
+  for (const script of ["get.sh", "get.ps1"]) {
+    const text = await readFile(new URL(`../helper/${script}`, import.meta.url), "utf8");
+    const listed = text.match(/\b[\w-]+\.mjs\b/g).filter((file, index, all) => all.indexOf(file) === index);
+    assert.deepEqual(listed.sort(), expected, script);
+  }
+  assert.match(await readFile(new URL("../helper/install.mjs", import.meta.url), "utf8"), /HELPER_FILES/);
+});
+
+test("get.sh installs the helper from the published folder with one command", { skip: process.platform === "win32" }, async () => {
+  const home = await temp();
+  const chromeRoot = process.platform === "darwin" ? join(home, "Library", "Application Support", "Google", "Chrome") : join(home, ".config", "google-chrome");
+  await import("node:fs/promises").then(fs => fs.mkdir(chromeRoot, { recursive: true }));
+  const helper = new URL("../helper/", import.meta.url).pathname.replace(/\/$/, "");
+  const result = await new Promise(resolve => {
+    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, HOME: home, XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: "file://" + helper } });
+    let output = "";
+    child.stdout.on("data", chunk => { output += chunk; });
+    child.stderr.on("data", chunk => { output += chunk; });
+    child.on("close", code => resolve({ code, output }));
+  });
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /The OwnScreen helper is installed/);
+  const manifest = JSON.parse(await readFile(join(chromeRoot, "NativeMessagingHosts", "com.sternberg_consulting.ownscreen.json"), "utf8"));
+  assert.ok((await stat(manifest.path)).isFile());
+});
+
+test("get.sh stops with a clear message when Node.js is missing", { skip: process.platform === "win32" }, async () => {
+  const result = await new Promise(resolve => {
+    const child = spawn("/bin/sh", [new URL("../helper/get.sh", import.meta.url).pathname], { env: { PATH: "/bin:/usr/bin" } });
+    let output = "";
+    child.stderr.on("data", chunk => { output += chunk; });
+    child.on("close", code => resolve({ code, output }));
+  });
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /Node\.js 22/);
+  assert.match(result.output, /nodejs\.org/);
+});
+
+test("the setup prompt guides a non-technical user through the steps for their plan, computer and language", async () => {
+  const { helperInstallCommand, helperSetupPrompt } = await import("../chrome-extension/ai-helper.js");
+  assert.equal(helperInstallCommand("mac"), "curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | sh");
+  assert.equal(helperInstallCommand("win"), "irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex");
+  const labels = { section: "KI-Assistent", check: "Erneut prüfen", signIn: "Mit ChatGPT anmelden" };
+  const claude = helperSetupPrompt({ route: "claude", os: "mac", browser: "Chrome", language: "de", labels });
+  assert.match(claude, /Reply in German/);
+  assert.match(claude, /macOS/);
+  assert.match(claude, /Chrome/);
+  assert.match(claude, /Claude Code/);
+  assert.ok(claude.includes(helperInstallCommand("mac")));
+  assert.ok(claude.indexOf("`claude`") < claude.indexOf(helperInstallCommand("mac")), "the CLI is set up before the helper, so the helper finds it");
+  assert.match(claude, /Erneut prüfen/);
+  assert.doesNotMatch(claude, /Gemini|Mit ChatGPT anmelden/);
+  const chatgpt = helperSetupPrompt({ route: "chatgpt", os: "win", browser: "Microsoft Edge", language: "fr", labels });
+  assert.match(chatgpt, /Reply in French/);
+  assert.match(chatgpt, /PowerShell/);
+  assert.ok(chatgpt.includes(helperInstallCommand("win")));
+  assert.match(chatgpt, /Mit ChatGPT anmelden/);
+  assert.doesNotMatch(chatgpt, /Claude Code|Gemini CLI/);
+  assert.match(helperSetupPrompt({ route: "gemini", os: "linux", browser: "Firefox", language: "xx", labels }), /Reply in English[\s\S]*Gemini CLI/);
 });

@@ -4,6 +4,8 @@ import { join } from "node:path";
 export const HOST_NAME = "com.sternberg_consulting.ownscreen";
 export const CHROME_EXTENSION_ID = "ndmbcajobcjkchmnjnncojfpiokcijfk";
 export const FIREFOX_EXTENSION_ID = "ownscreen@sternberg-consulting.com";
+// The files install.mjs copies. get.sh and get.ps1 download these plus install.mjs.
+export const HELPER_FILES = ["ownscreen-helper.mjs", "host.mjs", "cli-routes.mjs", "chatgpt.mjs", "paths.mjs"];
 
 export function dataFolder(platform = process.platform, env = process.env, home = homedir()) {
   if (platform === "darwin") return join(home, "Library", "Application Support", "OwnScreen");
@@ -16,13 +18,15 @@ export function dataFolder(platform = process.platform, env = process.env, home 
 export function manifestFolders(platform = process.platform, home = homedir()) {
   const mac = (...path) => join(home, "Library", "Application Support", ...path, "NativeMessagingHosts");
   const linux = (...path) => join(home, ".config", ...path, "NativeMessagingHosts");
+  // `root` is the browser's own folder: it exists once the browser ran, while
+  // NativeMessagingHosts inside it is often missing until a helper creates it.
   if (platform === "darwin") return [
-    { browser: "chrome", root: mac("Google", "Chrome"), folder: mac("Google", "Chrome") },
-    { browser: "chrome", root: mac("Chromium"), folder: mac("Chromium") },
-    { browser: "chrome", root: mac("Microsoft Edge"), folder: mac("Microsoft Edge") },
-    { browser: "chrome", root: mac("BraveSoftware", "Brave-Browser"), folder: mac("BraveSoftware", "Brave-Browser") },
-    { browser: "firefox", root: join(home, "Library", "Application Support", "Mozilla"), folder: join(home, "Library", "Application Support", "Mozilla", "NativeMessagingHosts") },
-  ];
+    { browser: "chrome", folder: mac("Google", "Chrome") },
+    { browser: "chrome", folder: mac("Chromium") },
+    { browser: "chrome", folder: mac("Microsoft Edge") },
+    { browser: "chrome", folder: mac("BraveSoftware", "Brave-Browser") },
+    { browser: "firefox", folder: mac("Mozilla") },
+  ].map(entry => ({ ...entry, root: join(entry.folder, "..") }));
   if (platform === "linux") return [
     { browser: "chrome", folder: linux("google-chrome") },
     { browser: "chrome", folder: linux("chromium") },

@@ -5,9 +5,9 @@ import { initializeTheme, setTheme } from "./theme.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { openAssistant } from "./assist-panel.js";
 import { AI_PROVIDERS, aiEndpoint, aiModel, usesHelper } from "./ai-providers.js";
-import { HELPER_GUIDE, helperRequest, requestHelperPermission } from "./ai-helper.js";
+import { HELPER_GUIDE, helperInstallCommand, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
-import { enableLanguagePicker } from "./i18n.js";
+import { enableLanguagePicker, translateText } from "./i18n.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
 import { cloudErrorText } from "./cloud-share.js";
@@ -86,6 +86,9 @@ function showHelper() {
   $("aiHelperInstall").hidden = helper?.error !== "missing";
   $("aiHelperInstall").open = helper?.error === "missing";
   $("aiHelperCheck").hidden = !helper || helper.error === "permission" || helper.pending;
+  // Until the plan works, offer a prompt that lets the user's own AI assistant guide the setup.
+  // Not while the next step is just "Allow helper".
+  $("aiHelperPromptRow").hidden = !helper || helper.pending || helper.error === "permission" || Boolean(chatgpt || cli?.found);
   $("aiChatGPTSignIn").hidden = !chatgpt || chatgpt.signedIn;
   $("aiChatGPTSignOut").hidden = !chatgpt?.signedIn;
   $("aiPlanUsage").hidden = !chatgpt?.signedIn;
@@ -108,6 +111,21 @@ async function refreshHelper() {
   showHelper();
 }
 $("aiHelperGuide").href = HELPER_GUIDE;
+const helperOs = (globalThis.chrome?.runtime?.getPlatformInfo?.() || Promise.reject()).then(info => info.os, () => null)
+  .then(os => os || (/Win/.test(navigator.platform) ? "win" : /Mac/.test(navigator.platform) ? "mac" : "linux"));
+helperOs.then(os => { $("aiHelperCommand").textContent = helperInstallCommand(os); });
+const browserName = () => /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Microsoft Edge"
+  : navigator.brave ? "Brave" : "Chrome";
+async function copyForUser(text, done) {
+  try { await navigator.clipboard.writeText(text); aiStatus(done); }
+  catch { aiStatus("Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.", true); }
+}
+$("aiHelperCopyCommand").addEventListener("click", () => copyForUser($("aiHelperCommand").textContent, "Befehl kopiert."));
+$("aiHelperCopyPrompt").addEventListener("click", async () => {
+  const labels = { section: translateText("KI-Assistent"), check: translateText("Erneut prüfen"), signIn: translateText("Mit ChatGPT anmelden") };
+  const prompt = helperSetupPrompt({ route: AI_PROVIDERS[aiDraft.provider].helper, os: await helperOs, browser: browserName(), language: document.documentElement.lang, labels });
+  await copyForUser(prompt, "Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
+});
 $("aiHelperConnect").addEventListener("click", async () => {
   if (await requestHelperPermission().catch(() => false)) await refreshHelper();
 });

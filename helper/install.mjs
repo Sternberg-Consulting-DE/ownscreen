@@ -6,9 +6,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, copyFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOST_NAME, CHROME_EXTENSION_ID, dataFolder, hostManifest, manifestFolders } from "./paths.mjs";
-
-const FILES = ["ownscreen-helper.mjs", "host.mjs", "cli-routes.mjs", "chatgpt.mjs", "paths.mjs"];
+import { HOST_NAME, CHROME_EXTENSION_ID, HELPER_FILES as FILES, dataFolder, hostManifest, manifestFolders } from "./paths.mjs";
 const source = dirname(fileURLToPath(import.meta.url));
 const folder = dataFolder();
 const windows = process.platform === "win32";

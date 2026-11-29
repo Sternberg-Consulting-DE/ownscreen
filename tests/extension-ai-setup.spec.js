@@ -119,7 +119,7 @@ test("plans run through the OwnScreen helper: allow it, install it, then sign in
   await page.locator("#aiHelperConnect").click();
   await expect(state).toHaveText("Der OwnScreen-Helfer ist auf diesem Computer noch nicht installiert.");
   await expect(page.locator("#aiHelperInstall")).toHaveAttribute("open", "");
-  await expect(page.locator("#aiHelperInstall")).toContainText("node install.mjs");
+  await expect(page.locator("#aiHelperCommand")).toHaveText(/^(curl -fsSL https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.sh \| sh|irm https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.ps1 \| iex)$/);
 
   await page.evaluate(() => { window.helperInstalled = true; });
   await page.locator("#aiHelperCheck").click();
@@ -167,4 +167,40 @@ test("the assistant sends a plan request to the helper instead of a provider API
   await page.evaluate(() => { window.helperReplies.run = { ok: false, code: "signin_required", message: "Sign in first." }; });
   await dialog.getByRole("button", { name: "Ausführen" }).click();
   await expect(dialog.locator("[data-status]")).toContainText("Melde dich zuerst an");
+});
+
+test("the helper panel explains why a plan needs it and copies the install command and a setup prompt for an AI assistant", async ({ page }) => {
+  await openOptions(page, { captureDeskLanguage: "de" });
+  await page.evaluate(() => {
+    window.copied = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
+  });
+  const panel = page.locator("#aiHelperPanel");
+  await expect(panel).toContainText("ChatGPT, Claude und Gemini lassen ihr Abo nicht direkt in fremden Apps nutzen.");
+  await expect(panel).toContainText("Mit einem API-Schlüssel brauchst du keinen Helfer.");
+  const prompt = page.locator("#aiHelperCopyPrompt");
+  await expect(prompt).toBeHidden();
+
+  await page.locator("#aiHelperConnect").click();
+  await expect(prompt).toBeVisible();
+  await page.locator("#aiHelperCopyCommand").click();
+  await expect(page.locator("#aiStatus")).toHaveText("Befehl kopiert.");
+  await prompt.click();
+  await expect(page.locator("#aiStatus")).toHaveText("Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
+  const [command, chatgptPrompt] = await page.evaluate(() => window.copied);
+  expect(command).toBe(await page.locator("#aiHelperCommand").textContent());
+  expect(chatgptPrompt).toContain(command);
+  expect(chatgptPrompt).toContain("Reply in German");
+  expect(chatgptPrompt).toContain("Mit ChatGPT anmelden");
+
+  await page.evaluate(() => { window.helperInstalled = true; });
+  await page.locator("#aiHelperCheck").click();
+  await expect(page.locator("#aiChatGPTSignIn")).toBeVisible();
+  await expect(prompt).toBeHidden();
+  await page.locator("#aiProvider").selectOption("gemini-cli");
+  await expect(prompt).toBeVisible();
+  await prompt.click();
+  expect(await page.evaluate(() => window.copied.at(-1))).toContain("Gemini CLI");
+  await page.locator("#aiProvider").selectOption("claude-code");
+  await expect(prompt).toBeHidden();
 });
