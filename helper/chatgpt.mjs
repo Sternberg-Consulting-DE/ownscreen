@@ -49,14 +49,28 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
           } else if (error.code !== "EEXIST") throw error;
           const seen = await owner();
           const abandoned = seen !== null && !processAlive(Number(seen.split(":")[0]));
-          // Re-read right before removing, so a lock another waiter just took over stays.
-          if (abandoned && await owner() === seen) await rm(lock, { force: true });
+          if (abandoned) await breakAbandoned(record, seen);
           else if (Date.now() > deadline) throw new HelperError("failed", "Another OwnScreen request is still using the ChatGPT sign-in. Try again.");
           else await new Promise(resolve => setTimeout(resolve, 50));
         }
       }
     } finally { await rm(record, { force: true }).catch(() => {}); } // best effort: a leftover record is ignored
     try { return await task(); } finally { if (await owner() === id) await rm(lock, { force: true }); }
+  }
+  // Only one waiter at a time may remove an abandoned lock, so a waiter that saw
+  // the old lock can never remove the new one another waiter just took.
+  async function breakAbandoned(record, seen) {
+    const breaker = lock + ".break";
+    try { await link(record, breaker); }
+    catch (error) {
+      if (error.code !== "EEXIST") return; // no hard links: wait for the owner's deadline instead
+      const holder = await readFile(breaker, "utf8").catch(() => null);
+      if (holder !== null && !processAlive(Number(holder.split(":")[0]))) await rm(breaker, { force: true });
+      else await new Promise(resolve => setTimeout(resolve, 20));
+      return;
+    }
+    try { if (await readFile(lock, "utf8").catch(() => null) === seen) await rm(lock, { force: true }); }
+    finally { await rm(breaker, { force: true }).catch(() => {}); }
   }
   async function load() {
     try { return JSON.parse(await readFile(file, "utf8")); } catch { return {}; }

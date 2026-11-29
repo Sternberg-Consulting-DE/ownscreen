@@ -308,8 +308,13 @@ test("a lock left by a crashed helper is taken over by exactly one waiting proce
     if (String(url).endsWith("/oauth/token")) { refreshes += 1; await new Promise(resolve => setTimeout(resolve, 50)); return Response.json({ access_token: "fresh", refresh_token: "rotated", expires_in: 3600 }); }
     return Response.json({ models: [] });
   };
-  await Promise.all([1, 2, 3].map(() => createChatGPT({ folder, fetcher }).status()));
-  assert.equal(refreshes, 1);
+  for (let round = 0; round < 20; round += 1) {
+    await writeFile(file + ".lock", `${dead.pid}:crashed`);
+    await writeFile(file, JSON.stringify({ hostId: "h", clientId: "oaiapp_1", accessToken: "old", refreshToken: "first", expiresAt: 0 }), { mode: 0o600 });
+    refreshes = 0;
+    await Promise.all([1, 2, 3, 4, 5].map(() => createChatGPT({ folder, fetcher }).status()));
+    assert.equal(refreshes, 1, `round ${round}`);
+  }
   await assert.rejects(stat(file + ".lock"), { code: "ENOENT" }, "the lock is released afterwards");
   const { readdir } = await import("node:fs/promises");
   assert.deepEqual((await readdir(folder)).sort(), ["chatgpt.json"], "no owner records are left behind");
