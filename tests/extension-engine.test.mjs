@@ -31,7 +31,9 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     copyUnchanged: async (provider, item) => { cloudCalls.push({ call: "check", provider, itemId: item.itemId }); return true; },
     upload: async (provider, blob, filename) => { cloudCalls.push({ call: "upload", provider, filename, size: blob.size }); return { itemId: "item-" + provider, webUrl: "https://drive.example/" + provider, name: filename }; },
     createLink: async (provider, itemId, scope, options) => { cloudCalls.push({ call: "link", provider, itemId, scope, options }); return "https://share.example/" + scope; },
-    invite: async (provider, itemId, options) => { cloudCalls.push({ call: "invite", provider, itemId, options }); return { url: "https://drive.example/" + provider, invited: options.recipients.slice(1), failed: options.recipients.slice(0, 1) }; },
+    invite: async (provider, itemId, options) => { cloudCalls.push({ call: "invite", provider, itemId, options });
+      if (options.recipients.includes("refused@example.org")) throw Object.assign(new Error("Abgelehnt"), { blockDownload: options.blockDownload });
+      return { url: "https://drive.example/" + provider, invited: options.recipients.slice(1), failed: options.recipients.slice(0, 1) }; },
     sharingFeatures: async provider => { cloudCalls.push({ call: "features", provider }); return { account: "business" }; },
     itemExists: async (provider, itemId) => { cloudCalls.push({ call: "check", provider, itemId }); if (itemCheckError) throw itemCheckError; return !missingItems.has(itemId); },
     status: async () => ({}), connect: async () => {}, disconnect: async () => {},
@@ -855,6 +857,9 @@ test("inviting people uploads once, passes the invitation on and reports who was
   assert.equal(run.media.cloud.gdrive.openScope, undefined);
   assert.equal((await run.api("CLOUD_SHARING_FEATURES", { provider: "gdrive" })).features.account, "business");
   await assert.rejects(run.api("CLOUD_INVITE", { id: "video", provider: "dropbox", recipients: ["a@b.de"] }), /Online-Speicher/);
+  // The provider changed the file's download block before it refused the invitation.
+  await assert.rejects(run.api("CLOUD_INVITE", { id: "video", provider: "gdrive", recipients: ["refused@example.org"], blockDownload: false }), /Abgelehnt/);
+  assert.equal(run.media.cloud.gdrive.blockDownload, false);
 });
 test("a OneDrive file deleted since the last upload is uploaded again instead of reusing the cached item", async () => {
   const run = await background();

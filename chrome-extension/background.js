@@ -1175,7 +1175,16 @@ async function shareFromCloud(id, provider, scope, options = {}) {
 }
 async function inviteFromCloud(id, provider, { recipients, message, expiresAt, blockDownload }) {
   const { item } = await saveToCloud(id, provider);
-  const result = await cloud().invite(provider, item.itemId, { recipients, message, expiresAt, blockDownload });
+  let result;
+  try { result = await cloud().invite(provider, item.itemId, { recipients, message, expiresAt, blockDownload }); }
+  catch (error) {
+    // Google changes the download block before the invitations; keep what the file has now.
+    if (error.blockDownload !== undefined) {
+      const latest = await ExtensionStore.get(id);
+      await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...latest?.cloud?.[provider], blockDownload: error.blockDownload } } });
+    }
+    throw error;
+  }
   const url = result.url || item.webUrl;
   await rememberShare(id, provider, item, url, "people", { blockDownload });
   return { url, item, invited: result.invited, failed: result.failed };

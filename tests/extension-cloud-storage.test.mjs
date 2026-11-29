@@ -734,3 +734,11 @@ test("without a download block a later link lifts Google's earlier block again",
   await createCloudStorage({ chrome, fetch }).createLink("gdrive", "file1", "anyone", { blockDownload: false });
   assert.deepEqual(JSON.parse(calls.find(call => call.method === "PATCH").body), { copyRequiresWriterPermission: false });
 });
+
+test("a refused Google invitation still reports the download block it already changed", async () => {
+  const { chrome } = fakeChrome({ tokens: { gdrive: valid } });
+  const { fetch } = recorder(url => url.includes("/permissions?") ? json({ error: { message: "Invalid sharing request" } }, 400) : json({ id: "file1" }));
+  const error = await createCloudStorage({ chrome, fetch }).invite("gdrive", "file1", { recipients: ["klaus@gmail.com"], blockDownload: false }).catch(error => error);
+  assert.match(error.message, /Invalid sharing request/);
+  assert.equal(error.blockDownload, false);
+});

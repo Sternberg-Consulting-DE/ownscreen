@@ -178,7 +178,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   result.hidden = true;
   root.append(saveButtons, status, options, result);
 
-  let provider = null, item = null, busy = false, features = BASIC_FEATURES, featuresReady = false;
+  let provider = null, item = null, busy = false, features = BASIC_FEATURES, featuresReady = false, featureRequest = 0;
   let saved = [], recipients = [], active = 0;
   // openLink: the open link and what it really has (days -1: an expiry the choices cannot show).
   // peopleLink: the file link invited people open.
@@ -206,8 +206,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   const openScope = () => stored().openScope || (["anyone", "organization"].includes(stored().scope) ? stored().scope : null);
   const openLinkWarning = () => openScope() ? ` Achtung: Der frühere Link „${ACCESS.find(([value]) => value === openScope())[1]}“ funktioniert weiterhin.` : "";
   // Google's download block applies to the whole file, OneDrive's to each link.
+  // A null block is unknown: a refused invitation may have changed it.
   const fitsChoice = candidate => Boolean(candidate) && candidate.scope === mode() && candidate.days === days()
-    && blockChosen() === (provider === "gdrive" ? Boolean(stored().blockDownload) : candidate.block);
+    && (provider === "gdrive" ? stored().blockDownload !== null && blockChosen() === Boolean(stored().blockDownload) : blockChosen() === candidate.block);
   const reusableLink = () => mode() === "people" ? null : fitsChoice(openLink) ? openLink.url : null;
   function showResult() {
     const url = mode() === "people" ? peopleLink : reusableLink();
@@ -333,13 +334,19 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     catch (error) { throw new Error(cloudErrorText(error, name)); }
   }
   async function loadFeatures() {
-    try { features = (await api("CLOUD_SHARING_FEATURES", { provider })).features || BASIC_FEATURES; }
-    catch { features = BASIC_FEATURES; }
+    // Only the answer for the provider shown now counts.
+    const request = ++featureRequest, asked = provider;
+    let answer;
+    try { answer = (await api("CLOUD_SHARING_FEATURES", { provider: asked })).features || BASIC_FEATURES; }
+    catch { answer = BASIC_FEATURES; }
+    if (request !== featureRequest || asked !== provider) return;
+    features = answer;
     featuresReady = true;
     render();
   }
   function showOptions() {
     block.checked = Boolean(stored().blockDownload);
+    features = BASIC_FEATURES;
     featuresReady = false;
     options.hidden = false;
     render();
@@ -370,8 +377,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   function linkSettings() {
     const can = allowed(), values = {};
     if (days()) values.expiresAt = new Date(Date.now() + days() * 86400000).toISOString();
-    // Sent when on, or to lift a block set before.
-    if (can.blockDownload && (block.checked || stored().blockDownload)) values.blockDownload = block.checked;
+    // Sent when on, to lift a block set before, or when the block is unknown.
+    if (can.blockDownload && (block.checked || stored().blockDownload !== undefined && stored().blockDownload !== false)) values.blockDownload = block.checked;
     return values;
   }
   function remember(receipt) {
@@ -414,8 +421,15 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     await connect(provider);
     const text = message.value.trim();
     const settings = linkSettings();
-    const { url, item: shared, invited = [], failed = [] } = await api("CLOUD_INVITE", { id: recording.id, provider, recipients: [...recipients],
-      ...(text ? { message: text } : {}), ...settings });
+    let answer;
+    try {
+      answer = await api("CLOUD_INVITE", { id: recording.id, provider, recipients: [...recipients], ...(text ? { message: text } : {}), ...settings });
+    } catch (error) {
+      // The provider may have changed the download block before refusing; ask again next time.
+      if ("blockDownload" in settings) remember({ blockDownload: null });
+      throw error;
+    }
+    const { url, item: shared, invited = [], failed = [] } = answer;
     item = shared || item;
     remember({ shareUrl: url, scope: "people", ...("blockDownload" in settings ? { blockDownload: settings.blockDownload } : {}) });
     peopleLink = url;

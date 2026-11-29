@@ -636,7 +636,7 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
     if (note.length > INVITE_MESSAGE_MAX) throw new Error(`Die Nachricht darf höchstens ${INVITE_MESSAGE_MAX} Zeichen lang sein.`);
     const { expiresAt, blockDownload } = shareSettings(options);
     const id = encodeURIComponent(itemId);
-    let failed = [], firstError = "";
+    let failed = [], firstError = "", blockChanged = false;
     if (provider === "onedrive") {
       if (expiresAt) throw new Error("OneDrive setzt bei Einladungen kein Ablaufdatum. Wähle dafür einen Link.");
       if (blockDownload) throw new Error("OneDrive kann bei Einladungen Downloads nicht sperren. Wähle dafür einen Link.");
@@ -649,6 +649,7 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
       firstError = value.find(entry => entry?.error)?.error.message || "";
     } else {
       if (blockDownload !== undefined) await setGoogleDownloadBlock(id, blockDownload);
+      blockChanged = blockDownload !== undefined;
       const query = `sendNotificationEmail=true${note ? `&emailMessage=${encodeURIComponent(note)}` : ""}`;
       for (const email of emails) {
         try {
@@ -662,7 +663,8 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
       }
     }
     const invited = emails.filter(email => !failed.includes(email));
-    if (!invited.length) throw new Error(firstError || "Niemand konnte eingeladen werden.");
+    // The file's download block changed even if nobody could be invited.
+    if (!invited.length) throw Object.assign(new Error(firstError || "Niemand konnte eingeladen werden."), blockChanged ? { blockDownload } : {});
     // The invitations are sent; a missing file link must not hide that.
     let url = null;
     try {
