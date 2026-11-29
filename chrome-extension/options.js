@@ -4,7 +4,8 @@ import { ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled
 import { initializeTheme, setTheme } from "./theme.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { openAssistant } from "./assist-panel.js";
-import { AI_PROVIDERS, aiEndpoint, aiModel } from "./ai-providers.js";
+import { AI_PROVIDERS, aiEndpoint, aiModel, usesHelper } from "./ai-providers.js";
+import { HELPER_GUIDE, helperRequest, requestHelperPermission } from "./ai-helper.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
 import { enableLanguagePicker } from "./i18n.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
@@ -70,20 +71,73 @@ function aiStatus(text = "", error = false) {
 function keepAIInput() {
   const id = aiDraft.provider;
   aiDraft = { ...aiDraft, models: { ...aiDraft.models, [id]: $("aiModel").value.trim() }, baseUrl: $("aiBaseUrl").value.trim() };
-  if (id !== "ollama") aiDraft.keys = { ...aiDraft.keys, [id]: $("aiKey").value.trim() };
+  if (id !== "ollama" && !usesHelper(id)) aiDraft.keys = { ...aiDraft.keys, [id]: $("aiKey").value.trim() };
 }
+// The helper's answer to "status", or the error code why it did not answer.
+let helper = null;
+const CLI_NAMES = { claude: ["Claude Code", "claude"], gemini: ["Gemini CLI", "gemini"] };
+function showHelper() {
+  const route = AI_PROVIDERS[aiDraft.provider].helper;
+  $("aiHelperPanel").hidden = !route;
+  if (!route) return;
+  const ready = helper && !helper.error, chatgpt = ready && route === "chatgpt" ? helper.chatgpt : null;
+  const cli = ready && route !== "chatgpt" ? helper[route] : null;
+  $("aiHelperConnect").hidden = helper?.error !== "permission";
+  $("aiHelperInstall").hidden = helper?.error !== "missing";
+  $("aiHelperInstall").open = helper?.error === "missing";
+  $("aiHelperCheck").hidden = !helper || helper.error === "permission" || helper.pending;
+  $("aiChatGPTSignIn").hidden = !chatgpt || chatgpt.signedIn;
+  $("aiChatGPTSignOut").hidden = !chatgpt?.signedIn;
+  $("aiPlanUsage").hidden = !chatgpt?.signedIn;
+  $("aiModelList").replaceChildren(...(chatgpt?.models || []).map(model => new Option(model)));
+  const [name, command] = CLI_NAMES[route] || [];
+  $("aiHelperState").textContent = !helper ? ""
+    : helper.pending ? "Helfer wird geprüft…"
+    : helper.error === "permission" ? "Erlaube OwnScreen, den Helfer auf diesem Computer zu verwenden."
+    : helper.error === "missing" ? "Der OwnScreen-Helfer ist auf diesem Computer noch nicht installiert."
+    : helper.error ? "Der Helfer hat nicht geantwortet. Prüfe die Installation und versuche es erneut."
+    : chatgpt ? (chatgpt.signedIn ? "Mit deinem ChatGPT-Abo angemeldet." : "Melde dich mit deinem ChatGPT-Konto an (Plus oder Pro).")
+    : cli?.found ? `${name} ${cli.version} gefunden. Falls nötig, melde dich einmal im Terminal mit „${command}“ an.`
+    : `${name} wurde nicht gefunden. Installiere es und melde dich im Terminal mit „${command}“ an.`;
+}
+async function refreshHelper() {
+  helper = { pending: true };
+  showHelper();
+  try { helper = await helperRequest({ type: "status" }); }
+  catch (error) { helper = { error: error.code || "failed" }; }
+  showHelper();
+}
+$("aiHelperGuide").href = HELPER_GUIDE;
+$("aiHelperConnect").addEventListener("click", async () => {
+  if (await requestHelperPermission().catch(() => false)) await refreshHelper();
+});
+$("aiHelperCheck").addEventListener("click", refreshHelper);
+$("aiChatGPTSignIn").addEventListener("click", async () => {
+  aiStatus("Melde dich im geöffneten Browser-Tab bei ChatGPT an.");
+  try { await helperRequest({ type: "chatgpt.signIn" }); aiStatus(); }
+  catch (error) { aiStatus(error.code === "signin_cancelled" ? "Die Anmeldung wurde abgebrochen."
+    : error.code === "not_eligible" ? "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen." : "Die Anmeldung bei ChatGPT hat nicht geklappt.", true); }
+  await refreshHelper();
+});
+$("aiChatGPTSignOut").addEventListener("click", async () => {
+  try { await helperRequest({ type: "chatgpt.signOut" }); aiStatus("Bei ChatGPT abgemeldet."); }
+  catch { aiStatus("Die Abmeldung hat nicht geklappt.", true); }
+  await refreshHelper();
+});
 function showAIProvider(id = aiDraft.provider) {
-  const provider = AI_PROVIDERS[id], local = id === "ollama";
+  const provider = AI_PROVIDERS[id], local = id === "ollama", viaHelper = usesHelper(id);
   aiDraft = { ...aiDraft, provider: id };
   $("aiProvider").value = id;
   $("aiModel").placeholder = provider.model;
   $("aiModel").value = aiDraft.models[id] || "";
   $("aiKey").value = aiDraft.keys[id] || "";
   $("aiBaseUrl").value = aiDraft.baseUrl;
-  $("aiKeyField").hidden = local;
+  $("aiKeyField").hidden = local || viaHelper;
   $("aiBaseUrlField").hidden = !local;
   $("aiKeyHint").querySelector("a").href = provider.keyUrl || "";
-  $("aiRemoveKey").hidden = local || !$("aiKey").value;
+  $("aiRemoveKey").hidden = local || viaHelper || !$("aiKey").value;
+  if (viaHelper && !helper) void refreshHelper();
+  else showHelper();
   for (const input of [$("aiModel"), $("aiBaseUrl")]) input.setCustomValidity("");
 }
 function validateAI() {

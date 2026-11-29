@@ -6,7 +6,7 @@ async function assistant(page, locale = "en") {
   await page.route("**/assistant-fixture/**", async route => {
     const name = new URL(route.request().url()).pathname.split("/").pop();
     if (name === "index.html") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"></head><body><button id="open">Open</button><script type="module">import {openAssistant} from "./assist-panel.js"; document.querySelector("#open").onclick=()=>openAssistant();</script></body></html>` });
-    if (!["assist-panel.js", "ai-providers.js", "ai-settings.js", "assist-panel.css"].includes(name)) return route.abort();
+    if (!["assist-panel.js", "ai-providers.js", "ai-settings.js", "ai-helper.js", "assist-panel.css"].includes(name)) return route.abort();
     await route.fulfill({ contentType: name.endsWith(".css") ? "text/css" : "text/javascript", body: await readFile(new URL(name, extension)) });
   });
   await page.goto("/assistant-fixture/index.html");

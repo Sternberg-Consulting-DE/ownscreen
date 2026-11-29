@@ -118,3 +118,20 @@ test("browser adapters validate locally and keep provider errors and key text ou
   await assert.rejects(runBrowserAI(config, source, {}, async () => response({ choices: [{ finish_reason: "length", message: { content: JSON.stringify(result) } }] })),
     /could not complete/i);
 });
+
+test("plans through the OwnScreen helper send the same prompt to the helper and never ask for an API key", async () => {
+  const messages = [];
+  const helper = async message => { messages.push(message); return { ok: true, text: JSON.stringify(result) }; };
+  const neverFetch = () => { assert.fail("a helper plan must not call a provider API from the browser"); };
+  for (const [provider, route] of [["chatgpt", "chatgpt"], ["claude-code", "claude"], ["gemini-cli", "gemini"]]) {
+    assert.equal(aiHostPermission({ provider }), null);
+    const analysis = await runBrowserAI({ provider }, { kind: "text", text: "Hello" }, { language: "en", helper }, neverFetch);
+    assert.equal(analysis.summary, result.summary);
+    assert.equal(messages.at(-1).type, "run");
+    assert.equal(messages.at(-1).route, route);
+    assert.match(messages.at(-1).system, /untrusted DATA/);
+    assert.match(messages.at(-1).text, /Hello/);
+  }
+  await assert.rejects(runBrowserAI({ provider: "chatgpt" }, source, { language: "en", helper: async () => { throw Object.assign(new Error("limit"), { code: "usage_limit" }); } }),
+    error => error.code === "usage_limit");
+});

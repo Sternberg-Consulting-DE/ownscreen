@@ -11,13 +11,30 @@ async function openOptions(page, settings = {}) {
   });
   await page.addInitScript(initial => {
     if (!localStorage.getItem("settings")) localStorage.setItem("settings", JSON.stringify(initial));
-    window.chrome = { storage: { local: {
+    // A fake OwnScreen helper: window.helperInstalled and window.helperReplies steer it.
+    window.helperMessages = [];
+    window.nativePermission = false;
+    window.chrome = { runtime: { id: "test-extension", sendMessage: async () => ({ ok: false }),
+      sendNativeMessage: async (host, message) => {
+        window.helperMessages.push({ host, message });
+        if (!window.helperInstalled) throw new Error("Specified native messaging host not found.");
+        return window.helperReplies[message.type] || { ok: false, code: "failed" };
+      } },
+    permissions: {
+      contains: async () => window.nativePermission,
+      request: async ({ permissions = [] }) => { if (!navigator.userActivation.isActive) throw new Error("no gesture"); if (permissions.includes("nativeMessaging")) window.nativePermission = true; return true; },
+    },
+    storage: { local: {
       get: async key => {
         const all = JSON.parse(localStorage.getItem("settings"));
         return typeof key === "string" ? { [key]: all[key] } : all;
       },
       set: async update => localStorage.setItem("settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("settings")), ...update })),
     } } };
+    window.helperReplies = {
+      status: { ok: true, version: "1.0.0", chatgpt: { signedIn: false }, claude: { found: true, version: "2.1.323" }, gemini: { found: false } },
+      "chatgpt.signIn": { ok: true, signedIn: true },
+    };
   }, { captureSettings: { saveDestination: "local" }, ...settings });
   await page.goto("/ai-setup-options/options.html");
   await expect(page.locator("#saveButton")).toBeEnabled();
@@ -28,7 +45,7 @@ test("the settings page sets up the AI provider, model and key, with an API key"
   await openOptions(page);
   const section = page.locator("section[aria-labelledby='aiHeading']");
   await expect(section.getByRole("heading", { name: "KI-Assistent" })).toBeVisible();
-  await expect(page.locator("#aiProvider option")).toHaveText(["OpenAI (ChatGPT)", "Anthropic (Claude)", "Google Gemini", "Ollama", "OpenRouter"]);
+  await expect(page.locator("#aiProvider option")).toHaveText(["ChatGPT plan", "Claude plan (Claude Code)", "Gemini (Gemini CLI)", "OpenAI API", "Anthropic API", "Gemini API", "Ollama", "OpenRouter"]);
 
   await page.locator("#aiProvider").selectOption("gemini");
   await expect(page.locator("#aiModel")).toHaveAttribute("placeholder", "gemini-2.5-flash");
@@ -83,8 +100,71 @@ test("every text of the AI setup is translated into all interface languages", as
     const section = document.querySelector("section[aria-labelledby='aiHeading']");
     const texts = [...section.querySelectorAll("h2, p, span:not(.i), small, a, button")]
       .filter(node => !node.children.length || node.matches("small")).map(node => node.firstChild?.textContent?.trim()).filter(Boolean);
-    texts.push("Schlüssel entfernt.", "Der Schlüssel konnte nicht entfernt werden.");
-    return texts.filter(text => ["en", "fr", "es"].some(language => translateText(text, language) === text));
+    texts.push("Schlüssel entfernt.", "Der Schlüssel konnte nicht entfernt werden.", "Helfer wird geprüft…",
+      "Claude Code 2.1.0 gefunden. Falls nötig, melde dich einmal im Terminal mit „claude“ an.",
+      "Gemini CLI wurde nicht gefunden. Installiere es und melde dich im Terminal mit „gemini“ an.");
+    const brands = ["Node.js", "GitHub"];
+    return texts.filter(text => !brands.includes(text)).filter(text => ["en", "fr", "es"].some(language => translateText(text, language) === text));
   });
   expect(untranslated).toEqual([]);
+});
+
+test("plans run through the OwnScreen helper: allow it, install it, then sign in with ChatGPT or use Claude Code", async ({ page }) => {
+  await openOptions(page);
+  const state = page.locator("#aiHelperState");
+  await expect(page.locator("#aiProvider")).toHaveValue("chatgpt");
+  await expect(page.locator("#aiKey")).toBeHidden();
+  await expect(state).toHaveText("Erlaube OwnScreen, den Helfer auf diesem Computer zu verwenden.");
+
+  await page.locator("#aiHelperConnect").click();
+  await expect(state).toHaveText("Der OwnScreen-Helfer ist auf diesem Computer noch nicht installiert.");
+  await expect(page.locator("#aiHelperInstall")).toHaveAttribute("open", "");
+  await expect(page.locator("#aiHelperInstall")).toContainText("node install.mjs");
+
+  await page.evaluate(() => { window.helperInstalled = true; });
+  await page.locator("#aiHelperCheck").click();
+  await expect(state).toHaveText("Melde dich mit deinem ChatGPT-Konto an (Plus oder Pro).");
+  const signIn = page.locator("#aiChatGPTSignIn");
+  await expect(signIn).toHaveAttribute("data-oai-siwc-button", "");
+  await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: ["gpt-6.2-sol", "gpt-6.1-sol"] }; });
+  await signIn.click();
+  await expect(state).toHaveText("Mit deinem ChatGPT-Abo angemeldet.");
+  await expect(page.locator("#aiPlanUsage a")).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
+  await expect(page.locator("#aiModelList option")).toHaveCount(2);
+  expect(await page.evaluate(() => window.helperMessages.map(item => item.message.type))).toContain("chatgpt.signIn");
+  expect(await page.evaluate(() => window.helperMessages[0].host)).toBe("com.sternberg_consulting.ownscreen");
+
+  await page.locator("#aiProvider").selectOption("claude-code");
+  await expect(state).toHaveText("Claude Code 2.1.323 gefunden. Falls nötig, melde dich einmal im Terminal mit „claude“ an.");
+  await expect(page.locator("#aiChatGPTSignIn")).toBeHidden();
+  await page.locator("#aiProvider").selectOption("gemini-cli");
+  await expect(state).toHaveText("Gemini CLI wurde nicht gefunden. Installiere es und melde dich im Terminal mit „gemini“ an.");
+  await page.locator("#aiProvider").selectOption("openai");
+  await expect(page.locator("#aiHelperPanel")).toBeHidden();
+  await expect(page.locator("#aiKey")).toBeVisible();
+});
+
+test("the assistant sends a plan request to the helper instead of a provider API", async ({ page }) => {
+  await page.route("https://**", route => route.abort());
+  await openOptions(page, { aiSettings: { provider: "claude-code", keys: {}, models: {} } });
+  await page.evaluate(() => {
+    window.helperInstalled = true;
+    window.nativePermission = true;
+    window.helperReplies.run = { ok: true, text: JSON.stringify({ summary: "Answer from Claude Code" }) };
+  });
+  await page.locator("#assistantButton").click();
+  const dialog = page.locator("dialog.cd-assistant");
+  await expect(dialog.locator("[name='provider']")).toHaveValue("claude-code");
+  await expect(dialog.locator("[name='key']")).toBeHidden();
+  await expect(dialog.locator("[data-disclosure]")).toContainText("OwnScreen-Helfer");
+  await dialog.locator("[name='source']").fill("Kurzer Text.");
+  await dialog.getByRole("button", { name: "Ausführen" }).click();
+  await expect(dialog.locator("[data-result] textarea")).toHaveValue(/Answer from Claude Code/);
+  const run = await page.evaluate(() => window.helperMessages.find(item => item.message.type === "run").message);
+  expect(run.route).toBe("claude");
+  expect(run.text).toContain("Kurzer Text.");
+
+  await page.evaluate(() => { window.helperReplies.run = { ok: false, code: "signin_required", message: "Sign in first." }; });
+  await dialog.getByRole("button", { name: "Ausführen" }).click();
+  await expect(dialog.locator("[data-status]")).toContainText("Melde dich zuerst an");
 });

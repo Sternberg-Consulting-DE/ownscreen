@@ -21,7 +21,7 @@ export function normalizeAISettings(value) {
     const requested = input.models?.[id];
     const model = typeof requested === "string" && requested.trim() ? aiModel(id, requested) : null;
     if (model && model !== AI_PROVIDERS[id].model) models[id] = model;
-    const key = id !== "ollama" && typeof input.keys?.[id] === "string" ? input.keys[id].trim().slice(0, keyLimit) : "";
+    const key = id !== "ollama" && !AI_PROVIDERS[id].helper && typeof input.keys?.[id] === "string" ? input.keys[id].trim().slice(0, keyLimit) : "";
     if (key) keys[id] = key;
   }
   return { provider, models, keys, baseUrl: input.baseUrl ? ollamaAddress(input.baseUrl) : AI_PROVIDERS.ollama.url };

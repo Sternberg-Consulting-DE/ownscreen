@@ -78,9 +78,29 @@
         <div class="section-heading"><h2 id="aiHeading"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</h2><p>Dein eigener Anbieter und API-Schlüssel</p></div>
         <div class="fields">
           <label class="field"><span>Anbieter</span><select id="aiProvider"></select></label>
-          <label class="field"><span>Modell</span><input id="aiModel" type="text" maxlength="160" autocomplete="off" spellcheck="false"><small>Leer lassen für das Standardmodell.</small></label>
+          <label class="field"><span>Modell</span><input id="aiModel" type="text" maxlength="160" autocomplete="off" spellcheck="false" list="aiModelList"><datalist id="aiModelList"></datalist><small>Leer lassen für das Standardmodell.</small></label>
           <label class="field wide" id="aiKeyField"><span>API-Schlüssel</span><input id="aiKey" type="password" maxlength="1024" autocomplete="off" spellcheck="false"><small id="aiKeyHint"><a target="_blank" rel="noopener">Schlüssel beim Anbieter erstellen</a></small></label>
           <label class="field wide" id="aiBaseUrlField" hidden><span>Ollama-Adresse</span><input id="aiBaseUrl" type="url" maxlength="100" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"><small>Ollama läuft auf diesem Computer und braucht keinen Schlüssel.</small></label>
+          <section id="aiHelperPanel" class="recording-folder wide" aria-labelledby="aiHelperHeading" hidden>
+            <h3 id="aiHelperHeading"><span class="i" data-icon="hard-drive" aria-hidden="true"></span>OwnScreen-Helfer</h3>
+            <p>Dein Abo läuft über ein kleines Programm auf diesem Computer. Es meldet sich bei ChatGPT an oder nutzt dein angemeldetes Claude Code bzw. Gemini CLI.</p>
+            <p id="aiHelperState" role="status" aria-live="polite"></p>
+            <div class="folder-actions">
+              <button id="aiHelperConnect" type="button" hidden>Helfer erlauben</button>
+              <button id="aiChatGPTSignIn" type="button" data-oai-siwc-button hidden>Mit ChatGPT anmelden</button>
+              <button id="aiChatGPTSignOut" type="button" hidden>Bei ChatGPT abmelden</button>
+              <button id="aiHelperCheck" type="button" hidden>Erneut prüfen</button>
+            </div>
+            <p id="aiPlanUsage" hidden>ChatGPT-Abo wird verwendet · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Nutzung verwalten</a></p>
+            <details id="aiHelperInstall" hidden><summary>OwnScreen-Helfer installieren</summary>
+              <ol>
+                <li>Installiere <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> 22 oder neuer.</li>
+                <li>Lade den Ordner „helper“ herunter: <a id="aiHelperGuide" target="_blank" rel="noopener">GitHub</a></li>
+                <li>Führe im Terminal in diesem Ordner aus: <code>node install.mjs</code></li>
+                <li>Klicke danach auf „Erneut prüfen“.</li>
+              </ol>
+            </details>
+          </section>
           <div class="folder-actions wide"><button id="aiRemoveKey" type="button" hidden>Schlüssel entfernen</button></div>
           <p class="wide ai-note">Der API-Schlüssel bleibt in diesem Chrome-Profil gespeichert und geht nur an den gewählten Anbieter.</p>
           <p id="aiStatus" class="wide" role="status" aria-live="polite"></p>

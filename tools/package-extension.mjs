@@ -78,7 +78,7 @@ const required = [
   "offscreen.html", "offscreen.js", "capture-core.js", "bridge.js",
   "app-config.js", "confirm-button.js", "recording-thumbnail.js", "cloud-storage.js",
   "cloud-share.js", "cloud-share.css",
-  "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
+  "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);
 for (const relative of required) {
