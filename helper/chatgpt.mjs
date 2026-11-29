@@ -42,7 +42,11 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
       for (;;) {
         try { await link(record, lock); break; }
         catch (error) {
-          if (error.code !== "EEXIST") throw error;
+          // A folder without hard links (some network drives): create the lock directly.
+          if (["EPERM", "ENOTSUP", "ENOSYS", "EXDEV"].includes(error.code)) {
+            try { await writeFile(lock, id, { flag: "wx", mode: 0o600 }); break; }
+            catch (fallback) { if (fallback.code !== "EEXIST") throw fallback; }
+          } else if (error.code !== "EEXIST") throw error;
           const seen = await owner();
           const abandoned = seen !== null && !processAlive(Number(seen.split(":")[0]));
           // Re-read right before removing, so a lock another waiter just took over stays.
@@ -51,7 +55,7 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
           else await new Promise(resolve => setTimeout(resolve, 50));
         }
       }
-    } finally { await rm(record, { force: true }); }
+    } finally { await rm(record, { force: true }).catch(() => {}); } // best effort: a leftover record is ignored
     try { return await task(); } finally { if (await owner() === id) await rm(lock, { force: true }); }
   }
   async function load() {
