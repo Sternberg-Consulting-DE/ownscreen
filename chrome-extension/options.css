@@ -6,6 +6,7 @@
 .recording-folder h3{margin:0 0 6px;font-size:13px}
 .recording-folder p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
 #recordingFolderName{margin:12px 0 8px;color:var(--text);font-weight:550;overflow-wrap:anywhere}
+.ai-note,#aiStatus{margin:0;color:var(--muted);font-size:12px;line-height:1.5}#aiStatus[data-error=true]{color:var(--error)}#aiHelperState:empty,#aiStatus:empty,.folder-actions:has(>[hidden]:only-child){display:none}
 .folder-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px}
 #recordingFolderStatus:not(:empty){margin-top:7px}
 #recordingFolderStatus[data-error=true]{color:var(--error)}
@@ -31,3 +32,6 @@ h2>.i{color:var(--accent)}h3>.i,nav .i{color:var(--muted)}
 [data-icon=camera]{--icon:url(icons/camera.svg)}[data-icon=folder]{--icon:url(icons/folder.svg)}[data-icon=hard-drive]{--icon:url(icons/hard-drive.svg)}[data-icon=users]{--icon:url(icons/users.svg)}[data-icon=cloud]{--icon:url(icons/cloud.svg)}[data-icon=video]{--icon:url(icons/video.svg)}[data-icon=palette]{--icon:url(icons/palette.svg)}[data-icon=file-down]{--icon:url(icons/file-down.svg)}[data-icon=keyboard]{--icon:url(icons/keyboard.svg)}[data-icon=library]{--icon:url(icons/library.svg)}[data-icon=sparkles]{--icon:url(icons/sparkles.svg)}[data-icon=bug]{--icon:url(icons/bug.svg)}[data-icon=message-square]{--icon:url(icons/message-square.svg)}
 
 .share-contacts-empty{margin:0;color:var(--muted);font-size:12px;line-height:1.6}.share-contact-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}.share-contact{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.share-contact input{width:100%;min-height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--text)}.share-contact input::placeholder{color:var(--muted);opacity:.8}.share-contact-email{font-size:12px;color:var(--muted);overflow-wrap:anywhere}@media(max-width:440px){.share-contact{grid-template-columns:minmax(0,1fr) auto}.share-contact-email{grid-column:1/-1;grid-row:2}}
+#aiHelperInstall summary{cursor:pointer;font-size:12px;font-weight:550}#aiHelperInstall ol{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:12px;line-height:1.7}#aiHelperInstall code{font-size:11px}#aiHelperPanel>p,#aiPlanUsage{margin:0 0 10px}
+.helper-command{display:flex;gap:8px;align-items:center;margin:4px 0 6px;flex-wrap:wrap}.helper-command code{flex:1 1 240px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere;user-select:all}
+#aiHelperInstall>p{margin:6px 0 0;font-size:12px}#aiHelperPromptRow{align-items:center;margin-top:10px}#aiHelperPromptRow small{color:var(--muted);font-size:12px;flex:1 1 220px}

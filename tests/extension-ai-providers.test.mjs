@@ -30,6 +30,17 @@ const cases = [
     reply: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(result) }] },
   },
   {
+    provider: "gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    verify: (headers, body) => {
+      assert.equal(headers.get("authorization"), "Bearer example-key");
+      assert.equal(body.max_tokens, 5000);
+      assert.equal(body.max_completion_tokens, undefined);
+      assert.deepEqual(body.response_format, { type: "json_object" });
+      assert.equal(body.messages[1].content[1].image_url.url, "data:image/png;base64,iVBORw0KGgo=");
+    },
+    reply: { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(result) } }] },
+  },
+  {
     provider: "openrouter", endpoint: "https://openrouter.ai/api/v1/chat/completions",
     verify: (headers, body) => {
       assert.equal(headers.get("authorization"), "Bearer example-key");
@@ -106,4 +117,29 @@ test("browser adapters validate locally and keep provider errors and key text ou
     error => /API key/.test(error.message) && !/provider printed|example-key/.test(error.message));
   await assert.rejects(runBrowserAI(config, source, {}, async () => response({ choices: [{ finish_reason: "length", message: { content: JSON.stringify(result) } }] })),
     /could not complete/i);
+});
+
+test("plans through the OwnScreen helper send the same prompt to the helper and never ask for an API key", async () => {
+  const messages = [];
+  const helper = async message => { messages.push(message); return { ok: true, text: JSON.stringify(result) }; };
+  const neverFetch = () => { assert.fail("a helper plan must not call a provider API from the browser"); };
+  for (const [provider, route] of [["chatgpt", "chatgpt"], ["claude-code", "claude"]]) {
+    assert.equal(aiHostPermission({ provider }), null);
+    const analysis = await runBrowserAI({ provider }, { kind: "text", text: "Hello" }, { language: "en", helper }, neverFetch);
+    assert.equal(analysis.summary, result.summary);
+    assert.equal(messages.at(-1).type, "run");
+    assert.equal(messages.at(-1).route, route);
+    assert.match(messages.at(-1).system, /untrusted DATA/);
+    assert.match(messages.at(-1).text, /Hello/);
+  }
+  await assert.rejects(runBrowserAI({ provider: "chatgpt" }, source, { language: "en", helper: async () => { throw Object.assign(new Error("limit"), { code: "usage_limit" }); } }),
+    error => error.code === "usage_limit");
+});
+
+test("outside the extension, the assistant offers only providers a web page can reach", async () => {
+  const { AI_PROVIDERS, availableProviders } = await import("../chrome-extension/ai-providers.js");
+  assert.deepEqual(availableProviders(true), Object.keys(AI_PROVIDERS));
+  const web = availableProviders(false);
+  assert.equal(web[0], "openai");
+  assert.ok(!web.some(id => AI_PROVIDERS[id].helper));
 });

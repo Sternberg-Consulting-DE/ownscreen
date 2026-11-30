@@ -32,6 +32,9 @@
     "identity",
     "alarms"
   ],
+  "optional_permissions": [
+    "nativeMessaging"
+  ],
   "host_permissions": [
     "https://*/*",
     "http://*/*"
