@@ -62,7 +62,7 @@ const recordingFormats = supportedRecordingFormats();
 const formatLabel = format => format === "webm" ? "WebM" : format.toUpperCase();
 let echoCancellation = true;
 const ECHO_HINT = "Mit Lautsprechern nimmt das Mikrofon den Ton ein zweites Mal auf (Echo). Nutze Kopfhörer.";
-const ECHO_HINT_WITH_REMOVAL = "Am besten mit Kopfhörern aufnehmen. OwnScreen entfernt Echo so gut wie möglich, mit Lautsprechern kann trotzdem etwas Echo bleiben.";
+const ECHO_HINT_WITH_REMOVAL = "Am besten mit Kopfhörern aufnehmen. OwnScreen entfernt Echo so gut wie möglich, mit Lautsprechern bleibt trotzdem etwas Echo, besonders wenn Computerton und deine Stimme gleichzeitig zu hören sind.";
 let localSettings = { source: "screen", name: "", microphone: true, systemAudio: true, camera: false, controlBar: true, cameraPosition: "bottom-right", resolution: 1080, frameRate: 30, bitrate: 4000000, countdown: 3, screenshotMode: "visible", format: "auto", saveDestination: "cloud", cameraDeviceId: "", microphoneReminder: true, sourceAudioWarning: true, tabRegionAudio: true, autoStopSeconds: 0, screenshotDelaySeconds: 3, regionCapture: false };
 const automaticFormat = new Option(formatLabel(recordingFormats[0] || "auto"), "auto");
 automaticFormat.hidden = true;
@@ -108,7 +108,7 @@ function renderLastRecording() {
 function updateStopHint(source) {
   const hint = $("actionHint");
   hint.hidden = source !== "screen" || current.captureSetup === true;
-  hint.textContent = "Warte auf REC. „Freigabe beenden“ in Chrome speichert automatisch."
+  hint.textContent = "Warte auf REC."
     + (stopShortcut ? ` Du kannst auch mit ${stopShortcut} beenden.` : " Über REC öffnest du das Menü zum Beenden.");
 }
 let regionPreview, regionDrag;
