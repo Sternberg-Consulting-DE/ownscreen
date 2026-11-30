@@ -2,7 +2,6 @@ import { defaultPreferences, normalizePreferences, safeDownloadDirectory, update
 import { clearRecordingFolder, getRecordingFolder, pickRecordingFolder } from "./recording-folder.js";
 import { ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, normalizeRecordingRetention, screenshotSaveDestination, hideMissingFeatures } from "./capture-core.js";
 import { initializeTheme, setTheme } from "./theme.js";
-import { APP_ORIGIN } from "./app-config.js";
 import { openAssistant } from "./assist-panel.js";
 import { enableLanguagePicker } from "./i18n.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
@@ -13,7 +12,6 @@ import { CONTACTS_KEY, deleteContact, loadContacts, renameContact } from "./shar
 
 const $ = id => document.getElementById(id);
 const form = $("preferencesForm");
-$("libraryButton").hidden = !APP_ORIGIN;
 wireFeedbackLinks();
 hideMissingFeatures();
 $("assistantButton").onclick = () => openAssistant();

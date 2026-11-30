@@ -1826,7 +1826,7 @@ async function handle(message, sender) {
     }
     case "OPEN_SHORTCUTS": return { tab: await normalTab("chrome://extensions/shortcuts") };
     case "OPEN_LIBRARY": {
-      if (!APP_ORIGIN) throw new Error("Es wurde kein Online-Recorder eingebunden.");
+      if (!APP_ORIGIN) return { tab: await normalTab(chrome.runtime.getURL("library.html")) };
       const tab = await normalTab("about:blank");
       await chrome.tabs.update(tab.id, { url: `${APP_ORIGIN}/?view=recordings` });
       return { tabId: tab.id };

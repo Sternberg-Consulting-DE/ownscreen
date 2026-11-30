@@ -1,14 +1,13 @@
 import { CLOUD_DESTINATIONS, ExtensionStore } from './capture-core.js';
 import { createLocalOCR } from './editor-ocr.js';
 import { initVideoEditor } from './video-editor.js';
-import { initializeTheme, setTheme } from './theme.js';
+import { wireAppBar } from './app-bar.js';
 import { APP_ORIGIN } from './app-config.js';
 import { openAssistant } from './assist-panel.js';
 import './i18n.js';
 import { confirmingClick } from './confirm-button.js';
 import { configuredCloudProviders, createCloudShare } from './cloud-share.js';
 import { askForStarAfterRecording } from './star-prompt.js';
-import { wireFeedbackLinks } from './feedback.js';
 
 const $ = id => document.getElementById(id);
 $('openRecorderButton').hidden = !APP_ORIGIN;
@@ -72,16 +71,6 @@ function showVideoPlace({ savedTo = '' } = {}) {
   setInfo(recording.width && recording.height ? `${recording.width} × ${recording.height}` : '', 'Video', ...places(recording));
   status(savedTo ? `Video in ${placeNames[savedTo] || savedTo} gespeichert.` : '');
 }
-// Theme changes affect the editor interface only. Image/video pixels stay untouched.
-const showTheme = value => { for (const radio of $('editorTheme').querySelectorAll('input')) radio.checked = radio.value === value; };
-initializeTheme({ onChange: ({ preference }) => showTheme(preference) }).catch(() => {});
-$('editorTheme').onchange = async event => {
-  try { await setTheme(event.target.value); }
-  catch {
-    showTheme(document.documentElement.dataset.themePreference || 'system');
-    status('Die Darstellung konnte nicht gespeichert werden. Versuche es erneut.', true);
-  }
-};
 function imageName() { return $('recordingName').value.trim().slice(0, 120) || recording?.name || 'Screenshot'; }
 function filename(extension, suffix = '') { return `${imageName().replace(/[^\p{L}\p{N}._ -]/gu, '-').slice(0, 90)}${suffix}.${extension}`; }
 function checkDimensions(width, height) {
@@ -368,11 +357,7 @@ $('copyTextButton').onclick = async () => { try { await navigator.clipboard.writ
 $('downloadTextButton').onclick = async () => { try { await downloadBlob(new Blob([$ ('ocrText').value], { type: 'text/plain;charset=utf-8' }), filename('txt')); $('ocrStatus').textContent = 'Text-Download gestartet.'; } catch (error) { $('ocrStatus').textContent = error.message; } };
 $('openControlsButton').onclick = () => api('SHOW_CONTROLS').catch(error => status(error.message, true));
 // The app bar opens the extension's pages; the "…" menu holds the less used ones.
-wireFeedbackLinks();
-$('navLibraryButton').hidden = !APP_ORIGIN;
-$('navLibraryButton').onclick = () => api('OPEN_LIBRARY').catch(error => status(error.message, true));
-$('navSettingsButton').onclick = () => api('OPEN_OPTIONS').catch(error => status(error.message, true));
-$('newRecordingButton').onclick = $('openControlsButton').onclick;
+wireAppBar({ api, status });
 $('moreImageButton').onclick = () => api('OPEN_IMAGE_WORKSPACE').catch(error => status(error.message, true));
 $('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => status(error.message, true));
 // Firefox has no shortcuts page an extension may open.
@@ -396,6 +381,15 @@ document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !$('moreMenu').open) return;
   event.preventDefault(); event.stopImmediatePropagation();
   $('moreMenu').open = false; $('moreMenu').querySelector('summary').focus();
+}, true);
+// The arrow keys jump the video 5 seconds, also while the player has focus (instead of Chrome's own step).
+document.addEventListener('keydown', event => {
+  const video = $('recordedVideo'), step = { ArrowRight: 5, ArrowLeft: -5 }[event.key];
+  if (!step || $('videoResult').hidden || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+  video.currentTime = Math.min(end, Math.max(0, video.currentTime + step));
 }, true);
 document.addEventListener('keydown', event => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
