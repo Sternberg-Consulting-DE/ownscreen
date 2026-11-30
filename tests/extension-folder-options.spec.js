@@ -285,8 +285,8 @@ test("every header link has an icon, bugs get their own link and the developer a
     });
     expect(loaded, name).toBe(true);
   }
-  // Without a companion server the library button stays hidden despite its icon.
-  await expect(page.locator("#libraryButton")).toBeHidden();
+  // Without a companion server the library button opens the extension's own page.
+  await expect(nav.getByRole("button", { name: "Meine Aufnahmen", exact: true })).toBeVisible();
   const bug = new URL(await nav.getByRole("link", { name: "Fehler melden" }).getAttribute("href"));
   expect(bug.searchParams.get("kind")).toBe("Something doesn't work (bug)");
   const feedback = new URL(await nav.getByRole("link", { name: "Feedback", exact: true }).getAttribute("href"));

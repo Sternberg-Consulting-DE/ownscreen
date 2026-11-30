@@ -29,6 +29,7 @@ export function chooseCloudFolder({ provider, name, api, doc = document }) {
     </div>
     <button type="button" class="cloud-folder-suggest primary" data-action="suggest" hidden></button>
     <button type="button" class="cloud-folder-google" data-action="google" hidden>Anderen Ordner in Google Drive wählen…</button>
+    <p class="cloud-folder-hint cloud-folder-google-how" hidden>Google lässt in seinem Fenster nur einen vorhandenen Ordner auswählen, keinen neuen anlegen. Wähle dort den Ordner, in dem der neue liegen soll. Im nächsten Schritt legst du ihn hier an.</p>
     <div class="cloud-folder-new cloud-folder-browser"><label><span>Neuer Ordner hier</span><input type="text" autocomplete="off" spellcheck="false" maxlength="200"></label><button type="button" data-action="create">Anlegen</button></div>
     <p class="cloud-folder-message" role="status" aria-live="polite"></p>
     <div class="cloud-folder-actions"><button type="submit" value="cancel">Abbrechen</button><button type="button" class="primary" data-action="choose">Diesen Ordner verwenden</button></div>
@@ -138,7 +139,10 @@ export function chooseCloudFolder({ provider, name, api, doc = document }) {
       // The pick is already saved, so there is nothing left to cancel.
       $("[value=cancel]").textContent = "Schließen";
     });
-    run(async () => { $('[data-action="google"]').hidden = !(await api("CLOUD_STATUS")).providers[provider]?.folderPicker; });
+    run(async () => {
+      const picker = Boolean((await api("CLOUD_STATUS")).providers[provider]?.folderPicker);
+      $('[data-action="google"]').hidden = $(".cloud-folder-google-how").hidden = !picker;
+    });
   }
   return choice;
 }

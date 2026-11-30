@@ -521,10 +521,12 @@ test('the header has the app bar with the extension pages and a title row with d
   await expect(page.getByRole('link', { name: 'Fehler melden' })).toHaveCount(0);
 });
 
-test('without its own server the app bar leaves out My recordings', async ({ page }) => {
+test('without its own server the app bar still offers My recordings', async ({ page }) => {
   await editor(page, { video: true });
-  await expect(page.locator('#navLibraryButton')).toBeHidden();
-  await expect(page.locator('.app-bar').getByRole('button', { name: 'Einstellungen' })).toBeVisible();
+  const bar = page.locator('.app-bar');
+  await expect(bar.getByRole('button', { name: 'Einstellungen' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Meine Aufnahmen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_LIBRARY'))).toBe(true);
 });
 
 test('a screenshot keeps its actions in the header', async ({ page }) => {
@@ -648,4 +650,24 @@ test('saving to Google Drive a video already in OneDrive confirms Google Drive',
   await editor(page, { video: true, recording: { cloud: { onedrive: { itemId: 'item1', webUrl: 'https://onedrive.example/item1' } } } });
   await page.getByRole('button', { name: 'In Google Drive speichern' }).click();
   await expect(page.locator('#editorStatus')).toHaveText('Video in Google Drive gespeichert.');
+});
+
+test('the arrow keys jump the video 5 seconds forward and back, but not while typing', async ({ page }) => {
+  await editor(page, { video: true });
+  // A stand-in clock on the player: the fixture video is shorter than one jump.
+  await page.locator('#recordedVideo').evaluate(video => {
+    let time = 20;
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => 49 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => time, set: value => { time = value; } });
+  });
+  const time = () => page.locator('#recordedVideo').evaluate(video => video.currentTime);
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ArrowRight'); expect(await time()).toBe(25);
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); expect(await time()).toBe(15);
+  await page.locator('#recordedVideo').focus();
+  await page.keyboard.press('ArrowRight'); expect(await time()).toBe(20);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+  expect(await time()).toBe(49);
+  await page.getByRole('button', { name: 'Namen ändern' }).click();
+  await page.keyboard.press('ArrowLeft'); expect(await time()).toBe(49);
 });

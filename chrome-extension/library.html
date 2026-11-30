@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OwnScreen · Meine Aufnahmen</title>
+  <link rel="icon" type="image/png" href="icons/recorder-32.png"><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="cloud-share.css"><link rel="stylesheet" href="library.css">
+  <script type="module" src="library.js"></script>
+</head>
+<body>
+  <main class="editor-shell library-shell">
+    <header class="topbar">
+      <div class="app-bar">
+        <div class="brand-block">
+          <div class="app-mark" aria-hidden="true"><img src="icons/recorder-32.png" alt="" width="30" height="30"></div>
+          <strong class="brand-name">OwnScreen</strong>
+        </div>
+        <nav class="app-nav" aria-label="OwnScreen">
+          <button id="navLibraryButton" class="nav-button" type="button" aria-current="page"><span class="ico ico-library" aria-hidden="true"></span>Meine Aufnahmen</button>
+          <a class="nav-button" data-feedback href="#" title="Idee vorschlagen oder Rückmeldung geben"><span class="ico ico-feedback" aria-hidden="true"></span>Feedback</a>
+          <button id="navSettingsButton" class="nav-button" type="button"><span class="ico ico-settings" aria-hidden="true"></span>Einstellungen</button>
+          <div id="appTheme" class="theme-switch" role="radiogroup" aria-label="Darstellung">
+            <label title="Wie Chrome"><input type="radio" name="appTheme" value="system" aria-label="Wie Chrome"><span class="ico ico-monitor" aria-hidden="true"></span></label>
+            <label title="Hell"><input type="radio" name="appTheme" value="light" aria-label="Hell"><span class="ico ico-sun" aria-hidden="true"></span></label>
+            <label title="Dunkel"><input type="radio" name="appTheme" value="dark" aria-label="Dunkel"><span class="ico ico-moon" aria-hidden="true"></span></label>
+          </div>
+          <button id="newRecordingButton" class="button primary" type="button"><span class="ico ico-record" aria-hidden="true"></span>Neue Aufnahme</button>
+        </nav>
+      </div>
+    </header>
+    <section class="library-page" aria-labelledby="libraryTitle">
+      <div class="library-head">
+        <h1 id="libraryTitle">Meine Aufnahmen</h1>
+        <div id="libraryToolbar" class="library-toolbar" hidden>
+          <div class="seg library-filter" role="group" aria-label="Aufnahmen filtern">
+            <button type="button" data-filter="all" aria-pressed="true">Alle <span id="libraryCount" class="count"></span></button>
+            <button type="button" data-filter="video" aria-pressed="false">Videos</button>
+            <button type="button" data-filter="image" aria-pressed="false">Screenshots</button>
+          </div>
+          <span id="libraryStorage" class="library-storage" title="Belegter Speicher im Browser" hidden><span id="libraryStorageText"></span><span class="meter" aria-hidden="true"><span id="libraryStorageBar"></span></span></span>
+        </div>
+      </div>
+      <p id="libraryMessage" class="status" role="status" aria-live="polite" hidden></p>
+      <div id="recordingsList" class="recordings-list"></div>
+      <p id="libraryEmpty" class="empty" hidden>Noch keine Aufnahmen in diesem Chrome-Profil.</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -118,6 +118,7 @@ test("a connected OneDrive without a folder says so and offers to choose one", a
 
 const SUGGEST_GOOGLE = "Ordner „OwnScreen“ in „Meine Ablage“ anlegen und verwenden";
 const PICK_GOOGLE = "Anderen Ordner in Google Drive wählen…";
+const GOOGLE_HOW = "Google lässt in seinem Fenster nur einen vorhandenen Ordner auswählen, keinen neuen anlegen. Wähle dort den Ordner, in dem der neue liegen soll. Im nächsten Schritt legst du ihn hier an.";
 
 test("connecting Google Drive offers the OwnScreen folder in My Drive or any folder through Google's picker", async ({ page }) => {
   await openOptions(page);
@@ -126,6 +127,8 @@ test("connecting Google Drive offers the OwnScreen folder in My Drive or any fol
   await expect(dialog.getByRole("button", { name: SUGGEST_GOOGLE })).toBeVisible();
   await expect(dialog.locator(".cloud-folder-list")).toBeHidden();
   await expect(dialog.getByLabel("Neuer Ordner hier")).toBeHidden();
+  // Google's picker cannot create folders; the dialog explains the two steps.
+  await expect(dialog.getByText(GOOGLE_HOW)).toBeVisible();
   await page.evaluate(() => { window.cancelGooglePicker = true; });
   await dialog.getByRole("button", { name: PICK_GOOGLE }).click();
   await expect(dialog).toBeVisible();
@@ -192,6 +195,7 @@ test("without the hosted picker page, Google Drive offers only the OwnScreen fol
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: SUGGEST_GOOGLE })).toBeVisible();
   await expect(dialog.getByRole("button", { name: PICK_GOOGLE })).toBeHidden();
+  await expect(dialog.getByText(GOOGLE_HOW)).toBeHidden();
 });
 
 test("the menu's Choose folder action opens the settings straight into the chooser", async ({ page }) => {

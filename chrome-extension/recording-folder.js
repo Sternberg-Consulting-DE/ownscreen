@@ -44,17 +44,17 @@ function recordingFilename(record, blob) {
   const safe = safeFilename({ name: record.name, mimeType });
   const extension = safe.slice(safe.lastIndexOf("."));
   const name = safe.slice(0, -extension.length).trim();
-  // Leave room for the timestamp, ID and collision suffix on filesystems with a 255-byte limit.
+  // Leave room for the date and collision suffix on filesystems with a 255-byte limit.
   let title = "";
   const encoder = new TextEncoder();
   for (const character of name) {
     if (encoder.encode(title + character).length > 110) break;
     title += character;
   }
-  const date = new Date(record.createdAt);
-  const stamp = Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19).replaceAll(":", "-") : "Aufnahme";
-  const id = String(record.id).replace(/[^\w-]/g, "_").slice(0, 64);
-  return { stem: `${stamp} ${title || "Aufnahme"} ${id}`, extension };
+  // Title and day only (dd-mm-yyyy); a second recording with the same name that day gets " (2)".
+  const date = new Date(record.createdAt), pad = value => String(value).padStart(2, "0");
+  const day = Number.isFinite(date.getTime()) ? ` ${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()}` : "";
+  return { stem: `${title || "Aufnahme"}${day}`, extension };
 }
 
 async function sameContents(file, blob) {

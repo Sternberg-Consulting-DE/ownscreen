@@ -71,8 +71,9 @@ test("records correct exported format, preserves user files and deduplicates con
       original: await (await original.getFile()).text(),
       saved: await (await (await directory.getFileHandle(alternate)).getFile()).text() };
   });
-  assert.match(info.name, /fixture-1/);
-  assert.match(info.name, /\.mp4$/);
+  // A short, readable name: the title and the day (dd-mm-yyyy), no time and no ID.
+  assert.match(info.name, /^Meeting.*Kunde 1[45]-11-2023\.mp4$/);
+  assert.doesNotMatch(info.name, /fixture-1|T\d\d-/);
   assert.doesNotMatch(info.name, /[\\/:]/);
   assert.equal(info.concurrent, info.name);
   assert.notEqual(info.alternate, info.name);
