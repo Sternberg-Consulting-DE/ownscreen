@@ -12,6 +12,12 @@ export const AI_PROVIDERS = Object.freeze({
   ollama: Object.freeze({ label: "Ollama", model: "gemma3:4b", url: "http://127.0.0.1:11434", path: "/api/chat" }),
   openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions", keyUrl: "https://openrouter.ai/keys" }),
 });
+export const FIREFOX_AI_DATA_PERMISSIONS = Object.freeze([
+  "authenticationInfo",
+  "personalCommunications",
+  "personallyIdentifyingInfo",
+  "websiteContent",
+]);
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 const actions = new Set(["analyze", "ask", "translate"]);
 const maxSourceLength = 80000;
