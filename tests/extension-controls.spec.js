@@ -517,7 +517,7 @@ test("screen setup explains how to end Chrome sharing and shows the assigned sho
   await page.setViewportSize({ width: 320, height: 430 });
   await popup(page, { status: "idle", recordingId: null, commandShortcuts: [{ name: "stop-recording", shortcut: "⌘⇧8" }] });
   await page.locator('input[name="source"][value="screen"]').check();
-  await expect(page.locator("#actionHint")).toContainText("„Freigabe beenden“ in Chrome speichert automatisch");
+  await expect(page.locator("#actionHint")).toContainText("Warte auf REC.");
   await expect(page.locator("#actionHint")).toContainText("⌘⇧8");
   await page.locator('input[name="source"][value="tab"]').check();
   await expect(page.locator("#actionHint")).toBeHidden();
