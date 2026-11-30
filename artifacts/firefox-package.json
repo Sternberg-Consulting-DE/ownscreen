@@ -2,9 +2,9 @@
   "name": "OwnScreen",
   "version": "0.1.0",
   "minimumFirefoxVersion": "140.0",
-  "files": 150,
-  "bytes": 9017400,
-  "sha256": "d9e8f71afba60186475d3462ae0dd36f4fcf2f95827a3f6aeaeecf7ac9df435d",
+  "files": 161,
+  "bytes": 9062644,
+  "sha256": "a1949b51c754d5d5960d7baa320b293d9e4ef46d49be9914b402a627340e10a9",
   "cloudProviders": {
     "onedrive": false,
     "gdrive": false
