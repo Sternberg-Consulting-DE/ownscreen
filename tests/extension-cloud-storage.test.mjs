@@ -559,6 +559,25 @@ test("a Google Drive file in the trash counts as gone, and other failures are re
   await assert.rejects(cloud.itemExists("gdrive", "broken"), /Backend Error/);
 });
 
+test("deleting an online copy moves it to the trash or recycle bin, and a missing file counts as deleted", async () => {
+  const { chrome } = fakeChrome({ tokens: { onedrive: valid, gdrive: valid } });
+  const { calls, fetch } = recorder(url => /\/(items|files)\/gone/.test(url) ? json({}, 404)
+    : url.includes("/files/broken") ? json({ error: { message: "Backend Error" } }, 500)
+    : url.includes("graph.microsoft.com") ? new Response(null, { status: 204 }) : json({ id: "file1", trashed: true }));
+  const cloud = createCloudStorage({ chrome, fetch });
+  await cloud.trash("onedrive", "item1");
+  assert.equal(calls[0].method, "DELETE");
+  assert.match(calls[0].url, /^https:\/\/graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/item1$/);
+  await cloud.trash("gdrive", "file1");
+  assert.equal(calls[1].method, "PATCH");
+  assert.match(calls[1].url, /\/drive\/v3\/files\/file1\?/);
+  assert.equal(new URL(calls[1].url).searchParams.get("supportsAllDrives"), "true");
+  assert.deepEqual(JSON.parse(calls[1].body), { trashed: true });
+  await cloud.trash("onedrive", "gone");
+  await cloud.trash("gdrive", "gone");
+  await assert.rejects(cloud.trash("gdrive", "broken"), /Backend Error/);
+});
+
 // Sharing with people, link settings and what each account can do.
 const IN_A_WEEK = new Date(Date.now() + 7 * 86400000).toISOString();
 const oneDriveAccount = (driveType, mail) => url => {

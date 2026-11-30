@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Delete recording" also deletes the copy saved to OneDrive or Google Drive: it moves to the recycle bin or trash there, and shared links stop working. If the online copy cannot be deleted, the recording is kept and an error is shown. Automatic cleanup of old recordings still keeps online copies.
 - "Meine Aufnahmen" is now a page of its own in the extension: every video and screenshot kept in this browser as a card with preview, length and where it is saved, with filters, playback, download, sharing and delete. The editor and Settings always link to it.
 - Videos saved to the recording folder get short names: the title and the day, such as "Screen recording 30-11-2026.mp4".
 - The Google Drive folder dialog explains that Google's window only selects folders and that a new folder is created here in the next step.

@@ -1165,6 +1165,13 @@ async function rememberShare(id, provider, item, url, scope, { expiresAt, blockD
     expiresAt: expiresAt || null, blockDownload: blockDownload ?? Boolean(previous.blockDownload) } } });
 }
 // options: expiresAt and blockDownload, where the account supports them.
+// Deleting a recording also deletes its online copies, so shared links stop working.
+// An upload still running finishes first; if an online copy cannot be deleted, the recording is kept.
+async function trashCloudCopies(id) {
+  await Promise.allSettled(Object.keys(CLOUD_PROVIDERS).map(provider => cloudUploads.get(`${provider}:${id}`)).filter(Boolean));
+  const copies = Object.entries((await ExtensionStore.get(id))?.cloud || {}).filter(([, item]) => item?.itemId);
+  await Promise.all(copies.map(([provider, item]) => cloud().trash(provider, item.itemId)));
+}
 async function shareFromCloud(id, provider, scope, options = {}) {
   const { item } = await saveToCloud(id, provider);
   const url = await cloud().createLink(provider, item.itemId, scope, options);
@@ -1813,6 +1820,7 @@ async function handle(message, sender) {
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");
       if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [message.id] });
+      await trashCloudCopies(message.id);
       await ExtensionStore.remove(message.id); return {};
     case "OPEN_RECORDER": return handoff(message.id);
     case "OPEN_AI_ASSISTANT": return handoff(message.id, { ai: message.mode === "transcript" ? "transcript" : "1" });

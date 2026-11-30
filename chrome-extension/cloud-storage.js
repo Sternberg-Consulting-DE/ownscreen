@@ -32,6 +32,7 @@ const DRIVE = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 // Folders and files in shared drives answer "not found" without this flag.
 const ALL_DRIVES = "supportsAllDrives=true";
+const gone = error => [404, 410].includes(error?.status);
 const driveFiles = (path, query = "") => `${DRIVE}/files${path}?${query ? `${query}&` : ""}${ALL_DRIVES}`;
 
 export const CLOUD_PROVIDERS = {
@@ -775,7 +776,17 @@ export function createCloudStorage({ chrome = globalThis.chrome, fetch = globalT
       const id = encodeURIComponent(itemId);
       const url = provider === "onedrive" ? `${GRAPH}/me/drive/items/${id}?select=id` : driveFiles(`/${id}`, "fields=id,trashed");
       try { return !(await (await call(provider, url)).json()).trashed; }
-      catch (error) { if ([404, 410].includes(error.status)) return false; throw error; }
+      catch (error) { if (gone(error)) return false; throw error; }
+    },
+    // Moves an uploaded file to the trash (Google Drive) or recycle bin (OneDrive), so it can still be restored there.
+    // A file that is already gone counts as deleted; other failures throw.
+    async trash(provider, itemId) {
+      requireProvider(provider);
+      const id = encodeURIComponent(itemId);
+      const [url, options] = provider === "onedrive" ? [`${GRAPH}/me/drive/items/${id}`, { method: "DELETE" }]
+        : [driveFiles(`/${id}`, "fields=id"), { method: "PATCH", json: { trashed: true } }];
+      try { await call(provider, url, options, "Die Online-Kopie konnte nicht gelöscht werden."); }
+      catch (error) { if (!gone(error)) throw error; }
     },
   };
 }
