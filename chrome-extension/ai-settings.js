@@ -1,0 +1,43 @@
+import { AI_PROVIDERS, aiEndpoint, aiModel } from "./ai-providers.js";
+
+// The user's own AI setup from the settings page. It stays in this browser
+// profile's local extension storage and is never synced.
+export const AI_SETTINGS_KEY = "aiSettings";
+const defaultProvider = Object.keys(AI_PROVIDERS)[0];
+const keyLimit = 1024;
+
+function ollamaAddress(value) {
+  try {
+    aiEndpoint("ollama", value);
+    return new URL(value).href.replace(/\/+$/, "");
+  } catch { return AI_PROVIDERS.ollama.url; }
+}
+
+export function normalizeAISettings(value) {
+  const input = value && typeof value === "object" ? value : {};
+  const provider = Object.hasOwn(AI_PROVIDERS, input.provider) ? input.provider : defaultProvider;
+  const models = {}, keys = {};
+  for (const id of Object.keys(AI_PROVIDERS)) {
+    const requested = input.models?.[id];
+    const model = typeof requested === "string" && requested.trim() ? aiModel(id, requested) : null;
+    if (model && model !== AI_PROVIDERS[id].model) models[id] = model;
+    const key = id !== "ollama" && !AI_PROVIDERS[id].helper && typeof input.keys?.[id] === "string" ? input.keys[id].trim().slice(0, keyLimit) : "";
+    if (key) keys[id] = key;
+  }
+  return { provider, models, keys, baseUrl: input.baseUrl ? ollamaAddress(input.baseUrl) : AI_PROVIDERS.ollama.url };
+}
+
+export function aiSetupFor(settings, provider) {
+  return { provider, model: settings.models[provider] || AI_PROVIDERS[provider].model, key: settings.keys[provider] || "", baseUrl: settings.baseUrl };
+}
+
+export async function loadAISettings(storage = globalThis.chrome?.storage?.local) {
+  try { return normalizeAISettings(storage ? (await storage.get(AI_SETTINGS_KEY))[AI_SETTINGS_KEY] : undefined); }
+  catch { return normalizeAISettings(); }
+}
+
+export async function saveAISettings(settings, storage = globalThis.chrome.storage.local) {
+  const normalized = normalizeAISettings(settings);
+  await storage.set({ [AI_SETTINGS_KEY]: normalized });
+  return normalized;
+}

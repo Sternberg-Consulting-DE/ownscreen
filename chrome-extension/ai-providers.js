@@ -1,9 +1,23 @@
+import { helperRequest } from "./ai-helper.js";
+
+// Plans the user already pays for run through the OwnScreen helper on this
+// computer (`helper`: its route). The others call the provider's API directly.
 export const AI_PROVIDERS = Object.freeze({
-  openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions" }),
-  openai: Object.freeze({ label: "OpenAI", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions" }),
-  anthropic: Object.freeze({ label: "Anthropic", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages" }),
+  chatgpt: Object.freeze({ label: "ChatGPT plan", model: "gpt-6.2-sol", helper: "chatgpt" }),
+  "claude-code": Object.freeze({ label: "Claude plan (Claude Code)", model: "sonnet", helper: "claude" }),
+  openai: Object.freeze({ label: "OpenAI API", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions", keyUrl: "https://platform.openai.com/api-keys" }),
+  anthropic: Object.freeze({ label: "Anthropic API", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages", keyUrl: "https://console.anthropic.com/settings/keys" }),
+  // Google's OpenAI-compatible endpoint, so Gemini shares the chat completions request.
+  gemini: Object.freeze({ label: "Gemini API", model: "gemini-2.5-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai", path: "/chat/completions", keyUrl: "https://aistudio.google.com/apikey" }),
   ollama: Object.freeze({ label: "Ollama", model: "gemma3:4b", url: "http://127.0.0.1:11434", path: "/api/chat" }),
+  openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions", keyUrl: "https://openrouter.ai/keys" }),
 });
+export const FIREFOX_AI_DATA_PERMISSIONS = Object.freeze([
+  "authenticationInfo",
+  "personalCommunications",
+  "personallyIdentifyingInfo",
+  "websiteContent",
+]);
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 const actions = new Set(["analyze", "ask", "translate"]);
 const maxSourceLength = 80000;
@@ -23,8 +37,12 @@ export function aiModel(provider, requested) {
   return valid ? model : null;
 }
 
+export const usesHelper = provider => Boolean(AI_PROVIDERS[provider]?.helper);
+// A web page cannot reach the helper (native messaging), so it offers only API providers.
+export const availableProviders = native => Object.keys(AI_PROVIDERS).filter(id => native || !usesHelper(id));
+
 export function aiEndpoint(provider, baseUrl, { serverOverride = false } = {}) {
-  if (!Object.hasOwn(AI_PROVIDERS, provider)) throw new Error("Choose a supported AI provider.");
+  if (!Object.hasOwn(AI_PROVIDERS, provider) || usesHelper(provider)) throw new Error("Choose a supported AI provider.");
   const defaults = AI_PROVIDERS[provider];
   const value = ((serverOverride || provider === "ollama") && baseUrl) || defaults.url;
   let base;
@@ -39,6 +57,7 @@ export function aiEndpoint(provider, baseUrl, { serverOverride = false } = {}) {
 }
 
 export function aiHostPermission({ provider, baseUrl }) {
+  if (usesHelper(provider)) return null;
   const url = new URL(aiEndpoint(provider, baseUrl));
   if (provider === "ollama" && (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)))
     throw new Error("For Ollama in Chrome, use a loopback HTTP address on 127.0.0.1 or localhost.");
@@ -80,6 +99,8 @@ function providerRequest({ provider, model, key, maxTokens, browser }, text, ima
     if (provider === "openrouter") {
       headers["X-Title"] = "OwnScreen";
       Object.assign(body, { temperature: .2, max_tokens: maxTokens });
+    } else if (provider === "gemini") {
+      body.max_tokens = maxTokens;
     } else {
       body.max_completion_tokens = maxTokens;
     }
@@ -100,14 +121,8 @@ function completionText(provider, result) {
   return Array.isArray(value) ? textBlocks(value) : value;
 }
 
-export async function requestAICompletion(source, options, settings, fetcher = fetch) {
-  const data = { action: options.action, outputLanguage: options.language, question: options.question,
-    SOURCE_DATA: { kind: source.kind, name: source.name, segments: source.segments,
-      ...(settings.browser && source.segments.length ? {} : { text: source.text }) } };
-  const { headers, body } = providerRequest(settings, JSON.stringify(data), source.image);
-  const timeout = AbortSignal.timeout(settings.timeout);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-  signal.throwIfAborted();
+async function providerAnswer(settings, text, image, signal, fetcher) {
+  const { headers, body } = providerRequest(settings, text, image);
   let response;
   try {
     response = await fetcher(settings.endpoint, { method: "POST", credentials: "omit", redirect: "error",
@@ -135,7 +150,31 @@ export async function requestAICompletion(source, options, settings, fetcher = f
       json += decoder.decode(chunk, { stream: true });
     }
     json += decoder.decode();
-    const answer = completionText(settings.provider, JSON.parse(json));
+    return completionText(settings.provider, JSON.parse(json));
+  } catch {
+    signal.throwIfAborted();
+    throw incompleteResponse();
+  }
+}
+
+// The helper cannot be stopped mid-request; cancelling stops waiting for it.
+async function helperAnswer(settings, text, image, signal) {
+  const request = settings.helper({ type: "run", route: AI_PROVIDERS[settings.provider].helper, model: settings.model, system: systemPrompt, text, image });
+  const aborted = new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  return (await Promise.race([request, aborted])).text;
+}
+
+export async function requestAICompletion(source, options, settings, fetcher = fetch) {
+  const data = { action: options.action, outputLanguage: options.language, question: options.question,
+    SOURCE_DATA: { kind: source.kind, name: source.name, segments: source.segments,
+      ...(settings.browser && source.segments.length ? {} : { text: source.text }) } };
+  const timeout = AbortSignal.timeout(settings.timeout);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  signal.throwIfAborted();
+  const answer = settings.helper
+    ? await helperAnswer(settings, JSON.stringify(data), source.image, signal)
+    : await providerAnswer(settings, JSON.stringify(data), source.image, signal, fetcher);
+  try {
     if (typeof answer !== "string" || !answer.trim()) throw incompleteResponse();
     const raw = JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, ""));
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw incompleteResponse();
@@ -175,11 +214,12 @@ function browserSource(input) {
 
 export async function runBrowserAI(config, input, options = {}, fetcher = fetch) {
   const { provider, baseUrl } = config;
-  const endpoint = aiEndpoint(provider, baseUrl);
+  const helper = usesHelper(provider) ? options.helper || helperRequest : null;
+  const endpoint = helper ? null : aiEndpoint(provider, baseUrl);
   const model = aiModel(provider, config.model);
   if (!model) throw new Error("Choose a valid model for this provider.");
-  const key = provider !== "ollama" ? clean(config.key, 2000) : "";
-  if (provider !== "ollama" && !key) throw new Error("Enter your own API key for the selected provider.");
+  const key = provider !== "ollama" && !helper ? clean(config.key, 2000) : "";
+  if (provider !== "ollama" && !helper && !key) throw new Error("Enter your own API key for the selected provider.");
   const { action = "analyze", language = "de", signal } = options;
   if (!actions.has(action)) throw new Error("Choose analysis, question, or translation.");
   if (typeof language !== "string" || !/^[a-z]{2,3}(?:-[a-zA-Z]{2,4})?$/.test(language)) throw new Error("Choose a valid output language.");
@@ -187,7 +227,7 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   if (action === "ask" && !question) throw new Error("Enter a question about the source.");
   const source = browserSource(input);
   const request = { action, language, signal, question };
-  const settings = { provider, endpoint, model, key, maxTokens: 5000, timeout: 90000, browser: true };
+  const settings = { provider, endpoint, model, key, helper, maxTokens: 5000, timeout: helper ? 200000 : 90000, browser: true };
   const raw = await requestAICompletion(source, request, settings, fetcher);
   return normalizeAIResult(raw, source, request, settings);
 }

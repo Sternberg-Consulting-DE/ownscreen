@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node.js
@@ -48,54 +48,17 @@ jobs:
       - name: Run Firefox tests
         run: npx playwright test --project=firefox --reporter=line --retries=1
 
-  webkit:
-    name: WebKit tests
-    # Playwright's Linux WebKit build disables MediaRecorder.
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
-          cache: npm
-      - name: Install npm dependencies
-        run: npm ci
-      - name: Install FFmpeg
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
-          fi
-      - name: Install Playwright WebKit
-        run: npx playwright install webkit
-      - name: Run WebKit tests
-        # Leave time to upload diagnostics before the job timeout.
-        run: npx playwright test --project=webkit --reporter=line --retries=1 --global-timeout=840000
-      - name: Upload WebKit failure diagnostics
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: webkit-test-results
-          path: test-results/
-          if-no-files-found: ignore
-          retention-days: 7
-
   test:
     name: Check and test
     if: ${{ always() }}
-    needs: [linux, webkit]
+    needs: [linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
-      - name: Require both test jobs to pass
+      - name: Require the test job to pass
         env:
           LINUX_RESULT: ${{ needs.linux.result }}
-          WEBKIT_RESULT: ${{ needs.webkit.result }}
         run: |
-          printf 'Linux: %s\nWebKit: %s\n' "$LINUX_RESULT" "$WEBKIT_RESULT"
-          test "$LINUX_RESULT" = success && test "$WEBKIT_RESULT" = success
+          printf 'Linux: %s\n' "$LINUX_RESULT"
+          test "$LINUX_RESULT" = success

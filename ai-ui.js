@@ -7,6 +7,7 @@
     openrouter: { name: "OpenRouter", key: "OPENROUTER_API_KEY" },
     openai: { name: "OpenAI", key: "OPENAI_API_KEY" },
     anthropic: { name: "Anthropic", key: "ANTHROPIC_API_KEY" },
+    gemini: { name: "Google Gemini", key: "GEMINI_API_KEY" },
     ollama: { name: "Ollama" },
   };
   const provider = () => providers[config?.provider];
@@ -69,7 +70,7 @@
     if (config && !config.configured) {
       const hint = config.provider === "ollama" ? "Set OLLAMA_BASE_URL and OLLAMA_MODEL on the server."
         : selected?.key ? `Set ${selected.key} on the server, then refresh this status. Keys stay on the server.`
-        : "Choose OpenAI, Anthropic, OpenRouter or Ollama using AI_PROVIDER on the server.";
+        : "Choose OpenAI, Anthropic, Gemini, OpenRouter or Ollama using AI_PROVIDER on the server.";
       host.append(textNode("p", hint));
     }
   }

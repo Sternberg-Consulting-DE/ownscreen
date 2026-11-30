@@ -58,17 +58,17 @@ Open `http://127.0.0.1:5173`. To try the Chrome extension, open `chrome://extens
 ## Check changes
 
 ```sh
-npx playwright install chromium firefox webkit
+npx playwright install chromium firefox
 npm run check
 npm test
 ```
 
-`npm test` runs backend, extension and browser tests. Recording tests use synthetic sources and the AI tests use fixture responses. On Linux, install the Chromium and Firefox dependencies with `npx playwright install --with-deps chromium firefox` and use `npm test -- --project=chromium --project=firefox`. Playwright's Linux WebKit build lacks `MediaRecorder`, so GitHub Actions runs the WebKit tests on macOS. See [AGENTS.md](AGENTS.md) for the contribution checklist.
+`npm test` runs backend, extension and browser tests. Recording tests use synthetic sources and the AI tests use fixture responses. On Linux, install the Chromium and Firefox dependencies with `npx playwright install --with-deps chromium firefox` and use `npm test -- --project=chromium --project=firefox`. See [AGENTS.md](AGENTS.md) for the contribution checklist.
 
 ## Release
 
 1. Update [CHANGELOG.md](CHANGELOG.md), review security-sensitive changes and build the extension packages from the release commit.
-2. Run `npm run package:extension:store` for Chrome and `npm run package:extension:firefox` for Firefox. Follow the [Chrome Store build guide](docs/chrome-web-store.md) for the OAuth settings and version record; it requires both cloud client IDs. Verify each ZIP in its target browser and check its package report and version.
+2. Run `npm run package:extension:store` for Chrome and `npm run package:extension:firefox` for Firefox. Follow the [Chrome Store build guide](docs/chrome-web-store.md) for the OAuth settings and version record; it requires both cloud client IDs. Firefox uses the independent version in `tools/firefox-manifest.mjs`; see the [Firefox Add-ons guide](docs/firefox-add-ons.md). Verify each ZIP in its target browser and check its package report and version.
 3. Tag the tested commit `vX.Y.Z`, attach the ZIPs to the GitHub Release and use the changelog for the release notes. Submit Store packages separately.
 4. For the companion server, copy `.env.deploy.example` to `.env.deploy` and fill in your server. Use `tools/release.sh` to prepare a release, `tools/stage.sh` for acceptance and `tools/switch.sh` for the production switch. Run `switch.sh` on the server with `OWNSCREEN_DOMAIN` set to the server's domain and the backup folder of the running release as the second argument.
 

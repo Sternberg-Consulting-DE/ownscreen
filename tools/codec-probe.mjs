@@ -1,8 +1,8 @@
-import { chromium, firefox, webkit } from "@playwright/test";
+import { chromium, firefox } from "@playwright/test";
 import { writeFile, mkdir } from "node:fs/promises";
 import { fakeMediaScript } from "../tests/media-fixture.js";
 const results = [];
-for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
+for (const [name, engine] of Object.entries({ chromium, firefox })) {
   console.log("Probing", name);
   const browser = await engine.launch();
   try {

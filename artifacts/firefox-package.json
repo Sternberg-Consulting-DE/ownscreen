@@ -1,10 +1,10 @@
 {
-  "name": "__MSG_app_name__",
-  "version": "1.5.4",
+  "name": "OwnScreen",
+  "version": "0.1.0",
   "minimumFirefoxVersion": "140.0",
-  "files": 154,
-  "bytes": 9110536,
-  "sha256": "2827611001154c998766b65494598d2cf0fe608d3e7ce179ae9815662bf928e3",
+  "files": 150,
+  "bytes": 9017400,
+  "sha256": "d9e8f71afba60186475d3462ae0dd36f4fcf2f95827a3f6aeaeecf7ac9df435d",
   "cloudProviders": {
     "onedrive": false,
     "gdrive": false

@@ -10,6 +10,7 @@ import { remoteCodeReferences } from "./remote-code.mjs";
 import { appConfig, companionOrigin as checkedOrigin, withCompanion } from "./companion-build.mjs";
 import { storeVersion, versionName } from "./store-version.mjs";
 import { firefoxManifest } from "./firefox-manifest.mjs";
+import { stageFirefoxVendor } from "./firefox-vendor.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extension = join(project, "chrome-extension");
@@ -59,6 +60,13 @@ if (process.env.CAPTURE_DESK_APP_ORIGIN) {
 // The key only pins the store ID for unpacked development builds; the store rejects it.
 if (storeBuild) delete manifest.key;
 if (firefox) manifest = firefoxManifest(manifest);
+const firefoxDescriptions = {
+  de: "Nimm deinen Bildschirm oder ein Fenster auf, bearbeite Screenshots und speichere deine Dateien lokal. Kein OwnScreen-Konto erforderlich.",
+  en: "Record your screen or a window, capture and edit screenshots, and save your files locally. No OwnScreen account required.",
+  en_GB: "Record your screen or a window, capture and edit screenshots, and save your files locally. No OwnScreen account required.",
+  es: "Graba tu pantalla o una ventana, captura y edita pantallas y guarda los archivos localmente. No necesitas una cuenta de OwnScreen.",
+  fr: "Enregistrez votre écran ou une fenêtre, modifiez vos captures et sauvegardez vos fichiers localement. Aucun compte OwnScreen requis.",
+};
 assert.equal(manifest.manifest_version, 3);
 assert.ok(manifest.name && manifest.version);
 const required = [
@@ -74,18 +82,15 @@ const required = [
   "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js",
   "vendor/ocr/tesseract.min.js", "vendor/ocr/worker.min.js", "vendor/ocr/eng.traineddata.gz", "vendor/ocr/deu.traineddata.gz",
   ...["lstm", "simd-lstm", "relaxedsimd-lstm"].map(variant => `vendor/ocr/tesseract-core-${variant}.wasm.js`),
-  "echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm", "vendor/aec3/LICENSE.txt", "vendor/aec3/LICENSE-Apache-2.0.txt",
+  ...(!firefox ? ["echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm",
+    "vendor/aec3/LICENSE.txt", "vendor/aec3/LICENSE-Apache-2.0.txt"] : []),
   "offscreen.html", "offscreen.js", "capture-core.js", "bridge.js",
   "app-config.js", "confirm-button.js", "recording-thumbnail.js", "recording-library.js", "cloud-storage.js",
   "library.html", "library.js", "library.css", "app-bar.js",
   "cloud-share.js", "cloud-share.css", "share-contacts.js",
-  "assist-panel.js", "assist-panel.css", "ai-providers.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
+  "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);
-for (const relative of required) {
-  assert.ok(!relative.includes("..") && !relative.startsWith("/"));
-  assert.ok((await stat(join(extension, relative))).isFile(), `Missing extension file: ${relative}`);
-}
 for (const icons of [manifest.icons, manifest.action?.default_icon]) {
   assert.ok(icons && icons[16] && icons[32], "Declare extension and toolbar icons at 16 and 32 pixels");
   for (const [size, relative] of Object.entries(icons)) {
@@ -106,30 +111,49 @@ async function listFiles(directory, prefix = "") {
   }
   return files.sort();
 }
-const files = await listFiles(extension);
-for (const file of files)
-  if (/\.m?js$/.test(file)) execFileSync(process.execPath, ["--check", join(extension, file)], { stdio: "pipe" });
 const outputDirectory = join(project, "artifacts");
 await mkdir(outputDirectory, { recursive: true });
 const output = join(outputDirectory, firefox ? "OwnScreen-Firefox.zip" : storePreview ? "OwnScreen-Chrome-Web-Store-Preview.zip" :
   storeRelease ? "OwnScreen-Chrome-Web-Store.zip" : "ScreenRecorder-Chrome.zip");
 const temporary = join(outputDirectory, `extension-${Date.now()}.zip`);
 const staging = await mkdtemp(join(tmpdir(), "capture-desk-build-"));
+let packagedFileCount;
 try {
   const stagedExtension = join(staging, "chrome-extension");
   await cp(extension, stagedExtension, { recursive: true });
   await writeFile(join(stagedExtension, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   await writeFile(join(stagedExtension, "app-config.js"), appConfig(companionOrigin, cloudClientIds));
+  if (firefox) {
+    await stageFirefoxVendor(stagedExtension);
+    for (const [locale, message] of Object.entries(firefoxDescriptions)) {
+      const path = join(stagedExtension, "_locales", locale, "messages.json");
+      const strings = JSON.parse(await readFile(path, "utf8"));
+      strings.description = { message };
+      await writeFile(path, JSON.stringify(strings, null, 2) + "\n");
+    }
+  }
+  for (const relative of required) {
+    assert.ok(!relative.includes("..") && !relative.startsWith("/"));
+    assert.ok((await stat(join(stagedExtension, relative))).isFile(), `Missing extension file: ${relative}`);
+  }
+  const stagedFiles = await listFiles(stagedExtension);
   // Check the exact bytes that go into the ZIP.
-  for (const file of files.filter(file => /\.(?:js|mjs|html|css|json)$/.test(file)))
-    assert.deepEqual(remoteCodeReferences(await readFile(join(stagedExtension, file), "utf8")), [],
+  for (const file of stagedFiles.filter(file => /\.(?:js|mjs|html|css|json)$/.test(file))) {
+    const path = join(stagedExtension, file);
+    if (/\.m?js$/.test(file)) execFileSync(process.execPath, ["--check", path], { stdio: "pipe" });
+    // Firefox uses the original Tesseract files for AMO checksum verification.
+    // editor-ocr.js supplies local paths for the worker, core, and language data.
+    if (firefox && file.startsWith("vendor/ocr/")) continue;
+    assert.deepEqual(remoteCodeReferences(await readFile(path, "utf8")), [],
       `Manifest V3 forbids remotely hosted code: ${file}. Run npm run ocr:extension for OCR files.`);
-  const paths = storeBuild ? files : files.map(file => join("chrome-extension", file));
+  }
+  const paths = storeBuild ? stagedFiles : stagedFiles.map(file => join("chrome-extension", file));
   execFileSync("zip", ["-q", "-X", temporary, ...paths], { cwd: storeBuild ? stagedExtension : staging, stdio: "pipe" });
   const contents = execFileSync("unzip", ["-Z1", temporary], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(contents, paths);
   execFileSync("unzip", ["-tqq", temporary], { stdio: "pipe" });
   await rename(temporary, output);
+  packagedFileCount = paths.length;
 } finally {
   await rm(staging, { recursive: true, force: true });
   await rm(temporary, { force: true });
@@ -149,7 +173,7 @@ const report = {
   version: manifest.version,
   ...(firefox ? { minimumFirefoxVersion: manifest.browser_specific_settings.gecko.strict_min_version }
     : { minimumChromeVersion: manifest.minimum_chrome_version }),
-  files: files.length,
+  files: packagedFileCount,
   bytes: bytes.length,
   sha256: createHash("sha256").update(bytes).digest("hex"),
   cloudProviders: { onedrive: Boolean(cloudClientIds.onedrive), gdrive: Boolean(googleClientId) },

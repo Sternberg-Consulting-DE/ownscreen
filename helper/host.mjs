@@ -1,0 +1,78 @@
+// Native messaging between the OwnScreen extension and this helper: every
+// message is a 32-bit length in native byte order (little-endian on all
+// supported systems) followed by UTF-8 JSON.
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { CLI_ROUTES, HelperError, cliStatus, runCli } from "./cli-routes.mjs";
+import { createChatGPT } from "./chatgpt.mjs";
+
+export const HELPER_VERSION = "1.0.0";
+const MAX_INPUT = 64 * 1024 ** 2;
+const clean = (value, limit) => typeof value === "string" ? value.slice(0, limit) : "";
+
+export function encodeMessage(value) {
+  const body = Buffer.from(JSON.stringify(value));
+  const head = Buffer.alloc(4);
+  head.writeUInt32LE(body.length);
+  return Buffer.concat([head, body]);
+}
+
+export function messageReader(onMessage) {
+  let buffer = Buffer.alloc(0);
+  return chunk => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (buffer.length >= 4) {
+      const length = buffer.readUInt32LE(0);
+      if (length > MAX_INPUT) throw new Error("Message too large.");
+      if (buffer.length < 4 + length) return;
+      const body = buffer.subarray(4, 4 + length);
+      buffer = buffer.subarray(4 + length);
+      onMessage(JSON.parse(body.toString("utf8")));
+    }
+  };
+}
+
+export function openInBrowser(url) {
+  if (!/^https:\/\//.test(url)) return Promise.reject(new Error("Only https links are opened."));
+  const [command, args] = process.platform === "darwin" ? ["open", [url]]
+    : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true });
+    child.once("error", reject);
+    child.once("spawn", () => { child.unref(); resolve(); });
+  });
+}
+
+function request(message) {
+  const image = message.image && typeof message.image.data === "string" && ["image/png", "image/jpeg", "image/webp"].includes(message.image.mime)
+    ? { mime: message.image.mime, data: message.image.data } : undefined;
+  return { system: clean(message.system, 20_000), text: clean(message.text, 400_000), model: clean(message.model, 160), image };
+}
+
+export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUrl: openInBrowser }), cli = { runCli, cliStatus } }) {
+  return async function handle(message) {
+    try {
+      await mkdir(folder, { recursive: true, mode: 0o700 });
+      switch (message?.type) {
+        case "status": {
+          const [chatgptStatus, claude] = await Promise.all([chatgpt.status(), cli.cliStatus("claude")]);
+          return { ok: true, version: HELPER_VERSION, chatgpt: chatgptStatus, claude };
+        }
+        case "chatgpt.signIn": return { ok: true, ...await chatgpt.signIn() };
+        case "chatgpt.signOut": return { ok: true, ...await chatgpt.signOut() };
+        case "run": {
+          const route = message.route;
+          const input = request(message);
+          if (!input.system || !input.text) throw new HelperError("failed", "Nothing to analyze.");
+          if (route === "chatgpt") return { ok: true, text: await chatgpt.run(input) };
+          if (Object.hasOwn(CLI_ROUTES, route)) return { ok: true, text: await cli.runCli(route, input) };
+          throw new HelperError("failed", "Unknown route.");
+        }
+        default: throw new HelperError("failed", "Unknown request.");
+      }
+    } catch (error) {
+      return { ok: false, code: error instanceof HelperError ? error.code : "failed",
+        message: error instanceof HelperError ? error.message : "The helper could not complete the request." };
+    }
+  };
+}

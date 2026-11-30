@@ -343,9 +343,9 @@ async function prepare(message) {
     // worker then asks whether to record without it.
     // Created whenever there is source sound, so a microphone switched on
     // later in the recording is covered as well.
-    const cancelEcho = options.echoCancellation && source.getAudioTracks().length > 0;
+    const cancelEcho = Boolean(chrome.tabCapture) && options.echoCancellation && source.getAudioTracks().length > 0;
     audioContext = new AudioContext(cancelEcho ? { sampleRate: 48000 } : undefined); await waitForSource(() => audioContext.resume(), signal);
-    // Without a working canceller the recording falls back to Chrome's own
+    // Without a working canceller the recording uses the browser's own
     // microphone processing, so a failure never makes the echo worse.
     if (cancelEcho) echoCanceller = await createEchoCanceller(audioContext, sourceMode === "tab" ? 0 : SYSTEM_AUDIO_MICROPHONE_DELAY_MS, signal)
       .catch(error => { if (signal.aborted) throw error; return null; });
