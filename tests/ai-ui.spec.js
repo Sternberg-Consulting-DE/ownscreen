@@ -116,7 +116,7 @@ test("analysis, grounded questions and timestamp citations require explicit acti
 
 test("translations preserve timestamps in real SRT and VTT files and can be copied", async ({ page }) => {
   const { calls } = await fixture(page);
-  // Firefox and WebKit have no clipboard permissions to grant; record the copied text instead.
+  // Firefox has no clipboard permissions to grant; record the copied text instead.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.__copied = text; } } });
   });

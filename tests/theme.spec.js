@@ -147,7 +147,7 @@ test("manual preference and reset synchronize across browser tabs", async ({ pag
 });
 
 for (const scheme of ["light", "dark"]) {
-  test(`Settings, private Share, AI and transcript stay readable in ${scheme} at desktop and 390px`, async ({ page, browserName }) => {
+  test(`Settings, private Share, AI and transcript stay readable in ${scheme} at desktop and 390px`, async ({ page }) => {
     const providerPosts = await installDialogFixtures(page);
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1366, height: 900 });
@@ -182,8 +182,7 @@ for (const scheme of ["light", "dark"]) {
       await page.locator("#aiConnectionDetails > summary").click();
       await expectContrast(page, ["#aiDialogTitle", "#aiRecordingName", "#aiDisclosure", "#aiAnalysis h3", "#aiAnalysis .ai-prose", "#aiAnalysis .ai-generated", "#aiCopyAnalysis"]);
       await expectFits(page, "#aiDialog");
-      // Safari loads only the metadata of a paused video until it is played, so it stops at readyState 1.
-      if (browserName !== "webkit") await expect.poll(() => page.locator("#aiVideo").evaluate(node => node.readyState)).toBeGreaterThanOrEqual(2);
+      await expect.poll(() => page.locator("#aiVideo").evaluate(node => node.readyState)).toBeGreaterThanOrEqual(2);
       if (width === 1366) await page.screenshot({ path: `artifacts/ScreenRecorder-AI-${scheme}.png` });
       else await page.screenshot({ path: `artifacts/ScreenRecorder-AI-${scheme}-mobile.png` });
       await page.locator("#aiTabTranscript").click();

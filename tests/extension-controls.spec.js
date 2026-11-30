@@ -1064,8 +1064,7 @@ test("cloud tiles show the chosen folder as typed, beside the badge, and refresh
   expect(height).toBeLessThanOrEqual(lines * 2 + 1);
 });
 
-test("arrow keys from a cloud to the browser keep the focused tile in view on a short display", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "WebKit does not wrap arrow keys from the last radio to the first.");
+test("arrow keys from a cloud to the browser keep the focused tile in view on a short display", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 300 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(true, true),
     captureSettings: { microphone: true, systemAudio: true, saveDestination: "gdrive" } });
@@ -1168,7 +1167,6 @@ async function openLibrary(page, values = {}) {
 
 test("browser recordings are one compact row each, grouped by day, and a click on the row opens it", async ({ page }) => {
   await openLibrary(page);
-  // WebKit writes "Di. 24. Nov." without the comma.
   await expect(page.locator(".recording-day")).toHaveText(["Heute", "Gestern", /^Di\.?,? 24\. Nov/]);
   await expect(page.locator(".recording-row")).toHaveCount(5);
   const fresh = libraryRow(page, "Bildschirmaufnahme");

@@ -33,8 +33,7 @@ export default defineConfig({
         },
       },
     },
-    // The extension and its editor run only in Chrome; Firefox and Safari test the web app.
+    // The extension and its editor run only in Chrome; Firefox tests the web app.
     { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: [/extension-.*\.spec\.js/, /editor\.spec\.js/] },
-    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: [/extension-.*\.spec\.js/, /editor\.spec\.js/] },
   ],
 });

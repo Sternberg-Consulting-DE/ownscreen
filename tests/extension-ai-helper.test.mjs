@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { spawn } from "node:child_process";
 import { createHandler, encodeMessage, messageReader } from "../helper/host.mjs";
@@ -156,7 +157,7 @@ test("the installer registers only the OwnScreen extension in Chrome-family brow
 });
 
 test("the helper process answers a status request over stdio and exits when the browser closes it", { skip: process.platform === "win32" }, async () => {
-  const child = spawn(process.execPath, [new URL("../helper/ownscreen-helper.mjs", import.meta.url).pathname], { env: { ...process.env, PATH: "/usr/bin:/bin", XDG_DATA_HOME: await temp(), HOME: await temp() } });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../helper/ownscreen-helper.mjs", import.meta.url))], { env: { ...process.env, PATH: "/usr/bin:/bin", XDG_DATA_HOME: await temp(), HOME: await temp() } });
   const replies = [];
   child.stdout.on("data", messageReader(message => replies.push(message)));
   child.stdin.end(encodeMessage({ type: "status" }));
@@ -181,9 +182,9 @@ test("get.sh installs the helper from the published folder with one command", { 
   const home = await temp();
   const chromeRoot = process.platform === "darwin" ? join(home, "Library", "Application Support", "Google", "Chrome") : join(home, ".config", "google-chrome");
   await import("node:fs/promises").then(fs => fs.mkdir(chromeRoot, { recursive: true }));
-  const helper = new URL("../helper/", import.meta.url).pathname.replace(/\/$/, "");
+  const helper = fileURLToPath(new URL("../helper/", import.meta.url)).replace(/\/$/, "");
   const result = await new Promise(resolve => {
-    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, HOME: home, XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: "file://" + helper } });
+    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, HOME: home, XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: pathToFileURL(helper).href } });
     let output = "";
     child.stdout.on("data", chunk => { output += chunk; });
     child.stderr.on("data", chunk => { output += chunk; });
@@ -197,7 +198,7 @@ test("get.sh installs the helper from the published folder with one command", { 
 
 test("get.sh stops with a clear message when Node.js is missing", { skip: process.platform === "win32" }, async () => {
   const result = await new Promise(resolve => {
-    const child = spawn("/bin/sh", [new URL("../helper/get.sh", import.meta.url).pathname], { env: { PATH: "/bin:/usr/bin" } });
+    const child = spawn("/bin/sh", [fileURLToPath(new URL("../helper/get.sh", import.meta.url))], { env: { PATH: "/bin:/usr/bin" } });
     let output = "";
     child.stderr.on("data", chunk => { output += chunk; });
     child.on("close", code => resolve({ code, output }));

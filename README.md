@@ -58,12 +58,12 @@ Open `http://127.0.0.1:5173`. To try the Chrome extension, open `chrome://extens
 ## Check changes
 
 ```sh
-npx playwright install chromium firefox webkit
+npx playwright install chromium firefox
 npm run check
 npm test
 ```
 
-`npm test` runs backend, extension and browser tests. Recording tests use synthetic sources and the AI tests use fixture responses. On Linux, install the Chromium and Firefox dependencies with `npx playwright install --with-deps chromium firefox` and use `npm test -- --project=chromium --project=firefox`. Playwright's Linux WebKit build lacks `MediaRecorder`, so GitHub Actions runs the WebKit tests on macOS. See [AGENTS.md](AGENTS.md) for the contribution checklist.
+`npm test` runs backend, extension and browser tests. Recording tests use synthetic sources and the AI tests use fixture responses. On Linux, install the Chromium and Firefox dependencies with `npx playwright install --with-deps chromium firefox` and use `npm test -- --project=chromium --project=firefox`. See [AGENTS.md](AGENTS.md) for the contribution checklist.
 
 ## Release
 

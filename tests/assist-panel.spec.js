@@ -82,6 +82,7 @@ test("Firefox asks for AI data permission and checks it again before sending", a
       json: { choices: [{ message: { content: JSON.stringify({ summary: "Fixture summary" }) } }] } });
   });
   await assistant(page);
+  await page.locator("[name='provider']").selectOption("openrouter");
   await page.locator("[name='key']").fill("synthetic-test-key");
   await page.locator("[name='source']").fill("Selected test content.");
   const run = page.getByRole("button", { name: "Run" });
