@@ -27,7 +27,7 @@ async function action(fn) {
   finally { busy = false; }
 }
 let folderName = "", providers = [];
-const library = createRecordingLibrary({ $, api, action, message, folderName: () => folderName, cloudProviders: () => providers });
+const library = createRecordingLibrary({ $, api, action, message, folderName: () => folderName, cloudProviders: () => providers, cards: true });
 const reload = () => library.load().catch(error => message(error.message, true));
 
 wireAppBar({ api, status: message });

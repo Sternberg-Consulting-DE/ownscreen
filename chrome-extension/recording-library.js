@@ -15,7 +15,7 @@ export function size(bytes) {
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : bytes > 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export function createRecordingLibrary({ $, api, action, message, resize = () => {}, onDeleted = () => {}, folderName = () => "", cloudProviders = () => [] }) {
+export function createRecordingLibrary({ $, api, action, message, resize = () => {}, onDeleted = () => {}, folderName = () => "", cloudProviders = () => [], cards = false }) {
   // Browser recordings: one row per recording, grouped by day, filtered by type.
   let libraryRecordings = [], libraryFilter = "all";
   // "Nur im Browser" is what Chrome loses when its data is cleared, so it gets the warning colour.
@@ -74,7 +74,8 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   }
   // Uploads and links made in the open cloud panel update this row at once:
   // the stored record gets the same receipt the worker saved.
-  function cloudShareApi(recording, item) {
+  // A list reload while the request runs replaces the card and its record, so both are found by ID.
+  function cloudShareApi(recording) {
     return async (type, values = {}) => {
       const result = await api(type, values);
       const receipt = type === "UPLOAD_TO_CLOUD" && result.item ? result.item
@@ -83,16 +84,155 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       // Unsent means unchanged: the service worker keeps the earlier download block.
       if (receipt && "blockDownload" in values) receipt.blockDownload = values.blockDownload;
       if (receipt) {
-        recording.cloud = { ...recording.cloud, [values.provider]: { ...recording.cloud?.[values.provider], ...receipt } };
-        const row = item.querySelector(".recording-row");
-        row.replaceWith(recordingRow(recording, item));
-        showIcons(item);
+        const current = libraryRecordings.find(entry => entry.id === recording.id);
+        for (const entry of new Set([recording, current].filter(Boolean)))
+          entry.cloud = { ...entry.cloud, [values.provider]: { ...entry.cloud?.[values.provider], ...receipt } };
+        // The panel that made this change already shows it. The worker may store the
+        // receipt with other details (an invitation clears the expiry date), so the
+        // baseline comes from the stored record.
+        const panel = busySharePanels.get(recording.id);
+        // Only this provider: a change made meanwhile through the other one must still count.
+        if (panel) {
+          const stored = (await api("GET_RECORDINGS").catch(() => null))?.recordings?.find(entry => entry.id === recording.id);
+          const baseline = JSON.parse(panel.dataset.cloud);
+          const copy = (stored || current || recording).cloud?.[values.provider];
+          if (copy) baseline[values.provider] = providerKey(copy);
+          else delete baseline[values.provider];
+          panel.dataset.cloud = JSON.stringify(baseline);
+        }
+        // Only the location changes; a playing video and the share button stay.
+        const pill = locationPill(current || recording);
+        document.querySelector(`.recording-item[data-id="${CSS.escape(recording.id)}"] .location-pill`)?.replaceWith(pill);
+        showIcons(pill);
       }
       return result;
     };
   }
+  function locationPill(recording) {
+    const location = recordingLocation(recording), [pillIcon, pillLabel] = LOCATIONS[location];
+    const pill = element("span", "location-pill");
+    pill.dataset.location = location;
+    pill.append(icon(pillIcon, "i12"), element("span", "", pillLabel));
+    return pill;
+  }
+  // A button outside the page-wide action lock, so it works while a recording loads.
+  function plainIconButton(iconName, label, onclick) {
+    const button = iconButton(iconName, label);
+    button.onclick = onclick;
+    return button;
+  }
+  // Share panels on "Meine Aufnahmen". A panel with an upload or invitation running is
+  // registered from the moment it starts until it ends, so reopening the dialog shows
+  // that request and its lock. Otherwise each opening starts fresh from the latest
+  // stored record and the current sign-in state.
+  const busySharePanels = new Map();
+  // Who can open a recording and how, per provider: its online copy, link and settings.
+  const providerKey = (copy = {}) => [copy.itemId || "", copy.shareUrl || "", copy.scope || "", copy.openScope || "", copy.expiresAt || "", Boolean(copy.blockDownload)];
+  const sharingKeys = record => Object.fromEntries(Object.entries(record.cloud || {}).filter(([, copy]) => copy).map(([provider, copy]) => [provider, providerKey(copy)]));
+  const sameSharing = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  function sharePanel(record, providers) {
+    const panel = createCloudShare({ recording: record, api: cloudShareApi(record), providers });
+    panel.addEventListener("cloud-share-busy", () => busySharePanels.set(record.id, panel));
+    panel.addEventListener("cloud-share-idle", () => { if (busySharePanels.get(record.id) === panel) busySharePanels.delete(record.id); });
+    panel.dataset.cloud = JSON.stringify(sharingKeys(record));
+    return panel;
+  }
+  const isBusy = panel => panel.getAttribute("aria-busy") === "true";
+  function forgetSharePanel(id) {
+    busySharePanels.delete(id);
+    document.querySelector(`dialog.share-dialog[data-id="${CSS.escape(id)}"]`)?.close();
+  }
+  // After a reload: close dialogs of removed recordings. A panel whose sharing changed
+  // elsewhere (such as a link made in the editor) keeps what it shows, including the
+  // result of its own request, and its dialog offers to refresh.
+  function reconcileShareDialogs() {
+    const byId = new Map(libraryRecordings.map(entry => [entry.id, entry]));
+    for (const id of busySharePanels.keys()) if (!byId.has(id)) forgetSharePanel(id);
+    for (const dialog of document.querySelectorAll("dialog.share-dialog")) if (!byId.has(dialog.dataset.id)) forgetSharePanel(dialog.dataset.id);
+    const markChanged = (id, panel) => { if (panel && byId.has(id) && !sameSharing(JSON.parse(panel.dataset.cloud), sharingKeys(byId.get(id)))) panel.dataset.stale = "true"; };
+    for (const [id, panel] of busySharePanels) markChanged(id, panel);
+    for (const dialog of document.querySelectorAll("dialog.share-dialog")) markChanged(dialog.dataset.id, dialog.querySelector(".cloud-share"));
+    for (const dialog of document.querySelectorAll("dialog.share-dialog")) showStaleNotice(dialog);
+  }
+  function showStaleNotice(dialog) {
+    const panel = dialog.querySelector(".cloud-share"), notice = dialog.querySelector(".share-dialog-stale");
+    notice.hidden = !panel?.dataset.stale;
+    // An outdated panel could copy a link and describe access that no longer holds,
+    // so it only shows its last result until the user refreshes it. It stays marked
+    // even if its own request finishes meanwhile: only a fresh panel knows the access.
+    if (panel) panel.inert = Boolean(panel.dataset.stale);
+    notice.querySelector("button").disabled = Boolean(panel && isBusy(panel));
+  }
+  let openingShare = false;
+  async function openShareDialog(recording, providers) {
+    if (openingShare || document.querySelector("dialog.share-dialog[open]")) return;
+    openingShare = true;
+    let panel = busySharePanels.get(recording.id);
+    try {
+      if (!panel) {
+        // Sharing may have changed in another tab since this list was loaded.
+        const response = await api("GET_RECORDINGS").catch(() => null);
+        const latest = response?.recordings?.find(entry => entry.id === recording.id);
+        // Removed meanwhile, here or by a reload: there is nothing left to share.
+        if ((response && !latest) || !libraryRecordings.some(entry => entry.id === recording.id)) return;
+        panel = busySharePanels.get(recording.id) || sharePanel(latest || recording, providers);
+      }
+    } finally { openingShare = false; }
+    const dialog = element("dialog", "share-dialog");
+    dialog.dataset.id = recording.id;
+    dialog.setAttribute("aria-labelledby", "shareDialogTitle");
+    const head = element("div", "share-dialog-head");
+    const title = element("h2", "", "Online teilen");
+    title.id = "shareDialogTitle";
+    head.append(title, plainIconButton("x", "Schließen", () => dialog.close()));
+    // Shown when sharing changed elsewhere; refreshing waits until no request runs.
+    const notice = element("div", "share-dialog-stale");
+    const refresh = element("button", "button secondary", "Aktualisieren");
+    refresh.type = "button";
+    // Every panel shown here keeps the notice's button in step with its requests.
+    let requests = 0;
+    const mount = shown => {
+      const update = () => { if (dialog.contains(shown)) showStaleNotice(dialog); };
+      shown.addEventListener("cloud-share-busy", () => { requests++; });
+      shown.addEventListener("cloud-share-busy", update);
+      shown.addEventListener("cloud-share-idle", update);
+      return shown;
+    };
+    refresh.onclick = async () => {
+      const current = dialog.querySelector(".cloud-share");
+      if (!current || isBusy(current)) return;
+      refresh.disabled = true;
+      const before = requests;
+      // The stored record, not the list's snapshot: sharing may have changed again.
+      const latest = (await api("GET_RECORDINGS").catch(() => null))?.recordings?.find(entry => entry.id === recording.id);
+      // A request started meanwhile shows a newer result than this answer.
+      if (dialog.open && latest && requests === before && dialog.querySelector(".cloud-share") === current && !isBusy(current))
+        current.replaceWith(mount(sharePanel(latest, providers)));
+      showStaleNotice(dialog);
+    };
+    notice.append(element("span", "", "Die Freigabe wurde inzwischen an anderer Stelle geändert. Die Angaben unten sind vielleicht nicht mehr aktuell."), refresh);
+    dialog.append(head, notice, mount(panel));
+    showStaleNotice(dialog);
+    dialog.onclose = () => {
+      dialog.remove();
+      // A reload while the dialog was open replaced the card and its share button.
+      if (document.activeElement === document.body)
+        document.querySelector(`.recording-item[data-id="${CSS.escape(recording.id)}"] [aria-haspopup=dialog]`)?.focus();
+    };
+    // A click on the backdrop closes it, but not one that starts or ends inside the dialog's padding.
+    const outside = event => {
+      const box = dialog.getBoundingClientRect();
+      return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    };
+    let pressedOutside = false;
+    dialog.onpointerdown = event => { pressedOutside = event.target === dialog && outside(event); };
+    dialog.onclick = event => { if (pressedOutside && event.target === dialog && outside(event)) dialog.close(); };
+    document.body.append(dialog);
+    showIcons(dialog);
+    dialog.showModal();
+  }
   function recordingRow(recording, item) {
-    const image = isImageRecording(recording), location = recordingLocation(recording);
+    const image = isImageRecording(recording);
     const row = element("div", "recording-row");
     const open = element("button", "recording-open");
     open.type = "button";
@@ -109,11 +249,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const meta = element("span", "recording-meta");
     for (const part of [recording.createdAt ? recordingTime(recording.createdAt) : "", recording.bytes ? size(recording.bytes) : "",
       recording.status === "interrupted" ? "Unterbrochen · Gespeicherter Teil" : ""]) if (part) meta.append(element("span", "", part));
-    const [pillIcon, pillLabel] = LOCATIONS[location];
-    const pill = element("span", "location-pill");
-    pill.dataset.location = location;
-    pill.append(icon(pillIcon, "i12"), element("span", "", pillLabel));
-    meta.append(pill);
+    meta.append(locationPill(recording));
     const text = element("span", "recording-text");
     text.append(title, meta);
     open.append(thumb, text);
@@ -129,14 +265,20 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const providers = cloudProviders();
     if (providers.length) {
       const share = iconButton("share", "Online teilen…");
-      share.setAttribute("aria-expanded", String(Boolean(item.querySelector(".cloud-share"))));
-      share.onclick = () => {
-        const panel = item.querySelector(".cloud-share");
-        if (panel) panel.remove();
-        else item.append(createCloudShare({ recording, api: cloudShareApi(recording, item), providers }));
-        share.setAttribute("aria-expanded", String(!panel));
-        resize();
-      };
+      // The cards open a dialog, so the card does not grow; the popup opens the panel below the row.
+      if (cards) {
+        share.setAttribute("aria-haspopup", "dialog");
+        share.onclick = () => void openShareDialog(recording, providers);
+      } else {
+        share.setAttribute("aria-expanded", String(Boolean(item.querySelector(".cloud-share"))));
+        share.onclick = () => {
+          const panel = item.querySelector(".cloud-share");
+          if (panel) panel.remove();
+          else item.append(createCloudShare({ recording, api: cloudShareApi(recording), providers }));
+          share.setAttribute("aria-expanded", String(!panel));
+          resize();
+        };
+      }
       actions.append(share);
     }
     if (APP_ORIGIN) actions.append(iconButton("cloud", "Online speichern & teilen", () => api("OPEN_RECORDER", { id: recording.id })));
@@ -145,6 +287,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     remove.type = "button";
     remove.onclick = confirmingClick(remove, () => action(async () => {
       await api("DELETE_RECORDING", { id: recording.id });
+      forgetSharePanel(recording.id);
       await load();
       void onDeleted();
       message("Aufnahme gelöscht.");
@@ -156,6 +299,8 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     return row;
   }
   // The play button lies over the preview, so the rest of the row still opens the editor.
+  // On the large cards of "Meine Aufnahmen" (cards) the video plays in place of the
+  // preview and the card never grows; the popup's small rows open it below the row.
   function closePlayer(item) {
     const player = item.querySelector(".recording-player");
     if (!player) return false;
@@ -170,7 +315,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     button.title = label;
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-expanded", String(open));
-    button.replaceChildren(icon(open ? "x" : "play-filled", "i18"));
+    button.replaceChildren(icon(open ? "x" : "play-filled", open && cards ? "i16" : "i18"));
     showIcons(button);
   }
   function playButton(recording, item) {
@@ -181,15 +326,27 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       if (closePlayer(item)) return resize();
       for (const other of document.querySelectorAll(".recording-item")) closePlayer(other);
       const { objectUrl } = await api("GET_RECORDING", { id: recording.id });
+      // The list may have been redrawn or filtered while the recording loaded.
+      if (!button.isConnected) return;
       const player = element("div", "recording-player");
       const video = element("video");
       Object.assign(video, { controls: true, playsInline: true, src: objectUrl });
-      video.onloadedmetadata = resize;
       player.append(video);
-      item.append(player);
+      if (cards) {
+        if (document.fullscreenEnabled && video.requestFullscreen) {
+          const fullscreen = plainIconButton("maximize", "Vollbild", () => video.requestFullscreen().catch(() => message("Der Browser hat den Vollbildmodus nicht erlaubt.", true)));
+          fullscreen.className = "player-fullscreen";
+          player.append(fullscreen);
+        }
+        showIcons(player);
+        button.before(player);
+      } else {
+        video.onloadedmetadata = resize;
+        item.append(player);
+      }
       showPlayButton(button, true);
       resize();
-      await video.play().catch(() => {});
+      video.play().catch(() => {});
     });
     return button;
   }
@@ -245,6 +402,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   async function load() {
     const response = await api("GET_RECORDINGS");
     libraryRecordings = [...(response.recordings || [])].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    reconcileShareDialogs();
     renderLibrary();
     fillThumbnails();
     void renderLibraryStorage();

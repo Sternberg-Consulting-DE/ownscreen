@@ -7,6 +7,8 @@
 - Videos saved to the recording folder get short names: the title and the day, such as "Screen recording 30-11-2026.mp4".
 - The Google Drive folder dialog explains that Google's window only selects folders and that a new folder is created here in the next step.
 - In the video editor, the left and right arrow keys jump 5 seconds back and forward.
+- On "Meine Aufnahmen", a video plays inside its card's preview instead of below the card, with buttons for full screen and close in its corner.
+- Sharing on "Meine Aufnahmen" opens a dialog instead of growing the card. Before a recording is online, the share panel (also in the editor and the popup) says to save it online first and marks OneDrive and Google Drive with their logo and a check mark when already signed in.
 
 - The web recorder and the portable recorder accept a shared screen in newer Firefox versions, which report its size only after its metadata. A source that never shows a picture asks to be chosen again instead of hanging or recording an empty video.
 - The Firefox Add-ons package starts at version 0.1.0. Remote AI requests use Firefox's optional data permissions.

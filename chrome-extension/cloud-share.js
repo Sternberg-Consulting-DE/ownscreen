@@ -6,6 +6,7 @@ import { contactOptions, isEmail, isExternal, loadContacts, normalizeEmail, reme
 const ACCESS = [["anyone", "Jeder mit dem Link", "Ohne Anmeldung"], ["organization", "Nur meine Organisation", "Kollegen melden sich an"], ["people", "Bestimmte Personen", "Per Einladung"]];
 const EXPIRY_DAYS = [[0, "Nie"], [1, "1 Tag"], [7, "7 Tage"], [30, "30 Tage"]];
 const COMPANY = { onedrive: "Microsoft", gdrive: "Google" };
+const LOGOS = { onedrive: "icons/logo-onedrive.svg", gdrive: "icons/logo-google-drive.svg" };
 // Used when the account could not be checked: only what every account can do.
 const BASIC_FEATURES = { account: "unknown", domain: "", organization: true, link: { expiry: false, blockDownload: false }, people: { expiry: false, blockDownload: false } };
 let panels = 0;
@@ -96,6 +97,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   const status = element("p", "cloud-status");
   status.setAttribute("role", "status");
   status.hidden = true;
+  // Sharing needs an online copy; until there is one, say so above the storage choices.
+  const intro = element("p", "cloud-intro", "Speichere die Aufnahme zuerst online, dann kannst du sie teilen.");
+  intro.hidden = Object.values(recording.cloud || {}).some(copy => copy?.itemId || copy?.shareUrl);
   const saveButtons = element("div", "cloud-actions");
 
   // Who may open it.
@@ -176,7 +180,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   open.target = "_blank"; open.rel = "noopener";
   result.append(link, open);
   result.hidden = true;
-  root.append(saveButtons, status, options, result);
+  root.append(intro, saveButtons, status, options, result);
 
   let provider = null, item = null, busy = false, features = BASIC_FEATURES, featuresReady = false, featureRequest = 0;
   let saved = [], recipients = [], active = 0;
@@ -193,6 +197,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
 
   function setBusy(value) {
     busy = value;
+    // The recordings page keeps track of a panel while a request runs.
+    root.setAttribute("aria-busy", String(value));
+    root.dispatchEvent(new Event(value ? "cloud-share-busy" : "cloud-share-idle"));
     for (const control of root.querySelectorAll("button, input, textarea")) if (control !== link) control.disabled = value;
     if (!value) render();
   }
@@ -329,9 +336,17 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     render();
   }
 
+  // A check mark on each storage the user is signed in to, shown as soon as the status arrives.
+  function showConnected(state = {}) {
+    for (const badge of saveButtons.querySelectorAll("[data-connected]")) badge.hidden = !state[badge.dataset.connected]?.connected;
+  }
   async function connect(id) {
     const name = providers.find(entry => entry.id === id).name;
-    try { return await connectCloudProvider(api, id, { onSignIn: () => say(`Anmeldung bei ${name}…`) }); }
+    try {
+      const state = await connectCloudProvider(api, id, { onSignIn: () => say(`Anmeldung bei ${name}…`) });
+      showConnected(state);
+      return state;
+    }
     catch (error) { throw new Error(cloudErrorText(error, name)); }
   }
   async function loadFeatures() {
@@ -370,6 +385,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     }
     say(`Wird in ${name} gespeichert…`);
     ({ item } = await api("UPLOAD_TO_CLOUD", { id: recording.id, provider: id }));
+    intro.hidden = true;
     say(`In ${name} gespeichert. Wer darf es öffnen?`);
     onSaved?.(id, item);
     open.href = item.webUrl;
@@ -444,10 +460,22 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     await refreshContacts();
   });
   for (const entry of providers) {
-    const save = button(`In ${entry.name} speichern`);
+    const save = button("", "button secondary cloud-save");
+    if (LOGOS[entry.id]) {
+      const logo = element("img", "cloud-logo");
+      Object.assign(logo, { src: LOGOS[entry.id], alt: "", width: 18, height: 16 });
+      save.append(logo);
+    }
+    const connected = element("span", "cloud-connected");
+    Object.assign(connected, { hidden: true, title: "Verbunden" });
+    connected.dataset.connected = entry.id;
+    connected.setAttribute("role", "img");
+    connected.setAttribute("aria-label", "Verbunden");
+    save.append(element("span", "", `In ${entry.name} speichern`), connected);
     save.onclick = () => run(() => upload(entry.id, true));
     saveButtons.append(save);
   }
+  api("CLOUD_STATUS").then(answer => showConnected(answer?.providers), () => {});
 
   // Show an existing link instead of uploading again.
   const existing = providers.map(entry => [entry.id, recording.cloud?.[entry.id]]).find(([, saved]) => saved?.shareUrl);

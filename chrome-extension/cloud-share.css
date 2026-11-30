@@ -55,3 +55,10 @@
 .cloud-share-buttons .button{flex:1 1 140px}
 .cloud-share .button.primary,.recordings-list .recording-item .cloud-share .button.primary{background:var(--accent-bg,var(--accent));border-color:var(--accent-bg,var(--accent));color:#fff}
 .cloud-share .share-search:focus-visible{outline:none}
+/* Storage choices: logo, name and a check mark once signed in. */
+.cloud-intro{margin:0;font-size:12px;line-height:1.45;color:var(--text)}
+.cloud-share [hidden]{display:none!important}
+.cloud-save{display:inline-flex;align-items:center;gap:8px;min-width:0;white-space:normal;text-align:left;line-height:1.25}
+.cloud-logo{flex:0 0 auto;width:18px;height:16px;object-fit:contain}
+.cloud-connected{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--ok,#137a4b);color:var(--surface,#fff)}
+.cloud-connected::before{content:"";width:11px;height:11px;background:currentColor;-webkit-mask:url("icons/check.svg") center/contain no-repeat;mask:url("icons/check.svg") center/contain no-repeat}
