@@ -515,7 +515,7 @@ function applyState(state) {
   const allowSurface = isPopup ? popupReady && !popupHidden : !current.controlsHidden && (!current.hostOnly || hostPreflight || current.captureSetup);
   const captureTabStatus = !isPopup && current.hostOnly && ["recording", "paused", "stopping"].includes(current.status);
   const safeToShow = captureTabStatus || allowSurface && (["idle", "paused", "error", "selecting", "preparing"].includes(current.status)
-    || (["tab", "camera"].includes(current.sourceMode) && ["recording", "stopping"].includes(current.status))
+    || ((isPopup || ["tab", "camera"].includes(current.sourceMode)) && ["recording", "stopping"].includes(current.status))
     || (isPopup && current.status === "stopping" && current.popupHidden === false));
   document.title = captureTabStatus ? (current.status === "paused" ? "⏸ OwnScreen · Pausiert" : "● OwnScreen · Aufnahme läuft") : "OwnScreen";
   document.body.classList.toggle("capture-hidden", !safeToShow);

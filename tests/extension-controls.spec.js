@@ -505,12 +505,13 @@ test("unavailable source audio is secondary information and does not block the m
   await expect(page.locator("#stopButton")).toBeEnabled();
 });
 
-test("fullscreen popup remains hidden until the background confirms it is paused", async ({ page }) => {
-  await popup(page, { sourceMode: "screen" });
-  await expect(page.locator("body")).toHaveCSS("visibility", "hidden");
-  await page.evaluate(() => window.__setExtensionState({ status: "paused" }));
+test("the recording menu is visible during a full-screen recording", async ({ page }) => {
+  await popup(page, { sourceMode: "screen", settings: { source: "screen", microphone: true } });
   await expect(page.locator("body")).toHaveCSS("visibility", "visible");
-  await expect(page.locator("#liveMicrophone")).toBeEnabled();
+  await expect(page.locator("#activePanel")).toBeVisible();
+  await expect(page.locator("#timer")).toBeVisible();
+  await expect(page.locator("#pauseButton")).toBeVisible();
+  await expect(page.locator("#stopButton")).toBeVisible();
 });
 
 test("screen setup explains how to end Chrome sharing and shows the assigned shortcut", async ({ page }) => {

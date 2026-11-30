@@ -348,7 +348,6 @@ async function initPopup(sender) {
     await popupDocument(sender); // The menu may have been closed meanwhile.
   }
   if (operation || queuedPopupStart || ["selecting", "preparing", "stopping"].includes(state.status)) return { popupSafe: false, close: true, state };
-  if (state.status === "recording" && !["tab", "camera"].includes(state.sourceMode)) await engine("PAUSE");
   const popupSession = [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
   popupSessions.set(popupSession, { documentId });
   const activeDocuments = new Set((await popupContexts()).map(context => context.documentId));
@@ -386,7 +385,6 @@ async function openAnchoredMenuNow() {
     throw new Error("Die Aufnahme wird gerade vorbereitet. Warte einen Moment.");
   await syncState();
   if (state.choosingRegion) return focusControls();
-  if (state.status === "recording" && !["tab", "camera"].includes(state.sourceMode)) await engine("PAUSE");
   if (["selecting", "preparing"].includes(state.status)) return;
   await publish({ popupHidden: false, hostOnly: true });
   await setPopupEnabled(true);
@@ -995,7 +993,8 @@ async function startRecording(input = {}, { anchored = false } = {}) {
       await completeRecording(state.recordingId);
       return { state };
     }
-    if (['tab', 'camera'].includes(sourceMode)) { await publish({ popupHidden: false }); await bringMenuBackEarly(); }
+    // The icon opens the recording menu for every source; it never pauses.
+    await publish({ popupHidden: false }); await bringMenuBackEarly();
     await pauseIfControllerFocused();
     await showFloatingBar();
     return { state };
@@ -1083,7 +1082,6 @@ async function resumeRecording({ anchored = false } = {}) {
     if (state.status !== "paused") throw new Error("Recording is not paused");
     if (state.regionInvalid) throw new Error("Die Seitengröße wurde geändert. Beende diese Aufnahme und wähle den Bereich erneut.");
     attempted = true;
-    if (!["tab", "camera"].includes(state.sourceMode)) await hidePopupSurfaces();
     if (anchored) {
       await hideControls();
     } else if (!["tab", "camera"].includes(state.sourceMode)) await hideControls();
@@ -1888,9 +1886,7 @@ chrome.action.onClicked.addListener(tab => {
     await ready;
     if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet. Warte einen Moment.");
     if (["idle", "error"].includes(state.status)) await rememberTarget(tab);
-    if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false)
-      await requestFloatingBar();
-    else await openAnchoredMenu();
+    await openAnchoredMenu();
   })().catch(error => publish({ error: error.message }));
 });
 chrome.commands.onCommand.addListener((command, tab) => {

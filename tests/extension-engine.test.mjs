@@ -1338,21 +1338,30 @@ test("a normal web page keeps full page and area capture", async () => {
   const result = await run.api("INIT_POPUP", {}, run.popupSender);
   assert.equal(result.state.targetTabId, 1); assert.equal(result.state.targetPageAccess, true);
 });
-test("desktop popup initialization waits for actual pause and does not focus its capture host", async () => {
+test("the menu opened during a full-screen recording keeps it running", async () => {
   const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true, controlsHidden: true });
-  run.openPopup(); let pause; run.setPause(new Promise(resolve => { pause = resolve; }));
-  const opening = run.api("INIT_POPUP", {}, run.popupSender);
-  await new Promise(resolve => setTimeout(resolve, 0));
-  assert.ok(run.events.includes("PAUSE")); assert.equal(run.state().status, "recording"); assert.ok(!run.events.includes("SHOW"));
-  pause(); const result = await opening; assert.equal(result.state.status, "paused"); assert.equal(result.popupSafe, true);
+  run.openPopup();
+  const result = await run.api("INIT_POPUP", {}, run.popupSender);
+  assert.ok(!run.events.includes("PAUSE")); assert.equal(result.popupSafe, true);
+  assert.equal(run.state().status, "recording");
 });
-test("the full-screen recording icon opens the floating bar without pausing", async () => {
+test("the full-screen recording icon opens the menu without pausing", async () => {
   const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true, controlBarEnabled: true });
   run.clickAction();
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.ok(run.events.includes("BAR_CREATE"));
-  assert.ok(!run.events.includes("PAUSE"));
+  assert.ok(run.events.includes("OPEN_POPUP"));
+  assert.ok(!run.events.includes("PAUSE") && !run.events.includes("BAR_CREATE"));
   assert.equal(run.state().status, "recording");
+});
+test("a full-screen recording turns the icon menu back on after it starts", async () => {
+  const run = await background(); run.openPopup();
+  const popup = await run.api("INIT_POPUP", {}, run.popupSender);
+  await run.api("START_RECORDING", { popupSession: popup.popupSession, options: { source: "screen" } }, run.popupSender);
+  await run.settled();
+  assert.equal(run.state().status, "recording");
+  const events = run.events;
+  assert.ok(events.lastIndexOf("POPUP_ENABLE") > events.lastIndexOf("POPUP_DISABLE"));
+  assert.equal(run.state().popupHidden, false);
 });
 test("the stop shortcut stops an ongoing full-screen recording without opening any controls", async () => {
   const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true });
@@ -1362,18 +1371,13 @@ test("the stop shortcut stops an ongoing full-screen recording without opening a
   assert.ok(!run.events.includes("OPEN_POPUP") && !run.events.includes("BAR_CREATE"));
   assert.equal(run.state().status, "idle");
 });
-test("desktop resume waits for the native popup context to disappear after its hide acknowledgment", async () => {
+test("resuming a full-screen recording from the menu does not close or disable the menu", async () => {
   const run = await background({ status: "paused", sourceMode: "screen", engineContext: "controls", hostOnly: true, controlsHidden: true });
-  run.openPopup(); const popup = await run.api("INIT_POPUP", {}, run.popupSender); run.holdPopup(); run.events.length = 0;
-  const resuming = run.api("RESUME_RECORDING", { popupSession: popup.popupSession }, run.popupSender);
-  await new Promise(resolve => setTimeout(resolve, 30));
-  assert.ok(run.events.includes("POPUP_DISABLE") && run.events.includes("POPUP_HIDE")); assert.ok(!run.events.includes("RESUME"));
-  await assert.rejects(run.api("SHOW_CONTROLS"), /gerade vorbereitet/);
-  assert.ok(!run.events.includes("OPEN_POPUP"));
-  run.closePopup(); await resuming;
-  const order = ["POPUP_DISABLE", "POPUP_HIDE", "MINIMIZE", "RESUME"].map(event => run.events.indexOf(event));
-  assert.ok(order.every((position, index) => position >= 0 && (!index || position > order[index - 1])));
-  assert.equal(run.state().status, "recording"); assert.equal(run.state().popupHidden, true);
+  run.openPopup(); const popup = await run.api("INIT_POPUP", {}, run.popupSender); run.events.length = 0;
+  await run.api("RESUME_RECORDING", { popupSession: popup.popupSession }, run.popupSender);
+  assert.ok(run.events.includes("RESUME"));
+  assert.ok(!run.events.includes("POPUP_DISABLE") && !run.events.includes("POPUP_HIDE"));
+  assert.equal(run.state().status, "recording"); assert.notEqual(run.state().popupHidden, true);
 });
 test("popup sessions remain document-bound across a service worker restart", async () => {
   const first = await background(); first.openPopup();
@@ -1520,7 +1524,7 @@ test('a monitor returned for a requested tab is recorded as a screen with the fl
   assert.equal(run.state().sourceMode, 'screen');
   assert.ok(run.events.includes('HIDE_FOR_CAPTURE'));
   assert.equal(run.state().barVisible, false); assert.equal(run.barCreations(), 0);
-  assert.equal(run.state().popupHidden, true);
+  assert.equal(run.state().popupHidden, false); // The icon opens the recording menu again.
 });
 
 test("camera-only recording skips the desktop picker and starts the persistent media engine", async () => {
