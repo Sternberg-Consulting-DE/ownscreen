@@ -93,7 +93,9 @@ test("the settings page offers the providers as cards in three groups and sets u
 
   await pick(page, "ollama");
   await expect(page.locator("#aiKey")).toBeHidden();
+  await expect(page.locator("#aiSetupDialog")).toBeVisible();
   await page.locator("#aiBaseUrl").fill("remote ollama");
+  await page.locator("#aiSetupClose").click();
   await page.locator("#saveButton").click();
   await expect(page.locator("#saveStatus")).not.toHaveText("Gespeichert.");
   expect((await stored(page)).provider).toBe("gemini");
@@ -149,6 +151,8 @@ test("Ollama gets the same checklist: start Ollama, then download a model; it ch
   await expect(step(page, "model").locator("code")).toHaveText("ollama pull gemma3:4b");
   tags = { models: [{ name: "gemma3:4b", size: 3338801804 }] };
   await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
+  await expect(page.locator("#aiSetupDialog")).toBeVisible();
+  await page.locator("#aiSetupClose").click();
   await page.locator("#aiModelButton").click();
   await expect(page.locator("#aiModelMenu [role=option]").first()).toContainText("3.3 GB");
 });
@@ -208,10 +212,19 @@ test("every text of the AI setup is translated into all interface languages", as
   expect(untranslated).toEqual([]);
 });
 
-test("plans run through the OwnScreen helper: a checklist that turns green by itself, step by step", async ({ page }) => {
+test("plans run through the OwnScreen helper: a full-screen checklist that turns green by itself, step by step", async ({ page }) => {
   await openOptions(page);
   await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo über die Codex CLI");
   await expect(page.locator("#aiSetupProgress")).toHaveText("Schritt 1 von 4");
+  // In the page, an unfinished setup shows only its progress and a button.
+  await expect(page.locator("#aiSteps")).toBeHidden();
+  await expect(page.locator("#aiSetupDialog")).toBeHidden();
+  await page.locator("#aiSetupOpen").click();
+  const dialog = page.locator("#aiSetupDialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("#aiSteps")).toBeVisible();
+  const box = await dialog.boundingBox(), viewport = page.viewportSize();
+  expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, viewport.width, viewport.height]);
   await expect(step(page, "permission")).toHaveAttribute("data-state", "current");
   await expect(page.locator("#aiHelperCheck")).toHaveCount(0);
 
@@ -236,9 +249,15 @@ test("plans run through the OwnScreen helper: a checklist that turns green by it
   await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
   await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit");
   await expect(page.locator("#aiSetupReady a")).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
+  await expect(page.locator("#aiSetupClose")).toHaveText("Fertig");
+  await page.locator("#aiSetupClose").click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#aiSetupReady")).toBeVisible();
   await page.locator("#aiModelButton").click();
   await expect(page.locator("#aiModelMenu [role=option]")).toHaveCount(2);
-  await expect(page.locator("#aiModelMenu [role=option]").first()).toHaveAttribute("data-model", "gpt-6.2-sol");
+  await expect(page.locator("#aiModelMenu [role=option]").first()).toHaveAttribute("data-model", "gpt-6.2-astra");
+  await expect(page.locator("#aiModelMenu")).not.toContainText("Empfohlen");
+  await expect(page.locator("#aiModelBadge")).toBeHidden();
   expect(await page.evaluate(() => window.helperMessages[0].host)).toBe("com.sternberg_consulting.ownscreen");
   expect(await page.evaluate(() => window.helperMessages.map(item => item.message.type).filter(type => type !== "status"))).toEqual([]);
 
@@ -246,6 +265,7 @@ test("plans run through the OwnScreen helper: a checklist that turns green by it
   await pick(page, "claude-code");
   await expect(page.locator("#aiSetupTitle")).toHaveText("Claude-Abo über Claude Code");
   await expect(page.locator("#aiSetupReady")).toBeVisible();
+  await expect(dialog).toBeHidden();
   await status(page, { claude: { found: false } });
   // Once ready, it checks less often, and at once when the user comes back from the terminal.
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -262,8 +282,21 @@ test("a helper that is installed but does not start is shown as a broken step wi
   await page.addInitScript(() => { window.nativePermission = true; window.helperInstalled = true; window.helperReplies.status = { ok: false, code: "failed" }; });
   await page.reload();
   await expect(step(page, "helper")).toHaveAttribute("data-state", "error");
+  await page.locator("#aiSetupOpen").click();
   await expect(step(page, "helper")).toContainText("Der OwnScreen-Helfer startet nicht");
   await expect(step(page, "helper").locator("code")).toBeVisible();
+});
+
+test("a helper that does not allow this copy of OwnScreen shows the install command with this copy's ID", async ({ page }) => {
+  await openOptions(page);
+  await page.addInitScript(() => {
+    window.nativePermission = true;
+    window.chrome.runtime.id = "ocbnmakpfpdmllidmedlfecdfcnpmpfn";
+    window.chrome.runtime.sendNativeMessage = async () => { throw new Error("Access to the specified native messaging host is forbidden."); };
+  });
+  await page.reload();
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
+  await expect(step(page, "helper").locator("code")).toHaveText(/OWNSCREEN_EXTENSION_ID='?ocbnmakpfpdmllidmedlfecdfcnpmpfn/);
 });
 
 test("the assistant sends a plan request to the helper instead of a provider API", async ({ page }) => {
@@ -297,6 +330,7 @@ test("the helper panel explains why a plan needs it and copies each command and 
     window.copied = [];
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
   });
+  await page.locator("#aiSetupOpen").click();
   const panel = page.locator("#aiSetup");
   await expect(panel).toContainText("ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen.");
   await expect(panel).toContainText("Prüft sich alle paar Sekunden selbst.");

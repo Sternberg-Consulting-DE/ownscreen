@@ -17,7 +17,9 @@ const registryKeys = ["Software\\Google\\Chrome", "Software\\Chromium", "Softwar
   .map(key => `HKCU\\${key}\\NativeMessagingHosts\\${HOST_NAME}`);
 
 const args = process.argv.slice(2);
-const extraIds = args.filter((value, index) => args[index - 1] === "--extension-id" && /^[a-p]{32}$/.test(value));
+// Another copy of the extension (for example unpacked, without the manifest key) has its own ID.
+const extraIds = [...args.filter((value, index) => args[index - 1] === "--extension-id"), process.env.OWNSCREEN_EXTENSION_ID]
+  .filter((value, index, all) => /^[a-p]{32}$/.test(value || "") && value !== CHROME_EXTENSION_ID && all.indexOf(value) === index);
 
 if (args.includes("--uninstall")) {
   for (const { folder: target } of manifestFolders()) await rm(join(target, HOST_NAME + ".json"), { force: true });
@@ -57,5 +59,5 @@ if (windows) {
   }
 }
 console.log(registered.length
-  ? "The OwnScreen helper is installed. Registered in:\n  " + registered.join("\n  ") + "\nReturn to the OwnScreen settings and choose “Check again”."
+  ? "The OwnScreen helper is installed. Registered in:\n  " + registered.join("\n  ") + "\nReturn to the OwnScreen settings. They notice the helper by themselves within a few seconds."
   : "No supported browser was found for this user. Start Chrome or Firefox once, then run this again.");

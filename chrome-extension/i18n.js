@@ -41,6 +41,7 @@ const labels = [
   ["API-Schlüssel · viele Modelle", "API key · many models", "Clé API · nombreux modèles", "Clave de API · muchos modelos"],
   ["Kostenlos · auf diesem Computer", "Free · on this computer", "Gratuit · sur cet ordinateur", "Gratis · en este equipo"],
   ["Empfohlen", "Recommended", "Recommandé", "Recomendado"],
+  ["Einrichten", "Set up", "Configurer", "Configurar"],
   ["Liest Bilder", "Reads images", "Lit les images", "Lee imágenes"],
   ["Nur Text", "Text only", "Texte uniquement", "Solo texto"],
   ["Kostenlos", "Free", "Gratuit", "Gratis"],

@@ -94,6 +94,11 @@ a.step-action,button.step-action{align-self:flex-start;display:inline-flex;align
 .step-waiting::before{content:"";width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:ai-spin .9s linear infinite}
 .ai-ready{display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;border-radius:10px;background:var(--ok-soft);color:var(--ok);font-size:12px}
 .ai-ready>span:not(.i){flex:1}.ai-ready a{font-weight:600}
+/* An unfinished setup opens full screen; in the page it shows only its progress. */
+.ai-setup-dialog{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:48px 16px;border:0;background:var(--bg);color:var(--text);overflow:auto}
+.ai-setup-dialog::backdrop{background:var(--bg)}
+.ai-setup-dialog>.ai-panel{max-width:720px;margin:0 auto;background:var(--surface)}
+#aiSetup[data-compact=true] :is(#aiHelperWhy,#aiSteps,.ai-setup-foot){display:none}
 .ai-setup-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12px}
 .ai-self-check,#aiPrivacy{flex:1 1 220px;display:inline-flex;align-items:center;gap:8px;color:var(--muted)}
 .ai-pulse{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:ai-pulse 2s infinite}

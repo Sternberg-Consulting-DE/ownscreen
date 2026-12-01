@@ -45,6 +45,7 @@ const T = {
   ollamaTitle: "Ollama installieren und öffnen", ollamaDone: "Ollama läuft", ollamaText: "Lade Ollama von ollama.com und öffne es. OwnScreen findet es unter der Adresse unten.", ollamaDownload: "Ollama herunterladen",
   ollamaOrigin: "Ollama lässt OwnScreen nicht zu", ollamaOriginText: "Starte Ollama neu. Hast du OLLAMA_ORIGINS selbst gesetzt, ergänze dort die Adresse dieser Erweiterung.",
   modelTitle: "Ein Modell herunterladen", modelDone: "Modell geladen", modelText: "Füge das im Terminal ein. Das gewählte Modell wird einmal heruntergeladen:", modelWait: "Warte auf den Download…",
+  close: "Schließen", finish: "Fertig",
   promptCopied: "Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.", copyFailed: "Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.",
   keyRemoved: "Schlüssel entfernt.", keyRemoveFailed: "Der Schlüssel konnte nicht entfernt werden.",
 };
@@ -85,6 +86,7 @@ export function createAISetup({ $, onStatus }) {
     if (id === provider()) return;
     keep();
     draft = { ...draft, provider: id };
+    openWhenChecked = kind() !== "api";
     keyState = null; copied = null; closeMenu();
     show(draft, { keepDraft: true });
   }
@@ -93,6 +95,23 @@ export function createAISetup({ $, onStatus }) {
     if (provider() === "ollama") draft = { ...draft, baseUrl: $("aiBaseUrl").value.trim() || draft.baseUrl };
     if (kind() === "api") draft = { ...draft, keys: { ...draft.keys, [provider()]: $("aiKey").value.trim() } };
   }
+
+  // --- Full-screen setup -----------------------------------------------------
+  // An unfinished setup opens full screen, with nothing else on it: when the user
+  // picks a plan or Ollama, or continues it. In the page it shows only its progress.
+  const dialog = $("aiSetupDialog"), home = document.createComment("aiSetup");
+  $("aiSetup").before(home);
+  let openWhenChecked = false;
+  function openSetup() {
+    openWhenChecked = false;
+    if (dialog.open) return;
+    dialog.append($("aiSetup"));
+    dialog.showModal();
+    render();
+  }
+  dialog.addEventListener("close", () => { home.after($("aiSetup")); render(); });
+  $("aiSetupOpen").addEventListener("click", openSetup);
+  $("aiSetupClose").addEventListener("click", () => dialog.close());
 
   // --- Model list ------------------------------------------------------------
   function setModel(id) {
@@ -218,7 +237,7 @@ export function createAISetup({ $, onStatus }) {
     return [
       { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] },
       { id: "helper", state: installed, title: installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
-        text: installed === "error" ? T.helperBrokenText : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os) : "", wait: T.helperWait },
+        text: installed === "error" ? T.helperBrokenText : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait },
       { id: "cli", state: found, title: fill(T.cliTitle, cli.name), done: cli.name, detail: status?.version || "", text: fill(T.cliText, cli.name), command: os ? cli.install(os) : "", wait: fill(T.wait, cli.name) },
       { id: "signin", state: signedIn, title: fill(T.signinTitle, account), done: fill(T.signinDone, account), text: fill(T.signinText, cli.plan), command: cli.login, wait: T.signinWait },
     ];
@@ -234,7 +253,7 @@ export function createAISetup({ $, onStatus }) {
   const browserName = () => /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Microsoft Edge" : navigator.brave ? "Brave" : "Chrome";
   $("aiHelperCopyPrompt").addEventListener("click", async () => {
     await ready;
-    const prompt = helperSetupPrompt({ route: route(), os, browser: browserName(), language: document.documentElement.lang, labels: { section: translateText("KI-Assistent") } });
+    const prompt = helperSetupPrompt({ route: route(), os, browser: browserName(), language: document.documentElement.lang, labels: { section: translateText("KI-Assistent") }, extensionId: globalThis.chrome?.runtime?.id });
     try { await navigator.clipboard.writeText(prompt); onStatus(T.promptCopied); }
     catch { onStatus(T.copyFailed, true); }
   });
@@ -245,7 +264,7 @@ export function createAISetup({ $, onStatus }) {
     for (const button of $("aiProvider").querySelectorAll("[data-provider]")) button.setAttribute("aria-checked", String(button.dataset.provider === provider()));
   }
   function modelInfo(id) {
-    return (models[provider()] || []).find(item => item.id === id) || { id, name: id, recommended: id === AI_PROVIDERS[provider()].model };
+    return (models[provider()] || []).find(item => item.id === id) || { id, name: id, recommended: kind() !== "plan" && id === AI_PROVIDERS[provider()].model };
   }
   function tags(item) {
     const list = [];
@@ -284,11 +303,11 @@ export function createAISetup({ $, onStatus }) {
       button.addEventListener("click", () => setModel(item.id));
       return button;
     };
-    const groups = provider() === "ollama"
+    const groups = kind() === "plan" ? [["", list]] : provider() === "ollama"
       ? [[T.groupRecommended, list.filter(item => item.installed && item.recommended)], [T.groupMore, list.filter(item => item.installed && !item.recommended)], [T.groupDownload, list.filter(item => !item.installed)]]
       : [[T.groupRecommended, list.filter(item => item.recommended)], [T.groupMore, list.filter(item => !item.recommended)]];
     const children = [];
-    for (const [label, items] of groups) if (items.length) children.push(element("div", { className: "ai-model-heading", textContent: label }), ...items.map(option));
+    for (const [label, items] of groups) if (items.length) children.push(...label ? [element("div", { className: "ai-model-heading", textContent: label })] : [], ...items.map(option));
     // A name that is not listed can still be used, if the provider accepts it.
     if (menu.query && !list.some(item => item.id === menu.query) && normalizeAISettings({ provider: provider(), models: { [provider()]: menu.query } }).models[provider()] === menu.query)
       children.push(option({ id: menu.query, name: fill(T.use, menu.query), installed: true }));
@@ -312,6 +331,12 @@ export function createAISetup({ $, onStatus }) {
     if (setupKind === "api") return;
     const plan = setupKind === "plan", codex = route() === "codex";
     const list = steps(), done = list.every(item => item.state === "done");
+    const checked = plan ? Boolean(helper) : Boolean(ollama);
+    if (openWhenChecked && checked) { if (done) openWhenChecked = false; else return openSetup(); }
+    $("aiSetup").dataset.compact = String(!done && !dialog.open);
+    $("aiSetupOpen").hidden = done || dialog.open;
+    $("aiSetupClose").hidden = !dialog.open;
+    $("aiSetupClose").textContent = done ? T.finish : T.close;
     const currentIndex = list.findIndex(item => item.state !== "done");
     $("aiSetupTitle").textContent = plan ? (codex ? T.planCodex : T.planClaude) : T.planOllama;
     $("aiSetupSub").textContent = plan ? (codex ? T.subCodex : T.subClaude) : T.subOllama;

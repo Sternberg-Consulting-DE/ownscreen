@@ -67,9 +67,10 @@ test("Ollama lists the downloaded models and suggests recommended ones to downlo
 test("plans list the models of their CLI: the Codex catalog from the helper, Claude Code's model families", async () => {
   const codex = await loadModels({ provider: "chatgpt" }, { helperStatus: { codex: { found: true, models: [
     { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", description: "Most capable", images: true }, { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast", images: true }] } } });
-  assert.deepEqual(codex.map(model => [model.id, model.recommended]), [["gpt-6.2-sol", true], ["gpt-6.2-astra", false]]);
-  assert.deepEqual((await loadModels({ provider: "chatgpt" }, { helperStatus: null })).map(model => model.id), ["gpt-6.2-sol"], "without the helper, the recommended model still shows");
-  assert.deepEqual((await loadModels({ provider: "claude-code" }, {})).map(model => model.id), ["sonnet", "opus", "haiku"]);
+  // Plan models change too often for a recommendation: the CLI's own order, none marked.
+  assert.deepEqual(codex.map(model => [model.id, model.recommended]), [["gpt-6.2-astra", false], ["gpt-6.2-sol", false]]);
+  assert.deepEqual((await loadModels({ provider: "chatgpt" }, { helperStatus: null })).map(model => [model.id, model.recommended]), [["gpt-6.2-sol", false]], "without the helper, the default model still shows");
+  assert.deepEqual((await loadModels({ provider: "claude-code" }, {})).map(model => [model.id, model.recommended]), [["sonnet", false], ["opus", false], ["haiku", false]]);
   assert.equal(recommendedModel("claude-code"), "sonnet");
   assert.equal(recommendedModel("ollama"), "gemma3:4b");
 });

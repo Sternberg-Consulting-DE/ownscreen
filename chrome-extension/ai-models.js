@@ -3,11 +3,9 @@ import { AI_PROVIDERS, aiEndpoint } from "./ai-providers.js";
 // The models each provider offers, for the model list in the settings.
 // Recommended models are OwnScreen's picks for summaries, questions and
 // screenshots; each provider's default model comes first. A recommendation
-// shows only when the provider actually lists it, except for the plans and
-// Ollama, which always show theirs.
+// shows only when the provider actually lists it, except for Ollama, which
+// always shows its picks. The plans recommend nothing: their models change too often.
 const RECOMMENDED = {
-  chatgpt: [["gpt-6.2-sol", "Schnell und gut für Zusammenfassungen und Fragen."]],
-  "claude-code": [["sonnet", "Ausgewogen. Gut für Zusammenfassungen, Fragen und Screenshots."]],
   openai: [["gpt-4.1-mini", "Günstig und zuverlässig für Zusammenfassungen."]],
   anthropic: [["claude-haiku-5-5", "Schnell und günstig. Gut für Zusammenfassungen."]],
   gemini: [["gemini-2.5-flash", "Schnell, günstig und gut bei Screenshots."]],
@@ -123,10 +121,10 @@ function withRecommendations(provider, models, { always = false } = {}) {
 export async function loadModels(setup, { fetcher = fetch, helperStatus } = {}) {
   const { provider } = setup;
   if (provider === "chatgpt") {
-    const listed = (helperStatus?.codex?.models || []).map(item => model(item.id, item));
-    return withRecommendations(provider, listed, { always: true });
+    const listed = withRecommendations(provider, (helperStatus?.codex?.models || []).map(item => model(item.id, item)));
+    return listed.length ? listed : [model(AI_PROVIDERS.chatgpt.model)];
   }
-  if (provider === "claude-code") return withRecommendations(provider, CLAUDE_FAMILIES.map(item => model(item.id, item)), { always: true });
+  if (provider === "claude-code") return CLAUDE_FAMILIES.map(item => model(item.id, item));
   if (!apiLists[provider]) return [];
   if (!["ollama", "openrouter"].includes(provider) && !setup.key) throw new ModelListError("key");
   const listed = await apiLists[provider](setup, fetcher);

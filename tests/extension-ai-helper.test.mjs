@@ -152,7 +152,9 @@ test("plan requests go to the matching CLI, and unknown requests come back as cl
   assert.equal(status.chatgpt, undefined);
 });
 
-test("the installer registers only the OwnScreen extension in Chrome-family browsers and Firefox", () => {
+test("the installer registers only the OwnScreen extension in Chrome-family browsers and Firefox", async () => {
+  const { CHROME_EXTENSION_ID } = await import("../chrome-extension/ai-helper.js");
+  assert.equal(CHROME_EXTENSION_ID, (await import("../helper/paths.mjs")).CHROME_EXTENSION_ID);
   const chrome = hostManifest("chrome", "/x/ownscreen-helper");
   assert.deepEqual(chrome.allowed_origins, ["chrome-extension://ndmbcajobcjkchmnjnncojfpiokcijfk/"]);
   assert.equal(chrome.name, "com.sternberg_consulting.ownscreen");
@@ -191,7 +193,7 @@ test("get.sh installs the helper from the published folder with one command", { 
   await import("node:fs/promises").then(fs => fs.mkdir(chromeRoot, { recursive: true }));
   const helper = fileURLToPath(new URL("../helper/", import.meta.url)).replace(/\/$/, "");
   const result = await new Promise(resolve => {
-    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: pathToFileURL(helper).href } });
+    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, OWNSCREEN_EXTENSION_ID: "ocbnmakpfpdmllidmedlfecdfcnpmpfn", HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: pathToFileURL(helper).href } });
     let output = "";
     child.stdout.on("data", chunk => { output += chunk; });
     child.stderr.on("data", chunk => { output += chunk; });
@@ -199,8 +201,10 @@ test("get.sh installs the helper from the published folder with one command", { 
   });
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /The OwnScreen helper is installed/);
+  assert.doesNotMatch(result.output, /Check again/, "the settings check by themselves, there is no such button");
   const manifest = JSON.parse(await readFile(join(chromeRoot, "NativeMessagingHosts", "com.sternberg_consulting.ownscreen.json"), "utf8"));
   assert.ok((await stat(manifest.path)).isFile());
+  assert.deepEqual(manifest.allowed_origins, ["chrome-extension://ndmbcajobcjkchmnjnncojfpiokcijfk/", "chrome-extension://ocbnmakpfpdmllidmedlfecdfcnpmpfn/"]);
 });
 
 test("get.sh stops with a clear message when Node.js is missing", { skip: process.platform === "win32" }, async () => {
@@ -219,6 +223,11 @@ test("the setup prompt guides a non-technical user through the steps for their p
   const { helperInstallCommand, helperSetupPrompt } = await import("../chrome-extension/ai-helper.js");
   assert.equal(helperInstallCommand("mac"), "curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | sh");
   assert.equal(helperInstallCommand("win"), "irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex");
+  // An unpacked copy without the manifest key has its own ID, which the helper must allow too.
+  assert.equal(helperInstallCommand("mac", "ndmbcajobcjkchmnjnncojfpiokcijfk"), helperInstallCommand("mac"));
+  assert.equal(helperInstallCommand("mac", "ocbnmakpfpdmllidmedlfecdfcnpmpfn"), "curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | OWNSCREEN_EXTENSION_ID=ocbnmakpfpdmllidmedlfecdfcnpmpfn sh");
+  assert.equal(helperInstallCommand("win", "ocbnmakpfpdmllidmedlfecdfcnpmpfn"), "$env:OWNSCREEN_EXTENSION_ID='ocbnmakpfpdmllidmedlfecdfcnpmpfn'; irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex");
+  assert.equal(helperInstallCommand("mac", "ownscreen@sternberg-consulting.com; rm -rf"), helperInstallCommand("mac"), "only Chrome extension IDs go into the command");
   const labels = { section: "KI-Assistent" };
   const claude = helperSetupPrompt({ route: "claude", os: "mac", browser: "Chrome", language: "de", labels });
   assert.match(claude, /Reply in German/);

@@ -2,6 +2,9 @@
 // through the browser's native messaging. The helper runs the user's own,
 // signed-in Codex CLI (ChatGPT plan) or Claude Code (Claude plan).
 export const HELPER_HOST = "com.sternberg_consulting.ownscreen";
+// The ID the helper allows by default (helper/paths.mjs). Another copy, such as an
+// unpacked one without the manifest key, adds its own ID with OWNSCREEN_EXTENSION_ID.
+export const CHROME_EXTENSION_ID = "ndmbcajobcjkchmnjnncojfpiokcijfk";
 export const HELPER_GUIDE = "https://github.com/Sternberg-Consulting-DE/ownscreen/tree/main/helper#readme";
 const permission = { permissions: ["nativeMessaging"] };
 
@@ -24,7 +27,8 @@ export async function helperRequest(message) {
   try { reply = await chrome.runtime.sendNativeMessage(HELPER_HOST, message); }
   catch (error) {
     // Chrome: "Specified native messaging host not found." Firefox: "No such native application …".
-    if (/not found|no such native application/i.test(error?.message || "")) throw new HelperError("missing", "The OwnScreen helper is not installed on this computer.");
+    // A helper registered for another extension ID: "Access to the specified native messaging host is forbidden."
+    if (/not found|no such native application|forbidden/i.test(error?.message || "")) throw new HelperError("missing", "The OwnScreen helper is not installed on this computer.");
     throw new HelperError("failed", "The OwnScreen helper did not start or stopped unexpectedly.");
   }
   if (!reply?.ok) throw new HelperError(reply?.code || "failed", reply?.message || "The helper could not complete the request.");
@@ -33,7 +37,11 @@ export async function helperRequest(message) {
 
 // One command installs the helper: get.sh on macOS and Linux, get.ps1 on Windows.
 export const HELPER_SOURCE = "https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper";
-export const helperInstallCommand = os => os === "win" ? `irm ${HELPER_SOURCE}/get.ps1 | iex` : `curl -fsSL ${HELPER_SOURCE}/get.sh | sh`;
+export function helperInstallCommand(os, extensionId) {
+  const id = /^[a-p]{32}$/.test(extensionId || "") && extensionId !== CHROME_EXTENSION_ID ? extensionId : "";
+  return os === "win" ? `${id ? `$env:OWNSCREEN_EXTENSION_ID='${id}'; ` : ""}irm ${HELPER_SOURCE}/get.ps1 | iex`
+    : `curl -fsSL ${HELPER_SOURCE}/get.sh | ${id ? `OWNSCREEN_EXTENSION_ID=${id} ` : ""}sh`;
+}
 
 const SYSTEMS = {
   mac: { name: "macOS", terminal: "Terminal", open: "press Cmd+Space, type “Terminal” and press Enter" },
@@ -51,9 +59,9 @@ export const PLAN_CLIS = Object.freeze({
 
 // A prompt the user pastes into ChatGPT, Claude or Gemini, which then walks them
 // through the setup. `labels` are the settings page's button texts in the user's language.
-export function helperSetupPrompt({ route, os, browser, language, labels }) {
+export function helperSetupPrompt({ route, os, browser, language, labels, extensionId }) {
   const system = SYSTEMS[os] || SYSTEMS.linux, cli = PLAN_CLIS[route] || PLAN_CLIS.codex;
-  const command = helperInstallCommand(os);
+  const command = helperInstallCommand(os, extensionId);
   const steps = [
     `Open ${system.terminal} (${system.open}). Check Node.js with \`node --version\`. It must be version 22 or later. If it is missing or older, help me install the LTS version from https://nodejs.org, then open a new ${system.terminal} window.`,
     `Install ${cli.name} (${cli.url}): paste \`${cli.install(os)}\` into ${system.terminal} and press Enter.`,
