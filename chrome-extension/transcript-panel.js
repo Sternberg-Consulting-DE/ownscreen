@@ -111,7 +111,10 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     show(0);
     try {
       const blob = await getBlob();
-      const result = await transcribe({ video: blob, tracks: recording.audioTracks || {} }, current, {
+      // The separate microphone and source tracks are read here: extension messages cannot carry Blobs.
+      const stored = await ExtensionStore.get(recording.id).catch(() => null);
+      const tracks = stored?.audioTracks?.me instanceof Blob && stored.audioTracks.others instanceof Blob ? stored.audioTracks : {};
+      const result = await transcribe({ video: blob, tracks }, current, {
         signal: controller.signal, onProgress: show, onStage: next => { stage = next; show(0); },
       });
       await save(result);

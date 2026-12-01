@@ -33,6 +33,8 @@ async function audioEngine({ microphone = [], sourceAudio = [], status = "record
     },
   };
   const context = vm.createContext({
+    // Separate speaker tracks are tested in extension-speaker-tracks.test.mjs.
+    createSpeakerTracks: () => null,
     chrome: { runtime: { id: "recorder", onMessage: { addListener() {} }, sendMessage: async () => ({}) } },
     MediaStream: FakeStream,
     navigator: { mediaDevices: {
@@ -54,7 +56,7 @@ async function audioEngine({ microphone = [], sourceAudio = [], status = "record
     setTimeout, clearTimeout, setInterval, clearInterval, URL, Blob, console, recordingUrlCache,
   });
   const code = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8"))
-    .replace(/^import[^\n]+\n/, "") + `
+    .replace(/^import[^\n]+\n/gm, "") + `
 globalThis.audioTest={setAudioState,publicState,
   setCameraState: typeof setCameraState === "function" ? setCameraState : ()=>{throw new Error("Missing live camera switch");},
   addCamera:()=>{camera=new MediaStream([{enabled:true,readyState:"live",video:true,getSettings:()=>({deviceId:"built-in"}),stop(){this.readyState="ended";}}]);cameraVideo={readyState:2,remove(){}};},

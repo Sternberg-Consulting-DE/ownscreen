@@ -6,7 +6,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { STORAGE_FULL, browserStorageWarning, normalizeOptions, recordingUrlCache } from "../chrome-extension/capture-core.js";
 
-const code = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8")).replace(/^import[^\n]+\n/m, "");
+const code = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8")).replace(/^import[^\n]+\n/gm, "");
 
 function deferred() {
   let resolve;
@@ -31,7 +31,7 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes, quota = f
     requestVideoFrameCallback: callback => setTimeout(callback, 0),
     cancelVideoFrameCallback: clearTimeout,
   });
-  const context = vm.createContext({
+  const context = vm.createContext({ createSpeakerTracks: () => null, messageRecording: record => record,
     AbortController,
     addEventListener() {},
     Date: { now: () => clock },

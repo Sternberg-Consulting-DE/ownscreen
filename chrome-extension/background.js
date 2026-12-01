@@ -1,4 +1,4 @@
-import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, messageRecording, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
 import { createCollectionStore } from "./recording-collections.js";
@@ -1526,7 +1526,7 @@ async function listRecordings() {
       if (error?.name !== "QuotaExceededError") throw error;
     });
   }
-  return recordings;
+  return recordings.map(messageRecording);
 }
 async function withLibraryRead(task) {
   libraryReads++;

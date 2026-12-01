@@ -216,7 +216,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     commands: { onCommand: { addListener(listener) { shortcutCommand = listener; } } }, downloads: { download: async () => 1 },
   };
   configureChrome(chrome);
-  const context = vm.createContext({ chrome, APP_ORIGIN: "https://recorder.example.test", ExtensionStore: { get: async id => ({ ...media, id }), remove: async id => { removedRecordings.push(id); },
+  const context = vm.createContext({ chrome, messageRecording: record => record, APP_ORIGIN: "https://recorder.example.test", ExtensionStore: { get: async id => ({ ...media, id }), remove: async id => { removedRecordings.push(id); },
     list: async () => [{ ...media }, ...expiredVideos.map(item => ({ ...item }))],
     removeExpiredVideos: async (cutoff, isProtected) => {
       const removed = expiredVideos.filter(item => canExpireVideo(item, cutoff) && !isProtected(item.id, item)).map(item => item.id);
@@ -1413,7 +1413,7 @@ test("accepted popup setup survives popup closure and reserves against duplicate
 });
 
 async function offscreen(globals = {}) {
-  const context = vm.createContext({ ...globals, ExtensionStore: {}, normalizeOptions: value => value, finalizeWebm: value => value, recordingUrlCache,
+  const context = vm.createContext({ ...globals, createSpeakerTracks: () => null, messageRecording: record => record, ExtensionStore: {}, normalizeOptions: value => value, finalizeWebm: value => value, recordingUrlCache,
     chrome: { runtime: { id: ID, onMessage: { addListener() {} }, sendMessage: async () => ({}) } },
     setTimeout, clearTimeout, setInterval, clearInterval, URL, Blob, console });
   const source = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8"))

@@ -24,6 +24,13 @@ async function transaction(stores, mode, work) {
       ? new DOMException(STORAGE_FULL, "QuotaExceededError") : tx.error || new Error("Browser storage write failed"));
   });
 }
+// Extension messages cannot carry Blobs: the separate speaker tracks stay in the
+// database and messages only say that they exist.
+export function messageRecording(record) {
+  if (!record?.audioTracks) return record;
+  const { audioTracks, ...rest } = record;
+  return { ...rest, speakerTracks: true };
+}
 export const ExtensionStore = {
   async get(id) {
     return transaction(["recordings"], "readonly", tx => {

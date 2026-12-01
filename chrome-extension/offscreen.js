@@ -1,4 +1,5 @@
-import { ExtensionStore, STORAGE_FULL, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, finalizeWebm, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
+import { ExtensionStore, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, finalizeWebm, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
+import { createSpeakerTracks } from "./speaker-tracks.js";
 
 const controlsFrame = typeof location !== "undefined" && location.href === chrome.runtime.getURL("controls.html");
 const engineTarget = controlsFrame ? "capture-controls" : "offscreen";
@@ -85,7 +86,7 @@ function restoreMicrophoneProcessing() {
 function bypassEchoCanceller(node) {
   if (!node || echoCanceller !== node) return;
   echoCanceller = null; node.port.postMessage({ type: "stop" }); node.disconnect();
-  if (microphoneNode && audioDestination) { microphoneNode.disconnect(); microphoneNode.connect(audioDestination); }
+  if (microphoneNode && audioDestination) { microphoneNode.disconnect(); microphoneNode.connect(microphoneInput()); }
   restoreMicrophoneProcessing();
   change({ warning: ECHO_CANCELLER_STOPPED, echoCancellerFailed: true });
 }
@@ -112,8 +113,12 @@ async function createEchoCanceller(context, microphoneDelayMs, signal) {
   node.onprocessorerror = () => bypassEchoCanceller(node);
   return node;
 }
+// The microphone and the source reach the mixed sound through their speaker
+// tracks, which also record them separately for the transcript.
+const microphoneInput = () => speakerTracks?.microphone || audioDestination;
+const sourceInput = () => speakerTracks?.source || audioDestination;
 // Input 0 of the canceller is the source, input 1 the microphone.
-function connectMicrophone(node, destination = audioDestination) {
+function connectMicrophone(node, destination = microphoneInput()) {
   if (echoCanceller) node.connect(echoCanceller, 0, 1); else node.connect(destination);
 }
 function captureSourceMode(stream) {
@@ -269,7 +274,7 @@ function stopStreams(output) {
   silentAudioSource = silentAudioGain = null;
   sourceRecordingGain?.disconnect(); echoCanceller?.disconnect();
   sourceRecordingGain = echoCanceller = null;
-  microphoneNode?.disconnect(); microphoneNode = null; audioDestination = null;
+  microphoneNode?.disconnect(); microphoneNode = null; audioDestination = null; speakerTracks = null;
   source = microphone = camera = null;
   for (const video of [sourceVideo, cameraVideo]) { if (video) { video.srcObject = null; video.remove(); } }
   sourceVideo = cameraVideo = null; cameraHidden = false;
@@ -365,6 +370,7 @@ async function prepare(message) {
     silentAudioGain = audioContext.createGain(); silentAudioGain.gain.value = 0;
     silentAudioSource.connect(silentAudioGain); silentAudioGain.connect(audioDestination);
     silentAudioSource.start();
+    speakerTracks = createSpeakerTracks(audioContext, audioDestination);
     if (source.getAudioTracks().length) {
       const node = audioContext.createMediaStreamSource(new MediaStream(source.getAudioTracks()));
       if (message.tabStream || echoCanceller) {
@@ -375,15 +381,15 @@ async function prepare(message) {
         sourceRecordingGain = audioContext.createGain();
         if (message.tabStream) node.connect(audioContext.destination);
         node.connect(sourceRecordingGain);
-        sourceRecordingGain.connect(audioDestination);
+        sourceRecordingGain.connect(sourceInput());
         if (echoCanceller) node.connect(echoCanceller, 0, 0);
-      } else node.connect(audioDestination);
+      } else node.connect(sourceInput());
     }
     if (microphone) {
       microphoneNode = audioContext.createMediaStreamSource(microphone);
       connectMicrophone(microphoneNode);
     }
-    echoCanceller?.connect(audioDestination);
+    echoCanceller?.connect(microphoneInput());
     mixedAudio = audioDestination.stream;
     const warning = options.systemAudio && !source.getAudioTracks().length
       ? "Für diese Quelle stellt Chrome keinen Quellton bereit. Die Mikrofoneinstellung gilt unabhängig davon."
@@ -393,7 +399,7 @@ async function prepare(message) {
     return { state: publicState() };
   } catch (error) { cancelPreparation(attempt, error); throw error; }
 }
-let mixedAudio, microphoneNode, audioDestination, silentAudioSource, silentAudioGain, sourceRecordingGain, echoCanceller;
+let mixedAudio, microphoneNode, audioDestination, silentAudioSource, silentAudioGain, sourceRecordingGain, echoCanceller, speakerTracks;
 async function prepareRegionPreview() {
   const attempt = preparingCapture;
   if (!attempt || !state.sourceReady || !state.settings?.regionCapture)
@@ -539,6 +545,8 @@ async function begin() {
       createdRecorder.onstop = resolve;
     });
     createdRecorder.start(1000);
+    // Separate tracks only help when both the microphone and the source can be heard.
+    if (microphone && source.getAudioTracks().length && !audioOnly) speakerTracks?.start();
     recorder = createdRecorder;
     preparingCapture = null;
     stopPromise = stopped.then(async () => {
@@ -646,7 +654,7 @@ async function setMicrophoneDevice(deviceId = '') {
           destination !== audioDestination || !destination) throw new Error('Die Aufnahme wurde beendet.');
       const enabled = microphoneMuteRevision === muteRevision ? initiallyEnabled : state.settings?.microphone === true;
       for (const track of replacement.getAudioTracks()) track.enabled = enabled;
-      node = mixer.createMediaStreamSource(replacement); connectMicrophone(node, destination);
+      node = mixer.createMediaStreamSource(replacement); connectMicrophone(node);
     } catch (error) {
       node?.disconnect(); for (const track of replacement.getTracks()) track.stop(); throw error;
     }
@@ -727,6 +735,7 @@ async function pause() {
   const activeRecorder = recorder;
   const total = elapsed();
   await mediaEvent("pause", () => recorder.pause());
+  speakerTracks?.pause();
   if (recorder === activeRecorder && activeRecorder.state !== "inactive" && state.status === "recording")
     change({ status: "paused", elapsedMs: total, startedAt: 0 });
   return { state: publicState() };
@@ -737,6 +746,7 @@ async function resume() {
   await freshFrames(state.sourceMode === "tab" ? 1 : 3);
   if (recorder !== activeRecorder || state.status !== "paused") return { state: publicState() };
   await mediaEvent("resume", () => recorder.resume());
+  speakerTracks?.resume();
   if (recorder === activeRecorder && activeRecorder.state !== "inactive" && state.status === "paused")
     change({ status: "recording", startedAt: Date.now() });
   return { state: publicState() };
@@ -751,7 +761,9 @@ async function complete(record, bytesWritten) {
   if (storageError && bytesWritten) error = "Die Aufnahme wurde unterbrochen. Die gespeicherten Teile findest du unter „Aufnahmen in Chrome“.";
   if (storageError?.name === "QuotaExceededError") error = quotaError;
   try {
-    saved = await ExtensionStore.update(record.id, { durationMs: state.elapsedMs, status: error ? "interrupted" : "finished", error });
+    const audioTracks = await speakerTracks?.stop().catch(() => null);
+    saved = await ExtensionStore.update(record.id, { durationMs: state.elapsedMs, status: error ? "interrupted" : "finished", error,
+      ...(audioTracks ? { audioTracks } : {}) });
     if (!saved) throw new Error("Aufnahme fehlt");
   } catch (failure) {
     error = storageError?.name === "QuotaExceededError" || failure?.name === "QuotaExceededError" ? quotaError
@@ -912,7 +924,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "GET_RECORDING": {
         const item = await ExtensionStore.get(message.id);
         if (!item) throw new Error("Recording not found");
-        return { recording: item, objectUrl: await urls.get(item.id, async () => finalizeWebm(await ExtensionStore.blob(item.id), item.durationMs)) };
+        return { recording: messageRecording(item), objectUrl: await urls.get(item.id, async () => finalizeWebm(await ExtensionStore.blob(item.id), item.durationMs)) };
       }
       case "REVOKE_URLS":
         await urls.revoke(message.ids);
