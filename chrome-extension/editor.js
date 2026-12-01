@@ -251,7 +251,7 @@ async function showCloudShare(item, isVideo) {
   const providers = await configuredCloudProviders();
   if (!providers.length) return;
   const pending = CLOUD_DESTINATIONS.includes(item.saveDestination) && !item.cloud?.[item.saveDestination] ? item.saveDestination : null;
-  const place = isVideo ? share => $('videoShareSlot').append(share) : share => $('editorStatus').after(share);
+  const place = isVideo ? share => $('videoShareSlot').append(share) : share => { $('shareMenu').querySelector('.share-panel').append(share); updateShareMenu(); };
   place(createCloudShare({ recording: item, providers, api, autoProvider: pending, onSaved: (provider, saved) => {
     if (item.id !== recording?.id) return;
     // Keep the same object: the video editor names edited copies from it.
@@ -259,6 +259,19 @@ async function showCloudShare(item, isVideo) {
     if (baseImage) render(); else showVideoPlace({ savedTo: provider });
   } }));
 }
+// A screenshot keeps only icons for copy and download and the share panel in the header;
+// the less used actions move into the "…" menu and the status line into the editor's footer.
+function placeImageActions() {
+  if (document.body.classList.contains('image-page')) return;
+  document.body.classList.add('image-page');
+  $('moreMenu').querySelector('.more-list').prepend(...['importImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'].map($));
+  $('moreMenu').querySelector('.more-list').append($('deleteRecordingButton'));
+  $('moreImageButton').hidden = true;
+  $('shareMenu').querySelector('.share-panel').prepend($('openRecorderButton'));
+  $('editorFooterStatus').replaceWith($('editorStatus'));
+  updateShareMenu();
+}
+function updateShareMenu() { $('shareMenu').hidden = ![...$('shareMenu').querySelector('.share-panel').children].some(child => !child.hidden); }
 // The web app layout for a video: the header's video actions move into the side panel.
 function placeVideoActions() {
   $('videoShareSlot').prepend($('openRecorderButton'));
@@ -349,7 +362,7 @@ async function showImage(blob, name, existing) {
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; context.drawImage(image, 0, 0);
   recording = existing || await ExtensionStore.putBlob({ name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 120) || 'Importiertes Bild', kind: 'image', mimeType: 'image/png', width: image.naturalWidth, height: image.naturalHeight, durationMs: 0, captureMode: 'import', saveDestination: 'local' }, await canvasBlob());
   recordingId = recording.id; showRecordingDate(recording); $('recordingName').value = recording.name || name || 'Screenshot'; setRecordingTitle($('recordingName').value, true);
-  $('importPanel').hidden = true; $('errorPanel').hidden = true; $('videoResult').hidden = true; $('imageEditor').hidden = false;
+  $('importPanel').hidden = true; $('errorPanel').hidden = true; $('videoResult').hidden = true; $('imageEditor').hidden = false; placeImageActions();
   for (const element of document.querySelectorAll('.image-action')) { element.hidden = false; element.disabled = false; }
   $('formatLabel').hidden = false; $('downloadButton').disabled = false; $('openRecorderButton').disabled = false; $('aiAssistantButton').disabled = false;
   render(); setTool('move'); status(existing ? 'Screenshot lokal gespeichert. Bearbeite ihn oder teile eine bearbeitete Kopie.' : 'Bild lokal in deinen Browser-Aufnahmen gespeichert. Du kannst es jetzt bearbeiten.');
@@ -398,25 +411,28 @@ $('moreImageButton').onclick = () => api('OPEN_IMAGE_WORKSPACE').catch(error => 
 $('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => status(error.message, true));
 // Firefox has no shortcuts page an extension may open.
 $('moreShortcutsButton').hidden = /Firefox\//.test(navigator.userAgent);
-// The menu opens towards the side with room, so a narrow window never cuts it off.
-// The open menu is shifted to stay 8px inside the window, also when the window is resized meanwhile.
-function placeMoreMenu() {
-  const list = $('moreMenu').querySelector('.more-list');
+// The menus open towards the side with room, so a narrow window never cuts them off.
+// An open menu is shifted to stay 8px inside the window, also when the window is resized meanwhile.
+const menus = [$('moreMenu'), $('shareMenu')];
+function placeMenu(menu) {
+  const list = menu.querySelector('.more-list, .share-panel');
   list.style.transform = '';
-  if (!$('moreMenu').open) return;
+  if (!menu.open) return;
   const box = list.getBoundingClientRect(), room = document.documentElement.clientWidth - 8;
   const shift = box.left < 8 ? 8 - box.left : box.right > room ? room - box.right : 0;
   if (shift) list.style.transform = `translateX(${shift}px)`;
 }
-$('moreMenu').addEventListener('toggle', placeMoreMenu);
-addEventListener('resize', placeMoreMenu);
-$('moreMenu').addEventListener('click', event => { if (event.target.closest('.more-list button, .more-list a')) $('moreMenu').open = false; });
-document.addEventListener('click', event => { if (!$('moreMenu').contains(event.target)) $('moreMenu').open = false; });
+for (const menu of menus) menu.addEventListener('toggle', () => { if (menu.open) for (const other of menus) if (other !== menu) other.open = false; placeMenu(menu); });
+addEventListener('resize', () => menus.forEach(placeMenu));
+// A menu item closes the "…" menu, except "Delete", which asks again first.
+$('moreMenu').addEventListener('click', event => { const item = event.target.closest('.more-list button, .more-list a'); if (item && item.dataset.armed !== 'true') $('moreMenu').open = false; });
+document.addEventListener('click', event => { for (const menu of menus) if (!menu.contains(event.target)) menu.open = false; });
 // Escape only closes the open menu: the editor's own Escape (tool, resize) must not run as well.
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !$('moreMenu').open) return;
+  const menu = menus.find(item => item.open);
+  if (event.key !== 'Escape' || !menu) return;
   event.preventDefault(); event.stopImmediatePropagation();
-  $('moreMenu').open = false; $('moreMenu').querySelector('summary').focus();
+  menu.open = false; menu.querySelector('summary').focus();
 }, true);
 // The arrow keys jump the video 5 seconds, also while the player has focus (instead of Chrome's own step).
 document.addEventListener('keydown', event => {

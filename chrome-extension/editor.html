@@ -26,17 +26,22 @@
       <div class="title-bar">
       <div class="recording-heading"><div class="title-row"><h1 id="recordingTitle">Bild bearbeiten</h1><input id="renameField" type="text" maxlength="120" aria-label="Name der Aufnahme" hidden><button id="renameButton" class="rename-button" type="button" aria-label="Namen ändern" title="Namen ändern" hidden><span class="ico ico-pencil" aria-hidden="true"></span></button></div><p id="recordingInfo"></p></div>
       <div class="export-actions">
-        <button id="importImageButton" class="button secondary image-action" type="button" hidden>Bild öffnen</button>
-        <button id="copyImageButton" class="button secondary image-action" type="button" hidden>Bild kopieren</button>
-        <button id="printButton" class="button secondary image-action" type="button" hidden>Drucken / PDF</button>
+        <button id="importImageButton" class="button secondary image-action" type="button" hidden><span class="ico ico-image" aria-hidden="true"></span><span class="btn-label">Bild öffnen</span></button>
+        <button id="copyImageButton" class="button secondary image-action" type="button" title="Bild kopieren" hidden><span class="ico ico-copy" aria-hidden="true"></span><span class="btn-label">Bild kopieren</span></button>
+        <button id="printButton" class="button secondary image-action" type="button" hidden><span class="ico ico-printer" aria-hidden="true"></span><span class="btn-label">Drucken / PDF</span></button>
         <label id="formatLabel" class="format-select" hidden><span class="sr-only">Bildformat</span><select id="imageFormat"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
-        <button id="downloadButton" class="button secondary" type="button" disabled><span class="ico ico-download" aria-hidden="true"></span>Download</button>
-        <button id="saveCopyButton" class="button secondary image-action" type="button" hidden disabled>Kopie speichern</button>
+        <button id="downloadButton" class="button secondary" type="button" title="Download" disabled><span class="ico ico-download" aria-hidden="true"></span><span class="btn-label">Download</span></button>
+        <button id="saveCopyButton" class="button secondary image-action" type="button" hidden disabled><span class="ico ico-save" aria-hidden="true"></span><span class="btn-label">Kopie speichern</span></button>
         <button id="aiAssistantButton" class="button secondary" type="button" disabled><span class="tile-icon" aria-hidden="true"><span class="ico ico-sparkles"></span></span><span class="tile-text"><span>KI-Assistent</span><small class="tile-hint" aria-hidden="true">Zusammenfassen, Fragen stellen, übersetzen</small></span></button>
         <button id="openRecorderButton" class="button primary" type="button" disabled><span class="ico ico-share" aria-hidden="true"></span>Online speichern &amp; teilen</button>
         <button id="deleteRecordingButton" class="button danger" type="button" hidden><span class="ico ico-trash" aria-hidden="true"></span>Aufnahme löschen</button>
+        <!-- A screenshot shares from this panel: editor.js moves the online save and the cloud buttons into it. -->
+        <details id="shareMenu" class="popover-menu share-menu" hidden>
+          <summary class="button primary"><span class="ico ico-share" aria-hidden="true"></span>Teilen</summary>
+          <div class="share-panel"></div>
+        </details>
         <span id="recordingDate" class="recording-date" hidden></span>
-        <details id="moreMenu" class="more-menu">
+        <details id="moreMenu" class="popover-menu more-menu">
           <summary class="more-button" aria-label="Weitere Aktionen" title="Weitere Aktionen"><span class="ico ico-ellipsis" aria-hidden="true"></span></summary>
           <div class="more-list">
             <button id="moreExportButton" type="button" hidden><span class="ico ico-download" aria-hidden="true"></span>Exportieren</button>
@@ -95,7 +100,7 @@
           <div class="ocr-actions"><button id="copyTextButton" class="button secondary" type="button" disabled>Text kopieren</button><button id="downloadTextButton" class="button secondary" type="button" disabled>Als TXT speichern</button></div>
         </aside>
       </div>
-      <footer class="editor-footer"><label class="name-field">Name <input id="recordingName" type="text" maxlength="120" value="Screenshot"></label><span class="footer-note">Änderungen werden als neue Bildkopie gespeichert. Das Original bleibt erhalten.</span><button id="showOCRButton" class="tool text-tool" type="button"><span class="ico ico-scan-text" aria-hidden="true"></span>Text erkennen (OCR)</button></footer>
+      <footer class="editor-footer"><label class="name-field">Name <input id="recordingName" type="text" maxlength="120" value="Screenshot"></label><span id="editorFooterStatus" hidden></span><span class="footer-note">Änderungen werden als neue Bildkopie gespeichert. Das Original bleibt erhalten.</span><button id="showOCRButton" class="tool text-tool" type="button"><span class="ico ico-scan-text" aria-hidden="true"></span>Text erkennen (OCR)</button></footer>
     </section>
     <!-- Same layout as the web app after a recording (design canvas: Web recorder · after recording): the player and its editing below,
          the actions in a side panel, centred at most 1200px wide.

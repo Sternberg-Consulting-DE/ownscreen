@@ -410,3 +410,26 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 @media(min-width:1101px){.image-editor .canvas-viewport{height:calc(100vh - 400px);min-height:360px}}
 @media(max-width:800px){.toolbox-end{margin-left:0}.footer-note{display:none}.editor-footer .name-field input{width:150px}.image-editor .editor-footer{align-items:center}.image-editor .ocr-panel{border-left:0;border-top:1px solid var(--line)}}
 @media print{.image-editor{border:0;box-shadow:none;border-radius:0}.image-editor .canvas-viewport{background:#fff!important;padding:0}}
+
+/* ===== Screenshot page: icons for copy and download, a share panel, the rest in the "…" menu ===== */
+.ico-copy{--icon:url(icons/copy.svg)}.ico-printer{--icon:url(icons/printer.svg)}.ico-save{--icon:url(icons/save.svg)}
+.popover-menu{position:relative}
+.popover-menu>summary{list-style:none;cursor:pointer}.popover-menu>summary::-webkit-details-marker{display:none}
+.share-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(380px,calc(100vw - 16px));padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 12px 32px var(--canvas-shadow);display:flex;flex-direction:column;gap:10px}
+.share-panel>.button{width:100%}
+.share-panel .cloud-share{margin:0}
+.share-panel .cloud-intro{margin:0;font-size:12px;color:var(--muted)}
+.share-panel .cloud-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.image-page .export-actions>.button .btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.image-page .title-bar .export-actions{gap:8px}
+.image-page .title-bar .export-actions>.button.secondary{width:40px;padding:0}
+.image-page #formatLabel select{border-radius:12px 0 0 12px;padding-right:6px}
+.image-page .title-bar #downloadButton{margin-left:-7px;border-radius:0 12px 12px 0;box-shadow:inset 1px 0 0 var(--line)}
+.more-list>#deleteRecordingButton{position:relative;margin-top:7px;color:var(--error)}
+.more-list>#deleteRecordingButton::before{content:"";position:absolute;left:6px;right:6px;top:-4px;height:1px;background:var(--line)}
+.more-list>#deleteRecordingButton .ico{color:currentColor}
+.more-list>#deleteRecordingButton[data-armed=true]{background:var(--danger);color:#fff}
+.image-page .editor-body{padding-top:20px}
+.editor-footer .status{margin:0;flex:1;min-width:0;font-size:12px;color:var(--muted)}
+.editor-footer .status.error{color:var(--error)}
+.editor-footer .status:not(:empty)+.footer-note{display:none}
