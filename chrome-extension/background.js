@@ -1,4 +1,4 @@
-import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, messageRecording, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, messageRecording, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
 import { createCollectionStore } from "./recording-collections.js";
@@ -938,7 +938,7 @@ async function hideControls() {
   await delay(200);
 }
 async function showRecordingCountdown(token, seconds) {
-  if (!operation || state.status !== "preparing" || ![3, 5, 10].includes(seconds) ||
+  if (!operation || state.status !== "preparing" || !(seconds > 0 && COUNTDOWN_SECONDS.includes(seconds)) ||
       state.settings?.countdown !== seconds || typeof token !== "string" || !token || recordingCountdown) return {};
   const phase = { token };
   recordingCountdown = phase;

@@ -228,6 +228,9 @@ export function screenshotSaveDestination(settings = {}) {
 export function tabRegionAudioOf(settings = {}) {
   return typeof settings.tabRegionAudio === "boolean" ? settings.tabRegionAudio : settings.systemAudio !== false;
 }
+// Seconds the recording countdown may last; 0 means none.
+export const COUNTDOWN_SECONDS = Object.freeze([0, 3, 4, 5, 10]);
+export const DEFAULT_COUNTDOWN = 4;
 export function normalizeOptions(input = {}) {
   const source = ["tab", "window", "screen", "camera"].includes(input.source) ? input.source : "tab";
   // Audio-only keeps a shared source just for its sound; no picture is saved.
@@ -260,7 +263,7 @@ export function normalizeOptions(input = {}) {
     frameRate: [24, 30, 60].includes(Number(input.frameRate)) ? Number(input.frameRate) : 30,
     bitrate: [2500000, 4000000, 8000000].includes(Number(input.bitrate)) ? Number(input.bitrate) : 4000000,
     resolution: [720, 1080, 2160].includes(Number(input.resolution)) ? Number(input.resolution) : "source",
-    countdown: [0, 3, 5, 10].includes(Number(input.countdown)) ? Number(input.countdown) : 3,
+    countdown: COUNTDOWN_SECONDS.includes(Number(input.countdown)) ? Number(input.countdown) : DEFAULT_COUNTDOWN,
   };
 }
 // Running time for the small toolbar badge: minutes and seconds, from one hour

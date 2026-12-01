@@ -1368,17 +1368,18 @@ function runCountdown(seconds) {
 
   return new Promise((resolve) => {
     let remaining = seconds;
+    const count = els.countdownOverlay.querySelector("output");
     els.countdownOverlay.hidden = false;
-    els.countdownOverlay.textContent = String(remaining);
+    count.value = String(remaining);
     const interval = window.setInterval(() => {
       remaining -= 1;
       if (remaining <= 0) {
         window.clearInterval(interval);
         els.countdownOverlay.hidden = true;
-        els.countdownOverlay.textContent = "";
+        count.value = "";
         resolve();
       } else {
-        els.countdownOverlay.textContent = String(remaining);
+        count.value = String(remaining);
       }
     }, 1000);
   });

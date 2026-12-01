@@ -574,13 +574,21 @@ button:disabled,
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
   color: #fff;
   background: rgba(0, 0, 0, 0.48);
   font-size: 92px;
   line-height: 1;
   font-weight: 780;
   font-variant-numeric: tabular-nums;
+}
+
+.countdown p {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
 }
 
 #recordedVideo {

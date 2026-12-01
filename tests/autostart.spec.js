@@ -113,10 +113,13 @@ test("screenshot selection stays ready without starting a video", async ({ page 
 
 test("ending screen sharing during countdown prevents recording", async ({ page }) => {
   await openRecordingSettings(page);
-  await page.locator("#countdownSelect").selectOption("3");
+  await expect(page.locator("#countdownSelect option[selected]")).toHaveAttribute("value", "4");
+  await page.locator("#countdownSelect").selectOption("4");
   await closeRecordingSettings(page);
   await page.locator("#sourceButton").click();
   await expect(page.locator("#countdownOverlay")).toBeVisible();
+  await expect(page.locator("#countdownOverlay")).toContainText("Recording starting in …");
+  await expect(page.locator("#countdownOverlay output")).toHaveText("4");
   await page.evaluate(() => {
     const screen = state.displayStream.getVideoTracks()[0];
     screen.stop();

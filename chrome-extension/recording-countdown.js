@@ -1,7 +1,8 @@
 // This function also runs as an isolated script in a page through chrome.scripting.
 // Keep its DOM work self-contained.
 export function renderRecordingCountdown({ token, seconds }) {
-  if (![3, 5, 10].includes(seconds) || !token) return 0;
+  // Self-contained: the allowed durations are checked by the caller.
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 10 || !token) return 0;
   const marker = "data-ownscreen-recording-countdown";
   document.querySelector(`[${marker}]`)?.remove();
   const host = document.createElement("div");
@@ -15,22 +16,27 @@ export function renderRecordingCountdown({ token, seconds }) {
       width: 100% !important; height: 100% !important; margin: 0 !important;
       padding: 0 !important; border: 0 !important; background: transparent !important;
       pointer-events: none !important; z-index: 2147483647 !important;
-      display: grid !important; place-items: center !important;
+      display: grid !important; place-content: center !important;
+      justify-items: center !important; gap: 2vmin !important;
     }
-    output {
-      display: block; min-width: 1em; text-align: center; color: #fff;
-      font: 800 clamp(120px, 34vmin, 360px)/1 system-ui, sans-serif;
-      font-variant-numeric: tabular-nums;
-      /* Bare digits, readable on any page: dark outline plus a soft shadow. */
+    p, output {
+      color: #fff; text-align: center;
+      /* Readable on any page: dark outline plus a soft shadow. */
       -webkit-text-stroke: .03em #151921; paint-order: stroke fill;
       text-shadow: 0 0 .12em #000a, 0 .04em .3em #0009;
     }
+    p { margin: 0; font: 700 clamp(22px, 5vmin, 48px)/1.2 system-ui, sans-serif; }
+    output {
+      display: block; min-width: 1em;
+      font: 800 clamp(120px, 34vmin, 360px)/1 system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
     }`);
   shadow.adoptedStyleSheets = [style];
+  const caption = document.createElement("p");
+  caption.textContent = ({ de: "Aufnahme startet in …", en: "Recording starting in …", fr: "L’enregistrement commence dans …", es: "La grabación empieza en …" })[navigator.language.split("-")[0]] || "Recording starting in …";
   const count = document.createElement("output");
   count.setAttribute("aria-live", "polite");
-  count.setAttribute("aria-label", ({ de: "Aufnahme beginnt in Sekunden", en: "Recording starts in seconds", fr: "Démarrage de l’enregistrement dans quelques secondes", es: "La grabación empieza en segundos" })[navigator.language.split("-")[0]] || "Recording starts in seconds");
-  shadow.append(count);
+  shadow.append(caption, count);
   const until = Date.now() + seconds * 1000;
   count.value = String(seconds);
   document.documentElement.append(host);

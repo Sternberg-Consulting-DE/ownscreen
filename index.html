@@ -102,7 +102,7 @@
                 <strong>Nothing is being recorded yet</strong>
                 <span>Choose what to capture on the right, then pick the source.</span>
               </div>
-              <div class="countdown" id="countdownOverlay" hidden></div>
+              <div class="countdown" id="countdownOverlay" hidden><p>Recording starting in …</p><output aria-live="polite"></output></div>
             </div>
 
             <div class="stage-toolbar card" aria-label="Recording controls">
@@ -378,7 +378,8 @@
             <div class="card-heading"><span class="ico accent" aria-hidden="true"><i data-lucide="circle-dot"></i></span><div><h3 id="startSettingsTitle">Start and saving</h3><small>What happens when you record</small></div></div>
             <label class="setrow"><span>Countdown</span><select id="countdownSelect">
               <option value="0">None</option>
-              <option value="3" selected>3 seconds</option>
+              <option value="3">3 seconds</option>
+              <option value="4" selected>4 seconds</option>
               <option value="5">5 seconds</option>
               <option value="10">10 seconds</option>
             </select></label>

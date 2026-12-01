@@ -76,7 +76,7 @@ test("saving recording preferences preserves current source, microphone, camera,
   assert.equal((await updateCapturePreferences(store, {})).sourceAudioWarning, false);
   assert.equal((await updateCapturePreferences(store, { sourceAudioWarning: true })).sourceAudioWarning, true);
   assert.equal((await updateCapturePreferences(store, { countdown: 999, autoStopSeconds: Infinity })).autoStopSeconds, 0);
-  assert.equal(store.values.captureSettings.countdown, 3);
+  assert.equal(store.values.captureSettings.countdown, 4);
   assert.equal((await updateCapturePreferences(store, { autoStopSeconds: 99999 })).autoStopSeconds, 21600);
 });
 

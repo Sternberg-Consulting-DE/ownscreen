@@ -1,5 +1,5 @@
 import { captureAudioState, fillMicrophoneDevices } from "./audio-controls.js";
-import { CLOUD_DESTINATIONS, ECHO_CANCELLATION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, sentByBackground, hideMissingFeatures, normalizeRegion, screenshotSaveDestination, supportedRecordingFormats, tabRegionAudioOf } from "./capture-core.js";
+import { CLOUD_DESTINATIONS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, sentByBackground, hideMissingFeatures, normalizeRegion, screenshotSaveDestination, supportedRecordingFormats, tabRegionAudioOf } from "./capture-core.js";
 import { getRecordingFolder } from "./recording-folder.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
@@ -58,7 +58,7 @@ const formatLabel = format => format === "webm" ? "WebM" : format.toUpperCase();
 let echoCancellation = true;
 const ECHO_HINT = "Mit Lautsprechern nimmt das Mikrofon den Ton ein zweites Mal auf (Echo). Nutze Kopfhörer.";
 const ECHO_HINT_WITH_REMOVAL = "Am besten mit Kopfhörern aufnehmen. OwnScreen entfernt Echo so gut wie möglich, mit Lautsprechern bleibt trotzdem etwas Echo, besonders wenn Computerton und deine Stimme gleichzeitig zu hören sind.";
-let localSettings = { source: "screen", name: "", microphone: true, systemAudio: true, camera: false, controlBar: true, cameraPosition: "bottom-right", resolution: 1080, frameRate: 30, bitrate: 4000000, countdown: 3, screenshotMode: "visible", format: "auto", saveDestination: "cloud", cameraDeviceId: "", microphoneReminder: true, sourceAudioWarning: true, tabRegionAudio: true, autoStopSeconds: 0, screenshotDelaySeconds: 3, regionCapture: false };
+let localSettings = { source: "screen", name: "", microphone: true, systemAudio: true, camera: false, controlBar: true, cameraPosition: "bottom-right", resolution: 1080, frameRate: 30, bitrate: 4000000, countdown: DEFAULT_COUNTDOWN, screenshotMode: "visible", format: "auto", saveDestination: "cloud", cameraDeviceId: "", microphoneReminder: true, sourceAudioWarning: true, tabRegionAudio: true, autoStopSeconds: 0, screenshotDelaySeconds: 3, regionCapture: false };
 const automaticFormat = new Option(formatLabel(recordingFormats[0] || "auto"), "auto");
 automaticFormat.hidden = true;
 $("recordingFormat").replaceChildren(automaticFormat, ...recordingFormats.map(format => new Option(formatLabel(format), format)));

@@ -161,9 +161,10 @@ test("engine options only carry echo removal when it is enabled exactly", () => 
   assert.equal(normalizeOptions({ echoCancellation: true }).echoCancellation, true);
 });
 
-test("countdown supports ten seconds and rejects unsupported durations", () => {
-  for (const countdown of [0, 3, 5, 10]) assert.equal(normalizeOptions({ countdown }).countdown, countdown);
-  assert.equal(normalizeOptions({ countdown: 17 }).countdown, 3);
+test("countdown defaults to four seconds and rejects unsupported durations", () => {
+  for (const countdown of [0, 3, 4, 5, 10]) assert.equal(normalizeOptions({ countdown }).countdown, countdown);
+  assert.equal(normalizeOptions({ countdown: 17 }).countdown, 4);
+  assert.equal(normalizeOptions({}).countdown, 4);
 });
 
 test("auto-stop accepts active recording seconds and bounds invalid values to six hours", () => {

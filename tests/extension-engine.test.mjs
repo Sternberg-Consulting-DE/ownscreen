@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import { normalizePreferences } from "../chrome-extension/preferences.js";
-import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
 import { CLOUD_PROVIDERS } from "../chrome-extension/cloud-storage.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "../chrome-extension/recording-countdown.js";
 import { showClipboardNotice } from "../chrome-extension/screenshot-clipboard.js";
@@ -229,7 +229,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       if (recordingUpdateError) throw recordingUpdateError;
       Object.assign(media, changes); return { ...media, id };
     } },
-    MEETING_ORIGINS, RECORDING_RETENTION_KEY, isMeetingUrl, missingAudio, badgeTime, tabRegionAudioOf, ECHO_CANCELLATION_KEY, echoCancellationEnabled,
+    COUNTDOWN_SECONDS, MEETING_ORIGINS, RECORDING_RETENTION_KEY, isMeetingUrl, missingAudio, badgeTime, tabRegionAudioOf, ECHO_CANCELLATION_KEY, echoCancellationEnabled,
     canExpireVideo, externalCopyConfirmed, normalizeRecordingRetention, folderCopyExists: async (record, blob) => {
       await holdCopyCheck(record.folderFile);
       return blob instanceof Blob && folderCopies.has(record.folderFile);
@@ -357,7 +357,7 @@ test("restored context menus survive worker wakes and a queued disable removes a
 test("the countdown appears on an available tab before the recorder starts", async () => {
   const run = await background();
   run.useCountdown();
-  await run.start({ source: "tab", countdown: 3, controlBar: false });
+  await run.start({ source: "tab", countdown: 4, controlBar: false });
   assert.deepEqual(run.events.filter(event => event.startsWith("COUNTDOWN_") || event === "RECORDING_STARTED"),
     ["COUNTDOWN_TAB_SHOW", "COUNTDOWN_TAB_HIDE", "RECORDING_STARTED"]);
 });

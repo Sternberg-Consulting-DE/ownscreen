@@ -110,6 +110,7 @@ export default [
   ["Aufnahme und Bearbeitung","Capture and editing","Capture et édition","Captura y edición"],
   ["Verzögerter Screenshot","Delayed screenshot","Capture différée","Captura con retardo"],
   ["3 Sekunden","3 seconds","3 secondes","3 segundos"],
+  ["4 Sekunden","4 seconds","4 secondes","4 segundos"],
   ["5 Sekunden","5 seconds","5 secondes","5 segundos"],
   ["10 Sekunden","10 seconds","10 secondes","10 segundos"],
   ["Für die Funktion „Screenshot nach Verzögerung“.","Used for “Delayed screenshot”.","Pour la fonction « Capture différée ».","Para la función «Captura con retardo»."],

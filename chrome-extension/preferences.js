@@ -1,3 +1,5 @@
+import { COUNTDOWN_SECONDS, DEFAULT_COUNTDOWN } from "./capture-core.js";
+
 export const defaultPreferences = Object.freeze({
   screenshotDelaySeconds: 3,
   desktopDelaySeconds: 0,
@@ -78,7 +80,7 @@ export async function updateCapturePreferences(storage, input = {}) {
   const duration = Number(input.autoStopSeconds);
   const settings = {
     ...existing,
-    countdown: seconds(input.countdown, [0, 3, 5, 10], 3),
+    countdown: seconds(input.countdown, COUNTDOWN_SECONDS, DEFAULT_COUNTDOWN),
     autoStopSeconds: Number.isFinite(duration) && duration >= 0 ? Math.min(21600, Math.round(duration)) : 0,
     microphoneReminder: boolean(input.microphoneReminder, true),
     // A page opened before an opt-out sends no value and keeps the saved one.

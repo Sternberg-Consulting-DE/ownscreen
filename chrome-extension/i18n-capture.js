@@ -118,6 +118,7 @@ export default [
   ["Countdown", "Countdown", "Compte à rebours", "Cuenta atrás"],
   ["Keiner", "None", "Aucun", "Ninguna"],
   ["3 Sekunden", "3 seconds", "3 secondes", "3 segundos"],
+  ["4 Sekunden", "4 seconds", "4 secondes", "4 segundos"],
   ["5 Sekunden", "5 seconds", "5 secondes", "5 segundos"],
   ["10 Sekunden", "10 seconds", "10 secondes", "10 segundos"],
   ["Automatisch beenden", "Stop automatically", "Arrêter automatiquement", "Detener automáticamente"],

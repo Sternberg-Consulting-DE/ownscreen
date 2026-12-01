@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The big countdown in the middle of the page now says "Recording starting in …" above the number, in the extension and the browser app. The countdown lasts 4 seconds by default; 4 seconds is a new choice next to 3, 5 and 10. A saved choice is kept.
+
 ## 0.1.0 — 2026-12-01
 
 - The folded control bar keeps the Pause button (Resume while paused) next to Stop.

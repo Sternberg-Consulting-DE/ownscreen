@@ -1,6 +1,6 @@
 import { defaultPreferences, normalizePreferences, safeDownloadDirectory, updateCapturePreferences, updatePreferences } from "./preferences.js";
 import { clearRecordingFolder, getRecordingFolder, pickRecordingFolder } from "./recording-folder.js";
-import { ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, normalizeRecordingRetention, screenshotSaveDestination, hideMissingFeatures } from "./capture-core.js";
+import { COUNTDOWN_SECONDS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, normalizeRecordingRetention, screenshotSaveDestination, hideMissingFeatures } from "./capture-core.js";
 import { initializeTheme, setTheme } from "./theme.js";
 import { openAssistant } from "./assist-panel.js";
 import { createAISetup } from "./ai-setup.js";
@@ -54,7 +54,7 @@ function fill(preferences, capture = {}) {
     if (input.type === "checkbox") input.checked = preferences[key];
     else input.value = String(preferences[key]);
   }
-  $("countdown").value = String([0, 3, 5, 10].includes(Number(capture.countdown)) ? Number(capture.countdown) : 3);
+  $("countdown").value = String(COUNTDOWN_SECONDS.includes(Number(capture.countdown)) ? Number(capture.countdown) : DEFAULT_COUNTDOWN);
   const seconds = Number(capture.autoStopSeconds);
   $("autoStopMinutes").value = Number.isFinite(seconds) && seconds > 0 ? String(Number((Math.min(21600, seconds) / 60).toFixed(2))) : "0";
   $("microphoneReminder").checked = capture.microphoneReminder !== false;
@@ -243,7 +243,7 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && Object.hasOwn(changes, ECHO_CANCELLATION_KEY))
     $("echoCancellation").checked = echoCancellationEnabled({ [ECHO_CANCELLATION_KEY]: changes[ECHO_CANCELLATION_KEY].newValue });
 });
-$("resetButton").addEventListener("click", () => save(defaultPreferences, { countdown: 3, autoStopSeconds: 0, microphoneReminder: true, sourceAudioWarning: true }, true));
+$("resetButton").addEventListener("click", () => save(defaultPreferences, { countdown: DEFAULT_COUNTDOWN, autoStopSeconds: 0, microphoneReminder: true, sourceAudioWarning: true }, true));
 $("shortcutsButton").addEventListener("click", () => api("OPEN_SHORTCUTS").catch(error => status(error.message, true)));
 $("libraryButton").addEventListener("click", () => api("OPEN_LIBRARY").catch(error => status(error.message, true)));
 
