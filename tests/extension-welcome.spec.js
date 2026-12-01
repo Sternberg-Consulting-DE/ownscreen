@@ -1,0 +1,74 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+const extension = new URL("../chrome-extension/", import.meta.url);
+test.setTimeout(20000);
+
+// The welcome page with a simulated extension API: the worker's answers are recorded.
+async function welcomePage(page, { pinned = false, providers = {}, start = { ok: true } } = {}) {
+  await page.route("**/extension-ui/**", async route => {
+    const name = new URL(route.request().url()).pathname.replace("/extension-ui/", "");
+    if (!/^[a-z0-9/._-]+$/i.test(name) || name.includes("..")) return route.abort();
+    const contentType = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".svg") ? "image/svg+xml" : "image/png";
+    await route.fulfill({ contentType, body: await readFile(new URL(name, extension)) });
+  });
+  await page.addInitScript(({ pinned, providers, start }) => {
+    window.__messages = [];
+    const listeners = [];
+    window.__emit = message => listeners.forEach(listener => listener(message));
+    const answers = { CLOUD_STATUS: { ok: true, providers }, START_RECORDING: start, OPEN_LIBRARY: { ok: true } };
+    window.chrome = {
+      runtime: { id: "a".repeat(32), getURL: path => `${location.origin}/extension-ui/${path}`, getManifest: () => ({}),
+        onMessage: { addListener: listener => listeners.push(listener) },
+        sendMessage: async message => { if (message.target === "background") window.__messages.push(message); return answers[message.type] || { ok: true }; } },
+      action: { getUserSettings: async () => ({ isOnToolbar: pinned }) },
+      i18n: { getUILanguage: () => "de" },
+      permissions: { contains: async () => true, request: async () => true },
+      storage: { onChanged: { addListener() {}, removeListener() {} },
+        local: { get: async () => ({ captureSettings: { source: "tab", microphone: true } }), set: async () => {} } },
+      tabs: { create: async () => ({ id: 11 }), getCurrent: async () => ({ id: 10 }), remove: async () => {} },
+    };
+  }, { pinned, providers, start });
+  await page.goto("/extension-ui/welcome.html");
+}
+
+test("the welcome page walks through pinning, permission, storage and a first recording", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page, { pinned: true, providers: { onedrive: { configured: true, connected: true }, gdrive: { configured: true, connected: false } } });
+  await expect(page.getByRole("heading", { name: "Willkommen bei OwnScreen" })).toBeVisible();
+  await expect(page.locator("#pinnedNote")).toBeVisible();
+  await expect(page.locator(".step").first()).toHaveAttribute("aria-current", "step");
+
+  await page.getByRole("button", { name: "Erledigt, weiter" }).click();
+  await expect(page.locator("#permissionFrame")).toHaveAttribute("src", /media-permission\.html\?kinds=microphone,camera&embedded/);
+  // Embedded, the permission page has no header of its own and shows the arrow at Chrome's answer.
+  const frame = page.frameLocator("#permissionFrame");
+  await expect(frame.locator(".setup-header")).toBeHidden();
+  await expect(frame.locator(".prompt-buttons .hint")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ohne Mikrofon weiter" }).click();
+  await expect(page.locator('.cloud[data-provider="onedrive"] .ok-note')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mit Microsoft anmelden" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Nur lokal speichern" }).click();
+  await page.getByRole("button", { name: "Erste Aufnahme starten" }).click();
+  await expect(page.getByRole("dialog", { name: "Wähle, was du aufnehmen willst" })).toBeVisible();
+  await page.getByRole("button", { name: "Verstanden" }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === "START_RECORDING")?.options))
+    .toMatchObject({ source: "screen", regionCapture: false, microphone: true });
+  await page.evaluate(() => window.__emit({ type: "STATE_CHANGED", state: { status: "recording" } }));
+  await expect(page.getByText("Aufnahme läuft …")).toBeVisible();
+  await page.evaluate(() => window.__emit({ type: "STATE_CHANGED", state: { status: "idle" } }));
+  await expect(page.getByRole("button", { name: "Erste Aufnahme starten" })).toBeVisible();
+});
+
+test("a refused start stays on the last step and says why", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page, { start: { ok: false, error: "Eine Aufnahme wird bereits vorbereitet." } });
+  await page.getByRole("button", { name: "Einrichtung überspringen" }).click();
+  await page.getByRole("button", { name: "Erste Aufnahme starten" }).click();
+  await page.getByRole("button", { name: "Verstanden" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Eine Aufnahme wird bereits vorbereitet.");
+  await expect(page.getByText("Aufnahme läuft …")).toBeHidden();
+});

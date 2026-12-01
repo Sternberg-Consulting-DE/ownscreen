@@ -4,15 +4,15 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OwnScreen · Mikrofon und Kamera</title>
   <link rel="icon" type="image/png" href="icons/recorder-32.png">
-  <link rel="stylesheet" href="media-permission.css"><script type="module" src="media-permission.js"></script>
+  <link rel="stylesheet" href="setup-page.css"><link rel="stylesheet" href="media-permission.css"><script type="module" src="media-permission.js"></script>
 </head>
-<body>
-  <header>
+<body class="setup">
+  <header class="setup-header">
     <img src="icons/recorder.svg" alt="" width="28" height="28">
     <h1 id="pageTitle">OwnScreen braucht dein Mikrofon</h1>
   </header>
   <main>
-    <section class="state" aria-live="polite">
+    <section class="state setup-card" aria-live="polite">
       <div id="askView" hidden>
         <h2>Einmal erlauben, dann klappt es bei jeder Aufnahme</h2>
         <p>Chrome fragt gleich, ob OwnScreen darauf zugreifen darf. Wähle dort <strong>„Beim Besuch der Website zulassen“</strong>. Bei „Dieses Mal erlauben“ fragt Chrome bei jeder Aufnahme erneut.</p>
@@ -61,7 +61,7 @@
       </div>
     </section>
 
-    <aside class="guide" aria-labelledby="guideTitle">
+    <aside class="guide setup-card" aria-labelledby="guideTitle">
       <h2 id="guideTitle">So sieht die Frage von Chrome aus</h2>
       <div class="chrome-prompt" role="img" aria-label="Chromes Frage mit der empfohlenen Antwort „Beim Besuch der Website zulassen“">
         <div class="prompt-head">
@@ -72,7 +72,8 @@
         <div class="prompt-row" data-kind="camera"><img src="icons/video.svg" alt="">Kamera verwenden</div>
         <div class="prompt-buttons">
           <span class="best-choice" aria-hidden="true">Beste Wahl</span>
-          <span class="prompt-button" data-recommended>Beim Besuch der Website zulassen</span>
+          <span class="prompt-button os-pulse" data-recommended>Beim Besuch der Website zulassen</span>
+          <span class="hint click" aria-hidden="true"><span>Hier klicken</span></span>
           <span class="prompt-button">Dieses Mal erlauben</span>
           <span class="prompt-button">Nie erlauben</span>
         </div>

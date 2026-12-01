@@ -9,6 +9,7 @@ import { translateText } from "./i18n.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "./recording-countdown.js";
 import { showClipboardNotice } from "./screenshot-clipboard.js";
 import "./media-permission-opener.js";
+const WELCOME_PAGE = "welcome.html";
 
 const EXTENSION_ORIGIN = chrome.runtime.getURL("");
 const CHUNK_SIZE = 524288;
@@ -2041,7 +2042,9 @@ chrome.runtime.onStartup?.addListener(() => {
   ready.then(cleanExpiredRecordings).catch(() => {});
 });
 ready.then(updateRetentionAlarm).catch(() => {});
-chrome.runtime.onInstalled?.addListener(() => {
+chrome.runtime.onInstalled?.addListener(details => {
+  // Only a fresh install shows the setup; updates and reloads stay quiet.
+  if (details?.reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME_PAGE) }).catch(() => {});
   updateContextMenus();
   updateMeetingDetection().then(askInOpenMeetingTabs).catch(() => {});
 });

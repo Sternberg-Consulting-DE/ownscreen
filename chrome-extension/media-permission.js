@@ -8,6 +8,14 @@ const wants = kind => kinds.includes(kind);
 const views = { ask: "askView", live: "liveView", denied: "deniedView", system: "systemView", missing: "missingView" };
 const statuses = {};
 let stream, audioContext, meterFrame, lastError, opening;
+// The welcome page shows this page in a frame: it moves on instead of closing the tab.
+const embedded = new URLSearchParams(location.search).has("embedded") && parent !== window;
+const tellWelcome = message => parent.postMessage({ source: "ownscreen-permission", ...message }, location.origin);
+if (embedded) {
+  document.documentElement.dataset.embedded = "";
+  $("doneButton").textContent = "Klingt gut, weiter";
+  new ResizeObserver(() => tellWelcome({ height: document.documentElement.scrollHeight })).observe(document.body);
+}
 
 $("pageTitle").textContent = wants("camera")
   ? wants("microphone") ? "OwnScreen braucht dein Mikrofon und deine Kamera" : "OwnScreen braucht deine Kamera"
@@ -105,7 +113,10 @@ async function choose(select, key) {
 $("allowButton").addEventListener("click", request);
 for (const button of document.querySelectorAll(".retry")) button.addEventListener("click", request);
 $("settingsButton").addEventListener("click", () => chrome.tabs.create({ url: chromeSiteSettingsUrl(location.origin) }));
-$("doneButton").addEventListener("click", async () => { stop(); const tab = await chrome.tabs.getCurrent(); if (tab?.id) await chrome.tabs.remove(tab.id); });
+$("doneButton").addEventListener("click", async () => {
+  stop();
+  if (embedded) return tellWelcome({ done: true });
+  const tab = await chrome.tabs.getCurrent(); if (tab?.id) await chrome.tabs.remove(tab.id); });
 $("microphoneSelect").addEventListener("change", event => choose(event.target, "microphoneDeviceId"));
 $("cameraSelect").addEventListener("change", event => choose(event.target, "cameraDeviceId"));
 addEventListener("pagehide", stop);

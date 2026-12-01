@@ -1868,6 +1868,22 @@ test("meeting scripts are registered on install, update and browser start withou
   assert.deepEqual(registered, [], "A user who switched it off stays off");
   assert.deepEqual(unregistered, ids);
 });
+test("only a fresh install opens the welcome page, updates and browser starts stay quiet", async () => {
+  let onInstalled;
+  const opened = [];
+  await background({}, {}, chrome => {
+    chrome.runtime.onInstalled = { addListener(listener) { onInstalled = listener; } };
+    const create = chrome.tabs.create;
+    chrome.tabs.create = async value => { opened.push(value.url); return create(value); };
+  });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  onInstalled({ reason: "update" }); await settle();
+  onInstalled({ reason: "chrome_update" }); await settle();
+  assert.deepEqual(opened.filter(url => url.endsWith("welcome.html")), []);
+  onInstalled({ reason: "install" }); await settle();
+  assert.deepEqual(opened.filter(url => url.endsWith("welcome.html")), [opened.find(url => url.endsWith("welcome.html"))]);
+  assert.match(opened.at(-1), /^chrome-extension:\/\/.+\/welcome\.html$/);
+});
 // A meeting tab open before the install or update never got the scripts, so
 // it gets the question script then. A browser start loads every tab afresh.
 test("meeting tabs already open on install or update get the question script", async () => {

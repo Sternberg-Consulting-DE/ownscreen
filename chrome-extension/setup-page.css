@@ -1,0 +1,43 @@
+@import url("controls.css");
+/* Shared look of the welcome page and the permission page: dotted backdrop
+   with rings around the red recording dot, a translucent header, a card, and
+   the drawn arrow that points where to click. */
+:root{--dot:#d6dcea;--ring:#e6edfd;--glow:#dfe8ff;--header:rgba(255,255,255,.8);--rail:#f8f9fc;--arrow:#6d3cf0;--card-shadow:0 1px 2px rgba(31,36,48,.08),0 24px 60px rgba(31,36,48,.10)}
+:root[data-theme=dark]{--dot:#262b36;--ring:#1d2433;--glow:#22325a;--header:rgba(30,33,40,.85);--rail:#1a1d23;--arrow:#b49cff;--card-shadow:0 1px 2px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.35)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--dot:#262b36;--ring:#1d2433;--glow:#22325a;--header:rgba(30,33,40,.85);--rail:#1a1d23;--arrow:#b49cff;--card-shadow:0 1px 2px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.35)}}
+html,body{height:auto;min-height:100%;width:auto;overflow:auto}
+[hidden]{display:none!important}
+body.setup{margin:0;color:var(--text);font-size:14px;line-height:1.5;background-color:var(--bg);background-attachment:fixed;background-image:
+  radial-gradient(circle at calc(100% - 110px) 150px,rgba(232,51,72,.85) 0 26px,transparent 27px),
+  radial-gradient(circle at calc(100% - 110px) 150px,transparent 133px,var(--ring) 133px 167px,transparent 167px 223px,var(--ring) 223px 257px,transparent 257px 313px,var(--ring) 313px 347px,transparent 347px),
+  radial-gradient(circle at 70px calc(100% - 40px),transparent 115px,var(--ring) 115px 145px,transparent 145px 195px,var(--ring) 195px 225px,transparent 225px),
+  radial-gradient(circle 420px at calc(100% - 110px) 150px,var(--glow),transparent),
+  radial-gradient(var(--dot) 1.2px,transparent 1.7px)}
+body.setup{background-size:auto,auto,auto,auto,22px 22px}
+.setup-header{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:16px 32px;background:var(--header);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+.setup-header .brand{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.setup-header h1{margin:0;font-size:17px}
+.setup-header .spacer{flex:1 1 auto}
+.setup-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--card-shadow)}
+.setup button{font:inherit;font-weight:600;border-radius:10px;padding:10px 18px;min-height:44px;cursor:pointer;border:1px solid transparent}
+.setup button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.setup .primary{background:var(--accent-bg);color:#fff}
+.setup .secondary{background:var(--accent-soft);color:var(--accent);border-color:var(--line)}
+.setup .quiet{background:transparent;color:var(--muted);border-color:var(--line)}
+.setup .link{background:none;border:0;color:var(--muted);padding:10px 12px}
+.setup .eyebrow{margin:0;color:var(--accent);font-weight:700;font-size:13px}
+.setup .lead{margin:0;color:var(--muted);font-size:15px}
+.setup .actions{display:flex;flex-wrap:wrap;gap:10px}
+.setup kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:3px 8px;border-radius:6px;border:1px solid var(--field);background:var(--panel);color:var(--text)}
+/* The arrow is one drawn shape: a wide rounded base that tapers into a concave head. */
+.hint{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:flex-end;color:var(--arrow);pointer-events:none;font-weight:800;font-size:14px;white-space:nowrap}
+.hint::after{content:"";display:block;width:100px;height:92px;background:currentColor;-webkit-mask:url(icons/hint-arrow.svg) center/contain no-repeat;mask:url(icons/hint-arrow.svg) center/contain no-repeat}
+.hint span{transform:rotate(-4deg);margin-right:-6px}
+.hint.click{left:calc(100% + 8px);top:-74px;width:100px}
+@keyframes osPulse{50%{box-shadow:0 0 0 7px var(--accent-soft)}}
+.os-pulse{animation:osPulse 2s ease-in-out infinite}
+@keyframes osRec{50%{opacity:.35}}
+.os-rec{animation:osRec 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.os-pulse,.os-rec{animation:none}}
+@media(max-width:820px){.setup-header{padding:14px 16px}}
+@media(max-width:560px){.hint{display:none}}
