@@ -43,14 +43,15 @@ async function libraryPage(page, recordings) {
           if (message.type === 'DELETE_RECORDING' && message.id === window.__failDelete) return { ok: false, error: 'Beende zuerst die Aufnahme.' };
           if (message.type === 'DELETE_RECORDING') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
           // The real collection store, with the fake storage and recordings behind it.
-          if (message.type === 'MOVE_RECORDINGS' || message.type === 'EDIT_COLLECTIONS') {
+          if (['MOVE_RECORDINGS', 'EDIT_COLLECTIONS', 'SET_FAVORITE'].includes(message.type)) {
             const { createCollectionStore } = await import('/extension-ui/recording-collections.js');
             window.__collectionStore ||= createCollectionStore({ storage: window.chrome.storage.local, records: { updateMany: async (ids, changes) => {
               stored = stored.map(item => ids.includes(item.id) ? { ...item, ...changes } : item);
               return ids.length;
             } } });
             try {
-              return { ok: true, ...(message.type === 'MOVE_RECORDINGS' ? await window.__collectionStore.move(message) : await window.__collectionStore.edit(message.edit)) };
+              const store = window.__collectionStore;
+              return { ok: true, ...(message.type === 'MOVE_RECORDINGS' ? await store.move(message) : message.type === 'SET_FAVORITE' ? await store.favorite(message) : await store.edit(message.edit)) };
             } catch (error) { return { ok: false, error: error.message }; }
           }
           if (message.type === 'UPLOAD_TO_CLOUD' && window.__holdUpload) await window.__holdUpload;
@@ -354,7 +355,7 @@ test('collections can be renamed, reordered by dragging and deleted without dele
   await newCollection(page, 'Eins');
   await newCollection(page, 'Zwei');
   await collection(page, 'Zwei').dragTo(collection(page, 'Eins'));
-  await expect(page.locator('.collection-item[data-collection-id]:not([data-collection-id="all"]):not([data-collection-id="none"])')).toHaveText([/Zwei/, /Eins/]);
+  await expect(page.locator('.collection-item[data-collection-id]:not([data-collection-id="all"]):not([data-collection-id="none"]):not([data-collection-id="favorites"])')).toHaveText([/Zwei/, /Eins/]);
   await collection(page, 'Eins').getByRole('button', { name: 'Umbenennen' }).click();
   await page.getByRole('textbox', { name: 'Name der Sammlung' }).fill('Projekte');
   await page.keyboard.press('Enter');
@@ -574,4 +575,55 @@ test('a rename that fails shows the reason and keeps the old name', async ({ pag
   await expect(page.locator('#libraryMessage')).toContainText('Die Aufnahme ist nicht mehr verfügbar.');
   await expect(card.locator('.recording-title')).toHaveText('Besprechung Müller');
   await expect(card.getByRole('textbox', { name: 'Name der Aufnahme' })).toHaveCount(0);
+});
+
+// Favorites: a star on every card, a "Favoriten" view and the selection bar.
+const starred = page => page.locator('.recording-item').evaluateAll(items => items.filter(item => item.querySelector('.favorite-button[aria-pressed=true]')).map(item => item.dataset.id));
+
+test('the star on a card marks a favorite and takes it back', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const card = page.locator('.recording-item[data-id="i1"]');
+  await card.getByRole('button', { name: 'Zu Favoriten' }).click();
+  await expect(card.getByRole('button', { name: 'Aus Favoriten' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await starred(page)).toEqual(['i1']);
+  // The list was read again, so the star comes from the stored recording.
+  await page.evaluate(() => window.__messages.length = 0);
+  await card.getByRole('button', { name: 'Aus Favoriten' }).click();
+  await expect(card.getByRole('button', { name: 'Zu Favoriten' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'SET_FAVORITE').map(({ ids, favorite }) => ({ ids, favorite })))).toEqual([{ ids: ['i1'], favorite: false }]);
+  expect(await page.evaluate(() => window.__messages.some(m => m.type === 'GET_RECORDINGS'))).toBe(true);
+});
+
+test('the Favoriten view lists only starred recordings and says how to add some when empty', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const favorites = page.locator('.collection-item[data-collection-id="favorites"]');
+  await expect(favorites).toContainText('Favoriten');
+  await expect(favorites.locator('.count')).toHaveText('0');
+  await favorites.locator('.collection-open').click();
+  await expect(page.locator('.recording-item')).toHaveCount(0);
+  await expect(page.locator('#recordingsList')).toContainText('Noch keine Favoriten. Markiere Aufnahmen mit dem Stern.');
+  await page.locator('.collection-item[data-collection-id="all"] .collection-open').click();
+  await page.locator('.recording-item[data-id="v2"]').getByRole('button', { name: 'Zu Favoriten' }).click();
+  await expect(favorites.locator('.count')).toHaveText('1');
+  await favorites.locator('.collection-open').click();
+  await expect.poll(() => cardIds(page)).toEqual(['v2']);
+  // Taking the star back here removes the card from the view.
+  await page.locator('.recording-item[data-id="v2"]').getByRole('button', { name: 'Aus Favoriten' }).click();
+  await expect(page.locator('.recording-item')).toHaveCount(0);
+});
+
+test('the selection bar stars several recordings at once and takes the stars back', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await page.locator('.recording-item[data-id="v1"] .select-box input').check();
+  await page.locator('.recording-item[data-id="v2"] .select-box input').check();
+  const bar = page.locator('#selectionBar');
+  await bar.getByRole('button', { name: 'Zu Favoriten' }).click();
+  await expect.poll(() => starred(page)).toEqual(['v1', 'v2']);
+  await expect(bar).toBeVisible();
+  // All selected are starred now, so the same button takes the stars back.
+  await bar.getByRole('button', { name: 'Aus Favoriten' }).click();
+  await expect.poll(() => starred(page)).toEqual([]);
 });

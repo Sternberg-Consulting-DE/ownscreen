@@ -39,6 +39,7 @@ export const FIELDS = {
   },
   online: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => Object.values(recording.cloud || {}).some(copy => copy?.itemId) },
   folder: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => Boolean(recording.folderSavedAt) },
+  favorite: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => recording.favorite === true },
 };
 const recordingName = recording => recording.name || recording.displayName || "";
 export const SORTS = {

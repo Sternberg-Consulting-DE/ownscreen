@@ -8,7 +8,7 @@ const day = 86400000;
 const collections = [{ id: "kunden", name: "Kunden" }];
 const recordings = [
   { id: "v1", name: "Besprechung Müller", kind: "video", mimeType: "video/webm", durationMs: 90_000, bytes: 40e6, createdAt: now - 3600_000, collectionId: "kunden", cloud: { onedrive: { itemId: "od1" } } },
-  { id: "v2", name: "kurzer Test", kind: "video", mimeType: "video/webm", durationMs: 20_000, bytes: 2e6, createdAt: now - 10 * day, folderSavedAt: now },
+  { id: "v2", name: "kurzer Test", kind: "video", mimeType: "video/webm", durationMs: 20_000, bytes: 2e6, createdAt: now - 10 * day, folderSavedAt: now, favorite: true },
   { id: "i1", name: "Rechnung", kind: "image", mimeType: "image/png", bytes: 300_000, createdAt: now - 40 * day, collectionId: "deleted" },
   { id: "v3", displayName: "Älteres Video", kind: "video", mimeType: "video/webm", createdAt: now - 2 * day },
 ];
@@ -52,6 +52,11 @@ test("location rules match saved online and saved to the folder", () => {
   assert.deepEqual(ids(rule("online", "is", false)), ["i1", "v2", "v3"]);
   assert.deepEqual(ids(rule("folder", "is", true)), ["v2"]);
   assert.deepEqual(ids(rule("folder", "is", false)), ["i1", "v1", "v3"]);
+});
+
+test("a favorite rule matches starred recordings; recordings without a star count as no", () => {
+  assert.deepEqual(ids(rule("favorite", "is", true)), ["v2"]);
+  assert.deepEqual(ids(rule("favorite", "is", false)), ["i1", "v1", "v3"]);
 });
 
 test("rules combine with all (and) or any (or); search always narrows", () => {

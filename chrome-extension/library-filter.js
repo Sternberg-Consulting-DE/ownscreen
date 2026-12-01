@@ -3,8 +3,8 @@
 import { applyQuery, isQueryActive, loadQuery, normalizeQuery, saveQuery } from "./library-query.js";
 import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
 
-const LABELS = { duration: "Länge", date: "Datum", size: "Größe", collection: "Sammlung", online: "Online gespeichert", folder: "Im Ordner" };
-const ICONS = { duration: "clock", date: "calendar", size: "hard-drive", collection: "folder", online: "cloud", folder: "folder" };
+const LABELS = { duration: "Länge", date: "Datum", size: "Größe", collection: "Sammlung", online: "Online gespeichert", folder: "Im Ordner", favorite: "Favorit" };
+const ICONS = { duration: "clock", date: "calendar", size: "hard-drive", collection: "folder", online: "cloud", folder: "folder", favorite: "star" };
 const OPS = {
   duration: { gt: "länger als", lt: "kürzer als" },
   size: { gt: "größer als", lt: "kleiner als" },
@@ -20,6 +20,7 @@ const DEFAULTS = {
   collection: () => ({ op: "is", value: "" }),
   online: () => ({ op: "is", value: true }),
   folder: () => ({ op: "is", value: true }),
+  favorite: () => ({ op: "is", value: true }),
 };
 
 export function createLibraryFilter({ $, element, icon, showIcons, collections, redraw }) {
@@ -56,7 +57,7 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
     else if (rule.field === "size") add(`${rule.value} MB`, true);
     else if (rule.field === "date" && rule.value) add(new Date(`${rule.value}T00:00`).toLocaleDateString(document.documentElement.lang || "de"), true);
     else if (rule.field === "collection") add(collectionName(rule.value), Boolean(rule.value) && collections().some(item => item.id === rule.value));
-    else if (rule.field === "online" || rule.field === "folder") add(rule.value ? "Ja" : "Nein");
+    else if (["online", "folder", "favorite"].includes(rule.field)) add(rule.value ? "Ja" : "Nein");
     return parts;
   }
 
@@ -103,7 +104,7 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
         select.value = rule.value;
         select.onchange = () => setRule(index, { ...current(), value: select.value });
         value.append(select);
-      } else if (rule.field === "online" || rule.field === "folder") {
+      } else if (["online", "folder", "favorite"].includes(rule.field)) {
         const select = control("select", "Wert", [["true", "Ja"], ["false", "Nein"]]);
         select.value = String(rule.value);
         select.onchange = () => setRule(index, { ...current(), value: select.value === "true" });

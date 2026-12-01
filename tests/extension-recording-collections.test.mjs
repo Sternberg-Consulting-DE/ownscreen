@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyCollectionEdit, collectionOf, createCollectionStore, moveRequest, createCollection, deleteCollection, loadCollections, moveCollection, normalizeCollections, renameCollection, saveCollections } from "../chrome-extension/recording-collections.js";
+import { applyCollectionEdit, collectionOf, createCollectionStore, favoriteRequest, moveRequest, createCollection, deleteCollection, loadCollections, moveCollection, normalizeCollections, renameCollection, saveCollections } from "../chrome-extension/recording-collections.js";
 
 const ids = list => list.map(item => item.id);
 
@@ -120,4 +120,16 @@ test("moves are checked against the stored collections before any recording chan
   assert.deepEqual(await store.move({ ids: many, collectionId: "alpha" }), { moved: 501 });
   assert.equal(writes.length, 1, "one write for the whole selection");
   assert.deepEqual(await store.move({ ids: ["r1"], collectionId: "" }), { moved: 1 });
+});
+
+test("a favorite request names recordings like a move and says yes or no; all are starred in one write", async () => {
+  assert.deepEqual(favoriteRequest({ ids: ["a", "b", "a"], favorite: true }), { ids: ["a", "b"], favorite: true });
+  assert.deepEqual(favoriteRequest({ ids: ["a"], favorite: false }), { ids: ["a"], favorite: false });
+  // eslint-disable-next-line no-sparse-arrays
+  for (const bad of [{ favorite: true }, { ids: [], favorite: true }, { ids: ["a", , "b"], favorite: true }, { ids: ["a"] }, { ids: ["a"], favorite: "ja" }, { ids: Array.from({ length: 10001 }, (_, i) => `x${i}`), favorite: true }])
+    assert.throws(() => favoriteRequest(bad), /Invalid favorite request/, JSON.stringify(bad).slice(0, 60));
+  const { store, writes } = fakeWorker();
+  assert.deepEqual(await store.favorite({ ids: ["r1", "r2"], favorite: true }), { changed: 2 });
+  await assert.rejects(store.favorite({ ids: ["r1"], favorite: 1 }), /Invalid favorite/);
+  assert.deepEqual(writes, [{ ids: ["r1", "r2"], changes: { favorite: true } }]);
 });

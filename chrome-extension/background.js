@@ -1824,6 +1824,7 @@ async function handle(message, sender) {
     case "CLOUD_SHARING_FEATURES": return { features: await cloud().sharingFeatures(cloudProvider(message.provider)) };
     case "RENAME_RECORDING": return renameRecording(ExtensionStore, message.id, message.name);
     case "MOVE_RECORDINGS": return collections().move(message);
+    case "SET_FAVORITE": return collections().favorite(message);
     case "EDIT_COLLECTIONS": return collections().edit(message.edit);
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");

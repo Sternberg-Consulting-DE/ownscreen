@@ -48,13 +48,22 @@ export async function saveCollections(list, storage = chrome.storage.local) {
   await storage.set({ [STORAGE_KEY]: normalizeCollections(list) });
 }
 
-// The service worker checks what a page asks to move before it changes any record.
+// The service worker checks what a page asks to change before it touches any record.
 // Array.from turns holes into undefined, which fails the check like any other bad ID.
-export function moveRequest({ ids, collectionId = "" } = {}) {
+function recordingIds(ids) {
   const list = Array.isArray(ids) ? Array.from(ids) : [];
-  if (!list.length || list.length > MOVE_LIMIT || list.some(id => typeof id !== "string" || !id)
-    || (collectionId !== null && typeof collectionId !== "string")) throw new Error("Invalid move request");
-  return { ids: [...new Set(list)], collectionId: collectionId || "" };
+  if (!list.length || list.length > MOVE_LIMIT || list.some(id => typeof id !== "string" || !id)) return null;
+  return [...new Set(list)];
+}
+export function moveRequest({ ids, collectionId = "" } = {}) {
+  const list = recordingIds(ids);
+  if (!list || (collectionId !== null && typeof collectionId !== "string")) throw new Error("Invalid move request");
+  return { ids: list, collectionId: collectionId || "" };
+}
+export function favoriteRequest({ ids, favorite } = {}) {
+  const list = recordingIds(ids);
+  if (!list || typeof favorite !== "boolean") throw new Error("Invalid favorite request");
+  return { ids: list, favorite };
 }
 
 export function applyCollectionEdit(list, edit = {}) {
@@ -81,6 +90,10 @@ export function createCollectionStore({ storage = chrome.storage.local, records 
       await saveCollections(collections, storage);
       return { collections };
     }),
+    favorite: async message => {
+      const { ids, favorite } = favoriteRequest(message);
+      return { changed: await records.updateMany(ids, { favorite }) };
+    },
     move: async message => {
       const { ids, collectionId } = moveRequest(message);
       return serial(async () => {

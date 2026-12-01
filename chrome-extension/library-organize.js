@@ -14,7 +14,8 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
   let lastChecked = "";
 
   const nameOf = id => collections.find(item => item.id === id)?.name || "";
-  const visible = recording => current === "all" || collectionOf(recording, collections) === (current === "none" ? "" : current);
+  const visible = recording => current === "all" || (current === "favorites" ? recording.favorite === true
+    : collectionOf(recording, collections) === (current === "none" ? "" : current));
 
   // The service worker applies every change to the latest stored list, so another
   // open tab's changes are kept; this page then shows the list it returns.
@@ -36,6 +37,26 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     message(!moved ? "Die Aufnahmen sind nicht mehr verfügbar." : collectionId ? `In „${nameOf(collectionId)}“ verschoben.` : "Aus der Sammlung genommen.");
   }
 
+  // Favorites: a star on every card and in the selection bar.
+  async function setFavorite(ids, favorite) {
+    if (!ids.length) return;
+    const { changed } = await api("SET_FAVORITE", { ids, favorite });
+    await reload();
+    if (!changed) message("Die Aufnahmen sind nicht mehr verfügbar.");
+  }
+  const isFavorite = id => recordings.find(entry => entry.id === id)?.favorite === true;
+  const favoriteLabel = on => on ? "Aus Favoriten" : "Zu Favoriten";
+  function favoriteButton(on, run, className) {
+    const button = element("button", className);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(on));
+    button.setAttribute("aria-label", favoriteLabel(on));
+    button.title = favoriteLabel(on);
+    button.append(icon(on ? "star-filled" : "star", className.includes("ib") ? "i18" : "i16"));
+    button.onclick = () => action(run);
+    return button;
+  }
+
   // The sidebar: every collection is a place to open and to drop recordings on.
   function sidebarItem(id, label, iconName, count, { user = false } = {}) {
     const item = element("div", "collection-item");
@@ -48,7 +69,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     open.append(icon(iconName, "i16"), name, element("span", "count", String(count)));
     open.onclick = () => { current = id; clearSelection(); render(); };
     item.append(open);
-    if (id !== "all") dropTarget(item, id === "none" ? "" : id);
+    if (id !== "all" && id !== "favorites") dropTarget(item, id === "none" ? "" : id);
     return item;
   }
   function dropTarget(item, collectionId) {
@@ -129,7 +150,8 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       counts.set(id, (counts.get(id) || 0) + 1);
     }
     const list = element("div", "collection-list");
-    list.append(sidebarItem("all", "Alle Aufnahmen", "library", recordings.length), sidebarItem("none", "Ohne Sammlung", "inbox", counts.get("none") || 0));
+    list.append(sidebarItem("all", "Alle Aufnahmen", "library", recordings.length), sidebarItem("none", "Ohne Sammlung", "inbox", counts.get("none") || 0),
+      sidebarItem("favorites", "Favoriten", "star", recordings.filter(entry => entry.favorite === true).length));
     const heading = element("h2", "collections-title", "Sammlungen");
     list.append(heading);
     for (const collection of collections) list.append(collectionItem(collection, counts.get(collection.id) || 0));
@@ -215,6 +237,10 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     const download = button("Herunterladen", "download", () => action(async () => {
       for (const id of selectedIds()) await api("DOWNLOAD_RECORDING", { id });
     }));
+    const allStarred = selectedIds().every(isFavorite);
+    const star = favoriteButton(allStarred, () => setFavorite(selectedIds(), !allStarred), "button secondary favorite-button");
+    star.append(element("span", "", favoriteLabel(allStarred)));
+    star.removeAttribute("title");
     const remove = element("button", "button secondary selection-delete", "Aufnahmen löschen");
     remove.type = "button";
     remove.onclick = confirmingClick(remove, () => action(async () => {
@@ -230,7 +256,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       else message(ids.length === 1 ? "Aufnahme gelöscht." : `${ids.length} Aufnahmen gelöscht.`);
     }));
     const clear = button("Auswahl aufheben", "x", () => { clearSelection(); syncSelection(); }, "selection-clear");
-    bar.replaceChildren(element("strong", "selection-count", `${count} ausgewählt`), moveTo, download, remove, clear);
+    bar.replaceChildren(element("strong", "selection-count", `${count} ausgewählt`), moveTo, star, download, remove, clear);
     showIcons(bar);
   }
 
@@ -246,7 +272,8 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     label.append(box);
     row.prepend(label);
     item.classList.toggle("selected", box.checked);
-    item.querySelector(".recording-actions").prepend(moveButton(() => [recording.id]));
+    const on = recording.favorite === true;
+    item.querySelector(".recording-actions").prepend(favoriteButton(on, () => setFavorite([recording.id], !on), "ib row-action favorite-button"), moveButton(() => [recording.id]));
     item.draggable = true;
     // The card is the drag's target, so where the pointer went down tells a drag
     // from the video's timeline or the checkbox apart from a drag of the card.
@@ -291,7 +318,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       if (moveMenu?.isConnected) closePopover();
       recordings = all;
       for (const id of [...selected]) if (!all.some(entry => entry.id === id)) selected.delete(id);
-      if (current !== "all" && current !== "none" && !collections.some(item => item.id === current)) current = "all";
+      if (!["all", "none", "favorites"].includes(current) && !collections.some(item => item.id === current)) current = "all";
     },
     // After every redraw: the cards now shown.
     rendered(visibleRecordings) {
@@ -299,6 +326,6 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       renderSidebar();
       syncSelection();
     },
-    emptyText: () => current === "all" ? "" : current === "none" ? "Alle Aufnahmen sind einsortiert." : "Diese Sammlung ist leer. Zieh Aufnahmen auf ihren Namen.",
+    emptyText: () => current === "all" ? "" : current === "favorites" ? "Noch keine Favoriten. Markiere Aufnahmen mit dem Stern." : current === "none" ? "Alle Aufnahmen sind einsortiert." : "Diese Sammlung ist leer. Zieh Aufnahmen auf ihren Namen.",
   };
 }
