@@ -191,7 +191,7 @@ test("get.sh installs the helper from the published folder with one command", { 
   await import("node:fs/promises").then(fs => fs.mkdir(chromeRoot, { recursive: true }));
   const helper = fileURLToPath(new URL("../helper/", import.meta.url)).replace(/\/$/, "");
   const result = await new Promise(resolve => {
-    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, HOME: home, XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: pathToFileURL(helper).href } });
+    const child = spawn("sh", [join(helper, "get.sh")], { env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, "data"), OWNSCREEN_HELPER_BASE: pathToFileURL(helper).href } });
     let output = "";
     child.stdout.on("data", chunk => { output += chunk; });
     child.stderr.on("data", chunk => { output += chunk; });
