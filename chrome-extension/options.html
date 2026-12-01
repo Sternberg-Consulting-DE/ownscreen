@@ -81,41 +81,39 @@
           <ul id="shareContactList" class="share-contact-list"></ul>
         </div>
       </section>
-      <section class="settings-section" aria-labelledby="aiHeading">
-        <div class="section-heading"><h2 id="aiHeading"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</h2><p>Dein eigener Anbieter und API-Schlüssel</p></div>
+      <section class="settings-section" id="ai" aria-labelledby="aiHeading">
+        <div class="section-heading"><h2 id="aiHeading"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</h2><p>Fasse Aufnahmen zusammen, stelle Fragen dazu und übersetze sie. Mit einem Abo, das du schon bezahlst, einem API-Schlüssel oder Ollama auf diesem Computer.</p></div>
         <div class="fields">
-          <label class="field"><span>Anbieter</span><select id="aiProvider"></select></label>
-          <label class="field"><span>Modell</span><input id="aiModel" type="text" maxlength="160" autocomplete="off" spellcheck="false" list="aiModelList"><datalist id="aiModelList"></datalist><small>Leer lassen für das Standardmodell.</small></label>
-          <label class="field wide" id="aiKeyField"><span>API-Schlüssel</span><input id="aiKey" type="password" maxlength="1024" autocomplete="off" spellcheck="false"><small id="aiKeyHint"><a target="_blank" rel="noopener">Schlüssel beim Anbieter erstellen</a></small></label>
-          <label class="field wide" id="aiBaseUrlField" hidden><span>Ollama-Adresse</span><input id="aiBaseUrl" type="url" maxlength="100" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"><small>Ollama läuft auf diesem Computer und braucht keinen Schlüssel.</small></label>
-          <section id="aiHelperPanel" class="recording-folder wide" aria-labelledby="aiHelperHeading" hidden>
-            <h3 id="aiHelperHeading"><span class="i" data-icon="hard-drive" aria-hidden="true"></span>OwnScreen-Helfer</h3>
-            <p>ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen. Der OwnScreen-Helfer ist ein kleines Programm auf deinem Computer. Er meldet dich über den offiziellen Weg bei ChatGPT an oder nutzt dein bereits angemeldetes Claude Code. Deine Anmeldung bleibt auf deinem Computer, OwnScreen sieht sie nie.</p>
-            <p>Mit einem API-Schlüssel brauchst du keinen Helfer. Wähle dazu oben einen Anbieter mit „API“.</p>
-            <p id="aiHelperState" role="status" aria-live="polite"></p>
-            <div class="folder-actions">
-              <button id="aiHelperConnect" type="button" hidden>Helfer erlauben</button>
-              <button id="aiChatGPTSignIn" type="button" data-oai-siwc-button hidden>Mit ChatGPT anmelden</button>
-              <button id="aiChatGPTSignOut" type="button" hidden>Bei ChatGPT abmelden</button>
-              <button id="aiHelperCheck" type="button" hidden>Erneut prüfen</button>
+          <div class="field wide"><span id="aiProviderLabel">Anbieter</span><div id="aiProvider" class="ai-providers" role="radiogroup" aria-labelledby="aiProviderLabel"></div></div>
+          <div class="field wide ai-model-field"><span id="aiModelLabel">Modell</span>
+            <input id="aiModel" type="hidden">
+            <button id="aiModelButton" class="ai-model-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="aiModelLabel aiModelButton"><span class="ai-model-current"><strong id="aiModelName"></strong><code id="aiModelId"></code></span><span id="aiModelBadge" class="ai-badge" hidden>Empfohlen</span><span class="i" data-icon="chevron-down" aria-hidden="true"></span></button>
+            <small id="aiModelSource"></small>
+            <div id="aiModelMenu" class="ai-model-menu" hidden>
+              <input id="aiModelSearch" type="search" maxlength="160" autocomplete="off" spellcheck="false" placeholder="Modell suchen oder Namen eingeben" aria-label="Modell suchen oder Namen eingeben">
+              <div id="aiModelFilters" class="ai-model-filters" hidden><button type="button" data-filter="all" aria-pressed="true">Alle</button><button type="button" data-filter="images" aria-pressed="false">Liest Bilder</button><button type="button" data-filter="free" aria-pressed="false">Kostenlos</button></div>
+              <div id="aiModelOptions" role="listbox" aria-labelledby="aiModelLabel"></div>
             </div>
-            <p id="aiPlanUsage" hidden>ChatGPT-Abo wird verwendet · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Nutzung verwalten</a></p>
-            <details id="aiHelperInstall" hidden><summary>OwnScreen-Helfer installieren</summary>
-              <ol>
-                <li>Installiere <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> 22 oder neuer.</li>
-                <li>Öffne das Terminal (Mac: „Terminal“, Windows: „PowerShell“), füge diesen Befehl ein und drücke die Eingabetaste:
-                  <span class="helper-command"><code id="aiHelperCommand"></code><button id="aiHelperCopyCommand" type="button">Befehl kopieren</button></span></li>
-                <li>Klicke danach auf „Erneut prüfen“.</li>
-              </ol>
-              <p><a id="aiHelperGuide" target="_blank" rel="noopener">Was der Helfer macht und speichert</a></p>
-            </details>
-            <div id="aiHelperPromptRow" class="folder-actions" hidden>
-              <button id="aiHelperCopyPrompt" type="button">Anleitung für deinen KI-Assistenten kopieren</button>
-              <small>Füge sie in ChatGPT, Claude oder Gemini ein. Der Assistent führt dich Schritt für Schritt durch die Einrichtung.</small>
+          </div>
+          <div id="aiKeyPanel" class="ai-panel wide" hidden>
+            <label class="field" id="aiKeyField"><span>API-Schlüssel</span><span class="ai-key-row"><input id="aiKey" type="password" maxlength="1024" autocomplete="off" spellcheck="false"><button id="aiRemoveKey" type="button" hidden>Schlüssel entfernen</button></span></label>
+            <p id="aiKeyState" role="status" aria-live="polite"></p>
+            <small id="aiKeyHint">Noch keinen Schlüssel? <a target="_blank" rel="noopener">Schlüssel beim Anbieter erstellen</a></small>
+            <p id="aiKeyNote" class="ai-note"></p>
+          </div>
+          <section id="aiSetup" class="ai-panel wide" aria-labelledby="aiSetupTitle" hidden>
+            <div class="ai-setup-head"><span class="i" data-icon="hard-drive" aria-hidden="true"></span><div><h3 id="aiSetupTitle"></h3><p id="aiSetupSub"></p></div><span id="aiSetupProgress" class="ai-progress"></span></div>
+            <p id="aiHelperWhy" hidden>ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen. Der OwnScreen-Helfer ist ein kleines Programm auf deinem Computer und startet für OwnScreen deine eigene Codex CLI oder dein Claude Code. Deine Anmeldung bleibt dort, OwnScreen sieht sie nie. Mit einem API-Schlüssel brauchst du keinen Helfer.</p>
+            <ol id="aiSteps" class="ai-steps"></ol>
+            <label class="field" id="aiBaseUrlField" hidden><span>Ollama-Adresse</span><input id="aiBaseUrl" type="url" maxlength="100" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"></label>
+            <p id="aiSetupReady" class="ai-ready" hidden><span class="i" data-icon="check" aria-hidden="true"></span><span id="aiSetupReadyText"></span><a id="aiUsage" target="_blank" rel="noopener" hidden>Nutzung</a></p>
+            <div class="ai-setup-foot">
+              <span id="aiSelfCheck" class="ai-self-check"><span class="ai-pulse" aria-hidden="true"></span>Prüft sich alle paar Sekunden selbst.</span>
+              <span id="aiPrivacy" hidden></span>
+              <button id="aiHelperCopyPrompt" type="button" hidden>Hängst du fest? Anleitung für ChatGPT, Claude oder Gemini kopieren</button>
+              <a id="aiHelperGuide" target="_blank" rel="noopener" hidden>Was der Helfer macht und speichert</a>
             </div>
           </section>
-          <div class="folder-actions wide"><button id="aiRemoveKey" type="button" hidden>Schlüssel entfernen</button></div>
-          <p class="wide ai-note">Der API-Schlüssel bleibt in diesem Chrome-Profil gespeichert und geht nur an den gewählten Anbieter.</p>
           <p id="aiStatus" class="wide" role="status" aria-live="polite"></p>
         </div>
       </section>

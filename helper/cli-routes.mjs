@@ -1,7 +1,8 @@
-// Runs the user's own, already signed-in Claude Code. (Gemini CLI stopped
-// serving personal Google AI plans on June 18, 2026, so it has no route.)
-// Each run gets an empty temporary folder, no tools and no MCP servers, so
-// text from a recording can only ever produce an answer, never an action.
+// Runs the user's own, already signed-in Codex CLI (ChatGPT plan) or Claude
+// Code (Claude plan). (Gemini CLI stopped serving personal Google AI plans on
+// June 18, 2026, so it has no route.) Each run gets an empty temporary folder,
+// no tools and no MCP servers, so text from a recording can only ever produce
+// an answer, never an action.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +17,44 @@ const MODEL = /^[a-z0-9][a-z0-9._:/-]{0,159}$/i;
 const lines = text => text.split("\n").map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
 
 export const CLI_ROUTES = {
+  codex: {
+    command: "codex",
+    name: "Codex CLI",
+    signedOut: /not logged in|codex login|unauthori[sz]ed|\b401\b|token (?:has )?expired|sign in again/i,
+    images: true,
+    // No shell, apps, plugins or web search, no user config (and with it no MCP
+    // servers), no rules, a read-only sandbox and no saved session.
+    async prepare({ system, text, image, model }, folder) {
+      const args = ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+        "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins",
+        "-c", 'web_search="disabled"', "-c", `developer_instructions=${JSON.stringify(system)}`];
+      if (model) args.push("-m", model);
+      if (image) {
+        const file = join(folder, `image.${image.mime.split("/")[1]}`);
+        await writeFile(file, Buffer.from(image.data, "base64"));
+        args.push("-i", file);
+      }
+      args.push("-");
+      return { args, input: text };
+    },
+    answer(stdout) {
+      const events = lines(stdout);
+      const failed = events.findLast(event => event.type === "turn.failed" || event.type === "error");
+      if (failed) throw failure(failed.error?.message || failed.message, this.signedOut);
+      return events.findLast(event => event.type === "item.completed" && event.item?.type === "agent_message")?.item.text ?? null;
+    },
+    // The ChatGPT plan's models, as the Codex CLI lists them.
+    async models(options) {
+      const { code, stdout } = await runProcess("codex", ["debug", "models"], { ...options, timeout: 15_000 });
+      if (code !== 0) return [];
+      try {
+        return JSON.parse(stdout).models.filter(model => model.visibility === "list" && typeof model.slug === "string" && MODEL.test(model.slug))
+          .slice(0, 40).map(model => ({ id: model.slug, name: String(model.display_name || model.slug).slice(0, 80),
+            description: String(model.description || "").slice(0, 200), images: Array.isArray(model.input_modalities) && model.input_modalities.includes("image") }));
+      } catch { return []; }
+    },
+    signedIn: { args: ["login", "status"], check: ({ code }) => code === 0 },
+  },
   claude: {
     command: "claude",
     name: "Claude Code",
@@ -23,6 +62,7 @@ export const CLI_ROUTES = {
     // Claude Code reports these in its error result when it has no valid sign-in.
     signedOut: /not logged in|please run \/login|invalid api key|oauth token has expired/i,
     images: true,
+    signedIn: { args: ["auth", "status"], check: ({ code, stdout }) => { try { return code === 0 && JSON.parse(stdout).loggedIn === true; } catch { return false; } } },
     prepare({ system, text, image, model }) {
       const content = [{ type: "text", text }];
       if (image) content.push({ type: "image", source: { type: "base64", media_type: image.mime, data: image.data } });
@@ -93,11 +133,20 @@ export async function runCli(route, request, options = {}) {
   }
 }
 
+// Whether the CLI is installed, its version, whether it is signed in and, where
+// the CLI lists them, its models. Nothing else from the CLI's output (such as
+// the account's e-mail address) leaves the helper.
 export async function cliStatus(route, options = {}) {
   const definition = CLI_ROUTES[route];
+  const run = (args, timeout = 15_000) => runProcess(definition.command, args, { ...options, timeout });
   try {
-    const { code, stdout } = await runProcess(definition.command, ["--version"], { ...options, timeout: 15_000 });
+    const { code, stdout } = await run(["--version"]);
+    if (code !== 0) return { found: false };
     const version = /\d+\.\d+\.\d+/.exec(stdout)?.[0] || "";
-    return code === 0 ? { found: true, version } : { found: false };
+    const [signedIn, models] = await Promise.all([
+      run(definition.signedIn.args).then(result => definition.signedIn.check(result), () => false),
+      definition.models ? definition.models(options).catch(() => []) : null,
+    ]);
+    return { found: true, version, signedIn, ...(models ? { models } : {}) };
   } catch { return { found: false }; }
 }

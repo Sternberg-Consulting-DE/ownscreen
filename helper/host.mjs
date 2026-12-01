@@ -1,12 +1,10 @@
 // Native messaging between the OwnScreen extension and this helper: every
 // message is a 32-bit length in native byte order (little-endian on all
 // supported systems) followed by UTF-8 JSON.
-import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { CLI_ROUTES, HelperError, cliStatus, runCli } from "./cli-routes.mjs";
-import { createChatGPT } from "./chatgpt.mjs";
 
-export const HELPER_VERSION = "1.0.0";
+export const HELPER_VERSION = "2.0.0";
 const MAX_INPUT = 64 * 1024 ** 2;
 const clean = (value, limit) => typeof value === "string" ? value.slice(0, limit) : "";
 
@@ -32,39 +30,25 @@ export function messageReader(onMessage) {
   };
 }
 
-export function openInBrowser(url) {
-  if (!/^https:\/\//.test(url)) return Promise.reject(new Error("Only https links are opened."));
-  const [command, args] = process.platform === "darwin" ? ["open", [url]]
-    : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true });
-    child.once("error", reject);
-    child.once("spawn", () => { child.unref(); resolve(); });
-  });
-}
-
 function request(message) {
   const image = message.image && typeof message.image.data === "string" && ["image/png", "image/jpeg", "image/webp"].includes(message.image.mime)
     ? { mime: message.image.mime, data: message.image.data } : undefined;
   return { system: clean(message.system, 20_000), text: clean(message.text, 400_000), model: clean(message.model, 160), image };
 }
 
-export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUrl: openInBrowser }), cli = { runCli, cliStatus } }) {
+export function createHandler({ folder, cli = { runCli, cliStatus } }) {
   return async function handle(message) {
     try {
       await mkdir(folder, { recursive: true, mode: 0o700 });
       switch (message?.type) {
         case "status": {
-          const [chatgptStatus, claude] = await Promise.all([chatgpt.status(), cli.cliStatus("claude")]);
-          return { ok: true, version: HELPER_VERSION, chatgpt: chatgptStatus, claude };
+          const [codex, claude] = await Promise.all([cli.cliStatus("codex"), cli.cliStatus("claude")]);
+          return { ok: true, version: HELPER_VERSION, codex, claude };
         }
-        case "chatgpt.signIn": return { ok: true, ...await chatgpt.signIn() };
-        case "chatgpt.signOut": return { ok: true, ...await chatgpt.signOut() };
         case "run": {
           const route = message.route;
           const input = request(message);
           if (!input.system || !input.text) throw new HelperError("failed", "Nothing to analyze.");
-          if (route === "chatgpt") return { ok: true, text: await chatgpt.run(input) };
           if (Object.hasOwn(CLI_ROUTES, route)) return { ok: true, text: await cli.runCli(route, input) };
           throw new HelperError("failed", "Unknown route.");
         }

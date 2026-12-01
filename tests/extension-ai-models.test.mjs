@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadModels, recommendedModel } from "../chrome-extension/ai-models.js";
+
+const calls = [];
+const fetcher = replies => async (url, init = {}) => {
+  calls.push({ url: String(url), headers: new Headers(init.headers), init });
+  const reply = replies[String(url)];
+  if (reply instanceof Response) return reply;
+  return reply ? Response.json(reply) : new Response("", { status: 404 });
+};
+
+test("OpenRouter lists its live models with prices per million tokens, OwnScreen's recommendations first, and needs no key to list them", async () => {
+  calls.length = 0;
+  const models = await loadModels({ provider: "openrouter", key: "" }, { fetcher: fetcher({ "https://openrouter.ai/api/v1/models": { data: [
+    { id: "meta-llama/llama-3.3-70b-instruct", name: "Meta: Llama 3.3 70B Instruct", description: "Open model", pricing: { prompt: "0.0000001", completion: "0.0000003" }, architecture: { input_modalities: ["text"] } },
+    { id: "google/gemini-2.5-flash", name: "Google: Gemini 2.5 Flash", description: "Fast", pricing: { prompt: "0.0000003", completion: "0.0000025" }, architecture: { input_modalities: ["text", "image"] } },
+    { id: "some/model:free", name: "Some: Model (free)", pricing: { prompt: "0", completion: "0" }, architecture: { input_modalities: ["text"] } },
+    { id: "not a valid id", name: "Broken" },
+  ] } }) });
+  assert.deepEqual(models.map(model => model.id), ["google/gemini-2.5-flash", "meta-llama/llama-3.3-70b-instruct", "some/model:free"]);
+  const [flash, llama, free] = models;
+  assert.equal(flash.recommended, true);
+  assert.equal(flash.images, true);
+  assert.equal(flash.price, "$0.30 / $2.50");
+  assert.equal(flash.name, "Gemini 2.5 Flash", "the provider prefix is left out of the name");
+  assert.ok(flash.note, "a recommendation says why");
+  assert.equal(llama.recommended, false);
+  assert.equal(llama.images, false);
+  assert.equal(free.free, true);
+  assert.equal(free.price, "");
+  assert.equal(calls[0].headers.get("authorization"), null);
+  assert.equal(calls[0].init.credentials, "omit");
+});
+
+test("API providers list the models the key can use; a rejected key is reported as such", async () => {
+  calls.length = 0;
+  const anthropic = await loadModels({ provider: "anthropic", key: "sk-ant" }, { fetcher: fetcher({ "https://api.anthropic.com/v1/models?limit=100": { data: [
+    { id: "claude-opus-5-5", display_name: "Claude Opus 5.5" }, { id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5" }] } }) });
+  assert.deepEqual(anthropic.map(model => [model.id, model.recommended]), [["claude-haiku-5-5", true], ["claude-opus-5-5", false]]);
+  assert.equal(calls[0].headers.get("x-api-key"), "sk-ant");
+  assert.equal(calls[0].headers.get("anthropic-dangerous-direct-browser-access"), "true");
+
+  const openai = await loadModels({ provider: "openai", key: "sk" }, { fetcher: fetcher({ "https://api.openai.com/v1/models": { data: [
+    { id: "gpt-4.1" }, { id: "text-embedding-3-small" }, { id: "gpt-4.1-mini" }, { id: "dall-e-3" }, { id: "whisper-1" }] } }) });
+  assert.deepEqual(openai.map(model => model.id), ["gpt-4.1-mini", "gpt-4.1"], "only chat models, the recommended one first");
+  assert.equal(calls.at(-1).headers.get("authorization"), "Bearer sk");
+
+  const gemini = await loadModels({ provider: "gemini", key: "g" }, { fetcher: fetcher({ "https://generativelanguage.googleapis.com/v1beta/openai/models": { data: [
+    { id: "models/gemini-2.5-pro" }, { id: "models/gemini-2.5-flash" }, { id: "models/text-embedding-004" }] } }) });
+  assert.deepEqual(gemini.map(model => model.id), ["gemini-2.5-flash", "gemini-2.5-pro"]);
+
+  await assert.rejects(loadModels({ provider: "openai", key: "bad" }, { fetcher: fetcher({ "https://api.openai.com/v1/models": new Response("", { status: 401 }) }) }), { code: "key" });
+  await assert.rejects(loadModels({ provider: "openai", key: "" }, { fetcher: fetcher({}) }), { code: "key" }, "no request without a key");
+  await assert.rejects(loadModels({ provider: "openai", key: "k" }, { fetcher: async () => { throw new TypeError("offline"); } }), { code: "offline" });
+});
+
+test("Ollama lists the downloaded models and suggests recommended ones to download", async () => {
+  const models = await loadModels({ provider: "ollama", baseUrl: "http://127.0.0.1:11434" }, { fetcher: fetcher({ "http://127.0.0.1:11434/api/tags": { models: [
+    { name: "llama3.2:3b", size: 2019393189 }, { name: "gemma3:4b", size: 3338801804 }] } }) });
+  assert.deepEqual(models.map(model => [model.id, model.installed, model.recommended]), [["gemma3:4b", true, true], ["llama3.2:3b", true, false], ["gemma3:12b", false, true]]);
+  assert.equal(models[0].size, "3.3 GB");
+  await assert.rejects(loadModels({ provider: "ollama", baseUrl: "http://127.0.0.1:11434" }, { fetcher: async () => { throw new TypeError("refused"); } }), { code: "offline" });
+  await assert.rejects(loadModels({ provider: "ollama", baseUrl: "http://127.0.0.1:11434" }, { fetcher: fetcher({ "http://127.0.0.1:11434/api/tags": new Response("", { status: 403 }) }) }), { code: "origin" });
+});
+
+test("plans list the models of their CLI: the Codex catalog from the helper, Claude Code's model families", async () => {
+  const codex = await loadModels({ provider: "chatgpt" }, { helperStatus: { codex: { found: true, models: [
+    { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", description: "Most capable", images: true }, { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast", images: true }] } } });
+  assert.deepEqual(codex.map(model => [model.id, model.recommended]), [["gpt-6.2-sol", true], ["gpt-6.2-astra", false]]);
+  assert.deepEqual((await loadModels({ provider: "chatgpt" }, { helperStatus: null })).map(model => model.id), ["gpt-6.2-sol"], "without the helper, the recommended model still shows");
+  assert.deepEqual((await loadModels({ provider: "claude-code" }, {})).map(model => model.id), ["sonnet", "opus", "haiku"]);
+  assert.equal(recommendedModel("claude-code"), "sonnet");
+  assert.equal(recommendedModel("ollama"), "gemma3:4b");
+});

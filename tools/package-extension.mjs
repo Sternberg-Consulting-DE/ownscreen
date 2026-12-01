@@ -88,7 +88,7 @@ const required = [
   "app-config.js", "confirm-button.js", "recording-thumbnail.js", "recording-library.js", "cloud-storage.js",
   "library.html", "library.js", "library.css", "app-bar.js",
   "cloud-share.js", "cloud-share.css", "share-contacts.js",
-  "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
+  "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "ai-models.js", "ai-setup.js", "i18n.js", "i18n-capture.js", "i18n-editing.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);
 for (const icons of [manifest.icons, manifest.action?.default_icon]) {

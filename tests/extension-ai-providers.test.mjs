@@ -123,7 +123,7 @@ test("plans through the OwnScreen helper send the same prompt to the helper and 
   const messages = [];
   const helper = async message => { messages.push(message); return { ok: true, text: JSON.stringify(result) }; };
   const neverFetch = () => { assert.fail("a helper plan must not call a provider API from the browser"); };
-  for (const [provider, route] of [["chatgpt", "chatgpt"], ["claude-code", "claude"]]) {
+  for (const [provider, route] of [["chatgpt", "codex"], ["claude-code", "claude"]]) {
     assert.equal(aiHostPermission({ provider }), null);
     const analysis = await runBrowserAI({ provider }, { kind: "text", text: "Hello" }, { language: "en", helper }, neverFetch);
     assert.equal(analysis.summary, result.summary);

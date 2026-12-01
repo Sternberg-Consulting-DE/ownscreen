@@ -226,6 +226,8 @@ test('the AI assistant analyses the edited image in the browser and leaves the o
     requests.push(route.request().postDataJSON());
     await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ summary: 'Fixture summary' }) }] } });
   });
+  // The assistant uses the setup saved in the settings.
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ ...JSON.parse(localStorage.getItem('editorTestStore') || '{}'), aiSettings: { provider: 'anthropic', keys: { anthropic: 'synthetic-test-key' }, models: {} } })));
   await editor(page, { imported: true });
   await expect(page.locator('#aiAssistantButton')).toBeDisabled();
   const data = await page.evaluate(() => { const image = document.createElement('canvas'); image.width = 400; image.height = 300; const context = image.getContext('2d'); context.fillStyle = '#20a070'; context.fillRect(0, 0, 400, 300); return image.toDataURL().split(',')[1]; });
@@ -236,12 +238,11 @@ test('the AI assistant analyses the edited image in the browser and leaves the o
   await page.locator('#aiAssistantButton').click();
   await expect(page.locator('dialog.cd-assistant')).toBeVisible();
   await expect(page.locator('dialog.cd-assistant [data-image]')).toBeVisible();
-  await page.locator("dialog.cd-assistant [name='provider']").selectOption('anthropic');
-  await page.locator("dialog.cd-assistant [name='key']").fill('synthetic-test-key');
+  await expect(page.locator('dialog.cd-assistant [data-connection]')).toContainText('Anthropic');
   expect(requests).toHaveLength(0);
-  await page.locator('dialog.cd-assistant button[type=submit]').click();
+  await page.locator('dialog.cd-assistant [data-run]').click();
   await expect.poll(() => requests.length).toBe(1);
-  await expect(page.locator('dialog.cd-assistant [data-result] textarea')).toHaveValue(/Fixture summary/);
+  await expect(page.locator('dialog.cd-assistant [data-result]')).toContainText('Fixture summary');
   // The request carries the flattened edit: the redacted area is black.
   const sent = requests[0].messages.at(-1).content.find(part => part.type === 'image').source.data;
   expect(await page.evaluate(async data => samplePixels(await fetch('data:image/png;base64,' + data).then(response => response.blob())), sent)).toEqual({ redacted: [0, 0, 0, 255], untouched: [32, 160, 112, 255] });

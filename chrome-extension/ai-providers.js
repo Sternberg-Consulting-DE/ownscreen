@@ -3,12 +3,12 @@ import { helperRequest } from "./ai-helper.js";
 // Plans the user already pays for run through the OwnScreen helper on this
 // computer (`helper`: its route). The others call the provider's API directly.
 export const AI_PROVIDERS = Object.freeze({
-  chatgpt: Object.freeze({ label: "ChatGPT plan", model: "gpt-6.2-sol", helper: "chatgpt" }),
-  "claude-code": Object.freeze({ label: "Claude plan (Claude Code)", model: "sonnet", helper: "claude" }),
-  openai: Object.freeze({ label: "OpenAI API", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions", keyUrl: "https://platform.openai.com/api-keys" }),
-  anthropic: Object.freeze({ label: "Anthropic API", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages", keyUrl: "https://console.anthropic.com/settings/keys" }),
+  chatgpt: Object.freeze({ label: "ChatGPT plan", model: "gpt-6.2-sol", helper: "codex" }),
+  "claude-code": Object.freeze({ label: "Claude plan", model: "sonnet", helper: "claude" }),
+  openai: Object.freeze({ label: "OpenAI", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions", keyUrl: "https://platform.openai.com/api-keys" }),
+  anthropic: Object.freeze({ label: "Anthropic", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages", keyUrl: "https://console.anthropic.com/settings/keys" }),
   // Google's OpenAI-compatible endpoint, so Gemini shares the chat completions request.
-  gemini: Object.freeze({ label: "Gemini API", model: "gemini-2.5-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai", path: "/chat/completions", keyUrl: "https://aistudio.google.com/apikey" }),
+  gemini: Object.freeze({ label: "Gemini", model: "gemini-2.5-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai", path: "/chat/completions", keyUrl: "https://aistudio.google.com/apikey" }),
   ollama: Object.freeze({ label: "Ollama", model: "gemma3:4b", url: "http://127.0.0.1:11434", path: "/api/chat" }),
   openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions", keyUrl: "https://openrouter.ai/keys" }),
 });

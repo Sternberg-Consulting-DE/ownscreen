@@ -3,10 +3,9 @@ import { clearRecordingFolder, getRecordingFolder, pickRecordingFolder } from ".
 import { ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, normalizeRecordingRetention, screenshotSaveDestination, hideMissingFeatures } from "./capture-core.js";
 import { initializeTheme, setTheme } from "./theme.js";
 import { openAssistant } from "./assist-panel.js";
-import { AI_PROVIDERS, aiEndpoint, aiModel, usesHelper } from "./ai-providers.js";
-import { HELPER_GUIDE, helperInstallCommand, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
+import { createAISetup } from "./ai-setup.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
-import { enableLanguagePicker, translateText } from "./i18n.js";
+import { enableLanguagePicker } from "./i18n.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
 import { cloudErrorText } from "./cloud-share.js";
@@ -17,7 +16,7 @@ const $ = id => document.getElementById(id);
 const form = $("preferencesForm");
 wireFeedbackLinks();
 hideMissingFeatures();
-$("assistantButton").onclick = () => openAssistant();
+$("assistantButton").onclick = () => openAssistant({ openSettings: () => $("ai").scrollIntoView({ block: "start" }) });
 enableLanguagePicker($("uiLanguage")).catch(() => {});
 let busy = false;
 let recordingFolder;
@@ -60,134 +59,13 @@ function fill(preferences, capture = {}) {
   $("microphoneReminder").checked = capture.microphoneReminder !== false;
   $("sourceAudioWarning").checked = capture.sourceAudioWarning !== false;
 }
-// AI setup: edits for every provider stay in this draft until Speichern.
-let aiDraft = normalizeAISettings();
-for (const [id, provider] of Object.entries(AI_PROVIDERS)) $("aiProvider").append(new Option(provider.label, id));
+// AI setup: edits for every provider stay in a draft until Speichern.
 function aiStatus(text = "", error = false) {
   $("aiStatus").textContent = text;
   $("aiStatus").dataset.error = String(error);
 }
-function keepAIInput() {
-  const id = aiDraft.provider;
-  aiDraft = { ...aiDraft, models: { ...aiDraft.models, [id]: $("aiModel").value.trim() }, baseUrl: $("aiBaseUrl").value.trim() };
-  if (id !== "ollama" && !usesHelper(id)) aiDraft.keys = { ...aiDraft.keys, [id]: $("aiKey").value.trim() };
-}
-// The helper's answer to "status", or the error code why it did not answer.
-let helper = null;
-const CLI_NAMES = { claude: ["Claude Code", "claude"] };
-function showHelper() {
-  const route = AI_PROVIDERS[aiDraft.provider].helper;
-  $("aiHelperPanel").hidden = !route;
-  if (!route) return;
-  const ready = helper && !helper.error, chatgpt = ready && route === "chatgpt" ? helper.chatgpt : null;
-  const cli = ready && route !== "chatgpt" ? helper[route] : null;
-  $("aiHelperConnect").hidden = helper?.error !== "permission";
-  $("aiHelperInstall").hidden = helper?.error !== "missing";
-  $("aiHelperInstall").open = helper?.error === "missing";
-  $("aiHelperCheck").hidden = !helper || helper.error === "permission" || helper.pending;
-  // Until the plan works, offer a prompt that lets the user's own AI assistant guide the setup.
-  // Not while the next step is just "Allow helper".
-  $("aiHelperPromptRow").hidden = !helper || helper.pending || helper.error === "permission" || Boolean(chatgpt || cli?.found);
-  $("aiChatGPTSignIn").hidden = !chatgpt || chatgpt.signedIn;
-  $("aiChatGPTSignOut").hidden = !chatgpt?.signedIn;
-  $("aiPlanUsage").hidden = !chatgpt?.signedIn;
-  $("aiModelList").replaceChildren(...(chatgpt?.models || []).map(model => new Option(model)));
-  const [name, command] = CLI_NAMES[route] || [];
-  $("aiHelperState").textContent = !helper ? ""
-    : helper.pending ? "Helfer wird geprüft…"
-    : helper.error === "permission" ? "Erlaube OwnScreen, den Helfer auf diesem Computer zu verwenden."
-    : helper.error === "missing" ? "Der OwnScreen-Helfer ist auf diesem Computer noch nicht installiert."
-    : helper.error ? "Der Helfer hat nicht geantwortet. Prüfe die Installation und versuche es erneut."
-    : chatgpt ? (chatgpt.signedIn ? "Mit deinem ChatGPT-Abo angemeldet." : "Melde dich mit deinem ChatGPT-Konto an (Plus oder Pro).")
-    : cli?.found ? `${name} ${cli.version} gefunden. Falls nötig, melde dich einmal im Terminal mit „${command}“ an.`
-    : `${name} wurde nicht gefunden. Installiere es und melde dich im Terminal mit „${command}“ an.`;
-}
-async function refreshHelper() {
-  helper = { pending: true };
-  showHelper();
-  try { helper = await helperRequest({ type: "status" }); }
-  catch (error) { helper = { error: error.code || "failed" }; }
-  showHelper();
-}
-$("aiHelperGuide").href = HELPER_GUIDE;
-const helperOs = (globalThis.chrome?.runtime?.getPlatformInfo?.() || Promise.reject()).then(info => info.os, () => null)
-  .then(os => os || (/Win/.test(navigator.platform) ? "win" : /Mac/.test(navigator.platform) ? "mac" : "linux"));
-helperOs.then(os => { $("aiHelperCommand").textContent = helperInstallCommand(os); });
-const browserName = () => /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Microsoft Edge"
-  : navigator.brave ? "Brave" : "Chrome";
-async function copyForUser(text, done) {
-  try { await navigator.clipboard.writeText(text); aiStatus(done); }
-  catch { aiStatus("Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.", true); }
-}
-$("aiHelperCopyCommand").addEventListener("click", () => copyForUser($("aiHelperCommand").textContent, "Befehl kopiert."));
-$("aiHelperCopyPrompt").addEventListener("click", async () => {
-  const labels = { section: translateText("KI-Assistent"), check: translateText("Erneut prüfen"), signIn: translateText("Mit ChatGPT anmelden") };
-  const prompt = helperSetupPrompt({ route: AI_PROVIDERS[aiDraft.provider].helper, os: await helperOs, browser: browserName(), language: document.documentElement.lang, labels });
-  await copyForUser(prompt, "Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
-});
-$("aiHelperConnect").addEventListener("click", async () => {
-  if (await requestHelperPermission().catch(() => false)) await refreshHelper();
-});
-$("aiHelperCheck").addEventListener("click", refreshHelper);
-$("aiChatGPTSignIn").addEventListener("click", async () => {
-  aiStatus("Melde dich im geöffneten Browser-Tab bei ChatGPT an.");
-  try { await helperRequest({ type: "chatgpt.signIn" }); aiStatus(); }
-  catch (error) { aiStatus(error.code === "signin_cancelled" ? "Die Anmeldung wurde abgebrochen."
-    : error.code === "not_eligible" ? "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen." : "Die Anmeldung bei ChatGPT hat nicht geklappt.", true); }
-  await refreshHelper();
-});
-$("aiChatGPTSignOut").addEventListener("click", async () => {
-  try { await helperRequest({ type: "chatgpt.signOut" }); aiStatus("Bei ChatGPT abgemeldet."); }
-  catch { aiStatus("Die Abmeldung hat nicht geklappt.", true); }
-  await refreshHelper();
-});
-function showAIProvider(id = aiDraft.provider) {
-  const provider = AI_PROVIDERS[id], local = id === "ollama", viaHelper = usesHelper(id);
-  aiDraft = { ...aiDraft, provider: id };
-  $("aiProvider").value = id;
-  $("aiModel").placeholder = provider.model;
-  $("aiModel").value = aiDraft.models[id] || "";
-  $("aiKey").value = aiDraft.keys[id] || "";
-  $("aiBaseUrl").value = aiDraft.baseUrl;
-  $("aiKeyField").hidden = local || viaHelper;
-  $("aiBaseUrlField").hidden = !local;
-  $("aiBaseUrl").disabled = !local; // a hidden, invalid address must not block saving
-  $("aiKeyHint").querySelector("a").href = provider.keyUrl || "";
-  $("aiRemoveKey").hidden = local || viaHelper || !$("aiKey").value;
-  if (viaHelper && !helper) void refreshHelper();
-  else showHelper();
-  for (const input of [$("aiModel"), $("aiBaseUrl")]) input.setCustomValidity("");
-}
-function validateAI() {
-  const id = $("aiProvider").value, model = $("aiModel").value.trim();
-  $("aiModel").setCustomValidity(model && !aiModel(id, model) ? "Gib einen gültigen Modellnamen für diesen Anbieter an." : "");
-  let address = "";
-  if (id === "ollama") {
-    try { aiEndpoint("ollama", $("aiBaseUrl").value.trim()); }
-    catch { address = "Nutze eine Ollama-Adresse auf diesem Computer, zum Beispiel http://127.0.0.1:11434."; }
-  }
-  $("aiBaseUrl").setCustomValidity(address);
-}
-$("aiProvider").addEventListener("change", () => {
-  const next = $("aiProvider").value;
-  $("aiProvider").value = aiDraft.provider;
-  keepAIInput();
-  showAIProvider(next);
-});
-$("aiKey").addEventListener("input", () => { $("aiRemoveKey").hidden = !$("aiKey").value; });
-// Removing a key saves at once, without saving other changes on the page.
-$("aiRemoveKey").addEventListener("click", async () => {
-  const id = aiDraft.provider;
-  try {
-    const saved = await loadAISettings();
-    delete saved.keys[id];
-    await saveAISettings(saved);
-    aiDraft = { ...aiDraft, keys: { ...aiDraft.keys, [id]: "" } };
-    showAIProvider(id);
-    aiStatus("Schlüssel entfernt.");
-  } catch (error) { aiStatus(error.message || "Der Schlüssel konnte nicht entfernt werden.", true); }
-});
-showAIProvider();
+const aiSetup = createAISetup({ $, onStatus: aiStatus });
+aiSetup.show(normalizeAISettings());
 function readPreferences() {
   return normalizePreferences(Object.fromEntries(Object.keys(defaultPreferences).map(key => {
     const input = $(key);
@@ -289,8 +167,7 @@ async function save(preferences, capture, resetFolder = false, ai = null) {
     await chrome.storage.local.set({ [RECORDING_RETENTION_KEY]: retention });
     $(RECORDING_RETENTION_KEY).value = String(retention);
     if (ai) {
-      aiDraft = await saveAISettings(ai);
-      showAIProvider();
+      aiSetup.show(await saveAISettings(ai));
       aiStatus();
     }
     void refreshStorageUsage();
@@ -303,17 +180,16 @@ form.addEventListener("submit", event => {
   const directory = $("downloadDirectory").value.trim();
   $("downloadDirectory").setCustomValidity(directory && !safeDownloadDirectory(directory)
     ? "Gib einen Unterordner ohne Laufwerk, führenden Schrägstrich oder .. an." : "");
-  validateAI();
+  aiSetup.validate();
   if (!form.reportValidity()) return;
-  keepAIInput();
   save(readPreferences(), {
     countdown: Number($("countdown").value),
     autoStopSeconds: Number($("autoStopMinutes").value) * 60,
     microphoneReminder: $("microphoneReminder").checked,
-  }, false, aiDraft);
+  }, false, aiSetup.draft());
 });
 form.addEventListener("input", () => {
-  for (const input of [$("downloadDirectory"), $("aiModel"), $("aiBaseUrl")]) input.setCustomValidity("");
+  for (const input of [$("downloadDirectory"), $("aiBaseUrl")]) input.setCustomValidity("");
   status("Noch nicht gespeichert.");
 });
 $("theme").addEventListener("change", () => setTheme($("theme").value)
@@ -504,8 +380,7 @@ try {
   const values = await chrome.storage.local.get(["recorderPreferences", "captureSettings", RECORDING_RETENTION_KEY]);
   fill(normalizePreferences(values.recorderPreferences), values.captureSettings);
   $(RECORDING_RETENTION_KEY).value = String(normalizeRecordingRetention(values[RECORDING_RETENTION_KEY]));
-  aiDraft = await loadAISettings();
-  showAIProvider();
+  aiSetup.show(await loadAISettings());
   void refreshStorageUsage();
   try {
     showFolder(await getRecordingFolder());

@@ -1,32 +1,56 @@
 import { AI_PROVIDERS, FIREFOX_AI_DATA_PERMISSIONS, aiHostPermission, availableProviders, runBrowserAI, usesHelper } from "./ai-providers.js";
 import { requestHelperPermission } from "./ai-helper.js";
-import { aiSetupFor, loadAISettings, normalizeAISettings } from "./ai-settings.js";
+import { aiSetupFor, loadAISettings } from "./ai-settings.js";
 
 const words = {
   de: {
-    title: "KI-Assistent", close: "Schließen", provider: "Anbieter", model: "Modell", key: "Eigener API-Schlüssel", local: "Ollama-Adresse", action: "Funktion", analyze: "Zusammenfassen", ask: "Frage stellen", translate: "Übersetzen", question: "Deine Frage", language: "Sprache der Antwort", source: "Text oder Transkript", upload: "Transkript aus Datei", send: "Ausführen", waiting: "Anfrage läuft…", stop: "Abbrechen", result: "Ergebnis", copy: "Kopieren", copied: "Ergebnis kopiert.", copyError: "Kopiere den Text direkt aus dem Ergebnisfeld.", fileError: "Wähle eine TXT-, SRT- oder VTT-Datei mit höchstens 1 MB.", keyNote: "Ein hier eingegebener Schlüssel gilt nur für dieses offene Fenster. Dauerhaft speichern kannst du ihn in den Einstellungen unter „KI-Assistent“.", savedKey: "Der Schlüssel aus den Einstellungen wird verwendet.", denied: "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.", needsSource: "Füge zuerst Text oder ein Transkript ein.", image: "Bild für die Analyse", imageError: "Das Bild konnte nicht gelesen werden.",
-    disclosure: "Dein API-Schlüssel, die ausgewählten Inhalte und ein gegebenenfalls beigefügter Aufnahmename gehen an {provider}. Der Anbieter kann Gebühren berechnen.", ollama: "Die Anfrage geht an Ollama auf diesem Computer. Ollama muss laufen und Zugriffe von dieser Seite erlauben.", helper: "Nur die hier gewählten Inhalte gehen über den OwnScreen-Helfer auf diesem Computer an {provider}. Das zählt zu deinem Abo-Kontingent.",
+    title: "KI-Assistent", close: "Schließen", tabs: "Was soll passieren?", analyze: "Zusammenfassen", explain: "Erklären", ask: "Frage stellen", translate: "Übersetzen", runAsk: "Fragen",
+    question: "Deine Frage", questionHint: "Was wurde zum Termin entschieden?", language: "Sprache der Antwort", translateInto: "Übersetzen in", source: "Text oder Transkript", upload: "TXT, SRT oder VTT laden", textNote: "Nur dieser Text wird gesendet.",
+    waiting: "Anfrage läuft…", stop: "Abbrechen", change: "Ändern", copy: "Kopieren", copied: "Ergebnis kopiert.", copyError: "Markiere das Ergebnis und kopiere es selbst.", again: "Erneut ausführen", useTitle: "Als Titel der Aufnahme verwenden", titleUsed: "Titel übernommen.",
+    generated: "KI-erstellt · Prüfe wichtige Details am Original.", keyPoints: "Wichtige Punkte", actionItems: "Aufgaben",
+    fileError: "Wähle eine TXT-, SRT- oder VTT-Datei mit höchstens 1 MB.", denied: "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.", needsSource: "Füge zuerst Text oder ein Transkript ein.", needsQuestion: "Stelle zuerst eine Frage.",
+    image: "Screenshot", imageNote: "Das Bild wird mit deinen Markierungen gesendet.", imageError: "Das Bild konnte nicht gelesen werden.",
+    setupTitle: "Richte zuerst den KI-Assistenten ein", setupText: "Nutze dein ChatGPT- oder Claude-Abo, einen API-Schlüssel oder kostenlos Ollama auf diesem Computer. Das dauert etwa zwei Minuten.", openSettings: "Einstellungen öffnen",
+    disclosure: "Die ausgewählten Inhalte und ein gegebenenfalls beigefügter Aufnahmename gehen an {provider}. Der Anbieter kann Gebühren berechnen.", ollama: "Die Anfrage geht an Ollama auf diesem Computer. Nichts wird ins Internet gesendet.", helper: "Nur die hier gewählten Inhalte gehen über den OwnScreen-Helfer auf diesem Computer an {provider}. Das zählt zu deinem Abo-Kontingent.",
   },
   en: {
-    title: "AI assistant", close: "Close", provider: "Provider", model: "Model", key: "Your API key", local: "Ollama address", action: "Action", analyze: "Summarize", ask: "Ask a question", translate: "Translate", question: "Your question", language: "Response language", source: "Text or transcript", upload: "Load transcript from file", send: "Run", waiting: "Sending request…", stop: "Cancel", result: "Result", copy: "Copy", copied: "Result copied.", copyError: "Select and copy the result directly.", fileError: "Choose a TXT, SRT or VTT file up to 1 MB.", keyNote: "A key entered here is kept only while this dialog is open. To keep it, save it in the settings under AI assistant.", savedKey: "Using the key saved in the settings.", denied: "Access to the selected provider was declined.", needsSource: "Add text or a transcript first.", image: "Image for analysis", imageError: "The image could not be read.",
-    disclosure: "Your API key, selected content and any attached capture name go to {provider}. Your provider may charge for requests.", ollama: "The request goes to Ollama on this computer. Ollama must be running and allow requests from this page.", helper: "Only the contents selected here go to {provider} through the OwnScreen helper on this computer. This counts toward your plan’s usage.",
+    title: "AI assistant", close: "Close", tabs: "What to do", analyze: "Summarize", explain: "Explain", ask: "Ask a question", translate: "Translate", runAsk: "Ask",
+    question: "Your question", questionHint: "What did we decide about the date?", language: "Response language", translateInto: "Translate into", source: "Text or transcript", upload: "Load TXT, SRT or VTT", textNote: "Only this text is sent.",
+    waiting: "Sending request…", stop: "Cancel", change: "Change", copy: "Copy", copied: "Result copied.", copyError: "Select and copy the result directly.", again: "Run again", useTitle: "Use as recording title", titleUsed: "Title applied.",
+    generated: "AI-generated · Check important details against the original.", keyPoints: "Key points", actionItems: "Action items",
+    fileError: "Choose a TXT, SRT or VTT file up to 1 MB.", denied: "Access to the selected provider was declined.", needsSource: "Add text or a transcript first.", needsQuestion: "Enter a question first.",
+    image: "Screenshot", imageNote: "The image is sent with your markings on it.", imageError: "The image could not be read.",
+    setupTitle: "Set up the AI assistant first", setupText: "Use your ChatGPT or Claude plan, an API key, or Ollama for free on this computer. It takes about two minutes.", openSettings: "Open settings",
+    disclosure: "The selected content and any attached capture name go to {provider}. Your provider may charge for requests.", ollama: "The request goes to Ollama on this computer. Nothing is sent to the internet.", helper: "Only the contents selected here go to {provider} through the OwnScreen helper on this computer. This counts toward your plan’s usage.",
   },
   fr: {
-    title: "Assistant IA", close: "Fermer", provider: "Fournisseur", model: "Modèle", key: "Votre clé API", local: "Adresse Ollama", action: "Action", analyze: "Résumer", ask: "Poser une question", translate: "Traduire", question: "Votre question", language: "Langue de la réponse", source: "Texte ou transcription", upload: "Charger un fichier de transcription", send: "Exécuter", waiting: "Envoi de la demande…", stop: "Annuler", result: "Résultat", copy: "Copier", copied: "Résultat copié.", copyError: "Sélectionnez et copiez directement le résultat.", fileError: "Choisissez un fichier TXT, SRT ou VTT de 1 Mo maximum.", keyNote: "Une clé saisie ici n’est conservée que pendant l’ouverture de cette fenêtre. Pour la garder, enregistrez-la dans les paramètres, section Assistant IA.", savedKey: "La clé enregistrée dans les paramètres est utilisée.", denied: "L’accès au fournisseur choisi a été refusé.", needsSource: "Ajoutez d’abord du texte ou une transcription.", image: "Image à analyser", imageError: "Impossible de lire l’image.",
-    disclosure: "Votre clé API, les contenus sélectionnés et le nom de la capture, le cas échéant, sont envoyés à {provider}. Ce fournisseur peut facturer les demandes.", ollama: "La demande est envoyée à Ollama sur cet ordinateur. Ollama doit être actif et accepter les demandes de cette page.", helper: "Seuls les contenus sélectionnés ici sont envoyés à {provider} via l’assistant OwnScreen sur cet ordinateur. Cela compte dans l’utilisation de votre abonnement.",
+    title: "Assistant IA", close: "Fermer", tabs: "Que faire ?", analyze: "Résumer", explain: "Expliquer", ask: "Poser une question", translate: "Traduire", runAsk: "Demander",
+    question: "Votre question", questionHint: "Qu’a-t-on décidé pour la date ?", language: "Langue de la réponse", translateInto: "Traduire en", source: "Texte ou transcription", upload: "Charger un fichier TXT, SRT ou VTT", textNote: "Seul ce texte est envoyé.",
+    waiting: "Envoi de la demande…", stop: "Annuler", change: "Modifier", copy: "Copier", copied: "Résultat copié.", copyError: "Sélectionnez et copiez directement le résultat.", again: "Relancer", useTitle: "Utiliser comme titre de l’enregistrement", titleUsed: "Titre appliqué.",
+    generated: "Généré par IA · Vérifiez les détails importants dans l’original.", keyPoints: "Points clés", actionItems: "Tâches",
+    fileError: "Choisissez un fichier TXT, SRT ou VTT de 1 Mo maximum.", denied: "L’accès au fournisseur choisi a été refusé.", needsSource: "Ajoutez d’abord du texte ou une transcription.", needsQuestion: "Posez d’abord une question.",
+    image: "Capture d’écran", imageNote: "L’image est envoyée avec vos annotations.", imageError: "Impossible de lire l’image.",
+    setupTitle: "Configurez d’abord l’assistant IA", setupText: "Utilisez votre abonnement ChatGPT ou Claude, une clé API, ou Ollama gratuitement sur cet ordinateur. Cela prend environ deux minutes.", openSettings: "Ouvrir les paramètres",
+    disclosure: "Les contenus sélectionnés et le nom de la capture, le cas échéant, sont envoyés à {provider}. Ce fournisseur peut facturer les demandes.", ollama: "La demande est envoyée à Ollama sur cet ordinateur. Rien n’est envoyé sur Internet.", helper: "Seuls les contenus sélectionnés ici sont envoyés à {provider} via l’assistant OwnScreen sur cet ordinateur. Cela compte dans l’utilisation de votre abonnement.",
   },
   es: {
-    title: "Asistente de IA", close: "Cerrar", provider: "Proveedor", model: "Modelo", key: "Tu clave de API", local: "Dirección de Ollama", action: "Acción", analyze: "Resumir", ask: "Hacer una pregunta", translate: "Traducir", question: "Tu pregunta", language: "Idioma de la respuesta", source: "Texto o transcripción", upload: "Cargar un archivo de transcripción", send: "Ejecutar", waiting: "Enviando la solicitud…", stop: "Cancelar", result: "Resultado", copy: "Copiar", copied: "Resultado copiado.", copyError: "Selecciona y copia directamente el resultado.", fileError: "Elige un archivo TXT, SRT o VTT de hasta 1 MB.", keyNote: "Una clave escrita aquí solo se conserva mientras el cuadro está abierto. Para conservarla, guárdala en la configuración, en Asistente de IA.", savedKey: "Se usa la clave guardada en la configuración.", denied: "Se rechazó el acceso al proveedor seleccionado.", needsSource: "Primero añade texto o una transcripción.", image: "Imagen para analizar", imageError: "No se pudo leer la imagen.",
-    disclosure: "Tu clave de API, el contenido seleccionado y el nombre de la captura adjunta, si la hay, se envían a {provider}. El proveedor puede cobrar por las solicitudes.", ollama: "La solicitud va a Ollama en este equipo. Ollama debe estar en ejecución y permitir solicitudes desde esta página.", helper: "Solo se envía a {provider} el contenido seleccionado aquí, a través del asistente de OwnScreen en este equipo. Cuenta para el uso de tu suscripción.",
+    title: "Asistente de IA", close: "Cerrar", tabs: "Qué hacer", analyze: "Resumir", explain: "Explicar", ask: "Hacer una pregunta", translate: "Traducir", runAsk: "Preguntar",
+    question: "Tu pregunta", questionHint: "¿Qué se decidió sobre la fecha?", language: "Idioma de la respuesta", translateInto: "Traducir a", source: "Texto o transcripción", upload: "Cargar TXT, SRT o VTT", textNote: "Solo se envía este texto.",
+    waiting: "Enviando la solicitud…", stop: "Cancelar", change: "Cambiar", copy: "Copiar", copied: "Resultado copiado.", copyError: "Selecciona y copia directamente el resultado.", again: "Volver a ejecutar", useTitle: "Usar como título de la grabación", titleUsed: "Título aplicado.",
+    generated: "Generado por IA · Comprueba los detalles importantes en el original.", keyPoints: "Puntos clave", actionItems: "Tareas",
+    fileError: "Elige un archivo TXT, SRT o VTT de hasta 1 MB.", denied: "Se rechazó el acceso al proveedor seleccionado.", needsSource: "Primero añade texto o una transcripción.", needsQuestion: "Primero escribe una pregunta.",
+    image: "Captura de pantalla", imageNote: "La imagen se envía con tus marcas.", imageError: "No se pudo leer la imagen.",
+    setupTitle: "Primero configura el asistente de IA", setupText: "Usa tu suscripción de ChatGPT o Claude, una clave de API u Ollama gratis en este equipo. Tarda unos dos minutos.", openSettings: "Abrir la configuración",
+    disclosure: "El contenido seleccionado y el nombre de la captura adjunta, si lo hay, se envían a {provider}. El proveedor puede cobrar por las solicitudes.", ollama: "La solicitud va a Ollama en este equipo. No se envía nada a internet.", helper: "Solo se envía a {provider} el contenido seleccionado aquí, a través del asistente de OwnScreen en este equipo. Cuenta para el uso de tu suscripción.",
   },
 };
 
 // Why the OwnScreen helper could not answer, by its error code.
 const helperErrors = {
-  de: { missing: "Der OwnScreen-Helfer ist nicht installiert. Richte ihn in den Einstellungen unter „KI-Assistent“ ein.", permission: "Der Zugriff auf den OwnScreen-Helfer wurde nicht erlaubt.", signin_required: "Melde dich zuerst an: ChatGPT in den Einstellungen, Claude Code im Terminal.", not_found: "Das Programm wurde auf diesem Computer nicht gefunden. Installiere Claude Code.", usage_limit: "Das Kontingent deines Abos ist erreicht. Versuche es später erneut.", not_eligible: "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen.", timeout: "Die Anfrage hat zu lange gedauert." },
-  en: { missing: "The OwnScreen helper is not installed. Set it up in the settings under AI assistant.", permission: "Access to the OwnScreen helper was declined.", signin_required: "Sign in first: ChatGPT in the settings, Claude Code in the terminal.", not_found: "The program was not found on this computer. Install Claude Code.", usage_limit: "Your plan’s usage limit is reached. Try again later.", not_eligible: "This ChatGPT account cannot share its plan with apps.", timeout: "The request took too long." },
-  fr: { missing: "L’assistant OwnScreen n’est pas installé. Configurez-le dans les paramètres, section Assistant IA.", permission: "L’accès à l’assistant OwnScreen a été refusé.", signin_required: "Connectez-vous d’abord : ChatGPT dans les paramètres, Claude Code dans le terminal.", not_found: "Le programme est introuvable sur cet ordinateur. Installez Claude Code.", usage_limit: "La limite d’utilisation de votre abonnement est atteinte. Réessayez plus tard.", not_eligible: "Ce compte ChatGPT ne peut pas partager son abonnement avec des applications.", timeout: "La demande a pris trop de temps." },
-  es: { missing: "El asistente de OwnScreen no está instalado. Configúralo en Asistente de IA, en la configuración.", permission: "Se rechazó el acceso al asistente de OwnScreen.", signin_required: "Primero inicia sesión: ChatGPT en la configuración, Claude Code en la terminal.", not_found: "No se encontró el programa en este equipo. Instala Claude Code.", usage_limit: "Se alcanzó el límite de uso de tu suscripción. Inténtalo más tarde.", not_eligible: "Esta cuenta de ChatGPT no puede compartir su suscripción con aplicaciones.", timeout: "La solicitud tardó demasiado." },
+  de: { missing: "Der OwnScreen-Helfer ist nicht installiert. Richte ihn in den Einstellungen unter „KI-Assistent“ ein.", permission: "Der Zugriff auf den OwnScreen-Helfer wurde nicht erlaubt.", signin_required: "Melde dich zuerst an: Die Einstellungen unter „KI-Assistent“ zeigen dir, wie.", not_found: "Das Programm wurde auf diesem Computer nicht gefunden. Die Einstellungen unter „KI-Assistent“ zeigen dir, wie du es installierst.", usage_limit: "Das Kontingent deines Abos ist erreicht. Versuche es später erneut.", timeout: "Die Anfrage hat zu lange gedauert." },
+  en: { missing: "The OwnScreen helper is not installed. Set it up in the settings under AI assistant.", permission: "Access to the OwnScreen helper was declined.", signin_required: "Sign in first: the settings under AI assistant show you how.", not_found: "The program was not found on this computer. The settings under AI assistant show you how to install it.", usage_limit: "Your plan’s usage limit is reached. Try again later.", timeout: "The request took too long." },
+  fr: { missing: "L’assistant OwnScreen n’est pas installé. Configurez-le dans les paramètres, section Assistant IA.", permission: "L’accès à l’assistant OwnScreen a été refusé.", signin_required: "Connectez-vous d’abord : les paramètres, section Assistant IA, vous montrent comment.", not_found: "Le programme est introuvable sur cet ordinateur. Les paramètres, section Assistant IA, vous montrent comment l’installer.", usage_limit: "La limite d’utilisation de votre abonnement est atteinte. Réessayez plus tard.", timeout: "La demande a pris trop de temps." },
+  es: { missing: "El asistente de OwnScreen no está instalado. Configúralo en Asistente de IA, en la configuración.", permission: "Se rechazó el acceso al asistente de OwnScreen.", signin_required: "Primero inicia sesión: la configuración, en Asistente de IA, te muestra cómo.", not_found: "No se encontró el programa en este equipo. La configuración, en Asistente de IA, te muestra cómo instalarlo.", usage_limit: "Se alcanzó el límite de uso de tu suscripción. Inténtalo más tarde.", timeout: "La solicitud tardó demasiado." },
 };
 const languages = { de: "Deutsch", en: "English", fr: "Français", es: "Español" };
 const requestErrors = {
@@ -45,12 +69,33 @@ function readImage(blob) {
   });
 }
 
-function renderResult(value) {
+const escape = value => String(value ?? "").replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+// The result as sections; also as plain text for copying.
+function resultText(value, l) {
   return [value.title, value.summary, value.answer, value.translation?.text,
-    ...(value.keyPoints || []), ...(value.actionItems || [])].filter(Boolean).join("\n\n");
+    value.keyPoints?.length ? `${l.keyPoints}\n${value.keyPoints.map(item => `- ${item}`).join("\n")}` : "",
+    value.actionItems?.length ? `${l.actionItems}\n${value.actionItems.map(item => `- ${item}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+}
+function resultNodes(value, l) {
+  const node = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const nodes = [node("small", l.generated)];
+  if (value.title) nodes.push(node("h3", value.title));
+  for (const text of [value.summary, value.answer, value.translation?.text]) if (text) nodes.push(node("p", text));
+  for (const key of ["keyPoints", "actionItems"]) {
+    if (!value[key]?.length) continue;
+    const section = document.createElement("section");
+    section.dataset.section = key;
+    const list = document.createElement("ul");
+    list.append(...value[key].map(item => node("li", item)));
+    section.append(node("h4", l[key]), list);
+    nodes.push(section);
+  }
+  return nodes;
 }
 
-export function openAssistant({ name = "", image } = {}) {
+// `openSettings` opens the AI section of the settings; `onTitle` (optional)
+// renames the recording to a suggested title.
+export async function openAssistant({ name = "", image, openSettings, onTitle } = {}) {
   existingDialog?.close();
   if (!document.querySelector("link[data-assistant-styles]")) {
     const styles = document.createElement("link");
@@ -61,82 +106,74 @@ export function openAssistant({ name = "", image } = {}) {
   }
   const locale = document.documentElement.lang.split("-")[0];
   const l = words[locale] || words.en;
+  const saved = await loadAISettings();
+  const providers = availableProviders(Boolean(globalThis.chrome?.runtime?.id));
+  const configured = saved.configured && providers.includes(saved.provider) && (saved.provider === "ollama" || usesHelper(saved.provider) || Boolean(saved.keys[saved.provider]));
+  const setup = aiSetupFor(saved, saved.provider), selected = AI_PROVIDERS[setup.provider];
   const dialog = document.createElement("dialog");
   dialog.className = "cd-assistant";
   dialog.setAttribute("aria-labelledby", "cd-assist-title");
+  const tab = (id, label) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === "analyze"}">${escape(label)}</button>`;
   dialog.innerHTML = `
 <form autocomplete="off">
-  <header><h2 id="cd-assist-title">${l.title}</h2><button type="button" data-close aria-label="${l.close}">×</button></header>
-  <div class="cd-assist-grid">
-    <label>${l.provider}<select name="provider"></select></label>
-    <label>${l.model}<input name="model" maxlength="160" required></label>
-    <label data-key>${l.key}<input name="key" type="password" maxlength="1024" spellcheck="false" aria-describedby="cd-key-note"></label>
-    <label data-local hidden>${l.local}<input name="baseUrl" type="url" value="http://127.0.0.1:11434" maxlength="100"></label>
-    <label>${l.action}<select name="action"><option value="analyze">${l.analyze}</option><option value="ask">${l.ask}</option><option value="translate">${l.translate}</option></select></label>
-    <label>${l.language}<select name="language"></select></label>
+  <header><div><h2 id="cd-assist-title">${escape(l.title)}</h2><p>${escape(image ? [l.image, name].filter(Boolean).join(" · ") : name)}</p></div><button type="button" data-close aria-label="${escape(l.close)}">×</button></header>
+  <section class="cd-setup" data-setup hidden><h3>${escape(l.setupTitle)}</h3><p>${escape(l.setupText)}</p><button type="button" class="cd-primary" data-open-settings>${escape(l.openSettings)}</button></section>
+  <div data-work>
+    <div class="cd-assist-bar">
+      <div role="tablist" aria-label="${escape(l.tabs)}">${tab("analyze", image ? l.explain : l.analyze)}${tab("ask", l.ask)}${tab("translate", l.translate)}</div>
+      <span data-connection>${escape(selected.label)} · ${escape(setup.model)} <button type="button" data-open-settings>${escape(l.change)}</button></span>
+    </div>
   </div>
-  <p id="cd-key-note" data-key-note>${l.keyNote}</p>
-  <label data-question hidden>${l.question}<textarea name="question" rows="2" maxlength="2000"></textarea></label>
-  <section data-text>
-    <label>${l.source}<textarea name="source" rows="5" maxlength="80000"></textarea></label>
-    <label>${l.upload}<input name="file" type="file" accept=".txt,.srt,.vtt"></label>
-  </section>
-  <p data-image hidden></p>
-  <p data-disclosure></p>
-  <div class="cd-assist-actions"><button type="submit">${l.send}</button><button type="button" data-stop hidden>${l.stop}</button></div>
+  <div data-compose>
+    <label data-question hidden>${escape(l.question)}<textarea name="question" rows="2" maxlength="2000" placeholder="${escape(l.questionHint)}"></textarea></label>
+    <section data-text>
+      <label>${escape(l.source)}<textarea name="source" rows="6" maxlength="80000"></textarea></label>
+      <div class="cd-file-row"><label>${escape(l.upload)}<input name="file" type="file" accept=".txt,.srt,.vtt"></label><span>${escape(l.textNote)}</span></div>
+    </section>
+    <figure class="cd-image" data-image hidden><img alt=""><span><strong>${escape(l.image)}</strong>${escape(l.imageNote)}</span></figure>
+    <label class="cd-assist-language"><span data-language-label>${escape(l.language)}</span><select name="language"></select></label>
+    <div class="cd-assist-run"><p data-disclosure></p><button type="button" data-stop hidden>${escape(l.stop)}</button><button type="submit" class="cd-primary" data-run>${escape(image ? l.explain : l.analyze)}</button></div>
+  </div>
   <p data-status role="status" aria-live="polite"></p>
-  <section data-result hidden><label>${l.result}<textarea readonly rows="8"></textarea></label><button type="button" data-copy>${l.copy}</button></section>
+  <section data-result hidden><div class="cd-result" data-output></div><div class="cd-result-actions"><button type="button" class="cd-primary" data-copy>${escape(l.copy)}</button><button type="button" data-title hidden>${escape(l.useTitle)}</button><button type="button" data-again>${escape(l.again)}</button></div></section>
 </form>`;
   const form = dialog.querySelector("form"), fields = form.elements;
   const element = attribute => dialog.querySelector(`[data-${attribute}]`);
-  const status = element("status"), submit = form.querySelector('button[type="submit"]');
-  const result = element("result"), output = result.querySelector("textarea");
+  const status = element("status"), submit = element("run"), result = element("result"), output = element("output");
   const firefoxDataConsent = Boolean(globalThis.browser?.runtime?.getManifest?.()?.browser_specific_settings?.gecko?.data_collection_permissions);
   const permissions = firefoxDataConsent ? browser.permissions : globalThis.chrome?.runtime?.id ? chrome.permissions : undefined;
-  let controller;
+  let controller, action = "analyze", latest = null;
+  const say = (text, error = false) => { status.textContent = text; status.dataset.error = String(error); };
   const setRunning = running => {
     for (const control of fields) control.disabled = running && !control.matches("[data-close], [data-stop]");
-    fields.baseUrl.disabled = running || fields.provider.value !== "ollama";
+    for (const button of dialog.querySelectorAll("[role=tab]")) button.disabled = running;
     element("stop").hidden = !running;
     submit.disabled = running;
   };
-  const providers = availableProviders(Boolean(globalThis.chrome?.runtime?.id));
-  for (const id of providers) fields.provider.append(new Option(AI_PROVIDERS[id].label, id));
+  element("setup").hidden = configured;
+  element("work").hidden = !configured;
+  element("compose").hidden = !configured;
   for (const [id, label] of Object.entries(languages)) fields.language.append(new Option(label, id));
   fields.language.value = languages[locale] ? locale : "en";
-  // The setup saved in the settings fills the fields; keys typed here are never saved.
-  let saved = normalizeAISettings(), touched = false;
-  const refreshProvider = () => {
-    const id = fields.provider.value, selected = AI_PROVIDERS[id], local = id === "ollama", viaHelper = usesHelper(id), setup = aiSetupFor(saved, id);
-    fields.model.value = setup.model;
-    fields.key.value = setup.key;
-    fields.baseUrl.value = setup.baseUrl;
-    element("key-note").textContent = setup.key ? l.savedKey : l.keyNote;
-    fields.key.required = !local && !viaHelper;
-    fields.baseUrl.disabled = !local;
-    element("key").hidden = local || viaHelper;
-    element("key-note").hidden = local || viaHelper;
-    element("local").hidden = !local;
-    element("disclosure").textContent = local ? l.ollama : (viaHelper ? l.helper : l.disclosure).replace("{provider}", selected.label);
+  element("disclosure").textContent = setup.provider === "ollama" ? l.ollama : (usesHelper(setup.provider) ? l.helper : l.disclosure).replace("{provider}", selected.label);
+  const selectTab = id => {
+    action = id;
+    for (const button of dialog.querySelectorAll("[role=tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === id));
+    element("question").hidden = id !== "ask";
+    fields.question.required = id === "ask";
+    element("language-label").textContent = id === "translate" ? l.translateInto : l.language;
+    submit.textContent = id === "ask" ? l.runAsk : id === "translate" ? l.translate : image ? l.explain : l.analyze;
+    result.hidden = true; element("compose").hidden = false; say("");
   };
-  refreshProvider();
-  fields.provider.onchange = refreshProvider;
-  form.addEventListener("input", () => { touched = true; }, { once: true });
-  loadAISettings().then(settings => {
-    if (touched || !dialog.isConnected) return;
-    saved = settings;
-    fields.provider.value = providers.includes(settings.provider) ? settings.provider : providers[0];
-    refreshProvider();
-  });
-  fields.action.onchange = () => {
-    fields.question.required = fields.action.value === "ask";
-    element("question").hidden = !fields.question.required;
-  };
+  for (const button of dialog.querySelectorAll("[role=tab]")) button.addEventListener("click", () => selectTab(button.dataset.tab));
   if (image) {
     element("text").hidden = true;
     element("image").hidden = false;
-    element("image").textContent = name ? l.image + " · " + name : l.image;
+    const preview = URL.createObjectURL(image);
+    element("image").querySelector("img").src = preview;
+    dialog.addEventListener("close", () => URL.revokeObjectURL(preview), { once: true });
   }
+  for (const button of dialog.querySelectorAll("[data-open-settings]")) button.addEventListener("click", () => { dialog.close(); openSettings?.(); });
   fields.file.onchange = async () => {
     const file = fields.file.files[0];
     try {
@@ -146,49 +183,55 @@ export function openAssistant({ name = "", image } = {}) {
         if (text.length > fields.source.maxLength) throw new Error(l.fileError + " · Max. 80 000");
         fields.source.value = text;
       }
-      status.textContent = "";
-    } catch (error) { fields.file.value = ""; status.textContent = error.message; }
+      say("");
+    } catch (error) { fields.file.value = ""; say(error.message, true); }
   };
   element("close").onclick = () => dialog.close();
   element("stop").onclick = () => controller?.abort();
+  element("again").onclick = () => { result.hidden = true; element("compose").hidden = false; say(""); };
   element("copy").onclick = async () => {
-    try { await navigator.clipboard.writeText(output.value); status.textContent = l.copied; }
-    catch { output.select(); status.textContent = l.copyError; }
+    try { await navigator.clipboard.writeText(resultText(latest, l)); say(l.copied); }
+    catch { say(l.copyError, true); }
+  };
+  element("title").onclick = async () => {
+    try { await onTitle(latest.title); say(l.titleUsed); }
+    catch (error) { say(error.message, true); }
   };
   dialog.addEventListener("close", () => {
     controller?.abort();
-    fields.key.value = "";
     dialog.remove();
     if (existingDialog === dialog) existingDialog = undefined;
   }, { once: true });
   form.onsubmit = async event => {
     event.preventDefault();
-    if (controller) return;
+    if (controller || !configured) return;
     const text = fields.source.value.trim();
-    if (!image && !text) { status.textContent = l.needsSource; fields.source.focus(); return; }
-    const config = { provider: fields.provider.value, model: fields.model.value, key: fields.key.value.trim(), baseUrl: fields.baseUrl.value };
-    const request = { action: fields.action.value, question: fields.question.value.trim(), language: fields.language.value };
+    if (!image && !text) { say(l.needsSource, true); fields.source.focus(); return; }
+    if (action === "ask" && !fields.question.value.trim()) { say(l.needsQuestion, true); fields.question.focus(); return; }
+    const request = { action, question: fields.question.value.trim(), language: fields.language.value };
     controller = new AbortController();
     setRunning(true);
     result.hidden = true;
-    status.textContent = l.waiting;
+    say(l.waiting);
     try {
-      const needsDataConsent = firefoxDataConsent && config.provider !== "ollama";
+      const needsDataConsent = firefoxDataConsent && setup.provider !== "ollama";
       const dataConsent = needsDataConsent ? { data_collection: FIREFOX_AI_DATA_PERMISSIONS } : {};
       if (needsDataConsent && !permissions?.request) throw new Error(l.denied);
-      if (usesHelper(config.provider)) {
+      if (usesHelper(setup.provider)) {
         if (!await requestHelperPermission()) throw Object.assign(new Error(l.denied), { code: "permission" });
         if (needsDataConsent && !await permissions.request(dataConsent)) throw new Error(l.denied);
-      } else if (permissions?.request && !await permissions.request({ origins: [aiHostPermission(config)], ...dataConsent })) throw new Error(l.denied);
+      } else if (permissions?.request && !await permissions.request({ origins: [aiHostPermission(setup)], ...dataConsent })) throw new Error(l.denied);
       const source = image ? { kind: "image", name, image: await readImage(image) } : { kind: "text", name, text };
       if (needsDataConsent && !await permissions.contains?.(dataConsent)) throw new Error(l.denied);
-      const response = await runBrowserAI(config, source, { ...request, signal: controller.signal });
-      output.value = renderResult(response);
+      latest = await runBrowserAI(setup, source, { ...request, signal: controller.signal });
+      output.replaceChildren(...resultNodes(latest, l));
+      element("title").hidden = !onTitle || !latest.title || action !== "analyze";
+      element("compose").hidden = true;
       result.hidden = false;
-      status.textContent = "";
+      say("");
     } catch (error) {
       const localized = (helperErrors[locale] || helperErrors.en)[error.code] || requestErrors[locale]?.[/loopback/i.test(error.message) ? 0 : 1];
-      status.textContent = error.name === "AbortError" ? "" : error.message === l.denied && !error.code ? l.denied : localized || error.message || l.imageError;
+      say(error.name === "AbortError" ? "" : error.message === l.denied && !error.code ? l.denied : localized || error.message || l.imageError, error.name !== "AbortError");
     }
     finally {
       controller = undefined;

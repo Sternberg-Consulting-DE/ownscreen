@@ -275,7 +275,7 @@ $('deleteRecordingButton').onclick = confirmingClick($('deleteRecordingButton'),
 }));
 $('openRecorderButton').onclick = () => doAction(async () => { const id = await saveCurrentCopy(); await api('OPEN_RECORDER', { id }); status('Die Aufnahme wird im Screen Recorder online gespeichert.'); });
 $('aiAssistantButton').onclick = () => doAction(async () => openAssistant({
-  name: recording?.name, image: baseImage ? await canvasBlob() : undefined,
+  name: recording?.name, image: baseImage ? await canvasBlob() : undefined, openSettings: openAISettings,
 }));
 // Videos: the pencil after the title renames the stored recording. Screenshots use the name field.
 function editName(open) {
@@ -287,13 +287,15 @@ async function saveName() {
   const name = $('renameField').value.trim().slice(0, 120); editName(false);
   if (!name || name === recording?.name) return;
   // Not doAction: a click on Download that blurs the field must still go through.
-  const item = recording;
-  try {
-    await api('RENAME_RECORDING', { id: item.id, name });
-    item.name = name;
-    if (item === recording) { setRecordingTitle(name, true); status(`Aufnahme in „${name}“ umbenannt.`); }
-  } catch (error) { status(error.message, true); }
+  try { await renameRecording(recording, name); } catch (error) { status(error.message, true); }
 }
+async function renameRecording(item, name) {
+  await api('RENAME_RECORDING', { id: item.id, name });
+  item.name = name;
+  if (item === recording) { setRecordingTitle(name, true); status(`Aufnahme in „${name}“ umbenannt.`); }
+}
+// The assistant links to the AI section of the settings.
+const openAISettings = () => api('OPEN_OPTIONS', { section: 'ai' }).catch(error => status(error.message, true));
 $('renameButton').onclick = () => editName(true);
 $('renameField').onblur = saveName;
 $('renameField').onkeydown = event => {
@@ -429,7 +431,7 @@ try {
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
         openCloud: APP_ORIGIN ? id => api('OPEN_RECORDER', { id }) : null,
         openAI: (id, mode) => mode === 'transcript' && APP_ORIGIN
-          ? api('OPEN_AI_ASSISTANT', { id, mode }) : openAssistant({ name: recording.name }),
+          ? api('OPEN_AI_ASSISTANT', { id, mode }) : openAssistant({ name: recording.name, openSettings: openAISettings, onTitle: title => renameRecording(recording, title.slice(0, 120)) }),
       });
       // Without a readable duration there is nothing to trim.
       $('videoEditTile').hidden = !document.querySelector('.video-edit-controls:not([hidden])');

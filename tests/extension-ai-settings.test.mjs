@@ -41,6 +41,8 @@ test("AI settings are stored only in local extension storage and load safely wit
   await saveAISettings({ provider: "openai", keys: { openai: "sk-1" } }, storage);
   assert.deepEqual(storage.data[AI_SETTINGS_KEY].keys, { openai: "sk-1" });
   assert.deepEqual((await loadAISettings(storage)).keys, { openai: "sk-1" });
+  assert.equal((await loadAISettings(storage)).configured, true, "a saved setup counts as configured");
+  assert.equal((await loadAISettings(memoryStorage())).configured, false, "until the settings are saved once, the assistant asks to set it up");
   assert.equal((await loadAISettings(null)).provider, "chatgpt");
   assert.equal((await loadAISettings({ get: async () => { throw new Error("blocked"); } })).provider, "chatgpt");
 });

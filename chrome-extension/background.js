@@ -1827,7 +1827,7 @@ async function handle(message, sender) {
     case "OPEN_IMAGE_WORKSPACE": return { tab: await normalTab(chrome.runtime.getURL("editor.html?mode=import")) };
     case "OPEN_OPTIONS": {
       const section = message.section === "recordingFolder" ? "#recordingFolder"
-        : message.section === "cloudFolder" ? `#cloudFolder-${cloudProvider(message.provider)}` : "";
+        : message.section === "cloudFolder" ? `#cloudFolder-${cloudProvider(message.provider)}` : message.section === "ai" ? "#ai" : "";
       return { tab: await normalTab(chrome.runtime.getURL(`options.html${section}`)) };
     }
     case "OPEN_SHORTCUTS": return { tab: await normalTab("chrome://extensions/shortcuts") };

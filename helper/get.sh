@@ -17,7 +17,7 @@ fi
 
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
-for file in install.mjs ownscreen-helper.mjs host.mjs cli-routes.mjs chatgpt.mjs paths.mjs; do
+for file in install.mjs ownscreen-helper.mjs host.mjs cli-routes.mjs paths.mjs; do
   curl -fsSL "$base/$file" -o "$folder/$file"
 done
 node "$folder/install.mjs" "$@"

@@ -1,0 +1,389 @@
+// The AI assistant section of the settings: provider cards, the model list and
+// a setup checklist that checks itself, like a desktop app would. Texts are
+// German; the page's translation layer translates them (see i18n.js).
+import { AI_PROVIDERS, aiEndpoint, usesHelper } from "./ai-providers.js";
+import { HELPER_GUIDE, PLAN_CLIS, helperInstallCommand, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
+import { MODEL_TEXTS, ModelListError, loadModels } from "./ai-models.js";
+import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
+import { translateText } from "./i18n.js";
+
+const GROUPS = [
+  ["Ein Abo nutzen, das du schon bezahlst", ["chatgpt", "claude-code"]],
+  ["Mit API-Schlüssel, pro Anfrage bezahlt", ["openai", "anthropic", "gemini", "openrouter"]],
+  ["Kostenlos auf diesem Computer", ["ollama"]],
+];
+const CARDS = Object.fromEntries(Object.entries({
+  chatgpt: "Plus oder Pro · Codex CLI", "claude-code": "Pro oder Max · Claude Code", openai: "API-Schlüssel", anthropic: "API-Schlüssel",
+  gemini: "API-Schlüssel", openrouter: "API-Schlüssel · viele Modelle", ollama: "Kostenlos · auf diesem Computer",
+}).map(([id, sub]) => [id, [AI_PROVIDERS[id].label, sub]]));
+const KEY_LINKS = { openai: "https://platform.openai.com/api-keys", anthropic: "https://console.anthropic.com/settings/keys", gemini: "https://aistudio.google.com/apikey", openrouter: "https://openrouter.ai/keys" };
+const SOURCES = {
+  chatgpt: "Aus der Codex CLI auf diesem Computer.",
+  "claude-code": "Claude Code nutzt immer das neueste Modell jeder Familie.",
+  openai: "Mit deinem Schlüssel von {0} geladen.", anthropic: "Mit deinem Schlüssel von {0} geladen.", gemini: "Mit deinem Schlüssel von {0} geladen.",
+  openrouter: "Live von OpenRouter geladen, mit aktuellen Preisen pro 1 Mio. Tokens (Eingabe / Ausgabe). Empfehlungen von OwnScreen.",
+  ollama: "Die in Ollama auf diesem Computer geladenen Modelle.",
+};
+const POLL = 3000, POLL_READY = 10000;
+const T = {
+  checking: "Wird geprüft…", step: "Schritt {0} von {1}", ready: "Bereit", copy: "Kopieren", copied: "Kopiert", wait: "Warte auf {0}…",
+  recommended: "Empfohlen", images: "Liest Bilder", textOnly: "Nur Text", free: "Kostenlos", notDownloaded: "Nicht geladen",
+  use: "„{0}“ verwenden", noModels: "Keine passenden Modelle.", groupRecommended: "Empfohlen", groupMore: "Weitere Modelle", groupDownload: "Zum Herunterladen empfohlen",
+  keyOk: "Schlüssel funktioniert. Modelle von {0} geladen.", keyOkOpenRouter: "Schlüssel funktioniert.", keyBad: "Der Anbieter hat den Schlüssel abgelehnt. Prüfe ihn und versuche es erneut.",
+  keyOffline: "Keine Verbindung zu {0}. Prüfe deine Internetverbindung.", keyChecking: "Schlüssel wird geprüft…", keyFailed: "Die Modelle von {0} konnten nicht geladen werden.",
+  keyNote: "Der Schlüssel bleibt in diesem Chrome-Profil und geht nur an {0}. {0} berechnet jede Anfrage.",
+  keyNoteOpenRouter: "Der Schlüssel bleibt in diesem Chrome-Profil. OpenRouter leitet deine Anfrage an den Anbieter des Modells weiter und berechnet jede Anfrage.",
+  planCodex: "ChatGPT-Abo über die Codex CLI", planClaude: "Claude-Abo über Claude Code", planOllama: "Ollama auf diesem Computer",
+  subCodex: "Nutzt die Codex CLI, bei der du schon angemeldet bist.", subClaude: "Nutzt das Claude Code, bei dem du schon angemeldet bist.", subOllama: "Kostenlos und privat: Aufnahmen verlassen diesen Computer nicht.",
+  readyCodex: "Bereit. Der Assistent nutzt dein ChatGPT-Abo, das zählt zu dessen Kontingent.", readyClaude: "Bereit. Der Assistent nutzt dein Claude-Abo, das zählt zu dessen Kontingent.", readyOllama: "Bereit. Der Assistent läuft mit Ollama auf diesem Computer.",
+  privacyPlan: "Deine Anmeldung bleibt in {0} auf diesem Computer. OwnScreen sieht sie nie.", privacyOllama: "Nichts wird ins Internet gesendet.",
+  allowTitle: "OwnScreen-Helfer erlauben", allowDone: "Helfer erlaubt", allowText: "Chrome fragt einmal, ob OwnScreen mit einem Programm auf diesem Computer sprechen darf.", allow: "Erlauben",
+  helperTitle: "OwnScreen-Helfer installieren", helperDone: "OwnScreen-Helfer", helperText: "Ein kleines Open-Source-Programm, das {0} für OwnScreen startet. Füge das im Terminal ein:",
+  helperBroken: "Der OwnScreen-Helfer startet nicht", helperBrokenText: "Er ist installiert, aber Chrome kann ihn nicht starten. Führe den Befehl im Terminal noch einmal aus, um ihn zu reparieren.", helperWait: "Warte auf den Helfer…",
+  cliTitle: "{0} installieren", cliText: "OwnScreen nutzt dein eigenes {0}, wie jede andere App auf deinem Computer. Füge das im Terminal ein:",
+  signinTitle: "Bei {0} anmelden", signinDone: "Bei {0} angemeldet", signinText: "Öffnet deinen Browser. Melde dich mit deinem Konto für {0} an.", signinWait: "Warte auf deine Anmeldung…",
+  ollamaTitle: "Ollama installieren und öffnen", ollamaDone: "Ollama läuft", ollamaText: "Lade Ollama von ollama.com und öffne es. OwnScreen findet es unter der Adresse unten.", ollamaDownload: "Ollama herunterladen",
+  ollamaOrigin: "Ollama lässt OwnScreen nicht zu", ollamaOriginText: "Starte Ollama neu. Hast du OLLAMA_ORIGINS selbst gesetzt, ergänze dort die Adresse dieser Erweiterung.",
+  modelTitle: "Ein Modell herunterladen", modelDone: "Modell geladen", modelText: "Füge das im Terminal ein. Das gewählte Modell wird einmal heruntergeladen:", modelWait: "Warte auf den Download…",
+  promptCopied: "Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.", copyFailed: "Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.",
+  keyRemoved: "Schlüssel entfernt.", keyRemoveFailed: "Der Schlüssel konnte nicht entfernt werden.",
+};
+// Every text this module may show, for the translation check in the tests.
+export const AI_SETUP_TEXTS = [...Object.values(T), ...MODEL_TEXTS, ...Object.values(SOURCES), ...GROUPS.map(group => group[0]), ...Object.values(CARDS).map(card => card[1])];
+const fill = (text, ...values) => text.replace(/\{(\d)\}/g, (_, index) => values[index]);
+const element = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(child => child !== null && child !== undefined && child !== false));
+  return node;
+};
+const icon = name => { const node = element("span", { className: "i" }); node.dataset.icon = name; node.setAttribute("aria-hidden", "true"); return node; };
+
+export function createAISetup({ $, onStatus }) {
+  let draft = normalizeAISettings();
+  let helper = null, ollama = null, copied = null, keyState = null;
+  const models = {};
+  const menu = { open: false, filter: "all", query: "" };
+  let os = null;
+  const ready = (globalThis.chrome?.runtime?.getPlatformInfo?.() || Promise.reject()).then(info => info.os, () => null)
+    .then(value => { os = value || (/Win/.test(navigator.platform) ? "win" : /Mac/.test(navigator.platform) ? "mac" : "linux"); render(); });
+  const provider = () => draft.provider;
+  const route = () => AI_PROVIDERS[provider()].helper;
+  const kind = () => usesHelper(provider()) ? "plan" : provider() === "ollama" ? "ollama" : "api";
+  const selectedModel = () => draft.models[provider()] || AI_PROVIDERS[provider()].model;
+
+  // --- Provider cards --------------------------------------------------------
+  $("aiProvider").replaceChildren(...GROUPS.map(([label, ids]) => element("div", { className: "provider-group" },
+    element("span", { textContent: label }),
+    element("div", { className: "provider-cards" }, ...ids.map(id => {
+      const button = element("button", { type: "button" }, element("strong", { textContent: CARDS[id][0] }), element("small", { textContent: CARDS[id][1] }));
+      button.dataset.provider = id;
+      button.setAttribute("role", "radio");
+      button.addEventListener("click", () => choose(id));
+      return button;
+    })))));
+  function choose(id) {
+    if (id === provider()) return;
+    keep();
+    draft = { ...draft, provider: id };
+    keyState = null; copied = null; closeMenu();
+    show(draft, { keepDraft: true });
+  }
+  // The visible inputs hold the current provider's key and Ollama address.
+  function keep() {
+    if (provider() === "ollama") draft = { ...draft, baseUrl: $("aiBaseUrl").value.trim() || draft.baseUrl };
+    if (kind() === "api") draft = { ...draft, keys: { ...draft.keys, [provider()]: $("aiKey").value.trim() } };
+  }
+
+  // --- Model list ------------------------------------------------------------
+  function setModel(id) {
+    draft = { ...draft, models: { ...draft.models, [provider()]: id } };
+    onStatus("");
+    $("aiModel").value = id;
+    $("aiModel").dispatchEvent(new Event("input", { bubbles: true }));
+    closeMenu();
+    render();
+  }
+  function closeMenu() { menu.open = false; menu.query = ""; menu.filter = "all"; $("aiModelSearch").value = ""; }
+  $("aiModelButton").addEventListener("click", () => {
+    menu.open = !menu.open;
+    renderModel();
+    if (menu.open) $("aiModelSearch").focus();
+  });
+  $("aiModelSearch").addEventListener("input", () => { menu.query = $("aiModelSearch").value.trim(); renderModel(); });
+  $("aiModelSearch").addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); $("aiModelOptions").querySelector("[role=option]")?.click(); }
+  });
+  $("aiModelFilters").addEventListener("click", event => {
+    const filter = event.target.closest("[data-filter]")?.dataset.filter;
+    if (filter) { menu.filter = filter; renderModel(); }
+  });
+  document.addEventListener("keydown", event => { if (event.key === "Escape" && menu.open) { closeMenu(); renderModel(); $("aiModelButton").focus(); } });
+  document.addEventListener("click", event => { if (menu.open && !event.target.closest(".ai-model-field")) { closeMenu(); renderModel(); } });
+
+  async function refreshModels() {
+    const id = provider(), setup = { provider: id, key: draft.keys[id] || $("aiKey").value.trim(), baseUrl: draft.baseUrl };
+    if (id === "ollama") { models[id] = ollama?.models || []; return; }
+    if (kind() === "api" && id !== "openrouter" && !setup.key) { models[id] = []; keyState = null; return; }
+    if (kind() === "api") keyState = { state: "", text: id === "openrouter" ? "" : T.keyChecking };
+    renderKey();
+    try {
+      models[id] = await loadModels(setup, { helperStatus: helper?.error ? null : helper });
+      if (kind() === "api" && id !== "openrouter") keyState = { state: "ok", text: fill(T.keyOk, CARDS[id][0]) };
+      if (id === "openrouter") keyState = setup.key ? await openRouterKey(setup.key) : null;
+    } catch (error) {
+      models[id] = [];
+      const name = CARDS[id][0];
+      keyState = { state: "error", text: error instanceof ModelListError && error.code === "key" ? T.keyBad : error.code === "offline" ? fill(T.keyOffline, name) : fill(T.keyFailed, name) };
+    }
+    if (id === provider()) render();
+  }
+  async function openRouterKey(key) {
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/key", { headers: { Authorization: `Bearer ${key}` }, credentials: "omit", referrerPolicy: "no-referrer" });
+      return response.ok ? { state: "ok", text: T.keyOkOpenRouter } : [401, 403].includes(response.status) ? { state: "error", text: T.keyBad } : null;
+    } catch { return null; }
+  }
+  let keyTimer;
+  $("aiKey").addEventListener("input", () => {
+    $("aiRemoveKey").hidden = !$("aiKey").value;
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => { keep(); void refreshModels(); }, 500);
+  });
+  // Removing a key saves at once, without saving other changes on the page.
+  $("aiRemoveKey").addEventListener("click", async () => {
+    const id = provider();
+    try {
+      const saved = await loadAISettings();
+      delete saved.keys[id];
+      await saveAISettings(saved);
+      draft = { ...draft, keys: { ...draft.keys, [id]: "" } };
+      $("aiKey").value = ""; keyState = null; models[id] = [];
+      render();
+      onStatus(T.keyRemoved);
+    } catch (error) { onStatus(error.message || T.keyRemoveFailed, true); }
+  });
+
+  // --- Self-checking setup ---------------------------------------------------
+  // Each check renders only when the answer changed.
+  let helperSeen = "", ollamaSeen = "";
+  async function refreshHelper() {
+    try { helper = await helperRequest({ type: "status" }); }
+    catch (error) { helper = { error: error.code || "failed" }; }
+    if (JSON.stringify(helper) === helperSeen) return;
+    helperSeen = JSON.stringify(helper);
+    if (provider() === "chatgpt") await refreshModels();
+    render();
+  }
+  async function refreshOllama() {
+    try { ollama = { models: await loadModels({ provider: "ollama", baseUrl: draft.baseUrl }) }; }
+    catch (error) { ollama = { error: error.code || "offline" }; }
+    if (JSON.stringify(ollama) === ollamaSeen) return;
+    ollamaSeen = JSON.stringify(ollama);
+    models.ollama = ollama.models || [];
+    render();
+  }
+  const check = () => kind() === "plan" ? refreshHelper() : kind() === "ollama" ? refreshOllama() : null;
+  let timer;
+  function schedule() {
+    clearTimeout(timer);
+    if (kind() === "api") return;
+    timer = setTimeout(async () => {
+      if (!document.hidden) await check();
+      schedule();
+    }, steps().every(item => item.state === "done") ? POLL_READY : POLL);
+  }
+  // Coming back from the terminal checks at once.
+  window.addEventListener("focus", () => { void check(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void check(); });
+
+  function steps() {
+    if (kind() === "ollama") {
+      const offline = !ollama || ollama.error, model = selectedModel();
+      const installed = ollama?.models?.some(item => item.id === model && item.installed);
+      return [
+        { id: "running", state: !ollama ? "todo" : ollama.error === "origin" ? "error" : offline ? "current" : "done",
+          title: ollama?.error === "origin" ? T.ollamaOrigin : T.ollamaTitle, done: T.ollamaDone, detail: draft.baseUrl.replace(/^https?:\/\//, ""),
+          text: ollama?.error === "origin" ? T.ollamaOriginText : T.ollamaText, link: [T.ollamaDownload, "https://ollama.com/download"] },
+        { id: "model", state: offline ? "todo" : installed ? "done" : "current", title: T.modelTitle, done: T.modelDone, detail: model,
+          text: T.modelText, command: `ollama pull ${model}`, wait: T.modelWait },
+      ];
+    }
+    const cli = PLAN_CLIS[route()], status = helper && !helper.error ? helper[route()] : null;
+    const error = helper?.error, pending = !helper;
+    const permission = pending ? "todo" : error === "permission" ? "current" : "done";
+    const installed = pending || error === "permission" ? "todo" : error === "missing" ? "current" : error ? "error" : "done";
+    const found = installed !== "done" ? "todo" : status?.found ? "done" : "current";
+    const signedIn = found !== "done" ? "todo" : status.signedIn ? "done" : "current";
+    const account = route() === "codex" ? "ChatGPT" : "Claude";
+    return [
+      { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] },
+      { id: "helper", state: installed, title: installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
+        text: installed === "error" ? T.helperBrokenText : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os) : "", wait: T.helperWait },
+      { id: "cli", state: found, title: fill(T.cliTitle, cli.name), done: cli.name, detail: status?.version || "", text: fill(T.cliText, cli.name), command: os ? cli.install(os) : "", wait: fill(T.wait, cli.name) },
+      { id: "signin", state: signedIn, title: fill(T.signinTitle, account), done: fill(T.signinDone, account), text: fill(T.signinText, cli.plan), command: cli.login, wait: T.signinWait },
+    ];
+  }
+  async function allowHelper() {
+    if (await requestHelperPermission().catch(() => false)) await refreshHelper();
+  }
+  async function copyStep(item) {
+    try { await navigator.clipboard.writeText(item.command); copied = item.id; render(); }
+    catch { onStatus(T.copyFailed, true); }
+  }
+  $("aiHelperGuide").href = HELPER_GUIDE;
+  const browserName = () => /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Microsoft Edge" : navigator.brave ? "Brave" : "Chrome";
+  $("aiHelperCopyPrompt").addEventListener("click", async () => {
+    await ready;
+    const prompt = helperSetupPrompt({ route: route(), os, browser: browserName(), language: document.documentElement.lang, labels: { section: translateText("KI-Assistent") } });
+    try { await navigator.clipboard.writeText(prompt); onStatus(T.promptCopied); }
+    catch { onStatus(T.copyFailed, true); }
+  });
+  $("aiBaseUrl").addEventListener("change", () => { keep(); ollama = null; ollamaSeen = ""; render(); void refreshOllama(); });
+
+  // --- Rendering -------------------------------------------------------------
+  function renderProviders() {
+    for (const button of $("aiProvider").querySelectorAll("[data-provider]")) button.setAttribute("aria-checked", String(button.dataset.provider === provider()));
+  }
+  function modelInfo(id) {
+    return (models[provider()] || []).find(item => item.id === id) || { id, name: id, recommended: id === AI_PROVIDERS[provider()].model };
+  }
+  function tags(item) {
+    const list = [];
+    if (item.recommended) list.push([T.recommended, "rec"]);
+    if (item.free) list.push([T.free, "free"]);
+    if (item.images === true) list.push([T.images, ""]);
+    if (item.images === false) list.push([T.textOnly, ""]);
+    if (item.price) list.push([item.price, ""]);
+    if (item.size) list.push([item.size, ""]);
+    if (item.installed === false) list.push([T.notDownloaded, ""]);
+    return element("span", { className: "ai-tags" }, ...list.map(([label, tagKind]) => { const tag = element("span", { className: "ai-tag", textContent: label }); tag.dataset.kind = tagKind; return tag; }));
+  }
+  function renderModel() {
+    const current = modelInfo(selectedModel());
+    $("aiModel").value = selectedModel();
+    $("aiModelName").textContent = current.name;
+    $("aiModelId").textContent = current.name === current.id ? "" : current.id;
+    $("aiModelBadge").hidden = !current.recommended;
+    $("aiModelSource").textContent = fill(SOURCES[provider()], CARDS[provider()][0]);
+    $("aiModelButton").setAttribute("aria-expanded", String(menu.open));
+    $("aiModelMenu").hidden = !menu.open;
+    if (!menu.open) return;
+    const filterable = ["openrouter"].includes(provider());
+    $("aiModelFilters").hidden = !filterable;
+    for (const button of $("aiModelFilters").querySelectorAll("[data-filter]")) button.setAttribute("aria-pressed", String(button.dataset.filter === menu.filter));
+    const query = menu.query.toLowerCase();
+    const list = (models[provider()] || []).filter(item => (menu.filter !== "free" || item.free) && (menu.filter !== "images" || item.images === true)
+      && (!query || item.id.toLowerCase().includes(query) || item.name.toLowerCase().includes(query)));
+    const option = item => {
+      const button = element("button", { type: "button", className: "ai-model-option" }, icon("check"),
+        element("span", {}, element("strong", { textContent: item.name }, item.name !== item.id ? element("code", { textContent: " " + item.id }) : null),
+          item.note || item.description ? element("small", { textContent: item.note || item.description }) : null), tags(item));
+      button.dataset.model = item.id;
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", String(item.id === selectedModel()));
+      button.addEventListener("click", () => setModel(item.id));
+      return button;
+    };
+    const groups = provider() === "ollama"
+      ? [[T.groupRecommended, list.filter(item => item.installed && item.recommended)], [T.groupMore, list.filter(item => item.installed && !item.recommended)], [T.groupDownload, list.filter(item => !item.installed)]]
+      : [[T.groupRecommended, list.filter(item => item.recommended)], [T.groupMore, list.filter(item => !item.recommended)]];
+    const children = [];
+    for (const [label, items] of groups) if (items.length) children.push(element("div", { className: "ai-model-heading", textContent: label }), ...items.map(option));
+    // A name that is not listed can still be used, if the provider accepts it.
+    if (menu.query && !list.some(item => item.id === menu.query) && normalizeAISettings({ provider: provider(), models: { [provider()]: menu.query } }).models[provider()] === menu.query)
+      children.push(option({ id: menu.query, name: fill(T.use, menu.query), installed: true }));
+    if (!children.length) children.push(element("p", { className: "ai-model-heading", textContent: T.noModels }));
+    $("aiModelOptions").replaceChildren(...children);
+  }
+  function renderKey() {
+    const id = provider();
+    $("aiBaseUrl").disabled = id !== "ollama"; // a hidden, invalid address must not block saving
+    $("aiKeyPanel").hidden = kind() !== "api";
+    if (kind() !== "api") return;
+    $("aiKeyHint").querySelector("a").href = KEY_LINKS[id] || "";
+    $("aiKeyNote").textContent = id === "openrouter" ? T.keyNoteOpenRouter : fill(T.keyNote, CARDS[id][0]);
+    $("aiKeyState").textContent = keyState?.text || "";
+    $("aiKeyState").dataset.state = keyState?.state || "";
+    $("aiRemoveKey").hidden = !$("aiKey").value;
+  }
+  function renderSetup() {
+    const setupKind = kind();
+    $("aiSetup").hidden = setupKind === "api";
+    if (setupKind === "api") return;
+    const plan = setupKind === "plan", codex = route() === "codex";
+    const list = steps(), done = list.every(item => item.state === "done");
+    const currentIndex = list.findIndex(item => item.state !== "done");
+    $("aiSetupTitle").textContent = plan ? (codex ? T.planCodex : T.planClaude) : T.planOllama;
+    $("aiSetupSub").textContent = plan ? (codex ? T.subCodex : T.subClaude) : T.subOllama;
+    $("aiSetupProgress").textContent = (plan ? !helper : !ollama) ? T.checking : done ? T.ready : fill(T.step, currentIndex + 1, list.length);
+    $("aiSetupProgress").dataset.ready = String(done);
+    $("aiHelperWhy").hidden = !plan || done;
+    $("aiBaseUrlField").hidden = plan;
+    $("aiSteps").replaceChildren(...list.map((item, index) => {
+      const open = item.state === "current" || item.state === "error";
+      const marker = element("span", { className: "step-marker" }, item.state === "done" ? icon("check") : item.state === "error" ? "!" : String(index + 1));
+      const body = element("div", { className: "step-body" },
+        element("div", { className: "step-title" }, element("strong", { textContent: item.state === "done" ? item.done : item.title }),
+          item.state === "done" && item.detail ? element("span", { className: "step-detail", textContent: item.detail }) : null));
+      if (open) {
+        body.append(element("p", { textContent: item.text }));
+        if (item.command) {
+          const copy = element("button", { type: "button", className: "step-copy", textContent: copied === item.id ? T.copied : T.copy });
+          copy.addEventListener("click", () => copyStep(item));
+          body.append(element("div", { className: "step-command" }, element("code", { textContent: item.command }), copy));
+        }
+        if (item.button) {
+          const button = element("button", { type: "button", className: "step-action", textContent: item.button[0] });
+          if (item.id === "permission") button.id = "aiHelperConnect";
+          button.addEventListener("click", item.button[1]);
+          body.append(button);
+        }
+        if (item.link) body.append(element("a", { className: "step-action", href: item.link[1], target: "_blank", rel: "noopener", textContent: item.link[0] }));
+        if (copied === item.id) body.append(element("span", { className: "step-waiting", textContent: item.wait }));
+      }
+      const li = element("li", {}, marker, body);
+      li.dataset.step = item.id;
+      li.dataset.state = item.state;
+      return li;
+    }));
+    $("aiSetupReady").hidden = !done;
+    $("aiSetupReadyText").textContent = plan ? (codex ? T.readyCodex : T.readyClaude) : T.readyOllama;
+    $("aiUsage").hidden = !plan;
+    if (plan) $("aiUsage").href = PLAN_CLIS[route()].usage;
+    $("aiSelfCheck").hidden = done;
+    $("aiPrivacy").hidden = !done;
+    $("aiPrivacy").textContent = plan ? fill(T.privacyPlan, PLAN_CLIS[route()].name) : T.privacyOllama;
+    $("aiHelperCopyPrompt").hidden = !plan || done;
+    $("aiHelperGuide").hidden = !plan;
+  }
+  function render() {
+    renderProviders();
+    renderKey();
+    renderSetup();
+    renderModel();
+  }
+
+  // Shows saved (or draft) settings and checks the chosen setup at once.
+  function show(settings, { keepDraft = false } = {}) {
+    if (!keepDraft) draft = normalizeAISettings(settings);
+    $("aiKey").value = draft.keys[provider()] || "";
+    $("aiBaseUrl").value = draft.baseUrl;
+    $("aiBaseUrl").setCustomValidity("");
+    render();
+    void check();
+    if (kind() !== "ollama") void refreshModels();
+    schedule();
+  }
+  return {
+    show,
+    draft() { keep(); return draft; },
+    validate() {
+      let address = "";
+      if (provider() === "ollama") {
+        try { aiEndpoint("ollama", $("aiBaseUrl").value.trim()); }
+        catch { address = "Nutze eine Ollama-Adresse auf diesem Computer, zum Beispiel http://127.0.0.1:11434."; }
+      }
+      $("aiBaseUrl").setCustomValidity(address);
+    },
+  };
+}

@@ -31,9 +31,13 @@ export function aiSetupFor(settings, provider) {
   return { provider, model: settings.models[provider] || AI_PROVIDERS[provider].model, key: settings.keys[provider] || "", baseUrl: settings.baseUrl };
 }
 
+// `configured`: the settings were saved at least once. Until then the assistant
+// asks the user to set it up.
 export async function loadAISettings(storage = globalThis.chrome?.storage?.local) {
-  try { return normalizeAISettings(storage ? (await storage.get(AI_SETTINGS_KEY))[AI_SETTINGS_KEY] : undefined); }
-  catch { return normalizeAISettings(); }
+  try {
+    const stored = storage ? (await storage.get(AI_SETTINGS_KEY))[AI_SETTINGS_KEY] : undefined;
+    return { ...normalizeAISettings(stored), configured: Boolean(stored) };
+  } catch { return { ...normalizeAISettings(), configured: false }; }
 }
 
 export async function saveAISettings(settings, storage = globalThis.chrome.storage.local) {

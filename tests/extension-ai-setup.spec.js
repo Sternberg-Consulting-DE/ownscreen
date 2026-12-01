@@ -32,43 +32,73 @@ async function openOptions(page, settings = {}) {
       set: async update => localStorage.setItem("settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("settings")), ...update })),
     } } };
     window.helperReplies = {
-      status: { ok: true, version: "1.0.0", chatgpt: { signedIn: false }, claude: { found: true, version: "2.1.323" }, gemini: { found: false } },
-      "chatgpt.signIn": { ok: true, signedIn: true },
+      status: { ok: true, version: "2.0.0",
+        codex: { found: false },
+        claude: { found: true, version: "2.1.323", signedIn: true } },
     };
   }, { captureSettings: { saveDestination: "local" }, ...settings });
   await page.goto("/ai-setup-options/options.html");
   await expect(page.locator("#saveButton")).toBeEnabled();
 }
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem("settings")).aiSettings);
+const pick = (page, provider) => page.locator(`#aiProvider [data-provider="${provider}"]`).click();
+const step = (page, id) => page.locator(`#aiSteps li[data-step="${id}"]`);
+const status = (page, update) => page.evaluate(update => { Object.assign(window.helperReplies.status, update); }, update);
+// The checklist checks again by itself every few seconds.
+const SELF_CHECK = { timeout: 8000 };
 
-test("the settings page sets up the AI provider, model and key, with an API key", async ({ page }) => {
+test("the settings page offers the providers as cards in three groups and sets up an API key with a model from the provider's list", async ({ page }) => {
+  await page.route("https://generativelanguage.googleapis.com/**", async route => {
+    const key = route.request().headers().authorization;
+    await route.fulfill(key === "Bearer gemini-test-key"
+      ? { json: { data: [{ id: "models/gemini-2.5-pro" }, { id: "models/gemini-2.5-flash" }] } } : { status: 401, body: "" });
+  });
   await openOptions(page);
   const section = page.locator("section[aria-labelledby='aiHeading']");
   await expect(section.getByRole("heading", { name: "KI-Assistent" })).toBeVisible();
-  await expect(page.locator("#aiProvider option")).toHaveText(["ChatGPT plan", "Claude plan (Claude Code)", "OpenAI API", "Anthropic API", "Gemini API", "Ollama", "OpenRouter"]);
+  await expect(page.locator("#aiProvider .provider-group > span")).toHaveText(["Ein Abo nutzen, das du schon bezahlst", "Mit API-Schlüssel, pro Anfrage bezahlt", "Kostenlos auf diesem Computer"]);
+  await expect(page.locator("#aiProvider [data-provider] strong")).toHaveText(["ChatGPT plan", "Claude plan", "OpenAI", "Anthropic", "Gemini", "OpenRouter", "Ollama"]);
+  await expect(page.locator('#aiProvider [data-provider="chatgpt"]')).toHaveAttribute("aria-checked", "true");
 
-  await page.locator("#aiProvider").selectOption("gemini");
-  await expect(page.locator("#aiModel")).toHaveAttribute("placeholder", "gemini-2.5-flash");
+  await pick(page, "gemini");
+  await expect(page.locator('#aiProvider [data-provider="gemini"]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#aiSetup")).toBeHidden();
   await expect(page.locator("#aiKeyHint a")).toHaveAttribute("href", "https://aistudio.google.com/apikey");
+  await page.locator("#aiKey").fill("wrong-key");
+  await expect(page.locator("#aiKeyState")).toHaveText("Der Anbieter hat den Schlüssel abgelehnt. Prüfe ihn und versuche es erneut.");
   await page.locator("#aiKey").fill("gemini-test-key");
-  await page.locator("#aiModel").fill("gemini-custom");
+  await expect(page.locator("#aiKeyState")).toHaveText("Schlüssel funktioniert. Modelle von Gemini geladen.");
+  await expect(page.locator("#aiModelButton")).toContainText("gemini-2.5-flash");
+  await expect(page.locator("#aiModelButton")).toContainText("Empfohlen");
+  await page.locator("#aiModelButton").click();
+  await expect(page.locator("#aiModelMenu [role=option]")).toHaveCount(2);
+  await expect(page.locator("#aiModelMenu [role=option]").first()).toHaveAttribute("data-model", "gemini-2.5-flash");
+  await page.locator('#aiModelMenu [data-model="gemini-2.5-pro"]').click();
+  await expect(page.locator("#aiModelMenu")).toBeHidden();
+  await expect(page.locator("#aiModelButton")).toContainText("gemini-2.5-pro");
   await page.locator("#saveButton").click();
   await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.");
-  expect(await stored(page)).toMatchObject({ provider: "gemini", keys: { gemini: "gemini-test-key" }, models: { gemini: "gemini-custom" } });
+  expect(await stored(page)).toMatchObject({ provider: "gemini", keys: { gemini: "gemini-test-key" }, models: { gemini: "gemini-2.5-pro" } });
 
   await page.reload();
-  await expect(page.locator("#aiProvider")).toHaveValue("gemini");
+  await expect(page.locator('#aiProvider [data-provider="gemini"]')).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("#aiKey")).toHaveValue("gemini-test-key");
-  await expect(page.locator("#aiModel")).toHaveValue("gemini-custom");
+  await expect(page.locator("#aiModelButton")).toContainText("gemini-2.5-pro");
 
-  await page.locator("#aiProvider").selectOption("ollama");
+  // A model the list does not show can still be typed in.
+  await page.locator("#aiModelButton").click();
+  await page.locator("#aiModelSearch").fill("gemini-custom");
+  await page.locator('#aiModelMenu [data-model="gemini-custom"]').click();
+  await expect(page.locator("#aiModelButton")).toContainText("gemini-custom");
+
+  await pick(page, "ollama");
   await expect(page.locator("#aiKey")).toBeHidden();
   await page.locator("#aiBaseUrl").fill("remote ollama");
   await page.locator("#saveButton").click();
   await expect(page.locator("#saveStatus")).not.toHaveText("Gespeichert.");
   expect((await stored(page)).provider).toBe("gemini");
 
-  await page.locator("#aiProvider").selectOption("gemini");
+  await pick(page, "gemini");
   await page.locator("#saveButton").click();
   await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.", { timeout: 5000 });
   await page.locator("#aiRemoveKey").click();
@@ -76,77 +106,164 @@ test("the settings page sets up the AI provider, model and key, with an API key"
   expect((await stored(page)).keys).toEqual({});
 });
 
-test("the assistant uses the provider and key saved in the settings", async ({ page }) => {
+test("OpenRouter lists its live models with prices, OwnScreen's recommendations first, with search and filters", async ({ page }) => {
+  await page.route("https://openrouter.ai/api/v1/models", route => route.fulfill({ json: { data: [
+    { id: "meta-llama/llama-3.3-70b-instruct", name: "Meta: Llama 3.3 70B Instruct", pricing: { prompt: "0.0000001", completion: "0.0000003" }, architecture: { input_modalities: ["text"] } },
+    { id: "google/gemini-2.5-flash", name: "Google: Gemini 2.5 Flash", pricing: { prompt: "0.0000003", completion: "0.0000025" }, architecture: { input_modalities: ["text", "image"] } },
+    { id: "some/model:free", name: "Some: Model (free)", pricing: { prompt: "0", completion: "0" }, architecture: { input_modalities: ["text"] } },
+  ] } }));
+  await openOptions(page);
+  await pick(page, "openrouter");
+  await page.locator("#aiModelButton").click();
+  const options = page.locator("#aiModelMenu [role=option]");
+  await expect(options).toHaveCount(3);
+  await expect(options.first()).toHaveAttribute("data-model", "google/gemini-2.5-flash");
+  await expect(options.first()).toContainText("Empfohlen");
+  await expect(options.first()).toContainText("$0.30 / $2.50");
+  await expect(page.locator("#aiModelSource")).toContainText("OpenRouter");
+  await page.locator('#aiModelFilters [data-filter="free"]').click();
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText("Kostenlos");
+  await page.locator('#aiModelFilters [data-filter="images"]').click();
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toHaveAttribute("data-model", "google/gemini-2.5-flash");
+  await page.locator('#aiModelFilters [data-filter="all"]').click();
+  await page.locator("#aiModelSearch").fill("llama");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toHaveAttribute("data-model", "meta-llama/llama-3.3-70b-instruct");
+  await page.locator("#aiModelSearch").fill("vendor/new-model");
+  await expect(page.locator('#aiModelMenu [data-model="vendor/new-model"]')).toBeVisible();
+});
+
+test("Ollama gets the same checklist: start Ollama, then download a model; it checks by itself", async ({ page }) => {
+  let tags = null;
+  await page.route("http://127.0.0.1:11434/api/tags", route => tags ? route.fulfill({ json: tags }) : route.abort("connectionrefused"));
+  await openOptions(page);
+  await pick(page, "ollama");
+  await expect(page.locator("#aiSetupTitle")).toHaveText("Ollama auf diesem Computer");
+  await expect(step(page, "running")).toHaveAttribute("data-state", "current");
+  await expect(step(page, "running").locator("a.step-action")).toHaveAttribute("href", "https://ollama.com/download");
+  tags = { models: [] };
+  await expect(step(page, "running")).toHaveAttribute("data-state", "done", SELF_CHECK);
+  await expect(step(page, "model")).toHaveAttribute("data-state", "current");
+  await expect(step(page, "model").locator("code")).toHaveText("ollama pull gemma3:4b");
+  tags = { models: [{ name: "gemma3:4b", size: 3338801804 }] };
+  await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
+  await page.locator("#aiModelButton").click();
+  await expect(page.locator("#aiModelMenu [role=option]").first()).toContainText("3.3 GB");
+});
+
+test("the assistant uses the provider and key saved in the settings and shows the result in sections", async ({ page }) => {
   const requests = [];
   await page.route("https://api.anthropic.com/**", async route => {
     requests.push(route.request().headers());
     await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" },
-      json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ summary: "Saved setup works" }) }] } });
+      json: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ title: "Kurzer Titel", summary: "Saved setup works", keyPoints: ["Erster Punkt"], actionItems: ["Etwas tun"] }) }] } });
   });
   await openOptions(page, { aiSettings: { provider: "anthropic", keys: { anthropic: "saved-anthropic-key" }, models: {} } });
   await page.locator("#assistantButton").click();
   const dialog = page.locator("dialog.cd-assistant");
-  await expect(dialog.locator("[name='provider']")).toHaveValue("anthropic");
-  await expect(dialog.locator("[name='key']")).toHaveValue("saved-anthropic-key");
-  await expect(dialog.locator("#cd-key-note")).toContainText("Einstellungen");
+  await expect(dialog.locator("[name='provider'], [name='key'], [name='model']")).toHaveCount(0);
+  await expect(dialog.locator("[data-connection]")).toContainText("Anthropic · claude-haiku-5-5");
+  await expect(dialog.getByRole("tab", { name: "Zusammenfassen" })).toHaveAttribute("aria-selected", "true");
   await dialog.locator("[name='source']").fill("Kurzer Text.");
-  await dialog.getByRole("button", { name: "Ausführen" }).click();
-  await expect(dialog.locator("[data-result] textarea")).toHaveValue(/Saved setup works/);
+  await dialog.locator("[data-run]").click();
+  await expect(dialog.locator("[data-result] h3")).toHaveText("Kurzer Titel");
+  await expect(dialog.locator("[data-result]")).toContainText("Saved setup works");
+  await expect(dialog.locator("[data-result] [data-section='keyPoints'] li")).toHaveText(["Erster Punkt"]);
+  await expect(dialog.locator("[data-result] [data-section='actionItems'] li")).toHaveText(["Etwas tun"]);
   expect(requests[0]["x-api-key"]).toBe("saved-anthropic-key");
+  await dialog.getByRole("button", { name: "Erneut ausführen" }).click();
+  await expect(dialog.locator("[name='source']")).toHaveValue("Kurzer Text.");
+
+  await dialog.getByRole("tab", { name: "Frage stellen" }).click();
+  await expect(dialog.locator("[name='question']")).toBeVisible();
+  await expect(dialog.locator("[data-run]")).toHaveText("Fragen");
+});
+
+test("before the AI setup is saved, the assistant asks to set it up in the settings", async ({ page }) => {
+  await openOptions(page);
+  await page.locator("#assistantButton").click();
+  const dialog = page.locator("dialog.cd-assistant");
+  await expect(dialog.locator("[data-setup]")).toContainText("Richte zuerst den KI-Assistenten ein");
+  await expect(dialog.locator("[name='source']")).toBeHidden();
+  await dialog.getByRole("button", { name: "Einstellungen öffnen" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#aiHeading")).toBeInViewport();
 });
 
 test("every text of the AI setup is translated into all interface languages", async ({ page }) => {
   await openOptions(page);
   const untranslated = await page.evaluate(async () => {
     const { translateText } = await import("/ai-setup-options/i18n.js");
+    const { AI_SETUP_TEXTS } = await import("/ai-setup-options/ai-setup.js");
     const section = document.querySelector("section[aria-labelledby='aiHeading']");
-    const texts = [...section.querySelectorAll("h2, p, span:not(.i), small, a, button")]
+    const texts = [...section.querySelectorAll("h2, h3, p, span:not(.i), small, a, button, strong")]
+      .filter(node => !node.closest("code, .ai-model-current")) // model names are not translated
       .filter(node => !node.children.length || node.matches("small")).map(node => node.firstChild?.textContent?.trim()).filter(Boolean);
-    texts.push("Schlüssel entfernt.", "Der Schlüssel konnte nicht entfernt werden.", "Helfer wird geprüft…",
-      "Claude Code 2.1.0 gefunden. Falls nötig, melde dich einmal im Terminal mit „claude“ an.",
-      "Claude Code wurde nicht gefunden. Installiere es und melde dich im Terminal mit „claude“ an.");
-    const brands = ["Node.js", "GitHub"];
-    return texts.filter(text => !brands.includes(text)).filter(text => ["en", "fr", "es"].some(language => translateText(text, language) === text));
+    texts.push("Schlüssel entfernt.", "Der Schlüssel konnte nicht entfernt werden.", ...AI_SETUP_TEXTS);
+    const brands = ["Node.js", "GitHub", "ChatGPT plan", "Claude plan", "OpenAI", "Anthropic", "Gemini", "OpenRouter", "Ollama"];
+    return texts.filter(text => !brands.includes(text) && /[a-zäöüß]{3}/i.test(text)).filter(text => ["en", "fr", "es"].some(language => translateText(text, language) === text));
   });
   expect(untranslated).toEqual([]);
 });
 
-test("plans run through the OwnScreen helper: allow it, install it, then sign in with ChatGPT or use Claude Code", async ({ page }) => {
+test("plans run through the OwnScreen helper: a checklist that turns green by itself, step by step", async ({ page }) => {
   await openOptions(page);
-  const state = page.locator("#aiHelperState");
-  await expect(page.locator("#aiProvider")).toHaveValue("chatgpt");
-  await expect(page.locator("#aiKey")).toBeHidden();
-  await expect(state).toHaveText("Erlaube OwnScreen, den Helfer auf diesem Computer zu verwenden.");
+  await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo über die Codex CLI");
+  await expect(page.locator("#aiSetupProgress")).toHaveText("Schritt 1 von 4");
+  await expect(step(page, "permission")).toHaveAttribute("data-state", "current");
+  await expect(page.locator("#aiHelperCheck")).toHaveCount(0);
 
   await page.locator("#aiHelperConnect").click();
-  await expect(state).toHaveText("Der OwnScreen-Helfer ist auf diesem Computer noch nicht installiert.");
-  await expect(page.locator("#aiHelperInstall")).toHaveAttribute("open", "");
-  await expect(page.locator("#aiHelperCommand")).toHaveText(/^(curl -fsSL https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.sh \| sh|irm https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.ps1 \| iex)$/);
+  await expect(step(page, "permission")).toHaveAttribute("data-state", "done");
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
+  await expect(step(page, "helper").locator("code")).toHaveText(/^(curl -fsSL https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.sh \| sh|irm https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.ps1 \| iex)$/);
 
   await page.evaluate(() => { window.helperInstalled = true; });
-  await page.locator("#aiHelperCheck").click();
-  await expect(state).toHaveText("Melde dich mit deinem ChatGPT-Konto an (Plus oder Pro).");
-  const signIn = page.locator("#aiChatGPTSignIn");
-  await expect(signIn).toHaveAttribute("data-oai-siwc-button", "");
-  await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: ["gpt-6.2-sol", "gpt-6.1-sol"] }; });
-  await signIn.click();
-  await expect(state).toHaveText("Mit deinem ChatGPT-Abo angemeldet.");
-  await expect(page.locator("#aiPlanUsage a")).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
-  await expect(page.locator("#aiModelList option")).toHaveCount(2);
-  expect(await page.evaluate(() => window.helperMessages.map(item => item.message.type))).toContain("chatgpt.signIn");
-  expect(await page.evaluate(() => window.helperMessages[0].host)).toBe("com.sternberg_consulting.ownscreen");
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "done", SELF_CHECK);
+  await expect(step(page, "helper")).toContainText("v2.0.0");
+  await expect(step(page, "cli")).toHaveAttribute("data-state", "current");
+  await expect(step(page, "cli").locator("code")).toHaveText("npm install -g @openai/codex");
 
-  await page.locator("#aiProvider").selectOption("claude-code");
-  await expect(state).toHaveText("Claude Code 2.1.323 gefunden. Falls nötig, melde dich einmal im Terminal mit „claude“ an.");
-  await expect(page.locator("#aiChatGPTSignIn")).toBeHidden();
-  await page.evaluate(() => { window.helperReplies.status.claude = { found: false }; });
-  await page.locator("#aiProvider").selectOption("chatgpt");
-  await page.locator("#aiHelperCheck").click();
-  await page.locator("#aiProvider").selectOption("claude-code");
-  await expect(state).toHaveText("Claude Code wurde nicht gefunden. Installiere es und melde dich im Terminal mit „claude“ an.");
-  await page.locator("#aiProvider").selectOption("openai");
-  await expect(page.locator("#aiHelperPanel")).toBeHidden();
+  await status(page, { codex: { found: true, version: "0.172.0", signedIn: false, models: [
+    { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", description: "Most capable", images: true }, { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast", images: true }] } });
+  await expect(step(page, "cli")).toHaveAttribute("data-state", "done", SELF_CHECK);
+  await expect(step(page, "cli")).toContainText("0.172.0");
+  await expect(step(page, "signin").locator("code")).toHaveText("codex login");
+
+  await status(page, { codex: { ...await page.evaluate(() => window.helperReplies.status.codex), signedIn: true } });
+  await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
+  await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit");
+  await expect(page.locator("#aiSetupReady a")).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
+  await page.locator("#aiModelButton").click();
+  await expect(page.locator("#aiModelMenu [role=option]")).toHaveCount(2);
+  await expect(page.locator("#aiModelMenu [role=option]").first()).toHaveAttribute("data-model", "gpt-6.2-sol");
+  expect(await page.evaluate(() => window.helperMessages[0].host)).toBe("com.sternberg_consulting.ownscreen");
+  expect(await page.evaluate(() => window.helperMessages.map(item => item.message.type).filter(type => type !== "status"))).toEqual([]);
+
+  await page.keyboard.press("Escape");
+  await pick(page, "claude-code");
+  await expect(page.locator("#aiSetupTitle")).toHaveText("Claude-Abo über Claude Code");
+  await expect(page.locator("#aiSetupReady")).toBeVisible();
+  await status(page, { claude: { found: false } });
+  // Once ready, it checks less often, and at once when the user comes back from the terminal.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(step(page, "cli")).toHaveAttribute("data-state", "current");
+  await expect(step(page, "cli").locator("code")).toHaveText(/claude\.ai\/install\.(sh \| bash|ps1 \| iex)$/);
+
+  await pick(page, "openai");
+  await expect(page.locator("#aiSetup")).toBeHidden();
   await expect(page.locator("#aiKey")).toBeVisible();
+});
+
+test("a helper that is installed but does not start is shown as a broken step with the repair command", async ({ page }) => {
+  await openOptions(page);
+  await page.addInitScript(() => { window.nativePermission = true; window.helperInstalled = true; window.helperReplies.status = { ok: false, code: "failed" }; });
+  await page.reload();
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "error");
+  await expect(step(page, "helper")).toContainText("Der OwnScreen-Helfer startet nicht");
+  await expect(step(page, "helper").locator("code")).toBeVisible();
 });
 
 test("the assistant sends a plan request to the helper instead of a provider API", async ({ page }) => {
@@ -159,56 +276,46 @@ test("the assistant sends a plan request to the helper instead of a provider API
   });
   await page.locator("#assistantButton").click();
   const dialog = page.locator("dialog.cd-assistant");
-  await expect(dialog.locator("[name='provider']")).toHaveValue("claude-code");
-  await expect(dialog.locator("[name='key']")).toBeHidden();
+  await expect(dialog.locator("[data-connection]")).toContainText("Claude plan · sonnet");
   await expect(dialog.locator("[data-disclosure]")).toContainText("OwnScreen-Helfer");
   await dialog.locator("[name='source']").fill("Kurzer Text.");
-  await dialog.getByRole("button", { name: "Ausführen" }).click();
-  await expect(dialog.locator("[data-result] textarea")).toHaveValue(/Answer from Claude Code/);
+  await dialog.locator("[data-run]").click();
+  await expect(dialog.locator("[data-result]")).toContainText("Answer from Claude Code");
   const run = await page.evaluate(() => window.helperMessages.find(item => item.message.type === "run").message);
   expect(run.route).toBe("claude");
   expect(run.text).toContain("Kurzer Text.");
 
+  await dialog.getByRole("button", { name: "Erneut ausführen" }).click();
   await page.evaluate(() => { window.helperReplies.run = { ok: false, code: "signin_required", message: "Sign in first." }; });
-  await dialog.getByRole("button", { name: "Ausführen" }).click();
+  await dialog.locator("[data-run]").click();
   await expect(dialog.locator("[data-status]")).toContainText("Melde dich zuerst an");
 });
 
-test("the helper panel explains why a plan needs it and copies the install command and a setup prompt for an AI assistant", async ({ page }) => {
+test("the helper panel explains why a plan needs it and copies each command and a setup prompt for an AI assistant", async ({ page }) => {
   await openOptions(page, { captureDeskLanguage: "de" });
   await page.evaluate(() => {
     window.copied = [];
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
   });
-  const panel = page.locator("#aiHelperPanel");
+  const panel = page.locator("#aiSetup");
   await expect(panel).toContainText("ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen.");
-  await expect(panel).toContainText("Mit einem API-Schlüssel brauchst du keinen Helfer.");
+  await expect(panel).toContainText("Prüft sich alle paar Sekunden selbst.");
   const prompt = page.locator("#aiHelperCopyPrompt");
-  await expect(prompt).toBeHidden();
+  await expect(prompt).toBeVisible();
 
   await page.locator("#aiHelperConnect").click();
-  await expect(prompt).toBeVisible();
-  await page.locator("#aiHelperCopyCommand").click();
-  await expect(page.locator("#aiStatus")).toHaveText("Befehl kopiert.");
+  await step(page, "helper").locator("button.step-copy").click();
+  await expect(step(page, "helper").locator("button.step-copy")).toHaveText("Kopiert");
+  await expect(step(page, "helper")).toContainText("Warte auf den Helfer…");
   await prompt.click();
   await expect(page.locator("#aiStatus")).toHaveText("Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
   const [command, chatgptPrompt] = await page.evaluate(() => window.copied);
-  expect(command).toBe(await page.locator("#aiHelperCommand").textContent());
+  expect(command).toBe(await step(page, "helper").locator("code").textContent());
   expect(chatgptPrompt).toContain(command);
   expect(chatgptPrompt).toContain("Reply in German");
-  expect(chatgptPrompt).toContain("Mit ChatGPT anmelden");
+  expect(chatgptPrompt).toContain("codex login");
 
-  await page.evaluate(() => { window.helperInstalled = true; });
-  await page.locator("#aiHelperCheck").click();
-  await expect(page.locator("#aiChatGPTSignIn")).toBeVisible();
+  await page.evaluate(() => { window.helperInstalled = true; window.helperReplies.status.codex = { found: true, version: "0.172.0", signedIn: true, models: [] }; });
+  await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
   await expect(prompt).toBeHidden();
-  await page.locator("#aiProvider").selectOption("claude-code");
-  await expect(prompt).toBeHidden();
-  await page.evaluate(() => { window.helperReplies.status.claude = { found: false }; });
-  await page.locator("#aiProvider").selectOption("chatgpt");
-  await page.locator("#aiHelperCheck").click();
-  await page.locator("#aiProvider").selectOption("claude-code");
-  await expect(prompt).toBeVisible();
-  await prompt.click();
-  expect(await page.evaluate(() => window.copied.at(-1))).toContain("Claude Code");
 });
