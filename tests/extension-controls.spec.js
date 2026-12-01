@@ -635,21 +635,26 @@ test("a focused drawing tool that is left out on a narrow screen hands the focus
   await expect(page.locator("#barCollapseButton")).toBeFocused();
 });
 
-test("the control bar folds to grip, timer, Stop and chevron and remembers it", async ({ page }) => {
+test("the control bar folds to grip, timer, Pause, Stop and chevron and remembers it", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 400 });
   await popup(page, { barVisible: true }, { bar: true });
   await expect(page.locator("#barCollapseButton")).toHaveAttribute("aria-expanded", "true");
   await page.locator("#barCollapseButton").click();
   await expect(page.locator("#barCollapseButton")).toHaveAttribute("aria-expanded", "false");
-  for (const selector of ["#barPauseButton", "#barMicrophoneButton", '[data-tool="pen"]']) await expect(page.locator(selector)).toBeHidden();
+  for (const selector of ["#barMicrophoneButton", '[data-tool="pen"]']) await expect(page.locator(selector)).toBeHidden();
   await expect(page.locator("#barTimer")).toBeVisible();
-  expect((await page.locator(".cbar").boundingBox()).width).toBeLessThan(200);
-  await expect(page.locator("#barStopButton")).toBeVisible();
-  await expect(page.locator("#hideBarButton")).toBeVisible();
+  expect((await page.locator(".cbar").boundingBox()).width).toBeLessThan(240);
+  for (const selector of ["#barPauseButton", "#barStopButton", "#hideBarButton"]) await expect(page.locator(selector)).toBeVisible();
+  await expect(page.locator("#barResumeButton")).toBeHidden();
+  await page.locator(".cbar").screenshot({ path: "test-results/control-bar-folded.png" });
+  // Paused, the folded bar offers Resume in the same place.
+  await page.evaluate(() => window.__setExtensionState({ status: "paused" }));
+  await expect(page.locator("#barResumeButton")).toBeVisible();
+  await expect(page.locator("#barPauseButton")).toBeHidden();
   await page.reload();
   await expect(page.locator("#barCollapseButton")).toHaveAttribute("aria-expanded", "false");
   await page.locator("#barCollapseButton").click();
-  await expect(page.locator("#barPauseButton")).toBeVisible();
+  await expect(page.locator("#barMicrophoneButton")).toBeVisible();
 });
 
 test("folded on a very narrow screen, Stop is left out so the chevron and close stay on screen", async ({ page }) => {

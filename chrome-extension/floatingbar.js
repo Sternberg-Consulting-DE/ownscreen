@@ -46,7 +46,7 @@ function updateTimer() {
 let lastGeometry = "";
 // When the full pill does not fit, the drawing tools are left out and the
 // pill gets tighter. Pause, Stop and the sound buttons always stay; only the
-// folded pill drops Stop when even that is too wide (strong page zoom).
+// folded pill drops Pause and Stop when even that is too wide (strong page zoom).
 function fit() {
   const main = document.querySelector("main"), focused = document.activeElement, tools = $("barAnnotationTools");
   tools.hidden = false;
@@ -216,7 +216,7 @@ window.addEventListener("message", event => {
   resize();
 });
 $("hideBarButton").onclick = () => action(() => api("HIDE_FLOATING_BAR"));
-// Collapsed, only the time stays; the choice applies to every page.
+// Collapsed, the time, Pause and Stop stay; the choice applies to every page.
 function setCollapsed(collapsed) {
   document.body.toggleAttribute("data-collapsed", collapsed);
   $("barCollapseButton").setAttribute("aria-expanded", String(!collapsed));

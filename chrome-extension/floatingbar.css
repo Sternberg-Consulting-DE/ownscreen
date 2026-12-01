@@ -48,8 +48,8 @@ body[data-status=paused] .timer::before{background:#f0c060}
 .cpop .cb{color:var(--pill-icon)}
 .cpop-hint{font-size:12px;color:#a3abba;margin-left:2px;white-space:nowrap}
 
-/* Folded: grip, timer, Stop and the chevron. */
-body[data-collapsed] .bar-controls>:not(.stop),body[data-collapsed] .cpop,body[data-collapsed] .message:not(.audio-warning){display:none!important}
+/* Folded: grip, timer, Pause (or Resume), Stop and the chevron. */
+body[data-collapsed] .bar-controls>:not(.stop):not(.pause),body[data-collapsed] .cpop,body[data-collapsed] .message:not(.audio-warning){display:none!important}
 body[data-collapsed] .fold .i{transform:rotate(180deg)}
 body[data-collapsed][data-no-room] .bar-controls{display:none!important}
 
