@@ -11,7 +11,7 @@ async function assistant(page, locale = "en", aiSettings) {
   await page.route("**/assistant-fixture/**", async route => {
     const name = new URL(route.request().url()).pathname.split("/").pop();
     if (name === "index.html") return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"></head><body><button id="open">Open</button><script type="module">import {openAssistant} from "./assist-panel.js"; document.querySelector("#open").onclick=()=>openAssistant();</script></body></html>` });
-    if (!["assist-panel.js", "ai-providers.js", "ai-settings.js", "ai-helper.js", "assist-panel.css"].includes(name)) return route.abort();
+    if (!["assist-panel.js", "ai-providers.js", "ai-settings.js", "ai-helper.js", "ai-models.js", "assist-panel.css"].includes(name)) return route.abort();
     await route.fulfill({ contentType: name.endsWith(".css") ? "text/css" : "text/javascript", body: await readFile(new URL(name, extension)) });
   });
   await page.goto("/assistant-fixture/index.html");
@@ -80,6 +80,8 @@ test("Firefox asks for AI data permission and checks it again before sending", a
   });
   const sent = [];
   await page.route("https://openrouter.ai/**", async route => {
+    // The public model list carries no user data.
+    if (route.request().url().endsWith("/api/v1/models")) return route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: { data: [] } });
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers: {
       "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST",
       "Access-Control-Allow-Headers": "authorization,content-type,x-title",

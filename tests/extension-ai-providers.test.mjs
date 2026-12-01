@@ -143,3 +143,20 @@ test("outside the extension, the assistant offers only providers a web page can 
   assert.equal(web[0], "openai");
   assert.ok(!web.some(id => AI_PROVIDERS[id].helper));
 });
+
+test("OpenRouter accepts its ~latest aliases and turns thinking off only in the two supported forms", async () => {
+  const { aiModel } = await import("../chrome-extension/ai-providers.js");
+  assert.equal(aiModel("openrouter", "~moonshotai/kimi-latest"), "~moonshotai/kimi-latest");
+  assert.equal(aiModel("openrouter"), "~moonshotai/kimi-latest");
+  assert.equal(aiModel("openai", "~gpt"), null);
+  assert.equal(aiModel("openrouter", "~~a/b"), null);
+  const bodies = [];
+  const fetcher = async (url, init) => { bodies.push(JSON.parse(init.body)); return response({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(result) } }] }); };
+  for (const reasoning of [{ effort: "none" }, { enabled: false }, { effort: "max" }, undefined])
+    await runBrowserAI({ provider: "openrouter", key: "k", model: "a/b", reasoning }, source, { language: "en" }, fetcher);
+  assert.deepEqual(bodies.map(body => body.reasoning), [{ effort: "none" }, { enabled: false }, undefined, undefined]);
+  await runBrowserAI({ provider: "openrouter", key: "k" }, source, { language: "en" }, fetcher);
+  assert.deepEqual(bodies.at(-1).reasoning, { effort: "none" }, "the default model thinks without delay");
+  await runBrowserAI({ provider: "openai", key: "k", reasoning: { effort: "none" } }, source, { language: "en" }, fetcher);
+  assert.equal(bodies.at(-1).reasoning, undefined);
+});

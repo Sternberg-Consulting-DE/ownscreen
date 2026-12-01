@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadModels, recommendedModel } from "../chrome-extension/ai-models.js";
+import { loadModels, openRouterReasoning, recommendedModel } from "../chrome-extension/ai-models.js";
 
 const calls = [];
 const fetcher = replies => async (url, init = {}) => {
@@ -72,4 +72,24 @@ test("plans list the models of their CLI: the Codex catalog from the helper, Cla
   assert.deepEqual((await loadModels({ provider: "claude-code" }, {})).map(model => model.id), ["sonnet", "opus", "haiku"]);
   assert.equal(recommendedModel("claude-code"), "sonnet");
   assert.equal(recommendedModel("ollama"), "gemma3:4b");
+});
+
+test("OpenRouter recommends the newest Kimi first, then the newest model of each family, and knows how to turn thinking off", async () => {
+  const entry = (id, created, reasoning) => ({ id, name: id, created, reasoning, pricing: { prompt: "0.0000001", completion: "0.0000005" }, architecture: { input_modalities: ["text"] } });
+  const replies = { "https://openrouter.ai/api/v1/models": { data: [
+    entry("google/gemini-3.6-flash", 30), entry("google/gemini-3.8-flash", 50), entry("google/gemini-3.8-flash:batch", 50),
+    entry("~moonshotai/kimi-latest", 60, { mandatory: false, supported_efforts: ["max", "none"] }),
+    entry("anthropic/claude-haiku-5.5", 40, { mandatory: false, supported_efforts: ["high"] }),
+    entry("vendor/thinker", 70, { mandatory: true, supported_efforts: ["high"] }),
+  ] } };
+  const listFetcher = fetcher(replies);
+  const models = await loadModels({ provider: "openrouter" }, { fetcher: listFetcher });
+  assert.deepEqual(models.map(model => [model.id, model.recommended]), [
+    ["~moonshotai/kimi-latest", true], ["google/gemini-3.8-flash", true], ["anthropic/claude-haiku-5.5", true],
+    ["vendor/thinker", false], ["google/gemini-3.6-flash", false]], "newest first; batch variants are left out");
+  assert.deepEqual(await openRouterReasoning("~moonshotai/kimi-latest", { fetcher: listFetcher }), { effort: "none" });
+  assert.deepEqual(await openRouterReasoning("anthropic/claude-haiku-5.5", { fetcher: listFetcher }), { enabled: false });
+  assert.equal(await openRouterReasoning("vendor/thinker", { fetcher: listFetcher }), undefined, "mandatory thinking stays on");
+  assert.equal(await openRouterReasoning("unknown/model", { fetcher: listFetcher }), undefined);
+  assert.equal(await openRouterReasoning("a/b", { fetcher: async () => { throw new TypeError("offline"); } }), undefined, "offline, the request goes without the field");
 });

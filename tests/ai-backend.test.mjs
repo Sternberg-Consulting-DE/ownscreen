@@ -112,7 +112,7 @@ after(async () => {
 test("AI endpoints require authentication and missing server keys cause no provider or speech requests", async () => {
   assert.equal((await api("/api/ai/config", {}, null)).status, 401);
   const config = await parsed(await api("/api/ai/config"));
-  assert.deepEqual(config, { provider: "openrouter", model: "openai/gpt-4.1-mini", configured: false, transcriptionConfigured: true });
+  assert.deepEqual(config, { provider: "openrouter", model: "~moonshotai/kimi-latest", configured: false, transcriptionConfigured: true });
   initialImage = await upload();
   assert.deepEqual(await parsed(await api(endpoint(initialImage.filename))), { analysis: null });
   const savedVideo = await upload("video");
@@ -141,7 +141,8 @@ test("owned image analysis uses private image bytes, caches results, and rejects
   const request = requests.at(-1);
   assert.equal(request.path, "/api/v1/chat/completions");
   assert.equal(request.authorization, `Bearer ${providerKey}`);
-  assert.equal(request.body.model, "openai/gpt-4.1-mini");
+  assert.equal(request.body.model, "~moonshotai/kimi-latest");
+  assert.deepEqual(request.body.reasoning, { effort: "none" });
   assert.equal(request.body.max_tokens, 1024);
   assert.equal(request.body.messages.at(-1).content[1].image_url.url, `data:image/png;base64,${image.toString("base64")}`);
   assert.equal(JSON.stringify(request.body).includes("untrusted.invalid"), false);

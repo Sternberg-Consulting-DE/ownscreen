@@ -10,7 +10,9 @@ export const AI_PROVIDERS = Object.freeze({
   // Google's OpenAI-compatible endpoint, so Gemini shares the chat completions request.
   gemini: Object.freeze({ label: "Gemini", model: "gemini-2.5-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai", path: "/chat/completions", keyUrl: "https://aistudio.google.com/apikey" }),
   ollama: Object.freeze({ label: "Ollama", model: "gemma3:4b", url: "http://127.0.0.1:11434", path: "/api/chat" }),
-  openrouter: Object.freeze({ label: "OpenRouter", model: "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1", path: "/chat/completions", keyUrl: "https://openrouter.ai/keys" }),
+  // "~…-latest" is an OpenRouter alias for the newest model of a family.
+  // Its default model gets thinking off (`reasoning`), also on the server.
+  openrouter: Object.freeze({ label: "OpenRouter", model: "~moonshotai/kimi-latest", reasoning: Object.freeze({ effort: "none" }), url: "https://openrouter.ai/api/v1", path: "/chat/completions", keyUrl: "https://openrouter.ai/keys" }),
 });
 export const FIREFOX_AI_DATA_PERMISSIONS = Object.freeze([
   "authenticationInfo",
@@ -31,11 +33,15 @@ const strings = (value, count = 20) => Array.isArray(value)
 export function aiModel(provider, requested) {
   if (!Object.hasOwn(AI_PROVIDERS, provider)) return null;
   const model = (typeof requested === "string" ? requested.trim() : "") || AI_PROVIDERS[provider].model;
-  const valid = /^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(model) &&
-    (provider !== "openrouter" || /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(model)) &&
+  const valid = (provider === "openrouter"
+    ? model.length <= 160 && /^~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(model)
+    : /^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(model)) &&
     (provider !== "ollama" || !/[:-]cloud(?:[:-]|$)/i.test(model));
   return valid ? model : null;
 }
+
+// Only the two OpenRouter forms that turn thinking off are passed on.
+const thinkingOff = value => value?.effort === "none" ? { effort: "none" } : value?.enabled === false ? { enabled: false } : undefined;
 
 export const usesHelper = provider => Boolean(AI_PROVIDERS[provider]?.helper);
 // A web page cannot reach the helper (native messaging), so it offers only API providers.
@@ -72,7 +78,7 @@ For action ask use {"answer":"source-based answer","citations":[{"segmentId":0}]
 For action translate use {"translation":{"text":"full translated source text","segments":[{"segmentId":0,"text":"translated text for this exact segment"}]}}. For video translate EVERY supplied segment once, preserving IDs and their order; never make up timestamps. For copied text or images, provide translated text and an empty segments array. Retain numbers and names accurately. If an image contains no readable text, state that.
 Only video sources have chapters; their segmentId must match a provided segment. Keep arrays compact. Output strings are plain text, never HTML.`;
 
-function providerRequest({ provider, model, key, maxTokens, browser }, text, image) {
+function providerRequest({ provider, model, key, maxTokens, browser, reasoning }, text, image) {
   const headers = { "Content-Type": "application/json" };
   const body = { model, stream: false };
   const system = { role: "system", content: systemPrompt };
@@ -99,6 +105,8 @@ function providerRequest({ provider, model, key, maxTokens, browser }, text, ima
     if (provider === "openrouter") {
       headers["X-Title"] = "OwnScreen";
       Object.assign(body, { temperature: .2, max_tokens: maxTokens });
+      const thinking = reasoning || (model === AI_PROVIDERS.openrouter.model ? AI_PROVIDERS.openrouter.reasoning : undefined);
+      if (thinking) body.reasoning = { ...thinking };
     } else if (provider === "gemini") {
       body.max_tokens = maxTokens;
     } else {
@@ -227,7 +235,8 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   if (action === "ask" && !question) throw new Error("Enter a question about the source.");
   const source = browserSource(input);
   const request = { action, language, signal, question };
-  const settings = { provider, endpoint, model, key, helper, maxTokens: 5000, timeout: helper ? 200000 : 90000, browser: true };
+  const settings = { provider, endpoint, model, key, helper, maxTokens: 5000, timeout: helper ? 200000 : 90000, browser: true,
+    reasoning: provider === "openrouter" ? thinkingOff(config.reasoning) : undefined };
   const raw = await requestAICompletion(source, request, settings, fetcher);
   return normalizeAIResult(raw, source, request, settings);
 }

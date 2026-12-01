@@ -1,6 +1,7 @@
 import { AI_PROVIDERS, FIREFOX_AI_DATA_PERMISSIONS, aiHostPermission, availableProviders, runBrowserAI, usesHelper } from "./ai-providers.js";
 import { requestHelperPermission } from "./ai-helper.js";
 import { aiSetupFor, loadAISettings } from "./ai-settings.js";
+import { openRouterReasoning } from "./ai-models.js";
 
 const words = {
   de: {
@@ -223,7 +224,8 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
       } else if (permissions?.request && !await permissions.request({ origins: [aiHostPermission(setup)], ...dataConsent })) throw new Error(l.denied);
       const source = image ? { kind: "image", name, image: await readImage(image) } : { kind: "text", name, text };
       if (needsDataConsent && !await permissions.contains?.(dataConsent)) throw new Error(l.denied);
-      latest = await runBrowserAI(setup, source, { ...request, signal: controller.signal });
+      const reasoning = setup.provider === "openrouter" ? await openRouterReasoning(setup.model) : undefined;
+      latest = await runBrowserAI({ ...setup, reasoning }, source, { ...request, signal: controller.signal });
       output.replaceChildren(...resultNodes(latest, l));
       element("title").hidden = !onTitle || !latest.title || action !== "analyze";
       element("compose").hidden = true;
