@@ -13,12 +13,13 @@ async function libraryPage(page, recordings, storage = {}) {
   await page.addInitScript(({ recordings, storage }) => {
     window.__messages = [];
     window.__storage = structuredClone(storage);
+    window.__storageChanged = (changes, area) => (window.__storageListeners || []).forEach(listener => listener(changes, area));
     let stored = recordings;
     window.chrome = {
       storage: { local: {
         get: async key => (typeof key === 'string' ? { [key]: window.__storage[key] } : { ...window.__storage }),
         set: async values => { Object.assign(window.__storage, structuredClone(values)); },
-      }, onChanged: { addListener() {}, removeListener() {} } },
+      }, onChanged: { addListener(listener) { (window.__storageListeners ||= []).push(listener); }, removeListener() {} } },
       runtime: {
         id: 'a'.repeat(32), getURL: path => `${location.origin}/extension-ui/${path}`,
         getManifest: () => ({ version: '0.1.0', oauth2: { client_id: 'google-test' } }),
@@ -58,7 +59,10 @@ async function libraryPage(page, recordings, storage = {}) {
           if (message.type === 'SET_TAGS' && window.__holdTags) await window.__holdTags;
           if (message.type === 'UPLOAD_TO_CLOUD' && window.__holdUpload) await window.__holdUpload;
           if (message.type === 'UPLOAD_TO_CLOUD') return { ok: true, item: { itemId: 'od1', webUrl: 'https://onedrive.example/od1' } };
-          if (message.type === 'CLOUD_SHARING_FEATURES') return { ok: true, features: null };
+          if (message.type === 'CREATE_CLOUD_LINK' && window.__holdLink) await window.__holdLink;
+          if (message.type === 'CREATE_CLOUD_LINK' && message.id === window.__failLink) return { ok: false, error: 'Kein Speicherplatz mehr.' };
+          if (message.type === 'CREATE_CLOUD_LINK') { stored = stored.map(item => item.id === message.id ? { ...item, cloud: { ...item.cloud, [message.provider]: { itemId: `${message.provider}-${item.id}`, shareUrl: `https://share.example/${item.id}`, scope: message.scope } } } : item); return { ok: true, url: `https://share.example/${message.id}`, item: { itemId: `${message.provider}-${message.id}` } }; }
+          if (message.type === 'CLOUD_SHARING_FEATURES') return { ok: true, features: window.__features || null };
           if (message.type === 'GET_RECORDING') return { ok: true, objectUrl: 'data:video/webm;base64,' };
           if (message.type === 'CLOUD_STATUS') return { ok: true, providers: { onedrive: { name: 'OneDrive', configured: true, connected: true, folder: { id: 'f1', name: 'Videos' } } } };
           return { ok: true };
@@ -973,4 +977,90 @@ test('the cleanup warning stays readable on a phone', async ({ page }) => {
   const box = await warning.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
+});
+
+// Sharing a collection: one link per recording, collected in a text to copy.
+test('a collection is shared as a list of links, one per recording, ready to copy', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const inKunden = filterRecordings.map(item => item.id === 'v2' ? item : { ...item, collectionId: 'kunden' });
+  await libraryPage(page, inKunden, { recordingCollections: [{ id: 'kunden', name: 'Kunden' }] });
+  await page.evaluate(() => { window.__clipboard = ''; navigator.clipboard.writeText = async text => { window.__clipboard = text; }; window.__failLink = 'i1'; });
+  await page.locator('.collection-item[data-collection-id="kunden"]').getByRole('button', { name: 'Sammlung teilen…' }).click();
+  const dialog = page.getByRole('dialog', { name: '„Kunden“ teilen' });
+  await expect(dialog).toContainText('2 Aufnahmen');
+  await dialog.getByRole('radio', { name: 'OneDrive' }).check();
+  await dialog.getByRole('radio', { name: 'Jeder mit dem Link' }).check();
+  await dialog.getByRole('button', { name: /Links erstellen/ }).click();
+  const links = dialog.getByRole('textbox', { name: 'Links' });
+  await expect(links).toHaveValue('Kunden\n\nKundendemo: https://share.example/v1');
+  // One could not be shared: it is named with the reason; the others are still listed.
+  await expect(dialog).toContainText('Rechnung');
+  await expect(dialog).toContainText('Kein Speicherplatz mehr.');
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'CREATE_CLOUD_LINK').map(({ id, provider, scope }) => [id, provider, scope]))).toEqual([
+    ['v1', 'onedrive', 'anyone'], ['i1', 'onedrive', 'anyone'],
+  ]);
+  await dialog.getByRole('button', { name: 'Kopieren' }).click();
+  expect(await page.evaluate(() => window.__clipboard)).toBe('Kunden\n\nKundendemo: https://share.example/v1');
+  // The card now shows that it is shared.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.recording-item[data-id="v1"] .location-pill')).toHaveAttribute('data-location', 'shared');
+});
+
+test('sharing an empty collection says so', async ({ page }) => {
+  await libraryPage(page, filterRecordings, { recordingCollections: [{ id: 'leer', name: 'Leer' }] });
+  await page.locator('.collection-item[data-collection-id="leer"]').getByRole('button', { name: 'Sammlung teilen…' }).click();
+  const dialog = page.getByRole('dialog', { name: '„Leer“ teilen' });
+  await expect(dialog).toContainText('Diese Sammlung ist leer.');
+  await expect(dialog.getByRole('button', { name: /Links erstellen/ })).toHaveCount(0);
+});
+
+test('collection sharing runs once, follows changes elsewhere and keeps its feedback in the dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const inKunden = filterRecordings.map(item => ({ ...item, collectionId: 'kunden' }));
+  await libraryPage(page, inKunden, { recordingCollections: [{ id: 'kunden', name: 'Kunden' }] });
+  await page.evaluate(() => { window.__clipboard = ''; navigator.clipboard.writeText = async text => { window.__clipboard = text; }; });
+  const shareButton = page.locator('.collection-item[data-collection-id="kunden"] .collection-share-button');
+  await shareButton.click();
+  const dialog = page.getByRole('dialog', { name: '„Kunden“ teilen' });
+  await page.evaluate(() => { window.__holdLink = new Promise(resolve => { window.__releaseLink = resolve; }); });
+  await dialog.getByRole('button', { name: /Links erstellen/ }).click();
+  // Closed and opened again while it runs: the same run is shown, no second one starts.
+  await page.keyboard.press('Escape');
+  await shareButton.click();
+  await expect(dialog.getByRole('button', { name: /Links erstellen/ })).toBeDisabled();
+  // Moved out of the collection in another tab before its turn: left out.
+  await page.evaluate(() => window.chrome.runtime.sendMessage({ type: 'MOVE_RECORDINGS', ids: ['v2'], collectionId: '' }));
+  await page.evaluate(() => { window.__holdLink = null; window.__releaseLink(); });
+  const links = dialog.getByRole('textbox', { name: 'Links' });
+  await expect(links).toHaveValue('Kunden\n\nKundendemo: https://share.example/v1\nRechnung: https://share.example/i1');
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'CREATE_CLOUD_LINK').map(m => m.id))).toEqual(['v1', 'i1']);
+  await dialog.getByRole('button', { name: 'Kopieren' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Links kopiert.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(shareButton).toBeFocused();
+});
+
+test('collection sharing checks organization access before saving anything online and closes when the collection is deleted', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const name = 'W'.repeat(60);
+  await libraryPage(page, filterRecordings.map(item => ({ ...item, collectionId: 'lang' })), { recordingCollections: [{ id: 'lang', name }] });
+  await page.evaluate(() => { window.__features = { account: 'personal', organization: false, link: {}, people: {} }; });
+  await page.locator('.collection-item[data-collection-id="lang"] .collection-share-button').click();
+  const dialog = page.getByRole('dialog');
+  // A long name wraps; the close button stays on screen.
+  const close = await dialog.getByRole('button', { name: 'Schließen' }).boundingBox();
+  expect(close.x + close.width).toBeLessThanOrEqual(390);
+  await dialog.getByRole('radio', { name: 'Nur meine Organisation' }).check();
+  await dialog.getByRole('button', { name: /Links erstellen/ }).click();
+  await expect(dialog.getByRole('status')).toContainText('Jeder mit dem Link');
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'CREATE_CLOUD_LINK').length)).toBe(0);
+  await expect(dialog.getByRole('radio', { name: 'Jeder mit dem Link' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /Links erstellen/ })).toBeEnabled();
+  // Deleted in another tab: the dialog closes.
+  await page.evaluate(async () => {
+    await window.chrome.runtime.sendMessage({ type: 'EDIT_COLLECTIONS', edit: { op: 'delete', id: 'lang' } });
+    window.__storageChanged?.({ recordingCollections: { newValue: window.__storage.recordingCollections } }, 'local');
+  });
+  await expect(dialog).toHaveCount(0);
 });

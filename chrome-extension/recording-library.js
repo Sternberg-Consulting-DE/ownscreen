@@ -511,7 +511,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     $("libraryStorage").dataset.tone = browserStorageWarning(estimate) ? "warn" : "ok";
   }
   // Collections, selection and drag and drop exist only on the "Meine Aufnahmen" page.
-  const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons, translate: translateText }) : null;
+  const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons, translate: translateText, cloudProviders }) : null;
   const filter = organizer && $("queryBar") ? createLibraryFilter({ $, element, icon, showIcons, collections: organizer.collections, tags: organizer.tags, redraw: renderLibrary }) : null;
   const cleanup = organizer && $("cleanupButton") ? createCleanup({ api, action, message, element, icon, showIcons, size, translate: translateText, recordings: () => libraryRecordings, reload: () => load() }) : null;
   if (cleanup) $("cleanupButton").onclick = cleanup.open;

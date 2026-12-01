@@ -6,16 +6,21 @@ import { deleteRecordings, deletionMessage } from "./library-cleanup.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
 import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
 import { createTagEditor } from "./library-tags.js";
+import { createCollectionShare } from "./library-share-collection.js";
+import { cloudErrorText, connectCloudProvider } from "./cloud-share.js";
 
 const RECORDINGS_TYPE = "application/x-ownscreen-recordings";
 const COLLECTION_TYPE = "application/x-ownscreen-collection";
 
-export function createLibraryOrganizer({ $, api, action, message, element, icon, showIcons, translate }) {
+export function createLibraryOrganizer({ $, api, action, message, element, icon, showIcons, translate, cloudProviders = () => [] }) {
   let collections = [], current = "all", recordings = [], shown = [], reload = async () => {};
   const selected = new Set();
   let lastChecked = "";
 
   const tagEditor = createTagEditor({ api, action, message, element, icon, showIcons, recordings: () => recordings, reload: () => reload() });
+  const collectionShare = createCollectionShare({ api, element, icon, showIcons, providers: cloudProviders, translate, errorText: cloudErrorText,
+    collection: id => collections.find(item => item.id === id), members: id => recordings.filter(entry => collectionOf(entry, collections) === id),
+    collectionIdOf: recording => collectionOf(recording, collections), reload: () => reload(), connect: provider => connectCloudProvider(api, provider) });
   const nameOf = id => collections.find(item => item.id === id)?.name || "";
   const visible = recording => current === "all" || (current === "favorites" ? recording.favorite === true
     : collectionOf(recording, collections) === (current === "none" ? "" : current));
@@ -123,6 +128,13 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       event.dataTransfer.effectAllowed = "move";
     });
     const actions = element("span", "collection-actions");
+    const share = element("button", "ib collection-action collection-share-button");
+    share.type = "button";
+    share.title = "Sammlung teilen…";
+    share.setAttribute("aria-label", "Sammlung teilen…");
+    share.setAttribute("aria-haspopup", "dialog");
+    share.append(icon("share", "i16"));
+    share.onclick = () => collectionShare.open(collection.id);
     const rename = element("button", "ib collection-action");
     rename.type = "button";
     rename.title = "Umbenennen";
@@ -141,7 +153,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       await edit({ op: "delete", id: collection.id });
       message("Sammlung gelöscht. Die Aufnahmen sind weiter da.");
     }));
-    actions.append(rename, remove);
+    actions.append(share, rename, remove);
     item.append(actions);
     return item;
   }
@@ -330,6 +342,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       renderSidebar();
       syncSelection();
       tagEditor.sync();
+      collectionShare.sync();
     },
     emptyText: () => current === "all" ? "" : current === "favorites" ? "Noch keine Favoriten. Markiere Aufnahmen mit dem Stern." : current === "none" ? "Alle Aufnahmen sind einsortiert." : "Diese Sammlung ist leer. Zieh Aufnahmen auf ihren Namen.",
   };
