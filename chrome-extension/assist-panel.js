@@ -1,4 +1,5 @@
-import { AI_PROVIDERS, FIREFOX_AI_DATA_PERMISSIONS, aiHostPermission, availableProviders, runBrowserAI, usesHelper } from "./ai-providers.js";
+import { AI_PROVIDERS, aiHostPermission, availableProviders, runBrowserAI, usesHelper } from "./ai-providers.js";
+import { hasAIDataConsent, requestAIAccess } from "./ai-access.js";
 import { requestHelperPermission } from "./ai-helper.js";
 import { aiSetupFor, loadAISettings } from "./ai-settings.js";
 import { openRouterReasoning } from "./ai-models.js";
@@ -141,8 +142,6 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
   const form = dialog.querySelector("form"), fields = form.elements;
   const element = attribute => dialog.querySelector(`[data-${attribute}]`);
   const status = element("status"), submit = element("run"), result = element("result"), output = element("output");
-  const firefoxDataConsent = Boolean(globalThis.browser?.runtime?.getManifest?.()?.browser_specific_settings?.gecko?.data_collection_permissions);
-  const permissions = firefoxDataConsent ? browser.permissions : globalThis.chrome?.runtime?.id ? chrome.permissions : undefined;
   let controller, action = "analyze", latest = null;
   const say = (text, error = false) => { status.textContent = text; status.dataset.error = String(error); };
   const setRunning = running => {
@@ -215,15 +214,13 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
     result.hidden = true;
     say(l.waiting);
     try {
-      const needsDataConsent = firefoxDataConsent && setup.provider !== "ollama";
-      const dataConsent = needsDataConsent ? { data_collection: FIREFOX_AI_DATA_PERMISSIONS } : {};
-      if (needsDataConsent && !permissions?.request) throw new Error(l.denied);
+      const data = setup.provider !== "ollama";
       if (usesHelper(setup.provider)) {
         if (!await requestHelperPermission()) throw Object.assign(new Error(l.denied), { code: "permission" });
-        if (needsDataConsent && !await permissions.request(dataConsent)) throw new Error(l.denied);
-      } else if (permissions?.request && !await permissions.request({ origins: [aiHostPermission(setup)], ...dataConsent })) throw new Error(l.denied);
+        if (!await requestAIAccess(null, { data })) throw new Error(l.denied);
+      } else if (!await requestAIAccess(aiHostPermission(setup), { data })) throw new Error(l.denied);
       const source = image ? { kind: "image", name, image: await readImage(image) } : { kind: "text", name, text };
-      if (needsDataConsent && !await permissions.contains?.(dataConsent)) throw new Error(l.denied);
+      if (!await hasAIDataConsent(data)) throw new Error(l.denied);
       const reasoning = setup.provider === "openrouter" ? await openRouterReasoning(setup.model) : undefined;
       latest = await runBrowserAI({ ...setup, reasoning }, source, { ...request, signal: controller.signal });
       output.replaceChildren(...resultNodes(latest, l));

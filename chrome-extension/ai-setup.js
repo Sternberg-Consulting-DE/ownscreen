@@ -377,6 +377,8 @@ export function createAISetup({ $, onStatus }) {
   return {
     show,
     draft() { keep(); return draft; },
+    // Other settings sections keep their values in the same draft (transcription).
+    update(changes) { keep(); draft = { ...draft, ...changes }; },
     validate() {
       let address = "";
       if (provider() === "ollama") {

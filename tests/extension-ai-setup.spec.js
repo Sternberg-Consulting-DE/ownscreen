@@ -319,3 +319,34 @@ test("the helper panel explains why a plan needs it and copies each command and 
   await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
   await expect(prompt).toBeHidden();
 });
+
+test("the transcription settings choose local Whisper with its requirements or a cloud provider with the saved key", async ({ page }) => {
+  await openOptions(page, { aiSettings: { provider: "gemini", keys: { gemini: "g-key" }, models: {} } });
+  const section = page.locator("section[aria-labelledby='transcriptHeading']");
+  await expect(section.locator("#transcriptEngine")).toHaveValue("local");
+  await expect(section.locator("#whisperSize")).toHaveText("Download ca. 77 MB, mit WebGPU ca. 165 MB.");
+  await expect(section.locator("#whisperDevice")).toContainText("Dieser Computer:");
+  await section.locator("#whisperModel").selectOption("turbo");
+  await expect(section.locator("#whisperSize")).toHaveText("Download ca. 760 MB.");
+  await expect(section.locator("#whisperNeeds")).toContainText("Nur mit WebGPU");
+
+  await section.locator("#transcriptEngine").selectOption("cloud");
+  await expect(section.locator("#transcriptLocal")).toBeHidden();
+  await expect(section.locator("#transcriptKeyState")).toContainText("noch kein API-Schlüssel");
+  await section.locator("#transcriptProvider").selectOption("gemini");
+  await expect(section.locator("#transcriptKeyState")).toHaveText("Ein API-Schlüssel für diesen Anbieter ist gespeichert.");
+  await expect(section.locator("#transcriptModel")).toHaveAttribute("placeholder", "gemini-2.5-flash");
+  await section.locator("#transcriptLanguage").selectOption("de");
+  await page.locator("#saveButton").click();
+  await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.");
+  expect((await stored(page)).transcription).toEqual({ engine: "cloud", localModel: "turbo", language: "de", cloudProvider: "gemini", cloudModels: {} });
+
+  const untranslated = await page.evaluate(async () => {
+    const { translateText } = await import("/ai-setup-options/i18n.js");
+    const texts = [...document.querySelectorAll("section[aria-labelledby='transcriptHeading'] :is(h2, h3, p, span:not(.i), small, button, option)")]
+      .filter(node => !node.children.length).map(node => node.textContent.trim()).filter(Boolean);
+    return texts.filter(text => !/^Whisper (Base|Small|Large)|^(OpenRouter|Gemini|OpenAI)$/.test(text) || text.includes("·"))
+      .filter(text => ["en", "fr", "es"].some(language => translateText(text, language) === text));
+  });
+  expect(untranslated).toEqual([]);
+});

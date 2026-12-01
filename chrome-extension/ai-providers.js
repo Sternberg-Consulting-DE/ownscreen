@@ -116,7 +116,7 @@ function providerRequest({ provider, model, key, maxTokens, browser, reasoning }
   return { headers, body };
 }
 
-function completionText(provider, result) {
+export function completionText(provider, result) {
   if (result.error) return "";
   const textBlocks = blocks => blocks.filter(part => part?.type === "text" && typeof part.text === "string").map(part => part.text).join("");
   if (provider === "anthropic")
@@ -129,12 +129,13 @@ function completionText(provider, result) {
   return Array.isArray(value) ? textBlocks(value) : value;
 }
 
-async function providerAnswer(settings, text, image, signal, fetcher) {
-  const { headers, body } = providerRequest(settings, text, image);
+// Sends one request to a provider API and returns its parsed JSON answer, with
+// user-facing errors that never contain the key or the provider's error text.
+export async function providerJSON(settings, init, signal, fetcher = fetch) {
   let response;
   try {
     response = await fetcher(settings.endpoint, { method: "POST", credentials: "omit", redirect: "error",
-      referrerPolicy: "no-referrer", headers, body: JSON.stringify(body), signal });
+      referrerPolicy: "no-referrer", ...init, signal });
   } catch {
     signal.throwIfAborted();
     throw new Error(settings.browser && settings.provider === "ollama"
@@ -147,6 +148,7 @@ async function providerAnswer(settings, text, image, signal, fetcher) {
       ? "Ollama did not allow this request. Check OLLAMA_ORIGINS on the local server."
       : "The provider rejected the API key or model access. Check your key and model.");
     if (response.status === 429) throw new Error("The AI provider is rate limited. Please try again later.");
+    if (response.status === 413) throw new Error("The request is too large for the AI provider.");
     throw incompleteResponse();
   }
   try {
@@ -154,15 +156,30 @@ async function providerAnswer(settings, text, image, signal, fetcher) {
     let json = "", size = 0;
     for await (const chunk of response.body) {
       size += chunk.byteLength;
-      if (size > 1024 ** 2) throw incompleteResponse();
+      if (size > 4 * 1024 ** 2) throw incompleteResponse();
       json += decoder.decode(chunk, { stream: true });
     }
     json += decoder.decode();
-    return completionText(settings.provider, JSON.parse(json));
+    return JSON.parse(json);
   } catch {
     signal.throwIfAborted();
     throw incompleteResponse();
   }
+}
+
+async function providerAnswer(settings, text, image, signal, fetcher) {
+  const { headers, body } = providerRequest(settings, text, image);
+  return completionText(settings.provider, await providerJSON(settings, { headers, body: JSON.stringify(body) }, signal, fetcher));
+}
+
+// The JSON object a model returned as text, without Markdown fences.
+export function parseModelJSON(answer) {
+  if (typeof answer !== "string" || !answer.trim()) throw incompleteResponse();
+  let raw;
+  try { raw = JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "")); }
+  catch { throw incompleteResponse(); }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw incompleteResponse();
+  return raw;
 }
 
 // The helper cannot be stopped mid-request; cancelling stops waiting for it.
@@ -182,12 +199,8 @@ export async function requestAICompletion(source, options, settings, fetcher = f
   const answer = settings.helper
     ? await helperAnswer(settings, JSON.stringify(data), source.image, signal)
     : await providerAnswer(settings, JSON.stringify(data), source.image, signal, fetcher);
-  try {
-    if (typeof answer !== "string" || !answer.trim()) throw incompleteResponse();
-    const raw = JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, ""));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw incompleteResponse();
-    return raw;
-  } catch {
+  try { return parseModelJSON(answer); }
+  catch {
     signal.throwIfAborted();
     throw incompleteResponse();
   }

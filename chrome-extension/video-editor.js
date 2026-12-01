@@ -131,7 +131,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   host.append(controls);
   const $ = id => controls.querySelector('#' + id);
   $('shareEditedVideoButton').hidden = !openCloud;
-  if (!openCloud) $('videoTranscriptButton').textContent = 'KI mit Transkript';
+  if (!openCloud) $('videoTranscriptButton').textContent = 'Transkript';
   for (const format of supportedRecordingFormats()) $('videoExportFormat').append(new Option(format.toUpperCase(), format));
   if (video.readyState < 1) await waitFor(video, 'loadedmetadata');
   const duration = Number.isFinite(video.duration) ? video.duration : recording.durationMs / 1000;

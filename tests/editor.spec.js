@@ -75,6 +75,15 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
             if (video) {
               const fixture = document.createElement('canvas'); fixture.width = 320; fixture.height = 180;
               const context = fixture.getContext('2d'); context.fillStyle = '#16a56c'; context.fillRect(0, 0, 320, 180);
+              // recording.withAudio: a one-second tone as WAV, so the transcript has something to hear.
+              if (recording.withAudio) {
+                const samples = 16000, wav = new DataView(new ArrayBuffer(44 + samples * 2)), text = (at, value) => [...value].forEach((char, index) => wav.setUint8(at + index, char.charCodeAt(0)));
+                text(0, 'RIFF'); wav.setUint32(4, 36 + samples * 2, true); text(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+                wav.setUint32(24, 16000, true); wav.setUint32(28, 32000, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); text(36, 'data'); wav.setUint32(40, samples * 2, true);
+                for (let index = 0; index < samples; index++) wav.setInt16(44 + index * 2, Math.sin(index / 5) * 10000, true);
+                window.__fixtureVideoURL = URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' }));
+                return { ok: true, recording: { id: message.id, name: 'Video fixture', kind: 'video', mimeType: 'audio/wav', durationMs: 1000, ...recording }, objectUrl: window.__fixtureVideoURL };
+              }
               const stream = fixture.captureStream(20), recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm' }), chunks = [];
               recorder.ondataavailable = event => chunks.push(event.data);
               const stopped = new Promise(resolve => { recorder.onstop = resolve; });
@@ -671,4 +680,44 @@ test('the arrow keys jump the video 5 seconds forward and back, but not while ty
   expect(await time()).toBe(49);
   await page.getByRole('button', { name: 'Namen ändern' }).click();
   await page.keyboard.press('ArrowLeft'); expect(await time()).toBe(49);
+});
+
+test('a video gets a transcript with speakers that jumps to moments, searches, copies and downloads', async ({ page }) => {
+  const requests = [];
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', async route => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ segments: [
+      { start: 0, end: 0.2, speaker: 'Speaker 1', text: 'Guten Morgen zusammen.' }, { start: 0.2, end: 0.4, speaker: 'Speaker 2', text: 'Das Budget steht.' },
+    ] }) } }] } });
+  });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('editorTestStore')) localStorage.setItem('editorTestStore', JSON.stringify({
+      aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {}, transcription: { engine: 'cloud', cloudProvider: 'openrouter', language: 'de' } },
+    }));
+  });
+  await editor(page, { video: true, recording: { withAudio: true } });
+  const panel = page.locator('#videoTranscript');
+  await expect(panel.getByRole('heading', { name: 'Transkript' })).toBeVisible();
+  await expect(panel).toContainText('Über OpenRouter mit deinem API-Schlüssel');
+  await panel.getByRole('button', { name: 'Transkript erstellen' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Transkript erstellt und bei der Aufnahme gespeichert.');
+  expect(requests).toHaveLength(1);
+  expect(requests[0].messages[0].content[1].input_audio.format).toBe('wav');
+  expect(requests[0].messages[0].content[0].text).toMatch(/German/);
+  await expect(panel.locator('li')).toHaveText(['00:00Speaker 1: Guten Morgen zusammen.', '00:00Speaker 2: Das Budget steht.']);
+
+  await panel.getByRole('searchbox').fill('budget');
+  await expect(panel.locator('li')).toHaveCount(1);
+  await panel.getByRole('searchbox').fill('');
+  await panel.getByRole('button', { name: 'Protokoll kopieren' }).click();
+  expect(await page.evaluate(() => window.__clipboard.at(-1))).toBe('[00:00] Speaker 1: Guten Morgen zusammen.\n\n[00:00] Speaker 2: Das Budget steht.');
+  await panel.getByRole('button', { name: 'SRT' }).click();
+  await expect.poll(() => page.evaluate(() => window.__downloads.at(-1)?.filename)).toBe('Video fixture.srt');
+  expect(await page.evaluate(() => window.__downloads.at(-1).text)).toContain('00:00:00,000 --> 00:00:00,500\nSpeaker 1: Guten Morgen zusammen.');
+
+  // The heading button of the video editor leads to the transcript instead of an empty assistant.
+  await page.locator('#videoTranscriptButton').click();
+  await expect(panel).toBeFocused();
+  await expect(page.locator('dialog.cd-assistant')).toHaveCount(0);
 });

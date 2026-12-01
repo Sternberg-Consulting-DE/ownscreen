@@ -6,6 +6,7 @@ import { openAssistant } from "./assist-panel.js";
 import { createAISetup } from "./ai-setup.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
 import { enableLanguagePicker } from "./i18n.js";
+import { initTranscriptSettings } from "./transcript-settings.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
 import { cloudErrorText } from "./cloud-share.js";
@@ -65,7 +66,9 @@ function aiStatus(text = "", error = false) {
   $("aiStatus").dataset.error = String(error);
 }
 const aiSetup = createAISetup({ $, onStatus: aiStatus });
-aiSetup.show(normalizeAISettings());
+const transcriptSettings = initTranscriptSettings({ get: () => aiSetup.draft(), set: transcription => aiSetup.update({ transcription }) });
+function showAI(settings) { aiSetup.show(settings); transcriptSettings.show(); }
+showAI(normalizeAISettings());
 function readPreferences() {
   return normalizePreferences(Object.fromEntries(Object.keys(defaultPreferences).map(key => {
     const input = $(key);
@@ -167,7 +170,7 @@ async function save(preferences, capture, resetFolder = false, ai = null) {
     await chrome.storage.local.set({ [RECORDING_RETENTION_KEY]: retention });
     $(RECORDING_RETENTION_KEY).value = String(retention);
     if (ai) {
-      aiSetup.show(await saveAISettings(ai));
+      showAI(await saveAISettings(ai));
       aiStatus();
     }
     void refreshStorageUsage();
@@ -181,6 +184,7 @@ form.addEventListener("submit", event => {
   $("downloadDirectory").setCustomValidity(directory && !safeDownloadDirectory(directory)
     ? "Gib einen Unterordner ohne Laufwerk, führenden Schrägstrich oder .. an." : "");
   aiSetup.validate();
+  transcriptSettings.validate();
   if (!form.reportValidity()) return;
   save(readPreferences(), {
     countdown: Number($("countdown").value),
@@ -189,7 +193,7 @@ form.addEventListener("submit", event => {
   }, false, aiSetup.draft());
 });
 form.addEventListener("input", () => {
-  for (const input of [$("downloadDirectory"), $("aiBaseUrl")]) input.setCustomValidity("");
+  for (const input of [$("downloadDirectory"), $("aiBaseUrl"), $("transcriptModel")]) input.setCustomValidity("");
   status("Noch nicht gespeichert.");
 });
 $("theme").addEventListener("change", () => setTheme($("theme").value)
@@ -380,7 +384,7 @@ try {
   const values = await chrome.storage.local.get(["recorderPreferences", "captureSettings", RECORDING_RETENTION_KEY]);
   fill(normalizePreferences(values.recorderPreferences), values.captureSettings);
   $(RECORDING_RETENTION_KEY).value = String(normalizeRecordingRetention(values[RECORDING_RETENTION_KEY]));
-  aiSetup.show(await loadAISettings());
+  showAI(await loadAISettings());
   void refreshStorageUsage();
   try {
     showFolder(await getRecordingFolder());

@@ -4,6 +4,7 @@ import { initVideoEditor } from './video-editor.js';
 import { wireAppBar } from './app-bar.js';
 import { APP_ORIGIN } from './app-config.js';
 import { openAssistant } from './assist-panel.js';
+import { initTranscriptPanel } from './transcript-panel.js';
 import './i18n.js';
 import { confirmingClick } from './confirm-button.js';
 import { configuredCloudProviders, createCloudShare } from './cloud-share.js';
@@ -25,7 +26,7 @@ const tools = new Set(['move', 'crop', 'pen', 'line', 'arrow', 'rectangle', 'ell
 let recording, baseImage, baseUrl = '', recordingId = params.get('id');
 let tool = 'move', actions = [], redo = [], draft, pointerId, busy = false, dirty = false, savedCopy;
 let ocrBusy = false, ocrGeneration = 0, dragDepth = 0, resizeRatio = 1;
-let videoEditor;
+let videoEditor, transcriptPanel;
 const hints = {
   move: 'Wähle ein Werkzeug oder ziehe ein anderes Bild in dieses Fenster. Ein kopiertes Bild kannst du mit ⌘ / Strg + V einfügen.',
   crop: 'Ziehe einen Rahmen um den gewünschten Ausschnitt. Rückgängig stellt den vorherigen Ausschnitt wieder her.',
@@ -304,7 +305,7 @@ $('renameField').onkeydown = event => {
 };
 $('recordingName').oninput = () => { if (recording && imageName() !== recording.name) dirty = true; savedCopy = null; setRecordingTitle(imageName(), true); };
 async function showImage(blob, name, existing) {
-  videoEditor?.dispose(); videoEditor = null;
+  videoEditor?.dispose(); videoEditor = null; transcriptPanel?.dispose(); transcriptPanel = null;
   await cancelOCR();
   const url = URL.createObjectURL(blob), image = new Image();
   try { await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('Dieses Bildformat konnte nicht geöffnet werden. Wähle PNG, JPEG oder WebP.')); image.src = url; }); checkDimensions(image.naturalWidth, image.naturalHeight); }
@@ -430,9 +431,11 @@ try {
       videoEditor = await initVideoEditor({
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
         openCloud: APP_ORIGIN ? id => api('OPEN_RECORDER', { id }) : null,
-        openAI: (id, mode) => mode === 'transcript' && APP_ORIGIN
-          ? api('OPEN_AI_ASSISTANT', { id, mode }) : openAssistant({ name: recording.name, openSettings: openAISettings, onTitle: title => renameRecording(recording, title.slice(0, 120)) }),
+        // Without the online recorder, the transcript is made here, below the editor.
+        openAI: (id, mode) => mode === 'transcript' ? (APP_ORIGIN ? api('OPEN_AI_ASSISTANT', { id, mode }) : transcriptPanel?.focus())
+          : openAssistant({ name: recording.name, openSettings: openAISettings, onTitle: title => renameRecording(recording, title.slice(0, 120)) }),
       });
+      transcriptPanel = initTranscriptPanel({ host: $('videoMain'), recording, video: $('recordedVideo'), getBlob: () => fetch(url).then(response => response.blob()) });
       // Without a readable duration there is nothing to trim.
       $('videoEditTile').hidden = !document.querySelector('.video-edit-controls:not([hidden])');
       showVideoPlace();

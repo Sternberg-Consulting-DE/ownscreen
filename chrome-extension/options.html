@@ -117,6 +117,31 @@
           <p id="aiStatus" class="wide" role="status" aria-live="polite"></p>
         </div>
       </section>
+      <section class="settings-section" aria-labelledby="transcriptHeading">
+        <div class="section-heading"><h2 id="transcriptHeading"><span class="i" data-icon="audio-lines" aria-hidden="true"></span>Transkription</h2><p>Gesprochenes als Text, mit Zeitmarken und Sprechern</p></div>
+        <div class="fields">
+          <label class="field"><span>Transkribieren mit</span><select id="transcriptEngine"><option value="local">Whisper auf diesem Computer</option><option value="cloud">KI-Anbieter mit deinem API-Schlüssel</option></select></label>
+          <label class="field"><span>Gesprochene Sprache</span><select id="transcriptLanguage"><option value="auto">Automatisch erkennen</option><option value="de">Deutsch</option><option value="en">Englisch</option><option value="fr">Französisch</option><option value="es">Spanisch</option><option value="it">Italienisch</option><option value="nl">Niederländisch</option><option value="pl">Polnisch</option><option value="pt">Portugiesisch</option></select></label>
+          <section id="transcriptLocal" class="recording-folder wide" aria-labelledby="whisperHeading">
+            <h3 id="whisperHeading"><span class="i" data-icon="hard-drive" aria-hidden="true"></span>Whisper auf diesem Computer</h3>
+            <p>Kostenlos und privat: Der Ton verlässt deinen Computer nicht. Einmalig wird nur das Modell von Hugging Face heruntergeladen und im Browser gespeichert. Nichts zu installieren.</p>
+            <label class="field"><span>Modell</span><select id="whisperModel"><option value="base">Schnell · Whisper Base</option><option value="small">Genauer · Whisper Small</option><option value="turbo">Am genauesten · Whisper Large v3 Turbo</option></select></label>
+            <p><span id="whisperSize"></span> <span id="whisperNeeds"></span></p>
+            <p><span id="whisperDevice"></span> <span id="whisperMemory"></span></p>
+            <div class="folder-actions"><button id="whisperDownload" type="button">Modell herunterladen</button><button id="whisperDelete" type="button">Heruntergeladene Modelle löschen</button><progress id="whisperProgress" max="1" value="0" hidden></progress></div>
+            <p id="whisperStatus" role="status" aria-live="polite"></p>
+          </section>
+          <section id="transcriptCloud" class="recording-folder wide" aria-labelledby="transcriptCloudHeading" hidden>
+            <h3 id="transcriptCloudHeading"><span class="i" data-icon="cloud" aria-hidden="true"></span>KI-Anbieter</h3>
+            <p>Schneller als Whisper und unterscheidet die anderen Sprecher („Sprecher 1“, „Sprecher 2“). Der Ton geht an den gewählten Anbieter, der dafür Gebühren berechnen kann. Verwendet wird der API-Schlüssel, den du oben unter „KI-Assistent“ für diesen Anbieter gespeichert hast.</p>
+            <div class="fields">
+              <label class="field"><span>Anbieter</span><select id="transcriptProvider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select></label>
+              <label class="field"><span>Modell</span><input id="transcriptModel" type="text" maxlength="160" autocomplete="off" spellcheck="false"><small>Leer lassen für das Standardmodell.</small></label>
+            </div>
+            <p id="transcriptKeyState"></p>
+          </section>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="recordHeading">
         <div class="section-heading"><h2 id="recordHeading"><span class="i" data-icon="video" aria-hidden="true"></span>Videoaufnahme</h2><p>Start und Aufnahmezeit</p></div>
         <div class="fields">

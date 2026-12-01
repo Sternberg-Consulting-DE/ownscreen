@@ -1,4 +1,5 @@
 import { AI_PROVIDERS, aiEndpoint, aiModel } from "./ai-providers.js";
+import { TRANSCRIPTION_PROVIDERS, transcriptionModel } from "./ai-transcribe.js";
 
 // The user's own AI setup from the settings page. It stays in this browser
 // profile's local extension storage and is never synced.
@@ -24,7 +25,35 @@ export function normalizeAISettings(value) {
     const key = id !== "ollama" && !AI_PROVIDERS[id].helper && typeof input.keys?.[id] === "string" ? input.keys[id].trim().slice(0, keyLimit) : "";
     if (key) keys[id] = key;
   }
-  return { provider, models, keys, baseUrl: input.baseUrl ? ollamaAddress(input.baseUrl) : AI_PROVIDERS.ollama.url };
+  return { provider, models, keys, baseUrl: input.baseUrl ? ollamaAddress(input.baseUrl) : AI_PROVIDERS.ollama.url,
+    transcription: normalizeTranscription(input.transcription) };
+}
+
+export const TRANSCRIPT_LANGUAGES = Object.freeze(["auto", "de", "en", "fr", "es", "it", "nl", "pl", "pt"]);
+export const WHISPER_SIZES = Object.freeze(["base", "small", "turbo"]);
+// How recordings are transcribed: Whisper on this computer, or a cloud model with the user's key.
+function normalizeTranscription(value) {
+  const input = value && typeof value === "object" ? value : {};
+  const cloudProvider = Object.hasOwn(TRANSCRIPTION_PROVIDERS, input.cloudProvider) ? input.cloudProvider : "openrouter";
+  const cloudModels = {};
+  for (const id of Object.keys(TRANSCRIPTION_PROVIDERS)) {
+    const requested = input.cloudModels?.[id];
+    const model = typeof requested === "string" && requested.trim() ? transcriptionModel(id, requested) : null;
+    if (model && model !== TRANSCRIPTION_PROVIDERS[id].model) cloudModels[id] = model;
+  }
+  return {
+    engine: input.engine === "cloud" ? "cloud" : "local",
+    localModel: WHISPER_SIZES.includes(input.localModel) ? input.localModel : "base",
+    language: TRANSCRIPT_LANGUAGES.includes(input.language) ? input.language : "auto",
+    cloudProvider, cloudModels,
+  };
+}
+
+// What transcriber.js needs; the cloud key is the one saved for that provider.
+export function transcriptionSetup(settings) {
+  const { engine, localModel, language, cloudProvider, cloudModels } = settings.transcription;
+  return { engine, localModel, language, cloud: { provider: cloudProvider,
+    model: cloudModels[cloudProvider] || TRANSCRIPTION_PROVIDERS[cloudProvider].model, key: settings.keys[cloudProvider] || "" } };
 }
 
 export function aiSetupFor(settings, provider) {

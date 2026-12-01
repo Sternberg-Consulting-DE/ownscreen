@@ -21,10 +21,12 @@
     "icons:extension": "node tools/render-extension-icons.mjs",
     "check": "node --check server.mjs && node --check lib/media-service.mjs && node --check lib/mailer.mjs && node --check lib/ai-service.mjs && node --check ai-ui.js && node --check theme.js && node --check app.js && node --check features.js && node --check capture.js && node --check compositor.js && node --check extension-import.js",
     "ocr:extension": "node tools/bundle-extension-ocr.mjs",
-    "aec:extension": "node tools/bundle-extension-aec.mjs"
+    "aec:extension": "node tools/bundle-extension-aec.mjs",
+    "whisper:extension": "node tools/bundle-extension-whisper.mjs"
   },
   "devDependencies": {
     "@ennuicastr/webrtcaec3.js": "0.3.0",
+    "@huggingface/transformers": "4.3.2",
     "@playwright/test": "1.65.1",
     "@tesseract.js-data/deu": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",

@@ -25,6 +25,7 @@ test("saved AI settings keep one key per provider and drop anything unsafe", () 
     models: { gemini: "gemini-custom" },
     keys: { openai: "sk-openai", gemini: "g-key" },
     baseUrl: "http://127.0.0.1:11500",
+    transcription: { engine: "local", localModel: "base", language: "auto", cloudProvider: "openrouter", cloudModels: {} },
   });
   assert.equal(normalizeAISettings({ provider: "evil" }).provider, "chatgpt");
   assert.equal(normalizeAISettings({ baseUrl: "https://remote.example.test" }).baseUrl, AI_PROVIDERS.ollama.url);

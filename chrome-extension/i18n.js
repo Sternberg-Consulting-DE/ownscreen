@@ -1,5 +1,6 @@
 import capture from "./i18n-capture.js";
 import editing from "./i18n-editing.js";
+import transcript from "./i18n-transcript.js";
 
 const languages = ["de", "en", "fr", "es"];
 const labels = [
@@ -127,7 +128,7 @@ const labels = [
   ["Am leistungsfähigsten. Langsamer, verbraucht mehr von deinem Abo.", "Most capable. Slower, uses more of your plan.", "Le plus performant. Plus lent, consomme davantage de votre abonnement.", "El más capaz. Más lento, usa más de tu suscripción."],
   ["Am schnellsten. Gut für kurze Texte.", "Fastest. Good for short texts.", "Le plus rapide. Efficace pour les textes courts.", "El más rápido. Bueno para textos cortos."],
 ];
-const rows = [...capture, ...editing, ...labels];
+const rows = [...capture, ...editing, ...transcript, ...labels];
 const key = value => value.replace(/\s+/g, " ").trim();
 const exact = new Map(rows.map(row => [key(row[0]), row]));
 const patterns = rows.filter(row => /\{\d+\}/.test(row[0])).map(row => {
