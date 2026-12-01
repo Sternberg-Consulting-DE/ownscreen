@@ -7,6 +7,8 @@ import { createRecordingThumbnail, isImageRecording } from "./recording-thumbnai
 import { createCloudShare } from "./cloud-share.js";
 import { createLibraryOrganizer } from "./library-organize.js";
 import { createLibraryFilter } from "./library-filter.js";
+import { createCleanup } from "./library-cleanup.js";
+import { translateText } from "./i18n.js";
 
 // Lucide SVG files are masks, so every icon takes the current text color.
 export function showIcons(root = document) {
@@ -14,6 +16,7 @@ export function showIcons(root = document) {
     icon.style.setProperty("--icon", `url("${chrome.runtime.getURL(`icons/${icon.dataset.icon}.svg`)}")`);
 }
 export function size(bytes) {
+  if (!(bytes > 0)) return "0 KB";
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : bytes > 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
@@ -491,9 +494,11 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     for (const button of document.querySelectorAll("[data-filter]")) button.setAttribute("aria-pressed", String(button.dataset.filter === libraryFilter));
     $("libraryCount").textContent = String(libraryRecordings.length);
     $("libraryToolbar").hidden = !libraryRecordings.length;
+    if (cleanup) $("cleanupButton").hidden = !libraryRecordings.length;
     $("libraryEmpty").hidden = Boolean(libraryRecordings.length);
     showIcons(list);
     organizer?.rendered(shown);
+    cleanup?.sync();
     resize();
   }
   for (const button of document.querySelectorAll("[data-filter]")) button.onclick = () => { libraryFilter = button.dataset.filter; renderLibrary(); };
@@ -506,8 +511,10 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     $("libraryStorage").dataset.tone = browserStorageWarning(estimate) ? "warn" : "ok";
   }
   // Collections, selection and drag and drop exist only on the "Meine Aufnahmen" page.
-  const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons }) : null;
+  const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons, translate: translateText }) : null;
   const filter = organizer && $("queryBar") ? createLibraryFilter({ $, element, icon, showIcons, collections: organizer.collections, tags: organizer.tags, redraw: renderLibrary }) : null;
+  const cleanup = organizer && $("cleanupButton") ? createCleanup({ api, action, message, element, icon, showIcons, size, translate: translateText, recordings: () => libraryRecordings, reload: () => load() }) : null;
+  if (cleanup) $("cleanupButton").onclick = cleanup.open;
   let organizerReady;
   async function load() {
     await (organizerReady ||= Promise.all([organizer?.init({ load, redraw: renderLibrary }), filter?.init()]));

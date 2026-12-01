@@ -40,6 +40,7 @@ async function libraryPage(page, recordings, storage = {}) {
               } }, message.id, message.name) };
             } catch (error) { return { ok: false, error: error.message }; }
           }
+          if (message.type === 'DELETE_RECORDING' && window.__holdDelete) await window.__holdDelete;
           if (message.type === 'DELETE_RECORDING' && message.id === window.__failDelete) return { ok: false, error: 'Beende zuerst die Aufnahme.' };
           if (message.type === 'DELETE_RECORDING') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
           // The real collection store, with the fake storage and recordings behind it.
@@ -884,4 +885,92 @@ test('in the list the player covers the preview, its buttons stay on it, and row
       expect(inside(button, await player.boundingBox()), `${name} on the player at ${width}px`).toBe(true);
     }
   }
+});
+
+// "Aufräumen": suggestions to free browser storage, chosen and deleted in one dialog.
+const cleanupRecordings = [
+  { id: 'old', name: 'Alte Demo', kind: 'video', mimeType: 'video/webm', durationMs: 60000, bytes: 50 * 1024 * 1024, createdAt: now - 45 * 86400000, status: 'finished' },
+  { id: 'older', name: 'Ganz alt', kind: 'video', mimeType: 'video/webm', durationMs: 60000, bytes: 20 * 1024 * 1024, createdAt: now - 60 * 86400000, status: 'finished', cloud: { onedrive: { itemId: 'od9' } } },
+  { id: 'star', name: 'Lieblingsvideo', kind: 'video', mimeType: 'video/webm', durationMs: 60000, bytes: 900_000_000, createdAt: now - 90 * 86400000, status: 'finished', favorite: true },
+  { id: 'new', name: 'Neu', kind: 'video', mimeType: 'video/webm', durationMs: 60000, bytes: 1_000_000, createdAt: now - 60_000, status: 'finished' },
+];
+
+test('Aufräumen suggests recordings to delete, never favorites, and deletes the chosen ones after one more click', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, cleanupRecordings);
+  await page.getByRole('button', { name: 'Aufräumen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Speicher aufräumen' });
+  await expect(dialog).toBeVisible();
+  const old = dialog.getByRole('radio', { name: /Älter als 30 Tage/ });
+  await expect(old).toContainText('2 Aufnahmen');
+  await expect(dialog.getByRole('radio', { name: /Größer als 100 MB/ })).toHaveCount(0);
+  await old.click();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+  await expect(dialog.getByRole('checkbox', { name: /Lieblingsvideo/ })).toHaveCount(0);
+  // One of them is online too: its online copy goes with it, so the dialog says so.
+  const warning = dialog.getByText('Auch die Kopien in OneDrive oder Google Drive werden gelöscht.');
+  await expect(warning).toBeVisible();
+  await dialog.getByRole('checkbox', { name: /Ganz alt/ }).uncheck();
+  await expect(warning).toBeHidden();
+  const remove = dialog.getByRole('button', { name: /1 Aufnahme löschen/ });
+  await expect(remove).toContainText('50.0 MB');
+  await remove.click();
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'DELETE_RECORDING').length)).toBe(0);
+  await dialog.getByRole('button', { name: /Wirklich löschen/ }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'DELETE_RECORDING').map(m => m.id))).toEqual(['old']);
+  await expect(page.locator('.recording-item')).toHaveCount(3);
+  await expect(page.locator('#libraryMessage')).toContainText('1 Aufnahme gelöscht. 50.0 MB frei.');
+});
+
+test('Aufräumen says when there is nothing to clean up', async ({ page }) => {
+  await libraryPage(page, cleanupRecordings.filter(item => item.id === 'new' || item.id === 'star'));
+  await page.getByRole('button', { name: 'Aufräumen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Speicher aufräumen' })).toContainText('Nichts aufzuräumen.');
+});
+
+test('Aufräumen checks the latest list before deleting and keeps choices while switching groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const big = { id: 'huge', name: 'Riesig', kind: 'video', mimeType: 'video/webm', durationMs: 60000, bytes: 200 * 1024 * 1024, createdAt: now - 50 * 86400000, status: 'finished' };
+  await libraryPage(page, [...cleanupRecordings, big]);
+  await page.getByRole('button', { name: 'Aufräumen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Speicher aufräumen' });
+  // An unticked recording stays unticked after looking at another group.
+  await dialog.getByRole('checkbox', { name: /Riesig/ }).uncheck();
+  await dialog.getByRole('checkbox', { name: /Ganz alt/ }).uncheck();
+  await dialog.getByRole('radio', { name: /Größer als 100 MB/ }).click();
+  await dialog.getByRole('radio', { name: /Älter als 30 Tage/ }).click();
+  await expect(dialog.getByRole('checkbox', { name: /Riesig/ })).not.toBeChecked();
+  // Arrow keys move between the suggestions; only the chosen one is in the Tab order.
+  await dialog.getByRole('radio', { name: /Älter als 30 Tage/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('radio', { name: /Größer als 100 MB/ })).toBeFocused();
+  await expect(dialog.getByRole('radio', { name: /Größer als 100 MB/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByRole('radio', { name: /Älter als 30 Tage/ })).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('ArrowLeft');
+  // Starred in another tab meanwhile: nothing is deleted, and the dialog shows the new state.
+  await page.evaluate(() => window.chrome.runtime.sendMessage({ type: 'SET_FAVORITE', ids: ['old'], favorite: true }));
+  await dialog.getByRole('button', { name: /1 Aufnahme löschen/ }).click();
+  await dialog.getByRole('button', { name: /Wirklich löschen/ }).click();
+  await expect(dialog).toContainText('Die Liste hat sich geändert. Prüfe die Auswahl.');
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'DELETE_RECORDING').length)).toBe(0);
+  await expect(dialog.getByRole('checkbox', { name: /Alte Demo/ })).toHaveCount(0);
+  // While deleting, the choices are locked.
+  await page.evaluate(() => { window.__holdDelete = new Promise(resolve => { window.__releaseDelete = resolve; }); });
+  await dialog.getByRole('checkbox', { name: /Riesig/ }).check();
+  await dialog.getByRole('button', { name: /löschen/ }).click();
+  await dialog.getByRole('button', { name: /Wirklich löschen/ }).click();
+  await expect(dialog.getByRole('checkbox', { name: /Riesig/ })).toBeDisabled();
+  await page.evaluate(() => { window.__holdDelete = null; window.__releaseDelete(); });
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the cleanup warning stays readable on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await libraryPage(page, cleanupRecordings);
+  await page.getByRole('button', { name: 'Aufräumen' }).click();
+  const warning = page.getByText('Auch die Kopien in OneDrive oder Google Drive werden gelöscht.');
+  const box = await warning.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
 });

@@ -2,6 +2,7 @@
 // list (recording-library.js) asks this module which cards to show and lets it
 // add a checkbox, dragging and a "Verschieben nach…" menu to every card.
 import { confirmingClick } from "./confirm-button.js";
+import { deleteRecordings, deletionMessage } from "./library-cleanup.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
 import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
 import { createTagEditor } from "./library-tags.js";
@@ -9,7 +10,7 @@ import { createTagEditor } from "./library-tags.js";
 const RECORDINGS_TYPE = "application/x-ownscreen-recordings";
 const COLLECTION_TYPE = "application/x-ownscreen-collection";
 
-export function createLibraryOrganizer({ $, api, action, message, element, icon, showIcons }) {
+export function createLibraryOrganizer({ $, api, action, message, element, icon, showIcons, translate }) {
   let collections = [], current = "all", recordings = [], shown = [], reload = async () => {};
   const selected = new Set();
   let lastChecked = "";
@@ -248,14 +249,11 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     remove.type = "button";
     remove.onclick = confirmingClick(remove, () => action(async () => {
       const ids = selectedIds();
-      let deleted = 0, failure = null;
-      for (const id of ids) {
-        try { await api("DELETE_RECORDING", { id }); deleted++; selected.delete(id); }
-        catch (error) { failure ||= error; }
-      }
+      const { deleted, failure } = await deleteRecordings(api, ids);
+      for (const id of deleted) selected.delete(id);
       // The list always shows what is left; recordings that could not be deleted stay selected.
       await reload();
-      if (failure) message(`${deleted} von ${ids.length} Aufnahmen gelöscht. ${failure.message}`, true);
+      if (failure) message(deletionMessage({ deleted: deleted.length, total: ids.length, failure }, translate), true);
       else message(ids.length === 1 ? "Aufnahme gelöscht." : `${ids.length} Aufnahmen gelöscht.`);
     }));
     const clear = button("Auswahl aufheben", "x", () => { clearSelection(); syncSelection(); }, "selection-clear");
