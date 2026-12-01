@@ -28,6 +28,18 @@ async function libraryPage(page, recordings) {
           if (message.type === 'GET_RECORDINGS') return { ok: true, recordings: stored };
           if (message.type === 'SET_CLOUD_FAKE') { stored = stored.map(item => item.id === message.id ? { ...item, cloud: message.cloud } : item); return { ok: true }; }
           if (message.type === 'REMOVE_FAKE') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
+          // The real rename rules, with the fake recordings behind them.
+          if (message.type === 'RENAME_RECORDING') {
+            const { renameRecording } = await import('/extension-ui/names.js');
+            try {
+              return { ok: true, ...await renameRecording({ update: async (id, changes) => {
+                const found = stored.find(item => item.id === id && id !== window.__goneOnRename);
+                if (!found) return null;
+                stored = stored.map(item => item.id === id ? { ...item, ...changes } : item);
+                return { ...found, ...changes };
+              } }, message.id, message.name) };
+            } catch (error) { return { ok: false, error: error.message }; }
+          }
           if (message.type === 'DELETE_RECORDING' && message.id === window.__failDelete) return { ok: false, error: 'Beende zuerst die Aufnahme.' };
           if (message.type === 'DELETE_RECORDING') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
           // The real collection store, with the fake storage and recordings behind it.
@@ -500,4 +512,66 @@ test('Reset clears the search and every rule and shows all recordings again', as
   await expect(page.locator('.query-chip')).toHaveCount(0);
   await expect(page.locator('.recording-item')).toHaveCount(3);
   await expect(reset).toBeHidden();
+});
+
+// Renaming on the card, without opening the editor.
+const renames = page => page.evaluate(() => window.__messages.filter(message => message.type === 'RENAME_RECORDING').map(({ id, name }) => ({ id, name })));
+
+test('the pen button renames a recording in its card and the search finds the new name at once', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const card = page.locator('.recording-item[data-id="v1"]');
+  await card.getByRole('button', { name: 'Umbenennen' }).click();
+  const field = card.getByRole('textbox', { name: 'Name der Aufnahme' });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Kundendemo');
+  // The whole name is selected, so typing replaces it.
+  await page.keyboard.type('Onboarding Teil 1');
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.recording-title')).toHaveText('Onboarding Teil 1');
+  await expect(field).toHaveCount(0);
+  expect(await renames(page)).toEqual([{ id: 'v1', name: 'Onboarding Teil 1' }]);
+  expect(await page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_EDITOR'))).toBe(false);
+  await page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' }).fill('onboard');
+  await expect.poll(() => cardIds(page)).toEqual(['v1']);
+});
+
+test('F2 on a card starts renaming; Escape cancels, an empty or unchanged name sends nothing, clicking away saves', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const card = page.locator('.recording-item[data-id="i1"]');
+  const field = card.getByRole('textbox', { name: 'Name der Aufnahme' });
+  await card.locator('.recording-open').focus();
+  await page.keyboard.press('F2');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Weg damit');
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(card.locator('.recording-title')).toHaveText('Rechnung');
+  await expect(card.locator('.recording-open')).toBeFocused();
+  await page.keyboard.press('F2');
+  await field.fill('   ');
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.recording-title')).toHaveText('Rechnung');
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Enter');
+  expect(await renames(page)).toEqual([]);
+  await page.keyboard.press('F2');
+  await field.fill('Rechnung März');
+  await page.locator('h1').click();
+  await expect(card.locator('.recording-title')).toHaveText('Rechnung März');
+  expect(await renames(page)).toEqual([{ id: 'i1', name: 'Rechnung März' }]);
+});
+
+test('a rename that fails shows the reason and keeps the old name', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await page.evaluate(() => { window.__goneOnRename = 'v2'; });
+  const card = page.locator('.recording-item[data-id="v2"]');
+  await card.getByRole('button', { name: 'Umbenennen' }).click();
+  await card.getByRole('textbox', { name: 'Name der Aufnahme' }).fill('Neu');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#libraryMessage')).toContainText('Die Aufnahme ist nicht mehr verfügbar.');
+  await expect(card.locator('.recording-title')).toHaveText('Besprechung Müller');
+  await expect(card.getByRole('textbox', { name: 'Name der Aufnahme' })).toHaveCount(0);
 });

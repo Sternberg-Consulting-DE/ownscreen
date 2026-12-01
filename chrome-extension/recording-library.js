@@ -257,6 +257,13 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     text.append(title, meta);
     open.append(thumb, text);
     const actions = element("div", "recording-actions");
+    if (cards) {
+      actions.append(iconButton("pen", "Umbenennen", () => startRename(recording, item)));
+      // F2 renames the card that has focus, as in a file manager.
+      item.addEventListener("keydown", event => {
+        if (event.key === "F2" && !event.target.closest("input,textarea,select")) { event.preventDefault(); startRename(recording, item); }
+      });
+    }
     actions.append(iconButton("download", "Herunterladen", () => api("DOWNLOAD_RECORDING", { id: recording.id })));
     if (isFinishedVideo(recording) && folderName() && !recording.folderSavedAt) {
       actions.append(iconButton("folder", "Im Aufnahmeordner speichern", async () => {
@@ -300,6 +307,44 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     if (isFinishedVideo(recording)) row.append(playButton(recording, item));
     row.append(actions);
     return row;
+  }
+  // Renaming on a card: a field over the title. Enter or clicking away saves,
+  // Escape cancels; an empty or unchanged name changes nothing.
+  function startRename(recording, item) {
+    const row = item.querySelector(".recording-row"), title = item.querySelector(".recording-title");
+    if (!row || !title || row.querySelector(".rename-field")) return;
+    const field = element("input", "rename-field");
+    Object.assign(field, { type: "text", value: recording.name || recording.displayName || "", maxLength: 200, spellcheck: false });
+    field.setAttribute("aria-label", "Name der Aufnahme");
+    const rowBox = row.getBoundingClientRect(), box = title.getBoundingClientRect();
+    Object.assign(field.style, { top: `${box.top - rowBox.top + (box.height - 28) / 2}px`, left: `${box.left - rowBox.left - 7}px`, width: `${box.width + 14}px` });
+    title.style.visibility = "hidden";
+    row.append(field);
+    field.focus();
+    field.select();
+    let done = false;
+    const finish = async save => {
+      if (done) return;
+      done = true;
+      const name = field.value.replace(/\s+/g, " ").trim();
+      const refocus = field === document.activeElement;
+      field.remove();
+      title.style.visibility = "";
+      if (refocus) item.querySelector(".recording-open")?.focus();
+      if (!save || !name || name === (recording.name || recording.displayName || "")) return;
+      await action(async () => {
+        const { recording: renamed } = await api("RENAME_RECORDING", { id: recording.id, name });
+        recording.name = renamed?.name || name;
+        renderLibrary();
+      });
+    };
+    field.onkeydown = event => {
+      if (event.key === "Enter") { event.preventDefault(); void finish(true); }
+      else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); void finish(false); }
+    };
+    field.onblur = () => void finish(true);
+    // A click in the field must not start a drag or open the editor.
+    field.onclick = event => event.stopPropagation();
   }
   // The play button lies over the preview, so the rest of the row still opens the editor.
   // On the large cards of "Meine Aufnahmen" (cards) the video plays in place of the

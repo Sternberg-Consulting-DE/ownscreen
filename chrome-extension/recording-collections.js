@@ -4,16 +4,13 @@
 // counts as unsorted, so deleting a collection never loses a recording and never
 // rewrites one. All changes run in the service worker, one after another, on the
 // latest stored list, so several open tabs never overwrite each other.
+import { cleanName } from "./names.js";
+
 const STORAGE_KEY = "recordingCollections";
 const NAME_LENGTH = 60;
 const MOVE_LIMIT = 10000;
 
-function collectionName(value) {
-  // Cut at whole characters, so an emoji at the end is never split in half.
-  const name = Array.from(String(value ?? "").replace(/\s+/g, " ").trim()).slice(0, NAME_LENGTH).join("").trim();
-  if (!name) throw new Error("Gib einen Namen ein.");
-  return name;
-}
+const collectionName = value => cleanName(value, NAME_LENGTH);
 
 export function normalizeCollections(input) {
   if (!Array.isArray(input)) return [];

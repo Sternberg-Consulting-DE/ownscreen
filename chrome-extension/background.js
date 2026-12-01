@@ -2,6 +2,7 @@ import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, E
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
 import { createCollectionStore } from "./recording-collections.js";
+import { renameRecording } from "./names.js";
 import { folderCopyExists, writeRecordingToFolder } from "./recording-folder.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
@@ -1821,13 +1822,7 @@ async function handle(message, sender) {
     case "CREATE_CLOUD_LINK": return shareFromCloud(message.id, message.provider, message.scope, { expiresAt: message.expiresAt, blockDownload: message.blockDownload });
     case "CLOUD_INVITE": return inviteFromCloud(message.id, cloudProvider(message.provider), message);
     case "CLOUD_SHARING_FEATURES": return { features: await cloud().sharingFeatures(cloudProvider(message.provider)) };
-    case "RENAME_RECORDING": {
-      const name = String(message.name || "").trim().slice(0, 120);
-      if (!name) throw new Error("Gib einen Namen ein.");
-      const renamed = await ExtensionStore.update(message.id, { name });
-      if (!renamed) throw new Error("Die Aufnahme ist nicht mehr verfügbar.");
-      return { recording: renamed };
-    }
+    case "RENAME_RECORDING": return renameRecording(ExtensionStore, message.id, message.name);
     case "MOVE_RECORDINGS": return collections().move(message);
     case "EDIT_COLLECTIONS": return collections().edit(message.edit);
     case "DELETE_RECORDING":

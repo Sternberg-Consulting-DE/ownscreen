@@ -559,6 +559,7 @@ export default [
   ["Eine der Regeln", "Any rule", "Au moins une règle", "Cualquier regla"],
   ["Aufsteigend", "Ascending", "Croissant", "Ascendente"],
   ["Absteigend", "Descending", "Décroissant", "Descendente"],
+  ["Name der Aufnahme", "Recording name", "Nom de l’enregistrement", "Nombre de la grabación"],
   ["Quelle auswählen", "Choose a source", "Choisir une source", "Elegir una fuente"],
   ["Melde dich an, damit die Aufnahme dort gespeichert wird.", "Sign in so the recording can be saved there.", "Connectez-vous pour que l’enregistrement y soit sauvegardé.", "Inicia sesión para que la grabación se guarde allí."],
   ["Stattdessen im Browser speichern", "Save in the browser instead", "Enregistrer plutôt dans le navigateur", "Guardar en el navegador en su lugar"],
