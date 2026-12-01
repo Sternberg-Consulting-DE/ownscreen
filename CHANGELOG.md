@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The big countdown in the middle of the page now says "Recording starting in …" above the number, in the extension and the browser app. The countdown lasts 4 seconds by default; 4 seconds is a new choice next to 3, 5 and 10. A saved choice is kept.
+- The big countdown in the middle of the page now says "Recording starting in …" above the number, in the extension and the browser app. The countdown lasts 4 seconds by default; 4 seconds is a new choice next to 3, 5 and 10. A saved choice is kept. Its outline, shadow and backdrop are very dark grey instead of black.
 - The AI setup for the plans and Ollama opens full screen, with nothing else on it, when you pick one of them or choose "Einrichten". In the settings page an unfinished setup shows only its progress and "Einrichten"; "Schließen" (or "Fertig" when ready) returns to the page.
 - The helper setup works with a copy of OwnScreen that has its own extension ID (for example the store ZIP loaded unpacked). The install command then includes that ID (`OWNSCREEN_EXTENSION_ID=…`), and a helper that does not allow this copy shows the install step instead of "helper does not start". The installer no longer tells you to choose "Check again", which does not exist: the settings notice the helper by themselves.
 - The ChatGPT and Claude plans no longer mark a model as "Empfohlen". The Codex CLI's models show in its own order.

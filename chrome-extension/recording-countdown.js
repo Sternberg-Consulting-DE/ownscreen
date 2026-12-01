@@ -22,8 +22,8 @@ export function renderRecordingCountdown({ token, seconds }) {
     p, output {
       color: #fff; text-align: center;
       /* Readable on any page: dark outline plus a soft shadow. */
-      -webkit-text-stroke: .03em #151921; paint-order: stroke fill;
-      text-shadow: 0 0 .12em #000a, 0 .04em .3em #0009;
+      -webkit-text-stroke: .03em #3a3f47; paint-order: stroke fill;
+      text-shadow: 0 0 .12em #2a2e3566, 0 .04em .3em #2a2e3559;
     }
     p { margin: 0; font: 700 clamp(22px, 5vmin, 48px)/1.2 system-ui, sans-serif; }
     output {
