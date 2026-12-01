@@ -2,9 +2,9 @@
   "name": "__MSG_app_name__",
   "version": "0.1.0",
   "minimumChromeVersion": "127",
-  "files": 167,
-  "bytes": 9161856,
-  "sha256": "5f7f708a8bea4e52ab984ae37c388b1dbf9db333fa1b3460185e0eba44711381",
+  "files": 207,
+  "bytes": 16135340,
+  "sha256": "dd925edb6b5063225ef57d3cc2860c86f436b12fc0b908c2660231c9d1086f33",
   "cloudProviders": {
     "onedrive": true,
     "gdrive": true
