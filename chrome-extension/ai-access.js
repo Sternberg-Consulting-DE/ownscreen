@@ -6,11 +6,14 @@ export const firefoxDataConsent = () => Boolean(globalThis.browser?.runtime?.get
 const permissionsApi = () => firefoxDataConsent() ? globalThis.browser.permissions : globalThis.chrome?.runtime?.id ? globalThis.chrome.permissions : undefined;
 const dataConsent = data => data && firefoxDataConsent() ? { data_collection: FIREFOX_AI_DATA_PERMISSIONS } : {};
 
-export async function requestAIAccess(origin, { data = true } = {}) {
+// prompt: false only checks what is already allowed, for work that starts without a click.
+export async function requestAIAccess(origin, { data = true, prompt = true } = {}) {
   const permissions = permissionsApi(), consent = dataConsent(data);
   if (!permissions?.request) return !consent.data_collection;
   if (!origin && !consent.data_collection) return true;
-  return Boolean(await permissions.request({ ...(origin ? { origins: [origin] } : {}), ...consent }));
+  const wanted = { ...(origin ? { origins: [origin] } : {}), ...consent };
+  if (await permissions.contains?.(wanted).catch(() => false)) return true;
+  return prompt && Boolean(await permissions.request(wanted));
 }
 
 // Firefox lets the user withdraw consent at any time, so check again right before sending.

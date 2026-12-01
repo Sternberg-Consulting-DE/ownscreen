@@ -72,8 +72,10 @@ test("WAV clips are 16-bit mono PCM", () => {
 });
 
 test("transcription settings default to local Whisper and use the saved key of the cloud provider", () => {
-  const settings = normalizeAISettings({ keys: { gemini: "g-key" }, transcription: { engine: "cloud", cloudProvider: "gemini", localModel: "huge", language: "xx", cloudModels: { openrouter: "no-slash", openai: "gpt-4o-transcribe-diarize" } } });
-  assert.deepEqual(settings.transcription, { engine: "cloud", localModel: "base", language: "auto", cloudProvider: "gemini", cloudModels: { openai: "gpt-4o-transcribe-diarize" } });
+  const settings = normalizeAISettings({ keys: { gemini: "g-key" }, transcription: { engine: "cloud", cloudProvider: "gemini", localModel: "huge", language: "xx", cloudModels: { openrouter: "no-slash", openai: "gpt-4o-transcribe-diarize" }, auto: "summary", autoScope: "everything" } });
+  assert.deepEqual(settings.transcription, { engine: "cloud", localModel: "base", language: "auto", cloudProvider: "gemini", cloudModels: { openai: "gpt-4o-transcribe-diarize" }, auto: "summary", autoScope: "meetings" });
+  assert.equal(normalizeAISettings({ transcription: { auto: "everything", autoScope: "all" } }).transcription.auto, "off");
+  assert.equal(normalizeAISettings({ transcription: { autoScope: "all" } }).transcription.autoScope, "all");
   assert.deepEqual(transcriptionSetup(settings), { engine: "cloud", localModel: "base", language: "auto", cloud: { provider: "gemini", model: "gemini-2.5-flash", key: "g-key" } });
   assert.equal(transcriptionModel("openrouter", "google/gemini-3.8-flash"), "google/gemini-3.8-flash");
   assert.equal(transcriptionModel("anthropic", "x"), null);

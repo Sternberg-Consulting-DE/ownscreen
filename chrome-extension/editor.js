@@ -453,6 +453,7 @@ try {
       $('videoEditTile').hidden = !document.querySelector('.video-edit-controls:not([hidden])');
       showVideoPlace();
       if (params.get('finished') === '1') {
+        void transcriptPanel.automatic();
         // Count the recording once: a reload of this tab must not ask again.
         params.delete('finished'); history.replaceState(null, '', `${location.pathname}?${params}`);
         askForStarAfterRecording();

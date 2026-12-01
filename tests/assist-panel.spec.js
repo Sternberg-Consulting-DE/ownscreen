@@ -62,7 +62,7 @@ test("Ollama needs no key, and a saved address outside this computer is never us
 
 test("Firefox asks for AI data permission and checks it again before sending", async ({ page }) => {
   await page.addInitScript(() => {
-    const grants = { requested: false, retained: false };
+    const grants = { requested: false, retained: false, origins: new Set() };
     const requests = [];
     globalThis.fixtureConsent = { grants, requests };
     globalThis.browser = {
@@ -70,11 +70,14 @@ test("Firefox asks for AI data permission and checks it again before sending", a
         getManifest: () => ({ browser_specific_settings: { gecko: { data_collection_permissions: { required: ["none"] } } } }),
       },
       permissions: {
+        // Like the browser: granted origins stay granted, data consent can be withdrawn.
         request: async permissions => {
           requests.push(permissions);
+          if (grants.requested) for (const origin of permissions.origins || []) grants.origins.add(origin);
           return grants.requested;
         },
-        contains: async () => grants.retained,
+        contains: async permissions => (permissions.origins || []).every(origin => grants.origins.has(origin)) &&
+          (!permissions.data_collection || grants.retained),
       },
     };
   });

@@ -1,8 +1,10 @@
 import { ExtensionStore } from "./capture-core.js";
 import { requestAIAccess, hasAIDataConsent } from "./ai-access.js";
 import { cloudTranscriptionLabel, transcriptionEndpoint } from "./ai-transcribe.js";
-import { loadAISettings, transcriptionSetup } from "./ai-settings.js";
-import { normalizeTranscript, speakerLabel, timestamp, transcriptProtocol, transcriptSrt, transcriptVtt } from "./transcript-core.js";
+import { aiSetupFor, loadAISettings, transcriptionSetup } from "./ai-settings.js";
+import { aiHostPermission, runBrowserAI, usesHelper } from "./ai-providers.js";
+import { openRouterReasoning } from "./ai-models.js";
+import { normalizeTranscript, speakerLabel, timestamp, transcriptAISource, transcriptProtocol, transcriptSrt, transcriptVtt } from "./transcript-core.js";
 import { transcribe } from "./transcriber.js";
 import { resultText, resultWords } from "./assist-panel.js";
 
@@ -96,14 +98,17 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     render();
   }
   const leaveWarning = event => { event.preventDefault(); event.returnValue = ""; };
-  async function create() {
+  // automatic: started without a click, so no permission prompts.
+  async function create({ automatic = false } = {}) {
     if (controller) return;
     // Ask for access first, while the click still counts as the user's action (Firefox).
     const current = setup || await showEngine();
     if (current.engine === "cloud") {
       if (!current.cloud.key) { status(`Speichere zuerst in den Einstellungen einen API-Schlüssel für ${cloudTranscriptionLabel(current.cloud.provider)}.`); return; }
       const origin = new URL(transcriptionEndpoint(current.cloud.provider)).origin + "/*";
-      if (!await requestAIAccess(origin) || !await hasAIDataConsent()) { status("Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt."); return; }
+      if (!await requestAIAccess(origin, { prompt: !automatic }) || !await hasAIDataConsent())
+        return status(automatic ? "Für das automatische Transkript fehlt der Zugriff auf den Anbieter. Klicke einmal auf „Transkript erstellen“."
+          : "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.");
     }
     controller = new AbortController();
     window.addEventListener("beforeunload", leaveWarning);
@@ -148,8 +153,33 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     finally { setTimeout(() => URL.revokeObjectURL(url), 60000); }
   }
 
-  element("create").onclick = create;
+  element("create").onclick = () => create();
   element("redo").onclick = () => { if (window.confirm("Das Transkript neu erstellen? Das bisherige wird ersetzt.")) create(); };
+  // The summary after an automatic transcript, by the assistant's provider from the settings.
+  async function summarize(settings) {
+    const config = aiSetupFor(settings, settings.provider);
+    if (config.provider !== "ollama" && !usesHelper(config.provider) && !config.key)
+      return status("Für die automatische Zusammenfassung fehlt in den Einstellungen ein API-Schlüssel beim KI-Assistenten.");
+    if (!usesHelper(config.provider) && !await requestAIAccess(aiHostPermission(config), { prompt: false, data: config.provider !== "ollama" }))
+      return status("Für die automatische Zusammenfassung fehlt der Zugriff auf den Anbieter. Öffne einmal den KI-Assistenten.");
+    status("Zusammenfassung wird erstellt…");
+    try {
+      if (config.provider === "openrouter") config.reasoning = await openRouterReasoning(config.model);
+      const result = await runBrowserAI(config, transcriptAISource(transcript, { name: recording.name, locale: locale() }),
+        { action: "analyze", language: locale().split("-")[0] });
+      await keepResult(result);
+      status("Transkript und Zusammenfassung erstellt.");
+    } catch (error) {
+      status(error.message === "transcript-too-long" ? "Das Transkript ist zu lang für eine automatische Zusammenfassung."
+        : `Automatische Zusammenfassung fehlgeschlagen: ${error.message}`);
+    }
+  }
+  async function keepResult(result) {
+    if (result?.action !== "analyze" || result.sourceType !== "video") return;
+    recording.aiSummary = result;
+    await ExtensionStore.update(recording.id, { aiSummary: result });
+    showSummary();
+  }
   element("cancel").onclick = () => controller?.abort();
   element("settings").onclick = () => chrome.runtime.openOptionsPage?.();
   element("search").oninput = render;
@@ -181,11 +211,14 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     get transcript() { return transcript; },
     create,
     // Keeps the assistant's summary of this video with the recording.
-    async keepResult(result) {
-      if (result?.action !== "analyze" || result.sourceType !== "video") return;
-      recording.aiSummary = result;
-      await ExtensionStore.update(recording.id, { aiSummary: result });
-      showSummary();
+    keepResult,
+    // After a recording, does what the settings ask for on their own.
+    async automatic() {
+      const settings = await loadAISettings(), { auto, autoScope } = settings.transcription;
+      if (auto === "off" || transcript || controller) return;
+      if (autoScope === "meetings" ? !(recording.hasMicrophone && recording.hasDisplayAudio) : recording.hasMicrophone === false && recording.hasDisplayAudio === false) return;
+      await create({ automatic: true });
+      if (auto === "summary" && transcript?.segments.length && !recording.aiSummary) await summarize(settings);
     },
     focus() { panel.scrollIntoView({ behavior: "smooth", block: "start" }); panel.focus({ preventScroll: true }); },
     dispose() { controller?.abort(); document.removeEventListener("visibilitychange", refresh); panel.remove(); },

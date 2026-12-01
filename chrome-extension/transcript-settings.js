@@ -44,6 +44,9 @@ export function initTranscriptSettings({ get, set }) {
     $("transcriptLanguage").value = transcription.language;
     $("whisperModel").value = transcription.localModel;
     $("transcriptProvider").value = transcription.cloudProvider;
+    $("transcriptAuto").value = transcription.auto;
+    $("transcriptAutoScope").value = transcription.autoScope;
+    $("transcriptAutoScope").disabled = transcription.auto === "off";
     $("transcriptLocal").hidden = transcription.engine !== "local";
     $("transcriptCloud").hidden = transcription.engine !== "cloud";
     showCloud();
@@ -52,9 +55,10 @@ export function initTranscriptSettings({ get, set }) {
   function keep() {
     const settings = get(), provider = $("transcriptProvider").value, model = $("transcriptModel").value.trim();
     set({ ...settings.transcription, engine: $("transcriptEngine").value, language: $("transcriptLanguage").value, localModel: $("whisperModel").value,
+      auto: $("transcriptAuto").value, autoScope: $("transcriptAutoScope").value,
       cloudProvider: provider, cloudModels: { ...settings.transcription.cloudModels, [provider]: model } });
   }
-  for (const id of ["transcriptEngine", "transcriptLanguage", "whisperModel"]) $(id).addEventListener("change", () => { keep(); show(); });
+  for (const id of ["transcriptEngine", "transcriptLanguage", "whisperModel", "transcriptAuto", "transcriptAutoScope"]) $(id).addEventListener("change", () => { keep(); show(); });
   $("transcriptModel").addEventListener("input", keep);
   $("transcriptProvider").addEventListener("change", () => {
     const settings = get(), next = $("transcriptProvider").value;

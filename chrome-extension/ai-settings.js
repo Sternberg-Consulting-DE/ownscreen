@@ -31,6 +31,7 @@ export function normalizeAISettings(value) {
 
 export const TRANSCRIPT_LANGUAGES = Object.freeze(["auto", "de", "en", "fr", "es", "it", "nl", "pl", "pt"]);
 export const WHISPER_SIZES = Object.freeze(["base", "small", "turbo"]);
+export const AUTO_AI = Object.freeze(["off", "transcript", "summary"]);
 // How recordings are transcribed: Whisper on this computer, or a cloud model with the user's key.
 function normalizeTranscription(value) {
   const input = value && typeof value === "object" ? value : {};
@@ -46,6 +47,9 @@ function normalizeTranscription(value) {
     localModel: WHISPER_SIZES.includes(input.localModel) ? input.localModel : "base",
     language: TRANSCRIPT_LANGUAGES.includes(input.language) ? input.language : "auto",
     cloudProvider, cloudModels,
+    // What happens on its own after a video recording, and for which recordings.
+    auto: AUTO_AI.includes(input.auto) ? input.auto : "off",
+    autoScope: input.autoScope === "all" ? "all" : "meetings",
   };
 }
 

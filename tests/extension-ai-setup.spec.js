@@ -339,7 +339,7 @@ test("the transcription settings choose local Whisper with its requirements or a
   await section.locator("#transcriptLanguage").selectOption("de");
   await page.locator("#saveButton").click();
   await expect(page.locator("#saveStatus")).toHaveText("Gespeichert.");
-  expect((await stored(page)).transcription).toEqual({ engine: "cloud", localModel: "turbo", language: "de", cloudProvider: "gemini", cloudModels: {} });
+  expect((await stored(page)).transcription).toEqual({ engine: "cloud", localModel: "turbo", language: "de", cloudProvider: "gemini", cloudModels: {}, auto: "off", autoScope: "meetings" });
 
   const untranslated = await page.evaluate(async () => {
     const { translateText } = await import("/ai-setup-options/i18n.js");

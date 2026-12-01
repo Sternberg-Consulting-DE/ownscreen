@@ -757,3 +757,41 @@ test('the AI assistant of a video makes the transcript first, works on it and ke
   await expect(page.locator('#videoTranscript [data-summary]')).toBeVisible();
   await expect(page.locator('#videoTranscript [data-summary-text]')).toContainText('Die Zahlen kommen bis Freitag.');
 });
+
+test('after a meeting the transcript and summary are made on their own when the settings ask for it', async ({ page }) => {
+  const requests = [];
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    const content = Array.isArray(body.messages[0].content)
+      ? { segments: [{ start: 0, end: 0.4, speaker: 'Speaker 1', text: 'Wir starten am Montag.' }] }
+      : { title: 'Start', summary: 'Start am Montag.', keyPoints: [], actionItems: [] };
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }] } });
+  });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('editorTestStore')) localStorage.setItem('editorTestStore', JSON.stringify({
+      aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {}, transcription: { engine: 'cloud', cloudProvider: 'openrouter', auto: 'summary', autoScope: 'meetings' } },
+    }));
+  });
+  await editor(page, { video: true, finished: true, recording: { withAudio: true, hasMicrophone: true, hasDisplayAudio: true } });
+  const panel = page.locator('#videoTranscript');
+  await expect(panel.getByRole('status')).toHaveText('Transkript und Zusammenfassung erstellt.');
+  await expect(panel.locator('li')).toHaveText(['00:00Speaker 1: Wir starten am Montag.']);
+  await expect(panel.locator('[data-summary-text]')).toContainText('Start am Montag.');
+  expect(requests).toHaveLength(2);
+});
+
+test('a recording without the other side is not transcribed on its own when only meetings are chosen', async ({ page }) => {
+  let requests = 0;
+  await page.route('https://openrouter.ai/**', route => { requests++; return route.abort(); });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('editorTestStore')) localStorage.setItem('editorTestStore', JSON.stringify({
+      aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {}, transcription: { engine: 'cloud', auto: 'transcript', autoScope: 'meetings' } },
+    }));
+  });
+  await editor(page, { video: true, finished: true, recording: { withAudio: true, hasMicrophone: true, hasDisplayAudio: false } });
+  await expect(page.locator('#videoTranscript').getByRole('button', { name: 'Transkript erstellen' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(requests).toBe(0);
+});
