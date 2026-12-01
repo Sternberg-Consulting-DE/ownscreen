@@ -56,6 +56,22 @@ export const ExtensionStore = {
       return () => result;
     });
   },
+  // One transaction for many recordings; IDs that no longer exist are skipped.
+  async updateMany(ids, changes) {
+    return transaction(["recordings"], "readwrite", tx => {
+      const store = tx.objectStore("recordings");
+      let count = 0;
+      for (const id of ids) {
+        const request = store.get(id);
+        request.onsuccess = () => {
+          if (!request.result) return;
+          store.put({ ...request.result, ...changes, id });
+          count++;
+        };
+      }
+      return () => count;
+    });
+  },
   async append(id, blob) {
     const data = await blob.arrayBuffer();
     return transaction(["recordings", "chunks"], "readwrite", tx => {

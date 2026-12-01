@@ -222,3 +222,15 @@ test("empty recordings retain their MIME and a backup removed between reads fail
   assert.deepEqual(result.empty, [0, "video/webm"]);
   assert.match(result.error || "", /unvollständig/i);
 });
+
+test("moving many recordings into a collection writes them in one transaction and skips removed ones", async () => {
+  const result = await page.evaluate(async () => {
+    const { ExtensionStore } = await import("/capture-core.js");
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await ExtensionStore.putBlob({ kind: "image" }, new Blob(["x"], { type: "image/png" }))).id);
+    const moved = await ExtensionStore.updateMany([...ids, "removed-meanwhile"], { collectionId: "kunden" });
+    const records = await Promise.all(ids.map(id => ExtensionStore.get(id)));
+    return { moved, collections: records.map(record => record.collectionId), kept: records.every(record => record.bytes === 1 && record.status === "finished") };
+  });
+  assert.deepEqual(result, { moved: 3, collections: ["kunden", "kunden", "kunden"], kept: true });
+});

@@ -5,6 +5,7 @@ import { browserStorageEstimate, browserStorageWarning, isFinishedVideo } from "
 import { confirmingClick } from "./confirm-button.js";
 import { createRecordingThumbnail, isImageRecording } from "./recording-thumbnail.js";
 import { createCloudShare } from "./cloud-share.js";
+import { createLibraryOrganizer } from "./library-organize.js";
 
 // Lucide SVG files are masks, so every icon takes the current text color.
 export function showIcons(root = document) {
@@ -70,6 +71,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const item = element("div", "recording-item");
     item.dataset.id = recording.id;
     item.append(recordingRow(recording, item));
+    organizer?.decorate(item, recording);
     return item;
   }
   // Uploads and links made in the open cloud panel update this row at once:
@@ -353,6 +355,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   function thumbnailImage(src) {
     const image = element("img", "thumb-image");
     image.alt = "";
+    image.draggable = false;
     image.src = src;
     return image;
   }
@@ -373,7 +376,9 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     }
   }
   function renderLibrary() {
-    const shown = libraryRecordings.filter(recording => libraryFilter === "all" || (libraryFilter === "image") === isImageRecording(recording));
+    organizer?.update(libraryRecordings);
+    const inPlace = organizer ? libraryRecordings.filter(organizer.visible) : libraryRecordings;
+    const shown = inPlace.filter(recording => libraryFilter === "all" || (libraryFilter === "image") === isImageRecording(recording));
     const list = $("recordingsList");
     list.replaceChildren();
     let day = "";
@@ -382,12 +387,13 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       if (label !== day) { day = label; list.append(element("h2", "recording-day", label)); }
       list.append(recordingItem(recording));
     }
-    if (libraryRecordings.length && !shown.length) list.append(element("p", "empty", "Keine passenden Aufnahmen."));
+    if (libraryRecordings.length && !shown.length) list.append(element("p", "empty", (!inPlace.length && organizer?.emptyText()) || "Keine passenden Aufnahmen."));
     for (const button of document.querySelectorAll("[data-filter]")) button.setAttribute("aria-pressed", String(button.dataset.filter === libraryFilter));
     $("libraryCount").textContent = String(libraryRecordings.length);
     $("libraryToolbar").hidden = !libraryRecordings.length;
     $("libraryEmpty").hidden = Boolean(libraryRecordings.length);
     showIcons(list);
+    organizer?.rendered(shown);
     resize();
   }
   for (const button of document.querySelectorAll("[data-filter]")) button.onclick = () => { libraryFilter = button.dataset.filter; renderLibrary(); };
@@ -399,7 +405,11 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     $("libraryStorageBar").style.width = `${Math.min(100, estimate.usage / estimate.quota * 100)}%`;
     $("libraryStorage").dataset.tone = browserStorageWarning(estimate) ? "warn" : "ok";
   }
+  // Collections, selection and drag and drop exist only on the "Meine Aufnahmen" page.
+  const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons }) : null;
+  let organizerReady;
   async function load() {
+    await (organizerReady ||= organizer?.init({ load, redraw: renderLibrary }));
     const response = await api("GET_RECORDINGS");
     libraryRecordings = [...(response.recordings || [])].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     reconcileShareDialogs();

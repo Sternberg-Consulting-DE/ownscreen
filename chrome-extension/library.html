@@ -40,8 +40,14 @@
         </div>
       </div>
       <p id="libraryMessage" class="status" role="status" aria-live="polite" hidden></p>
-      <div id="recordingsList" class="recordings-list"></div>
-      <p id="libraryEmpty" class="empty" hidden>Noch keine Aufnahmen in diesem Chrome-Profil.</p>
+      <div class="library-body">
+        <nav id="collectionsNav" class="collections" aria-label="Sammlungen" hidden></nav>
+        <div class="library-main">
+          <div id="recordingsList" class="recordings-list"></div>
+          <p id="libraryEmpty" class="empty" hidden>Noch keine Aufnahmen in diesem Chrome-Profil.</p>
+        </div>
+      </div>
+      <div id="selectionBar" class="selection-bar" role="toolbar" aria-label="Auswahl" hidden></div>
     </section>
   </main>
 </body>

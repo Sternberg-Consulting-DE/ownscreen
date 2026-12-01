@@ -12,9 +12,13 @@ async function libraryPage(page, recordings) {
   });
   await page.addInitScript(recordings => {
     window.__messages = [];
+    window.__storage = {};
     let stored = recordings;
     window.chrome = {
-      storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {}, removeListener() {} } },
+      storage: { local: {
+        get: async key => (typeof key === 'string' ? { [key]: window.__storage[key] } : { ...window.__storage }),
+        set: async values => { Object.assign(window.__storage, structuredClone(values)); },
+      }, onChanged: { addListener() {}, removeListener() {} } },
       runtime: {
         id: 'a'.repeat(32), getURL: path => `${location.origin}/extension-ui/${path}`,
         getManifest: () => ({ version: '0.1.0', oauth2: { client_id: 'google-test' } }),
@@ -24,7 +28,19 @@ async function libraryPage(page, recordings) {
           if (message.type === 'GET_RECORDINGS') return { ok: true, recordings: stored };
           if (message.type === 'SET_CLOUD_FAKE') { stored = stored.map(item => item.id === message.id ? { ...item, cloud: message.cloud } : item); return { ok: true }; }
           if (message.type === 'REMOVE_FAKE') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
+          if (message.type === 'DELETE_RECORDING' && message.id === window.__failDelete) return { ok: false, error: 'Beende zuerst die Aufnahme.' };
           if (message.type === 'DELETE_RECORDING') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
+          // The real collection store, with the fake storage and recordings behind it.
+          if (message.type === 'MOVE_RECORDINGS' || message.type === 'EDIT_COLLECTIONS') {
+            const { createCollectionStore } = await import('/extension-ui/recording-collections.js');
+            window.__collectionStore ||= createCollectionStore({ storage: window.chrome.storage.local, records: { updateMany: async (ids, changes) => {
+              stored = stored.map(item => ids.includes(item.id) ? { ...item, ...changes } : item);
+              return ids.length;
+            } } });
+            try {
+              return { ok: true, ...(message.type === 'MOVE_RECORDINGS' ? await window.__collectionStore.move(message) : await window.__collectionStore.edit(message.edit)) };
+            } catch (error) { return { ok: false, error: error.message }; }
+          }
           if (message.type === 'UPLOAD_TO_CLOUD' && window.__holdUpload) await window.__holdUpload;
           if (message.type === 'UPLOAD_TO_CLOUD') return { ok: true, item: { itemId: 'od1', webUrl: 'https://onedrive.example/od1' } };
           if (message.type === 'CLOUD_SHARING_FEATURES') return { ok: true, features: null };
@@ -61,7 +77,7 @@ test('My recordings lists every recording under the app bar and opens one in the
   expect(second).toBeTruthy();
   await page.getByRole('button', { name: 'Videos' }).click();
   await expect(page.locator('.recording-item')).toHaveCount(1);
-  await page.getByRole('button', { name: /^Alle/ }).click();
+  await page.locator('.library-filter').getByRole('button', { name: /^Alle/ }).click();
   await page.locator('.recording-item[data-id="v1"] .recording-title').click();
   await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === 'OPEN_EDITOR')?.id)).toBe('v1');
   await bar.getByRole('button', { name: 'Einstellungen' }).click();
@@ -261,4 +277,134 @@ test('a changed download block alone also shows the refresh notice', async ({ pa
     window.__onMessage({ type: 'RECORDINGS_REMOVED' }, { id: window.chrome.runtime.id });
   }, shared);
   await expect(dialog.getByText(/Die Freigabe wurde inzwischen an anderer Stelle geändert/)).toBeVisible();
+});
+
+const three = [...recordings, { id: 'v2', name: 'Onboarding', kind: 'video', mimeType: 'video/webm', durationMs: 30000, bytes: 1_000_000, createdAt: now - 120_000, status: 'finished' }];
+const moves = page => page.evaluate(() => window.__messages.filter(message => message.type === 'MOVE_RECORDINGS').map(({ ids, collectionId }) => ({ ids, collectionId })));
+async function newCollection(page, name) {
+  await page.getByRole('button', { name: 'Neue Sammlung' }).click();
+  await page.getByRole('textbox', { name: 'Name der Sammlung' }).fill(name);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.collection-item', { hasText: name })).toBeVisible();
+}
+const collection = (page, name) => page.locator('.collection-item', { hasText: name });
+
+test('a card dragged onto a new collection moves there and the collection lists only its recordings', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await newCollection(page, 'Kunden');
+  await page.locator('.recording-item[data-id="v1"]').dragTo(collection(page, 'Kunden'));
+  await expect.poll(() => moves(page)).toEqual([{ ids: ['v1'], collectionId: (await page.evaluate(() => window.__storage.recordingCollections[0].id)) }]);
+  await expect(collection(page, 'Kunden')).toContainText('1');
+  await collection(page, 'Kunden').click();
+  await expect(page.locator('.recording-item')).toHaveCount(1);
+  await expect(page.locator('.recording-item[data-id="v1"]')).toBeVisible();
+  // The type filter still works inside a collection.
+  await page.locator('.library-filter').getByRole('button', { name: 'Screenshots' }).click();
+  await expect(page.locator('.recording-item')).toHaveCount(0);
+  await page.locator('.library-filter').getByRole('button', { name: /^Alle/ }).click();
+  await page.locator('.collection-item', { hasText: 'Ohne Sammlung' }).click();
+  await expect(page.locator('.recording-item')).toHaveCount(2);
+  await page.locator('.collection-item', { hasText: 'Alle Aufnahmen' }).click();
+  await expect(page.locator('.recording-item')).toHaveCount(3);
+});
+
+test('several selected cards are dragged, moved by menu or deleted together', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await newCollection(page, 'Intern');
+  const id = await page.evaluate(() => window.__storage.recordingCollections[0].id);
+  await page.locator('.recording-item[data-id="v1"]').getByRole('checkbox', { name: 'Auswählen' }).check();
+  // Shift selects everything between the last choice and this card.
+  await page.locator('.recording-item[data-id="i1"]').getByRole('checkbox', { name: 'Auswählen' }).click({ modifiers: ['Shift'] });
+  await expect(page.locator('.selection-bar')).toContainText('3 ausgewählt');
+  await page.locator('.recording-item[data-id="v2"]').getByRole('checkbox', { name: 'Auswählen' }).uncheck();
+  await expect(page.locator('.selection-bar')).toContainText('2 ausgewählt');
+  await page.locator('.recording-item[data-id="i1"]').dragTo(collection(page, 'Intern'));
+  await expect.poll(() => moves(page)).toEqual([{ ids: ['v1', 'i1'], collectionId: id }]);
+  await expect(page.locator('.selection-bar')).toBeHidden();
+  // Without a mouse: the card's menu moves it back out of the collection.
+  await page.locator('.recording-item[data-id="v1"]').getByRole('button', { name: 'Verschieben nach…' }).click();
+  await page.getByRole('menuitem', { name: 'Ohne Sammlung' }).click();
+  await expect.poll(async () => (await moves(page)).at(-1)).toEqual({ ids: ['v1'], collectionId: '' });
+  // Bulk delete asks once more.
+  for (const card of ['v1', 'v2']) await page.locator(`.recording-item[data-id="${card}"]`).getByRole('checkbox', { name: 'Auswählen' }).check();
+  const remove = page.locator('.selection-bar').getByRole('button', { name: 'Aufnahmen löschen' });
+  await remove.click();
+  await expect(page.locator('.recording-item')).toHaveCount(3);
+  await page.locator('.selection-bar').getByRole('button', { name: 'Wirklich löschen?' }).click();
+  await expect(page.locator('.recording-item')).toHaveCount(1);
+});
+
+test('collections can be renamed, reordered by dragging and deleted without deleting their recordings', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await newCollection(page, 'Eins');
+  await newCollection(page, 'Zwei');
+  await collection(page, 'Zwei').dragTo(collection(page, 'Eins'));
+  await expect(page.locator('.collection-item[data-collection-id]:not([data-collection-id="all"]):not([data-collection-id="none"])')).toHaveText([/Zwei/, /Eins/]);
+  await collection(page, 'Eins').getByRole('button', { name: 'Umbenennen' }).click();
+  await page.getByRole('textbox', { name: 'Name der Sammlung' }).fill('Projekte');
+  await page.keyboard.press('Enter');
+  await expect(collection(page, 'Projekte')).toBeVisible();
+  await page.locator('.recording-item[data-id="v2"]').dragTo(collection(page, 'Projekte'));
+  await expect.poll(async () => (await moves(page)).length).toBe(1);
+  const remove = collection(page, 'Projekte').getByRole('button', { name: 'Sammlung löschen' });
+  await remove.click();
+  await collection(page, 'Projekte').getByRole('button', { name: 'Wirklich löschen?' }).click();
+  await expect(collection(page, 'Projekte')).toHaveCount(0);
+  // The recording is not rewritten; it simply counts as unsorted again.
+  expect(await moves(page)).toHaveLength(1);
+  await expect(page.locator('.collection-item', { hasText: 'Ohne Sammlung' })).toContainText('3');
+  await expect(page.locator('.recording-item')).toHaveCount(3);
+  await expect(page.evaluate(() => window.__messages.some(message => message.type === 'DELETE_RECORDING'))).resolves.toBe(false);
+});
+
+test('a bulk delete that fails part way shows what is left and keeps only the failed card selected', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await page.evaluate(() => { window.__failDelete = 'v2'; });
+  for (const card of ['v1', 'v2']) await page.locator(`.recording-item[data-id="${card}"]`).getByRole('checkbox', { name: 'Auswählen' }).check();
+  await page.locator('.selection-bar').getByRole('button', { name: 'Aufnahmen löschen' }).click();
+  await page.locator('.selection-bar').getByRole('button', { name: 'Wirklich löschen?' }).click();
+  await expect(page.locator('.recording-item')).toHaveCount(2);
+  await expect(page.locator('.recording-item[data-id="v1"]')).toHaveCount(0);
+  await expect(page.locator('.selection-bar')).toContainText('1 ausgewählt');
+  await expect(page.locator('.recording-item[data-id="v2"]').getByRole('checkbox', { name: 'Auswählen' })).toBeChecked();
+  await expect(page.locator('#libraryMessage')).toContainText('1 von 2 Aufnahmen gelöscht');
+  await expect(page.locator('#libraryMessage')).toContainText('Beende zuerst die Aufnahme.');
+});
+
+test('dragging that starts on a checkbox moves nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await newCollection(page, 'Kunden');
+  const box = page.locator('.recording-item[data-id="v1"]').getByRole('checkbox', { name: 'Auswählen' });
+  await page.locator('.recording-item[data-id="v1"]').hover();
+  await box.dragTo(collection(page, 'Kunden'));
+  await page.waitForTimeout(200);
+  expect(await moves(page)).toEqual([]);
+});
+
+test('clearing the selection also forgets where a Shift range starts', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await page.locator('.recording-item[data-id="v1"]').getByRole('checkbox', { name: 'Auswählen' }).check();
+  await page.locator('.selection-bar').getByRole('button', { name: 'Auswahl aufheben' }).click();
+  await page.locator('.recording-item[data-id="i1"]').getByRole('checkbox', { name: 'Auswählen' }).click({ modifiers: ['Shift'] });
+  await expect(page.locator('.selection-bar')).toContainText('1 ausgewählt');
+});
+
+test('an empty new collection field closes when focus leaves it, and the move menu closes on Tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, three);
+  await page.getByRole('button', { name: 'Neue Sammlung' }).click();
+  await expect(page.getByRole('textbox', { name: 'Name der Sammlung' })).toBeFocused();
+  await page.getByRole('heading', { name: 'Meine Aufnahmen', level: 1 }).click();
+  await expect(page.getByRole('textbox', { name: 'Name der Sammlung' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Neue Sammlung' })).toBeVisible();
+  await page.locator('.recording-item[data-id="v1"]').getByRole('button', { name: 'Verschieben nach…' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 });

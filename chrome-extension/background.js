@@ -1,6 +1,7 @@
 import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
+import { createCollectionStore } from "./recording-collections.js";
 import { folderCopyExists, writeRecordingToFolder } from "./recording-folder.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
@@ -1130,6 +1131,9 @@ async function exportBlob(recording) {
 }
 let cloudStorage;
 const cloud = () => (cloudStorage ||= createCloudStorage());
+// Collections on "Meine Aufnahmen": edits and moves from all tabs, one after another.
+let collectionStore;
+const collections = () => (collectionStore ||= createCollectionStore({ records: ExtensionStore }));
 const cloudUploads = new Map();
 function cloudProvider(provider) {
   if (!CLOUD_DESTINATIONS.includes(provider)) throw new Error("Unbekannter Online-Speicher.");
@@ -1817,6 +1821,8 @@ async function handle(message, sender) {
       if (!renamed) throw new Error("Die Aufnahme ist nicht mehr verfügbar.");
       return { recording: renamed };
     }
+    case "MOVE_RECORDINGS": return collections().move(message);
+    case "EDIT_COLLECTIONS": return collections().edit(message.edit);
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");
       if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [message.id] });

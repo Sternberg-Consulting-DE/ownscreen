@@ -1,0 +1,327 @@
+// Collections, selection and drag and drop on "Meine Aufnahmen". The recordings
+// list (recording-library.js) asks this module which cards to show and lets it
+// add a checkbox, dragging and a "Verschieben nach…" menu to every card.
+import { confirmingClick } from "./confirm-button.js";
+import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
+
+const RECORDINGS_TYPE = "application/x-ownscreen-recordings";
+const COLLECTION_TYPE = "application/x-ownscreen-collection";
+
+export function createLibraryOrganizer({ $, api, action, message, element, icon, showIcons }) {
+  let collections = [], current = "all", recordings = [], shown = [], reload = async () => {};
+  const selected = new Set();
+  let lastChecked = "";
+
+  const nameOf = id => collections.find(item => item.id === id)?.name || "";
+  const visible = recording => current === "all" || collectionOf(recording, collections) === (current === "none" ? "" : current);
+
+  // The service worker applies every change to the latest stored list, so another
+  // open tab's changes are kept; this page then shows the list it returns.
+  async function edit(change) {
+    const { collections: list } = await api("EDIT_COLLECTIONS", { edit: change });
+    collections = normalizeCollections(list);
+    render();
+  }
+  function clearSelection() {
+    selected.clear();
+    lastChecked = "";
+  }
+  // Moves the recordings and keeps the page's selection in step.
+  async function move(ids, collectionId) {
+    if (!ids.length) return;
+    const { moved } = await api("MOVE_RECORDINGS", { ids, collectionId });
+    for (const id of ids) selected.delete(id);
+    await reload();
+    message(!moved ? "Die Aufnahmen sind nicht mehr verfügbar." : collectionId ? `In „${nameOf(collectionId)}“ verschoben.` : "Aus der Sammlung genommen.");
+  }
+
+  // The sidebar: every collection is a place to open and to drop recordings on.
+  function sidebarItem(id, label, iconName, count, { user = false } = {}) {
+    const item = element("div", "collection-item");
+    item.dataset.collectionId = id;
+    const open = element("button", "collection-open");
+    open.type = "button";
+    open.setAttribute("aria-pressed", String(current === id));
+    const name = element("span", "collection-name", label);
+    if (user) { name.dataset.userTitle = ""; name.title = label; }
+    open.append(icon(iconName, "i16"), name, element("span", "count", String(count)));
+    open.onclick = () => { current = id; clearSelection(); render(); };
+    item.append(open);
+    if (id !== "all") dropTarget(item, id === "none" ? "" : id);
+    return item;
+  }
+  function dropTarget(item, collectionId) {
+    const accepts = event => event.dataTransfer.types.includes(RECORDINGS_TYPE)
+      || (collectionId && event.dataTransfer.types.includes(COLLECTION_TYPE));
+    item.addEventListener("dragover", event => {
+      if (!accepts(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      item.classList.add("drop-target");
+    });
+    item.addEventListener("dragleave", event => { if (!item.contains(event.relatedTarget)) item.classList.remove("drop-target"); });
+    item.addEventListener("drop", event => {
+      item.classList.remove("drop-target");
+      if (!accepts(event)) return;
+      event.preventDefault();
+      const dragged = event.dataTransfer.getData(COLLECTION_TYPE);
+      if (dragged) {
+        if (dragged === collectionId) return;
+        action(() => edit({ op: "move", id: dragged, index: collections.findIndex(entry => entry.id === collectionId) }));
+        return;
+      }
+      let ids;
+      try { ids = JSON.parse(event.dataTransfer.getData(RECORDINGS_TYPE)); } catch { return; }
+      if (Array.isArray(ids)) action(() => move(ids.filter(id => recordings.some(entry => entry.id === id)), collectionId));
+    });
+  }
+  // A text field in place of a name; Enter saves, Escape or an empty field cancels.
+  function nameField(value, save, cancel) {
+    const form = element("form", "collection-form");
+    const input = element("input", "collection-input");
+    Object.assign(input, { value, maxLength: 60, autocomplete: "off" });
+    input.setAttribute("aria-label", "Name der Sammlung");
+    let done = false;
+    const finish = run => { if (!done) { done = true; run(); } };
+    form.onsubmit = event => { event.preventDefault(); finish(() => input.value.trim() ? action(() => save(input.value)) : cancel()); };
+    input.onkeydown = event => { if (event.key === "Escape") { event.preventDefault(); finish(cancel); } };
+    input.onblur = () => input.value.trim() ? form.requestSubmit() : finish(cancel);
+    form.append(input);
+    queueMicrotask(() => { input.focus(); input.select(); });
+    return form;
+  }
+  function collectionItem(collection, count) {
+    const item = sidebarItem(collection.id, collection.name, "folder", count, { user: true });
+    item.draggable = true;
+    item.addEventListener("dragstart", event => {
+      event.dataTransfer.setData(COLLECTION_TYPE, collection.id);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    const actions = element("span", "collection-actions");
+    const rename = element("button", "ib collection-action");
+    rename.type = "button";
+    rename.title = "Umbenennen";
+    rename.setAttribute("aria-label", "Umbenennen");
+    rename.append(icon("pen", "i16"));
+    rename.onclick = () => {
+      item.draggable = false;
+      item.replaceChildren(nameField(collection.name, name => edit({ op: "rename", id: collection.id, name }), render));
+    };
+    const remove = element("button", "ib collection-action row-delete", "Sammlung löschen");
+    remove.type = "button";
+    remove.title = "Sammlung löschen";
+    remove.setAttribute("aria-label", "Sammlung löschen");
+    remove.onclick = confirmingClick(remove, () => action(async () => {
+      // The recordings stay as they are: without their collection they count as unsorted.
+      await edit({ op: "delete", id: collection.id });
+      message("Sammlung gelöscht. Die Aufnahmen sind weiter da.");
+    }));
+    actions.append(rename, remove);
+    item.append(actions);
+    return item;
+  }
+  function renderSidebar() {
+    const nav = $("collectionsNav");
+    const counts = new Map();
+    for (const recording of recordings) {
+      const id = collectionOf(recording, collections) || "none";
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const list = element("div", "collection-list");
+    list.append(sidebarItem("all", "Alle Aufnahmen", "library", recordings.length), sidebarItem("none", "Ohne Sammlung", "inbox", counts.get("none") || 0));
+    const heading = element("h2", "collections-title", "Sammlungen");
+    list.append(heading);
+    for (const collection of collections) list.append(collectionItem(collection, counts.get(collection.id) || 0));
+    const add = element("button", "collection-new");
+    add.type = "button";
+    add.append(icon("folder-plus", "i16"), element("span", "", "Neue Sammlung"));
+    add.onclick = () => add.replaceWith(nameField("", name => edit({ op: "create", name }), render));
+    nav.replaceChildren(list, add);
+    nav.hidden = false;
+    showIcons(nav);
+  }
+
+  // "Verschieben nach…": the same menu for one card and for the selection.
+  function openMoveMenu(anchor, ids) {
+    closeMenu();
+    const menu = element("div", "move-menu");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Verschieben nach…");
+    const here = new Set(ids.map(id => collectionOf(recordings.find(entry => entry.id === id) || {}, collections)));
+    const entry = (label, collectionId, iconName, user) => {
+      const item = element("button", "move-menu-item");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      const name = element("span", "", label);
+      if (user) name.dataset.userTitle = "";
+      item.append(icon(iconName, "i16"), name);
+      if (here.size === 1 && here.has(collectionId)) item.append(icon("check", "i16"));
+      item.onclick = () => { closeMenu(); action(() => move(ids, collectionId)); };
+      return item;
+    };
+    menu.append(entry("Ohne Sammlung", "", "inbox"));
+    for (const collection of collections) menu.append(entry(collection.name, collection.id, "folder", true));
+    if (!collections.length) menu.append(element("p", "move-menu-empty", "Noch keine Sammlungen. Lege links eine an."));
+    document.body.append(menu);
+    showIcons(menu);
+    const box = anchor.getBoundingClientRect();
+    const top = box.bottom + 6 + menu.offsetHeight > innerHeight ? box.top - 6 - menu.offsetHeight : box.bottom + 6;
+    menu.style.top = `${Math.max(8, top + scrollY)}px`;
+    menu.style.left = `${Math.max(8, Math.min(box.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8) + scrollX)}px`;
+    anchor.setAttribute("aria-expanded", "true");
+    const items = () => [...menu.querySelectorAll("[role=menuitem]")];
+    items()[0]?.focus();
+    menu.onkeydown = event => {
+      const list = items(), index = list.indexOf(document.activeElement);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        list[(index + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+      } else if (event.key === "Escape") { closeMenu(); anchor.focus(); }
+    };
+    const outside = event => { if (!menu.contains(event.target) && !anchor.contains(event.target)) closeMenu(); };
+    // Tab past the last item, or focus moving anywhere else, closes the menu.
+    menu.addEventListener("focusout", event => { if (!menu.contains(event.relatedTarget) && event.relatedTarget !== anchor) closeMenu(); });
+    menuCleanup = () => { document.removeEventListener("pointerdown", outside, true); anchor.setAttribute("aria-expanded", "false"); menu.remove(); };
+    document.addEventListener("pointerdown", outside, true);
+  }
+  let menuCleanup = null;
+  // Chromium fires focusout while the focused menu is removed, which calls this again.
+  function closeMenu() {
+    const cleanup = menuCleanup;
+    menuCleanup = null;
+    cleanup?.();
+  }
+  function moveButton(ids) {
+    const button = element("button", "ib row-action");
+    button.type = "button";
+    button.title = "Verschieben nach…";
+    button.setAttribute("aria-label", "Verschieben nach…");
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.append(icon("folder-input", "i18"));
+    button.onclick = () => menuCleanup && button.getAttribute("aria-expanded") === "true" ? closeMenu() : openMoveMenu(button, ids());
+    return button;
+  }
+
+  // Selection: a checkbox on every card; Shift picks the whole range in between.
+  const selectedIds = () => shown.filter(entry => selected.has(entry.id)).map(entry => entry.id);
+  function toggle(id, on, range) {
+    const order = shown.map(entry => entry.id);
+    const from = order.indexOf(lastChecked), to = order.indexOf(id);
+    if (range && from >= 0 && to >= 0) for (const other of order.slice(Math.min(from, to), Math.max(from, to) + 1)) on ? selected.add(other) : selected.delete(other);
+    else on ? selected.add(id) : selected.delete(id);
+    lastChecked = id;
+    syncSelection();
+  }
+  function syncSelection() {
+    for (const box of document.querySelectorAll(".recording-item .select-box input")) {
+      box.checked = selected.has(box.closest(".recording-item").dataset.id);
+      box.closest(".recording-item").classList.toggle("selected", box.checked);
+    }
+    const count = selectedIds().length;
+    document.body.classList.toggle("selecting", count > 0);
+    renderSelectionBar(count);
+  }
+  function renderSelectionBar(count) {
+    const bar = $("selectionBar");
+    bar.hidden = !count;
+    if (!count) { bar.replaceChildren(); return; }
+    const button = (label, iconName, run, className = "") => {
+      const node = element("button", `button secondary ${className}`.trim());
+      node.type = "button";
+      node.append(icon(iconName, "i16"), element("span", "", label));
+      if (run) node.onclick = run;
+      return node;
+    };
+    const moveTo = moveButton(selectedIds);
+    moveTo.className = "button secondary";
+    moveTo.append(element("span", "", "Verschieben nach…"));
+    const download = button("Herunterladen", "download", () => action(async () => {
+      for (const id of selectedIds()) await api("DOWNLOAD_RECORDING", { id });
+    }));
+    const remove = element("button", "button secondary selection-delete", "Aufnahmen löschen");
+    remove.type = "button";
+    remove.onclick = confirmingClick(remove, () => action(async () => {
+      const ids = selectedIds();
+      let deleted = 0, failure = null;
+      for (const id of ids) {
+        try { await api("DELETE_RECORDING", { id }); deleted++; selected.delete(id); }
+        catch (error) { failure ||= error; }
+      }
+      // The list always shows what is left; recordings that could not be deleted stay selected.
+      await reload();
+      if (failure) message(`${deleted} von ${ids.length} Aufnahmen gelöscht. ${failure.message}`, true);
+      else message(ids.length === 1 ? "Aufnahme gelöscht." : `${ids.length} Aufnahmen gelöscht.`);
+    }));
+    const clear = button("Auswahl aufheben", "x", () => { clearSelection(); syncSelection(); }, "selection-clear");
+    bar.replaceChildren(element("strong", "selection-count", `${count} ausgewählt`), moveTo, download, remove, clear);
+    showIcons(bar);
+  }
+
+  // Every card: a checkbox, the move menu and dragging (the selection, or this card alone).
+  function decorate(item, recording) {
+    const row = item.querySelector(".recording-row");
+    const label = element("label", "select-box");
+    const box = element("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", "Auswählen");
+    box.checked = selected.has(recording.id);
+    box.onclick = event => toggle(recording.id, box.checked, event.shiftKey);
+    label.append(box);
+    row.prepend(label);
+    item.classList.toggle("selected", box.checked);
+    item.querySelector(".recording-actions").prepend(moveButton(() => [recording.id]));
+    item.draggable = true;
+    // The card is the drag's target, so where the pointer went down tells a drag
+    // from the video's timeline or the checkbox apart from a drag of the card.
+    let pressed = null;
+    item.addEventListener("pointerdown", event => { pressed = event.target; }, true);
+    item.addEventListener("dragstart", event => {
+      if (pressed?.closest?.("video,input,.recording-player,.select-box")) { event.preventDefault(); return; }
+      const ids = selected.has(recording.id) ? selectedIds() : [recording.id];
+      event.dataTransfer.setData(RECORDINGS_TYPE, JSON.stringify(ids));
+      event.dataTransfer.effectAllowed = "move";
+      if (ids.length > 1) {
+        const badge = element("div", "drag-badge", `${ids.length} Aufnahmen`);
+        document.body.append(badge);
+        event.dataTransfer.setDragImage(badge, 16, 16);
+        setTimeout(() => badge.remove());
+      }
+      document.body.classList.add("dragging-recordings");
+    });
+    item.addEventListener("dragend", () => document.body.classList.remove("dragging-recordings"));
+  }
+
+  function render() { void reloadView(); }
+  let reloadView = async () => {};
+  return {
+    async init({ load, redraw }) {
+      collections = await loadCollections().catch(() => []);
+      reload = load;
+      reloadView = redraw;
+      // Collections changed in another tab show up here at once.
+      chrome.storage.onChanged?.addListener((changes, area) => {
+        if (area !== "local" || !changes.recordingCollections) return;
+        collections = normalizeCollections(changes.recordingCollections.newValue);
+        render();
+      });
+    },
+    visible,
+    decorate,
+    // Before every redraw of the cards: all recordings, so stale choices are dropped.
+    update(all) {
+      // A menu for cards that are about to be replaced would act on stale recordings.
+      closeMenu();
+      recordings = all;
+      for (const id of [...selected]) if (!all.some(entry => entry.id === id)) selected.delete(id);
+      if (current !== "all" && current !== "none" && !collections.some(item => item.id === current)) current = "all";
+    },
+    // After every redraw: the cards now shown.
+    rendered(visibleRecordings) {
+      shown = visibleRecordings;
+      renderSidebar();
+      syncSelection();
+    },
+    emptyText: () => current === "all" ? "" : current === "none" ? "Alle Aufnahmen sind einsortiert." : "Diese Sammlung ist leer. Zieh Aufnahmen auf ihren Namen.",
+  };
+}
