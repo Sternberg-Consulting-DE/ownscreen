@@ -3,13 +3,14 @@
 import { applyQuery, isQueryActive, loadQuery, normalizeQuery, saveQuery } from "./library-query.js";
 import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
 
-const LABELS = { duration: "Länge", date: "Datum", size: "Größe", collection: "Sammlung", online: "Online gespeichert", folder: "Im Ordner", favorite: "Favorit" };
-const ICONS = { duration: "clock", date: "calendar", size: "hard-drive", collection: "folder", online: "cloud", folder: "folder", favorite: "star" };
+const LABELS = { duration: "Länge", date: "Datum", size: "Größe", collection: "Sammlung", online: "Online gespeichert", folder: "Im Ordner", favorite: "Favorit", tag: "Tag" };
+const ICONS = { duration: "clock", date: "calendar", size: "hard-drive", collection: "folder", online: "cloud", folder: "folder", favorite: "star", tag: "tag" };
 const OPS = {
   duration: { gt: "länger als", lt: "kürzer als" },
   size: { gt: "größer als", lt: "kleiner als" },
   date: { today: "Heute", last7: "Letzte 7 Tage", last30: "Letzte 30 Tage", before: "Vor dem", after: "Nach dem" },
   collection: { is: "ist", isNot: "ist nicht" },
+  tag: { has: "enthält", hasNot: "enthält nicht" },
 };
 const SORT_LABELS = { date: "Datum", name: "Name", duration: "Länge", size: "Größe" };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -23,7 +24,7 @@ const DEFAULTS = {
   favorite: () => ({ op: "is", value: true }),
 };
 
-export function createLibraryFilter({ $, element, icon, showIcons, collections, redraw }) {
+export function createLibraryFilter({ $, element, icon, showIcons, collections, tags = () => [], redraw }) {
   let query = normalizeQuery({});
   const search = $("librarySearch"), bar = $("queryBar");
 
@@ -56,6 +57,7 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
     if (rule.field === "duration") add(`${+(rule.value / 60).toFixed(2)} Min.`);
     else if (rule.field === "size") add(`${rule.value} MB`, true);
     else if (rule.field === "date" && rule.value) add(new Date(`${rule.value}T00:00`).toLocaleDateString(document.documentElement.lang || "de"), true);
+    else if (rule.field === "tag") add(rule.value, true);
     else if (rule.field === "collection") add(collectionName(rule.value), Boolean(rule.value) && collections().some(item => item.id === rule.value));
     else if (["online", "folder", "favorite"].includes(rule.field)) add(rule.value ? "Ja" : "Nein");
     return parts;
@@ -97,6 +99,14 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
         Object.assign(input, { type: "date", value: rule.value });
         input.onchange = () => { if (input.value) setRule(index, { ...current(), value: input.value }); };
         value.append(input);
+      } else if (rule.field === "tag") {
+        // One entry per tag: a saved spelling that differs only in case is the same tag.
+        const known = tags(), same = known.find(tag => tag.toLocaleLowerCase() === rule.value.toLocaleLowerCase());
+        const select = control("select", "Tag", (same ? known : [rule.value, ...known]).map(tag => [tag, tag]));
+        for (const option of select.options) option.dataset.userTitle = "";
+        select.value = same || rule.value;
+        select.onchange = () => setRule(index, { ...current(), value: select.value });
+        value.append(select);
       } else if (rule.field === "collection") {
         const select = control("select", "Sammlung", [["", "Ohne Sammlung"], ...collections().map(item => [item.id, item.name])]);
         for (const option of [...select.options].slice(1)) option.dataset.userTitle = "";
@@ -144,9 +154,11 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
   }
 
   function openFilterMenu(anchor) {
-    openPopover(anchor, menu("Filter", Object.keys(LABELS).map(field => menuItem(LABELS[field], () => {
+    // "Tag" is offered once a recording has a tag.
+    const fields = Object.keys(LABELS).filter(field => field !== "tag" || tags().length);
+    openPopover(anchor, menu("Filter", fields.map(field => menuItem(LABELS[field], () => {
       closePopover();
-      change({ ...query, rules: [...query.rules, { field, ...DEFAULTS[field]() }] });
+      change({ ...query, rules: [...query.rules, { field, ...(field === "tag" ? { op: "has", value: tags()[0] } : DEFAULTS[field]()) }] });
       editor(query.rules.length - 1, bar.querySelectorAll(".query-chip-open")[query.rules.length - 1]);
     }, { iconName: ICONS[field] }))));
   }

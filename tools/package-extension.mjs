@@ -85,7 +85,7 @@ const required = [
   ...(!firefox ? ["echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm",
     "vendor/aec3/LICENSE.txt", "vendor/aec3/LICENSE-Apache-2.0.txt"] : []),
   "offscreen.html", "offscreen.js", "capture-core.js", "bridge.js",
-  "app-config.js", "confirm-button.js", "recording-thumbnail.js", "recording-library.js", "recording-collections.js", "names.js", "library-query.js", "library-filter.js", "library-popover.js", "cloud-storage.js",
+  "app-config.js", "confirm-button.js", "recording-thumbnail.js", "recording-library.js", "recording-collections.js", "names.js", "recording-tags.js", "library-query.js", "library-filter.js", "library-popover.js", "cloud-storage.js",
   "library.html", "library.js", "library.css", "app-bar.js",
   "cloud-share.js", "cloud-share.css", "share-contacts.js",
   "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "ai-models.js", "ai-setup.js",

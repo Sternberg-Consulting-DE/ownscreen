@@ -4,6 +4,7 @@
 import { confirmingClick } from "./confirm-button.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
 import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
+import { createTagEditor } from "./library-tags.js";
 
 const RECORDINGS_TYPE = "application/x-ownscreen-recordings";
 const COLLECTION_TYPE = "application/x-ownscreen-collection";
@@ -13,6 +14,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
   const selected = new Set();
   let lastChecked = "";
 
+  const tagEditor = createTagEditor({ api, action, message, element, icon, showIcons, recordings: () => recordings, reload: () => reload() });
   const nameOf = id => collections.find(item => item.id === id)?.name || "";
   const visible = recording => current === "all" || (current === "favorites" ? recording.favorite === true
     : collectionOf(recording, collections) === (current === "none" ? "" : current));
@@ -237,6 +239,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     const download = button("Herunterladen", "download", () => action(async () => {
       for (const id of selectedIds()) await api("DOWNLOAD_RECORDING", { id });
     }));
+    const tags = tagEditor.button(selectedIds, "button secondary", () => document.querySelector("#selectionBar .tag-button"), true);
     const allStarred = selectedIds().every(isFavorite);
     const star = favoriteButton(allStarred, () => setFavorite(selectedIds(), !allStarred), "button secondary favorite-button");
     star.append(element("span", "", favoriteLabel(allStarred)));
@@ -256,7 +259,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       else message(ids.length === 1 ? "Aufnahme gelöscht." : `${ids.length} Aufnahmen gelöscht.`);
     }));
     const clear = button("Auswahl aufheben", "x", () => { clearSelection(); syncSelection(); }, "selection-clear");
-    bar.replaceChildren(element("strong", "selection-count", `${count} ausgewählt`), moveTo, star, download, remove, clear);
+    bar.replaceChildren(element("strong", "selection-count", `${count} ausgewählt`), moveTo, star, tags, download, remove, clear);
     showIcons(bar);
   }
 
@@ -273,7 +276,9 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     row.prepend(label);
     item.classList.toggle("selected", box.checked);
     const on = recording.favorite === true;
-    item.querySelector(".recording-actions").prepend(favoriteButton(on, () => setFavorite([recording.id], !on), "ib row-action favorite-button"), moveButton(() => [recording.id]));
+    const chips = tagEditor.chipList(recording);
+    if (chips) item.querySelector(".recording-text")?.append(chips);
+    item.querySelector(".recording-actions").prepend(tagEditor.button(() => [recording.id], "ib row-action", () => document.querySelector(`.recording-item[data-id="${CSS.escape(recording.id)}"] .tag-button`)), favoriteButton(on, () => setFavorite([recording.id], !on), "ib row-action favorite-button"), moveButton(() => [recording.id]));
     item.draggable = true;
     // The card is the drag's target, so where the pointer went down tells a drag
     // from the video's timeline or the checkbox apart from a drag of the card.
@@ -312,6 +317,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     visible,
     decorate,
     collections: () => collections,
+    tags: tagEditor.allTags,
     // Before every redraw of the cards: all recordings, so stale choices are dropped.
     update(all) {
       // A menu for cards that are about to be replaced would act on stale recordings.
@@ -325,6 +331,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       shown = visibleRecordings;
       renderSidebar();
       syncSelection();
+      tagEditor.sync();
     },
     emptyText: () => current === "all" ? "" : current === "favorites" ? "Noch keine Favoriten. Markiere Aufnahmen mit dem Stern." : current === "none" ? "Alle Aufnahmen sind einsortiert." : "Diese Sammlung ist leer. Zieh Aufnahmen auf ihren Namen.",
   };

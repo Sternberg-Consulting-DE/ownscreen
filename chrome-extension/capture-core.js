@@ -72,7 +72,8 @@ export const ExtensionStore = {
         const request = store.get(id);
         request.onsuccess = () => {
           if (!request.result) return;
-          store.put({ ...request.result, ...changes, id });
+          // A function works out the change from each stored record (e.g. its tags).
+          store.put({ ...request.result, ...(typeof changes === "function" ? changes(request.result) : changes), id });
           count++;
         };
       }

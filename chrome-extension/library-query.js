@@ -3,6 +3,7 @@
 // in extension storage; the search starts empty on every visit.
 import { collectionOf } from "./recording-collections.js";
 import { isImageRecording } from "./recording-thumbnail.js";
+import { normalizeTags, tagKey } from "./recording-tags.js";
 
 const STORAGE_KEY = "libraryQuery";
 const DAY = 86400000;
@@ -39,6 +40,11 @@ export const FIELDS = {
   },
   online: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => Object.values(recording.cloud || {}).some(copy => copy?.itemId) },
   folder: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => Boolean(recording.folderSavedAt) },
+  tag: {
+    ops: { has: (tags, value) => tags.includes(tagKey(value)), hasNot: (tags, value) => !tags.includes(tagKey(value)) },
+    valid: value => typeof value === "string" && Boolean(value.trim()),
+    get: recording => normalizeTags(recording.tags).map(tagKey),
+  },
   favorite: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => recording.favorite === true },
 };
 const recordingName = recording => recording.name || recording.displayName || "";
@@ -68,7 +74,7 @@ const plain = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLower
 
 export function matchesQuery(recording, query, { collections = [], now = Date.now() } = {}) {
   const search = plain(query.search.trim());
-  if (search && !plain(recordingName(recording)).includes(search)) return false;
+  if (search && ![recordingName(recording), ...normalizeTags(recording.tags)].some(text => plain(text).includes(search))) return false;
   if (!query.rules.length) return true;
   const test = rule => {
     const field = FIELDS[rule.field], value = field.get(recording, { collections });

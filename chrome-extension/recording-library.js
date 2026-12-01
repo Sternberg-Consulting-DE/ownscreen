@@ -455,7 +455,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   }
   // Collections, selection and drag and drop exist only on the "Meine Aufnahmen" page.
   const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons }) : null;
-  const filter = organizer && $("queryBar") ? createLibraryFilter({ $, element, icon, showIcons, collections: organizer.collections, redraw: renderLibrary }) : null;
+  const filter = organizer && $("queryBar") ? createLibraryFilter({ $, element, icon, showIcons, collections: organizer.collections, tags: organizer.tags, redraw: renderLibrary }) : null;
   let organizerReady;
   async function load() {
     await (organizerReady ||= Promise.all([organizer?.init({ load, redraw: renderLibrary }), filter?.init()]));

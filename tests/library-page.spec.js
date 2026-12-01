@@ -3,16 +3,16 @@ import { readFile } from 'node:fs/promises';
 const extension = new URL('../chrome-extension/', import.meta.url);
 
 // The "Meine Aufnahmen" page with a fake extension API holding two recordings.
-async function libraryPage(page, recordings) {
+async function libraryPage(page, recordings, storage = {}) {
   await page.route('**/extension-ui/**', async route => {
     const name = new URL(route.request().url()).pathname.replace('/extension-ui/', '');
     if (name.includes('..') || !/^[a-z0-9/_.-]+$/i.test(name)) return route.abort();
     const contentType = name.endsWith('.js') ? 'application/javascript' : name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : name.endsWith('.svg') ? 'image/svg+xml' : 'application/octet-stream';
     await route.fulfill({ contentType, body: await readFile(new URL(name, extension)) });
   });
-  await page.addInitScript(recordings => {
+  await page.addInitScript(({ recordings, storage }) => {
     window.__messages = [];
-    window.__storage = {};
+    window.__storage = structuredClone(storage);
     let stored = recordings;
     window.chrome = {
       storage: { local: {
@@ -43,17 +43,18 @@ async function libraryPage(page, recordings) {
           if (message.type === 'DELETE_RECORDING' && message.id === window.__failDelete) return { ok: false, error: 'Beende zuerst die Aufnahme.' };
           if (message.type === 'DELETE_RECORDING') { stored = stored.filter(item => item.id !== message.id); return { ok: true }; }
           // The real collection store, with the fake storage and recordings behind it.
-          if (['MOVE_RECORDINGS', 'EDIT_COLLECTIONS', 'SET_FAVORITE'].includes(message.type)) {
+          if (['MOVE_RECORDINGS', 'EDIT_COLLECTIONS', 'SET_FAVORITE', 'SET_TAGS'].includes(message.type)) {
             const { createCollectionStore } = await import('/extension-ui/recording-collections.js');
             window.__collectionStore ||= createCollectionStore({ storage: window.chrome.storage.local, records: { updateMany: async (ids, changes) => {
-              stored = stored.map(item => ids.includes(item.id) ? { ...item, ...changes } : item);
+              stored = stored.map(item => ids.includes(item.id) ? { ...item, ...(typeof changes === 'function' ? changes(item) : changes) } : item);
               return ids.length;
             } } });
             try {
               const store = window.__collectionStore;
-              return { ok: true, ...(message.type === 'MOVE_RECORDINGS' ? await store.move(message) : message.type === 'SET_FAVORITE' ? await store.favorite(message) : await store.edit(message.edit)) };
+              return { ok: true, ...(message.type === 'MOVE_RECORDINGS' ? await store.move(message) : message.type === 'SET_FAVORITE' ? await store.favorite(message) : message.type === 'SET_TAGS' ? await store.tags(message) : await store.edit(message.edit)) };
             } catch (error) { return { ok: false, error: error.message }; }
           }
+          if (message.type === 'SET_TAGS' && window.__holdTags) await window.__holdTags;
           if (message.type === 'UPLOAD_TO_CLOUD' && window.__holdUpload) await window.__holdUpload;
           if (message.type === 'UPLOAD_TO_CLOUD') return { ok: true, item: { itemId: 'od1', webUrl: 'https://onedrive.example/od1' } };
           if (message.type === 'CLOUD_SHARING_FEATURES') return { ok: true, features: null };
@@ -64,7 +65,7 @@ async function libraryPage(page, recordings) {
       },
       permissions: { contains: async () => false, request: async () => true },
     };
-  }, recordings);
+  }, { recordings, storage });
   await page.goto('/extension-ui/library.html');
 }
 
@@ -626,4 +627,148 @@ test('the selection bar stars several recordings at once and takes the stars bac
   // All selected are starred now, so the same button takes the stars back.
   await bar.getByRole('button', { name: 'Aus Favoriten' }).click();
   await expect.poll(() => starred(page)).toEqual([]);
+});
+
+// Tags: a panel on every card and in the selection bar, chips on the card, a filter rule.
+const chips = (page, id) => page.locator(`.recording-item[data-id="${id}"] .tag-chip`).allTextContents();
+
+test('tags are added, picked from earlier ones and removed in a card panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await page.locator('.recording-item[data-id="v1"]').getByRole('button', { name: 'Tags' }).click();
+  const panel = page.getByRole('dialog', { name: 'Tags' });
+  const input = panel.getByRole('combobox', { name: 'Tag hinzufügen' });
+  await expect(input).toBeFocused();
+  await input.fill('Kunde');
+  await input.press('Enter');
+  await expect.poll(() => chips(page, 'v1')).toEqual(['Kunde']);
+  await input.fill('Demo');
+  await input.press('Enter');
+  await expect.poll(() => chips(page, 'v1')).toEqual(['Kunde', 'Demo']);
+  await expect(input).toHaveValue('');
+  await expect(panel.getByRole('checkbox', { name: 'Demo' })).toBeChecked();
+  await panel.getByRole('checkbox', { name: 'Demo' }).uncheck();
+  await expect.poll(() => chips(page, 'v1')).toEqual(['Kunde']);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  // Another card offers the tags used before; typing narrows the list.
+  await page.locator('.recording-item[data-id="i1"]').getByRole('button', { name: 'Tags' }).click();
+  await expect(panel.getByRole('checkbox')).toHaveCount(1);
+  await panel.getByRole('combobox', { name: 'Tag hinzufügen' }).fill('ku');
+  await expect(panel.getByRole('checkbox', { name: 'Kunde' })).not.toBeChecked();
+  await panel.getByRole('checkbox', { name: 'Kunde' }).check();
+  await expect.poll(() => chips(page, 'i1')).toEqual(['Kunde']);
+  // The search finds a tag too.
+  await page.keyboard.press('Escape');
+  await page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' }).fill('kunde');
+  await expect.poll(() => cardIds(page)).toEqual(['v1', 'i1']);
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'SET_TAGS').map(({ ids, add = [], remove = [] }) => [ids, add, remove]))).toEqual([
+    [['v1'], ['Kunde'], []], [['v1'], ['Demo'], []], [['v1'], [], ['Demo']], [['i1'], ['Kunde'], []],
+  ]);
+});
+
+test('the selection bar adds a tag to several recordings and clears one that only some have', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings.map(item => item.id === 'v1' ? { ...item, tags: ['Kunde'] } : item));
+  await page.locator('.recording-item[data-id="v1"] .select-box input').check();
+  await page.locator('.recording-item[data-id="v2"] .select-box input').check();
+  await page.locator('#selectionBar').getByRole('button', { name: 'Tags' }).click();
+  const panel = page.getByRole('dialog', { name: 'Tags' });
+  await panel.getByRole('combobox', { name: 'Tag hinzufügen' }).fill('Q4');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => [await chips(page, 'v1'), await chips(page, 'v2')]).toEqual([['Kunde', 'Q4'], ['Q4']]);
+  // "Kunde" is on one of the two: half set. A click puts it on both, the next takes it off both.
+  const kunde = panel.getByRole('checkbox', { name: 'Kunde' });
+  await expect(kunde).toHaveJSProperty('indeterminate', true);
+  await kunde.click();
+  await expect.poll(async () => [await chips(page, 'v1'), await chips(page, 'v2')]).toEqual([['Kunde', 'Q4'], ['Q4', 'Kunde']]);
+  await kunde.click();
+  await expect.poll(async () => [await chips(page, 'v1'), await chips(page, 'v2')]).toEqual([['Q4'], ['Q4']]);
+  await expect(page.locator('#selectionBar')).toBeVisible();
+});
+
+test('the Tag filter shows only recordings with or without a tag', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings.map(item => item.id === 'i1' ? { ...item, tags: ['Rechnung'] } : item.id === 'v2' ? { ...item, tags: ['Kunde'] } : item));
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Tag' }).click();
+  const editor = page.getByRole('dialog', { name: 'Tag' });
+  await editor.getByRole('combobox', { name: 'Tag', exact: true }).selectOption('Rechnung');
+  await expect.poll(() => cardIds(page)).toEqual(['i1']);
+  await editor.getByRole('combobox', { name: 'Bedingung' }).selectOption('hasNot');
+  await expect.poll(() => cardIds(page)).toEqual(['v1', 'v2']);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.query-chip')).toContainText('Rechnung');
+});
+
+test('tags typed while an earlier one saves are all kept, and the limit of 20 is said', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const full = Array.from({ length: 20 }, (_, i) => `Tag ${i}`);
+  await libraryPage(page, filterRecordings.map(item => item.id === 'i1' ? { ...item, tags: full } : item));
+  await page.evaluate(() => { window.__holdTags = new Promise(resolve => { window.__releaseTags = resolve; }); });
+  await page.locator('.recording-item[data-id="v1"]').getByRole('button', { name: 'Tags' }).click();
+  const panel = page.getByRole('dialog', { name: 'Tags' });
+  const input = panel.getByRole('combobox', { name: 'Tag hinzufügen' });
+  await input.fill('Erster');
+  await input.press('Enter');
+  await input.fill('Zweiter');
+  await input.press('Enter');
+  await page.evaluate(() => { window.__holdTags = null; window.__releaseTags(); });
+  await expect.poll(() => chips(page, 'v1')).toEqual(['Erster', 'Zweiter']);
+  // Emoji count as one character each: 30 of them fit.
+  await input.fill('🧪'.repeat(31));
+  await input.press('Enter');
+  await expect.poll(async () => (await chips(page, 'v1')).at(-1)).toBe('🧪'.repeat(30));
+  await page.keyboard.press('Escape');
+  await page.locator('.recording-item[data-id="i1"]').getByRole('button', { name: 'Tags' }).click();
+  await input.fill('Neu');
+  await input.press('Enter');
+  await expect(page.locator('#libraryMessage')).toContainText('höchstens 20 Tags');
+  await expect(input).toHaveValue('Neu');
+  expect((await chips(page, 'i1')).length).toBe(20);
+});
+
+test('the tag panel follows its button and the list after a reload, and a click inside keeps it open', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings.map(item => item.id === 'v1' ? { ...item, tags: ['Kunde'] } : item));
+  const button = () => page.locator('.recording-item[data-id="v1"]').getByRole('button', { name: 'Tags' });
+  await button().click();
+  const panel = page.getByRole('dialog', { name: 'Tags' });
+  const input = panel.getByRole('combobox', { name: 'Tag hinzufügen' });
+  await input.fill('Projekt');
+  await input.press('Enter');
+  await expect.poll(() => chips(page, 'v1')).toEqual(['Kunde', 'Projekt']);
+  await expect(button()).toHaveAttribute('aria-expanded', 'true');
+  // A click on the panel's own padding keeps it and the draft.
+  await input.fill('Entwurf');
+  const box = await panel.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + 3);
+  await expect(input).toHaveValue('Entwurf');
+  // Changed in another tab: the list reloads and the panel shows the new state.
+  await page.evaluate(async () => {
+    await window.chrome.runtime.sendMessage({ type: 'SET_TAGS', ids: ['v1'], remove: ['Kunde'], add: ['Extern'] });
+  });
+  await input.fill('');
+  await page.evaluate(() => window.__onMessage({ type: 'RECORDINGS_REMOVED' }, { id: window.chrome.runtime.id }));
+  await expect.poll(() => chips(page, 'v1')).toEqual(['Projekt', 'Extern']);
+  await expect(panel.getByRole('checkbox', { name: 'Extern' })).toBeChecked();
+  await expect(panel.getByRole('checkbox', { name: 'Kunde' })).not.toBeChecked();
+  await panel.getByRole('combobox', { name: 'Tag hinzufügen' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(button()).toBeFocused();
+  // When its card goes away, the panel closes too.
+  await button().click();
+  await page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' }).fill('rechnung');
+  await expect(panel).toHaveCount(0);
+});
+
+test('a saved Tag filter offers one entry per tag, whatever the spelling left', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings.map(item => item.id === 'v2' ? { ...item, tags: ['kunde'] } : item), { libraryQuery: { rules: [{ field: 'tag', op: 'has', value: 'Kunde' }] } });
+  await expect.poll(() => cardIds(page)).toEqual(['v2']);
+  await page.locator('.query-chip-open').click();
+  const select = page.getByRole('dialog', { name: 'Tag' }).getByRole('combobox', { name: 'Tag', exact: true });
+  await expect(select.locator('option')).toHaveText(['kunde']);
+  await expect(select).toHaveValue('kunde');
 });

@@ -7,7 +7,7 @@ const now = new Date(2026, 11, 1, 12).getTime();
 const day = 86400000;
 const collections = [{ id: "kunden", name: "Kunden" }];
 const recordings = [
-  { id: "v1", name: "Besprechung Müller", kind: "video", mimeType: "video/webm", durationMs: 90_000, bytes: 40e6, createdAt: now - 3600_000, collectionId: "kunden", cloud: { onedrive: { itemId: "od1" } } },
+  { id: "v1", name: "Besprechung Müller", kind: "video", mimeType: "video/webm", durationMs: 90_000, bytes: 40e6, createdAt: now - 3600_000, collectionId: "kunden", cloud: { onedrive: { itemId: "od1" } }, tags: ["Kunde", "Demo"] },
   { id: "v2", name: "kurzer Test", kind: "video", mimeType: "video/webm", durationMs: 20_000, bytes: 2e6, createdAt: now - 10 * day, folderSavedAt: now, favorite: true },
   { id: "i1", name: "Rechnung", kind: "image", mimeType: "image/png", bytes: 300_000, createdAt: now - 40 * day, collectionId: "deleted" },
   { id: "v3", displayName: "Älteres Video", kind: "video", mimeType: "video/webm", createdAt: now - 2 * day },
@@ -59,6 +59,12 @@ test("a favorite rule matches starred recordings; recordings without a star coun
   assert.deepEqual(ids(rule("favorite", "is", false)), ["i1", "v1", "v3"]);
 });
 
+test("a tag rule matches recordings with or without a tag, in any case; the search finds tags too", () => {
+  assert.deepEqual(ids(rule("tag", "has", "kunde")), ["v1"]);
+  assert.deepEqual(ids(rule("tag", "hasNot", "Kunde")), ["i1", "v2", "v3"]);
+  assert.deepEqual(ids({ search: "demo" }), ["v1"]);
+});
+
 test("rules combine with all (and) or any (or); search always narrows", () => {
   const rules = [{ field: "duration", op: "gt", value: 60 }, { field: "folder", op: "is", value: true }];
   assert.deepEqual(ids({ match: "all", rules }), []);
@@ -82,7 +88,7 @@ test("sorting by date, name, length or size goes both ways and puts missing valu
 test("broken saved rules are dropped instead of breaking the page", () => {
   const query = normalizeQuery({ match: "maybe", sort: { by: "colour", dir: "up" }, rules: [
     null, "x", { field: "colour", op: "is", value: "red" }, { field: "duration", op: "gt", value: "lots" },
-    { field: "date", op: "before", value: "kein Datum" }, { field: "size", op: "eq", value: 3 }, { field: "online", op: "is", value: "ja" },
+    { field: "date", op: "before", value: "kein Datum" }, { field: "size", op: "eq", value: 3 }, { field: "online", op: "is", value: "ja" }, { field: "tag", op: "has", value: "  " },
     { field: "duration", op: "lt", value: 30 },
   ] });
   assert.deepEqual(query, { search: "", match: "all", sort: { by: "date", dir: "desc" }, rules: [{ field: "duration", op: "lt", value: 30 }] });

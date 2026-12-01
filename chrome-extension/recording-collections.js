@@ -5,6 +5,7 @@
 // rewrites one. All changes run in the service worker, one after another, on the
 // latest stored list, so several open tabs never overwrite each other.
 import { cleanName } from "./names.js";
+import { applyTags, tagRequest } from "./recording-tags.js";
 
 const STORAGE_KEY = "recordingCollections";
 const NAME_LENGTH = 60;
@@ -50,7 +51,7 @@ export async function saveCollections(list, storage = chrome.storage.local) {
 
 // The service worker checks what a page asks to change before it touches any record.
 // Array.from turns holes into undefined, which fails the check like any other bad ID.
-function recordingIds(ids) {
+export function recordingIds(ids) {
   const list = Array.isArray(ids) ? Array.from(ids) : [];
   if (!list.length || list.length > MOVE_LIMIT || list.some(id => typeof id !== "string" || !id)) return null;
   return [...new Set(list)];
@@ -90,6 +91,11 @@ export function createCollectionStore({ storage = chrome.storage.local, records 
       await saveCollections(collections, storage);
       return { collections };
     }),
+    // Each recording keeps its own other tags, so the change is worked out per record.
+    tags: async message => {
+      const { ids, add, remove } = tagRequest(message);
+      return { changed: await records.updateMany(ids, record => ({ tags: applyTags(record.tags, { add, remove }) })) };
+    },
     favorite: async message => {
       const { ids, favorite } = favoriteRequest(message);
       return { changed: await records.updateMany(ids, { favorite }) };

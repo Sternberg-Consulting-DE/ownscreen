@@ -234,3 +234,15 @@ test("moving many recordings into a collection writes them in one transaction an
   });
   assert.deepEqual(result, { moved: 3, collections: ["kunden", "kunden", "kunden"], kept: true });
 });
+
+test("a change that differs per recording, such as tags, is worked out from each stored record in the same transaction", async () => {
+  const result = await page.evaluate(async () => {
+    const { ExtensionStore } = await import("/capture-core.js");
+    const first = (await ExtensionStore.putBlob({ kind: "image", tags: ["Alt"] }, new Blob(["x"], { type: "image/png" }))).id;
+    const second = (await ExtensionStore.putBlob({ kind: "image" }, new Blob(["x"], { type: "image/png" }))).id;
+    const changed = await ExtensionStore.updateMany([first, second, "removed-meanwhile"], record => ({ tags: [...(record.tags || []), "Neu"] }));
+    const records = await Promise.all([first, second].map(id => ExtensionStore.get(id)));
+    return { changed, tags: records.map(record => record.tags) };
+  });
+  assert.deepEqual(result, { changed: 2, tags: [["Alt", "Neu"], ["Neu"]] });
+});
