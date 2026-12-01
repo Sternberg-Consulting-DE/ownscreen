@@ -182,6 +182,9 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
     ]));
   }
 
+  function showLayout() {
+    for (const button of document.querySelectorAll("#viewToggle [data-layout]")) button.setAttribute("aria-pressed", String(button.dataset.layout === query.layout));
+  }
   function refreshChips() {
     bar.querySelectorAll(".query-chip-open").forEach((button, index) => button.replaceChildren(...summary(query.rules[index])));
     $("queryReset").hidden = !isQueryActive(query);
@@ -223,10 +226,13 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
       search.oninput = () => change({ ...query, search: search.value }, { rebuild: false });
       $("filterButton").onclick = event => popoverOpenFor(event.currentTarget) ? closePopover() : openFilterMenu(event.currentTarget);
       $("sortButton").onclick = event => popoverOpenFor(event.currentTarget) ? closePopover() : openSortMenu(event.currentTarget);
+      for (const button of document.querySelectorAll("#viewToggle [data-layout]")) button.onclick = () => { change({ ...query, layout: button.dataset.layout }, { rebuild: false }); showLayout(); };
+      showLayout();
       $("queryReset").onclick = () => { search.value = ""; change({ ...query, search: "", rules: [] }); search.focus(); };
       renderBar();
     },
     apply: list => applyQuery(list, query, { collections: collections() }),
     byDate: () => query.sort.by === "date",
+    layout: () => query.layout,
   };
 }

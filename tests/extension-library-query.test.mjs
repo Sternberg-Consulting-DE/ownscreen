@@ -91,7 +91,7 @@ test("broken saved rules are dropped instead of breaking the page", () => {
     { field: "date", op: "before", value: "kein Datum" }, { field: "size", op: "eq", value: 3 }, { field: "online", op: "is", value: "ja" }, { field: "tag", op: "has", value: "  " },
     { field: "duration", op: "lt", value: 30 },
   ] });
-  assert.deepEqual(query, { search: "", match: "all", sort: { by: "date", dir: "desc" }, rules: [{ field: "duration", op: "lt", value: 30 }] });
+  assert.deepEqual(query, { search: "", match: "all", sort: { by: "date", dir: "desc" }, layout: "grid", rules: [{ field: "duration", op: "lt", value: 30 }] });
   assert.deepEqual(normalizeQuery("kaputt"), normalizeQuery({}));
 });
 
@@ -99,7 +99,13 @@ test("the filter and sort are kept across reloads in extension storage, without 
   const data = {};
   const storage = { get: async key => ({ [key]: data[key] }), set: async values => Object.assign(data, structuredClone(values)) };
   assert.deepEqual(await loadQuery(storage), normalizeQuery({}));
-  const query = normalizeQuery({ search: "demo", match: "any", sort: { by: "size", dir: "asc" }, rules: [{ field: "folder", op: "is", value: true }] });
+  const query = normalizeQuery({ search: "demo", match: "any", layout: "list", sort: { by: "size", dir: "asc" }, rules: [{ field: "folder", op: "is", value: true }] });
   await saveQuery(query, storage);
   assert.deepEqual(await loadQuery(storage), { ...query, search: "" });
+});
+
+test("the layout is a grid of cards or a list, like a Notion view; anything else is a grid", () => {
+  assert.equal(normalizeQuery({}).layout, "grid");
+  assert.equal(normalizeQuery({ layout: "list" }).layout, "list");
+  assert.equal(normalizeQuery({ layout: "table" }).layout, "grid");
 });

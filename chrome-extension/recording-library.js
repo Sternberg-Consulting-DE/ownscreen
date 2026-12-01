@@ -1,7 +1,7 @@
 // The list of recordings kept in this browser, shared by the toolbar popup
 // and the "Meine Aufnahmen" page. Both pages provide the same element IDs.
 import { APP_ORIGIN } from "./app-config.js";
-import { browserStorageEstimate, browserStorageWarning, isFinishedVideo } from "./capture-core.js";
+import { browserStorageEstimate, browserStorageWarning, ExtensionStore, isFinishedVideo } from "./capture-core.js";
 import { confirmingClick } from "./confirm-button.js";
 import { createRecordingThumbnail, isImageRecording } from "./recording-thumbnail.js";
 import { createCloudShare } from "./cloud-share.js";
@@ -73,6 +73,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     item.dataset.id = recording.id;
     item.append(recordingRow(recording, item));
     organizer?.decorate(item, recording);
+    if (cards && isFinishedVideo(recording)) hoverPreview(recording, item);
     return item;
   }
   // Uploads and links made in the open cloud panel update this row at once:
@@ -373,6 +374,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     button.onclick = () => action(async () => {
       if (closePlayer(item)) return resize();
       for (const other of document.querySelectorAll(".recording-item")) closePlayer(other);
+      stopPreview(item);
       const { objectUrl } = await api("GET_RECORDING", { id: recording.id });
       // The list may have been redrawn or filtered while the recording loaded.
       if (!button.isConnected) return;
@@ -397,6 +399,53 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       video.play().catch(() => {});
     });
     return button;
+  }
+  // Resting the pointer on a video card plays it muted in the preview, like a
+  // video site. A quick pass loads nothing; leaving, opening the player, the card
+  // going away or reduced motion stops it. Only the start of the video is read,
+  // here in the page, and freed again when the preview stops.
+  const PREVIEW_DELAY = 600;
+  const PREVIEW_BYTES = 8 * 1024 * 1024;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const canPreview = () => matchMedia("(hover: hover)").matches && !reducedMotion.matches;
+  if (cards) reducedMotion.addEventListener?.("change", () => { if (reducedMotion.matches) document.querySelectorAll(".recording-item").forEach(stopPreview); });
+  function stopPreview(item) {
+    clearTimeout(item.previewTimer);
+    item.previewTimer = 0;
+    item.previewToken = (item.previewToken || 0) + 1;
+    const video = item.querySelector(".hover-preview");
+    if (!video) return;
+    video.pause();
+    if (video.src.startsWith("blob:")) URL.revokeObjectURL(video.src);
+    video.remove();
+  }
+  // WebM plays from its start alone; other formats only when small enough to read whole.
+  async function previewUrl(recording) {
+    const bytes = recording.bytes || 0;
+    if (!bytes || (!/webm/i.test(recording.mimeType || "") && bytes > PREVIEW_BYTES)) return "";
+    const data = await ExtensionStore.readRange(recording.id, 0, Math.min(bytes, PREVIEW_BYTES));
+    return data.byteLength ? URL.createObjectURL(new Blob([data], { type: recording.mimeType || "video/webm" })) : "";
+  }
+  function hoverPreview(recording, item) {
+    item.addEventListener("pointerenter", event => {
+      if (event.pointerType !== "mouse" || !canPreview()) return;
+      stopPreview(item);
+      const token = item.previewToken;
+      const current = () => token === item.previewToken && item.isConnected && canPreview() && !item.querySelector(".recording-player");
+      item.previewTimer = setTimeout(async () => {
+        if (!current()) return;
+        const src = await previewUrl(recording).catch(() => "");
+        const thumb = item.querySelector(".thumb");
+        if (!src) return;
+        if (!current() || !thumb) { URL.revokeObjectURL(src); return; }
+        const video = element("video", "hover-preview");
+        Object.assign(video, { muted: true, loop: true, playsInline: true, src });
+        video.setAttribute("aria-hidden", "true");
+        thumb.append(video);
+        video.play().catch(() => {});
+      }, PREVIEW_DELAY);
+    });
+    item.addEventListener("pointerleave", () => stopPreview(item));
   }
   function thumbnailImage(src) {
     const image = element("img", "thumb-image");
@@ -428,7 +477,10 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const shown = filter ? filter.apply(ofType) : ofType;
     const byDay = !filter || filter.byDate();
     const list = $("recordingsList");
+    // Cards about to be replaced must not start a preview later.
+    for (const old of list.querySelectorAll(".recording-item")) stopPreview(old);
     list.replaceChildren();
+    list.classList.toggle("as-list", filter?.layout() === "list");
     let day = "";
     for (const recording of shown) {
       const label = byDay && recording.createdAt ? recordingDay(recording.createdAt) : "";

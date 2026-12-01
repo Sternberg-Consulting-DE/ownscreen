@@ -772,3 +772,116 @@ test('a saved Tag filter offers one entry per tag, whatever the spelling left', 
   await expect(select.locator('option')).toHaveText(['kunde']);
   await expect(select).toHaveValue('kunde');
 });
+
+// Grid or list, and a short muted preview when the pointer rests on a video card.
+test('the view switches between a grid of cards and a list of rows and is kept', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const view = page.getByRole('group', { name: 'Ansicht' });
+  await expect(view.getByRole('button', { name: 'Raster' })).toHaveAttribute('aria-pressed', 'true');
+  const boxes = () => Promise.all(['v1', 'i1'].map(id => page.locator(`.recording-item[data-id="${id}"]`).boundingBox()));
+  let [first, second] = await boxes();
+  // Cards: several fit side by side.
+  expect(first.width).toBeLessThan(400);
+  await view.getByRole('button', { name: 'Liste' }).click();
+  await expect(view.getByRole('button', { name: 'Liste' })).toHaveAttribute('aria-pressed', 'true');
+  [first, second] = await boxes();
+  // One row under the other, each as wide as the list, with a small preview.
+  expect(second.y).toBeGreaterThan(first.y + first.height - 2);
+  expect(first.width).toBeGreaterThan(700);
+  expect((await page.locator('.recording-item[data-id="v1"] .thumb').boundingBox()).width).toBeLessThan(200);
+  await expect(page.locator('.recording-item[data-id="v1"]').getByRole('button', { name: 'Herunterladen' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__storage.libraryQuery?.layout)).toBe('list');
+});
+
+// The preview reads the start of the video from the browser's own storage, so a
+// test puts a few bytes there under the fixture's ID.
+async function storeVideoBytes(page, id) {
+  await page.evaluate(async id => {
+    // The extension's own code creates the database and its stores first.
+    const { ExtensionStore } = await import('/extension-ui/capture-core.js');
+    await ExtensionStore.get(id);
+    const db = await new Promise((resolve, reject) => { const r = indexedDB.open('sternberg-recorder-extension', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['chunks'], 'readwrite');
+      tx.objectStore('chunks').put({ id, seq: 0, offset: 0, data: new Uint8Array(2048).buffer });
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+  }, id);
+}
+
+test('resting the pointer on a video card plays a muted preview that stops when the pointer leaves', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await storeVideoBytes(page, 'v1');
+  const card = page.locator('.recording-item[data-id="v1"]');
+  await card.locator('.recording-title').hover();
+  const preview = card.locator('video.hover-preview');
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toHaveJSProperty('muted', true);
+  // Read here, not through the service worker, and freed when it stops.
+  const src = await preview.evaluate(video => video.src);
+  expect(src).toMatch(/^blob:/);
+  await page.mouse.move(5, 5);
+  await expect(preview).toHaveCount(0);
+  expect(await page.evaluate(src => fetch(src).then(() => 'open', () => 'freed'), src)).toBe('freed');
+  // A quick pass shows nothing.
+  await card.locator('.recording-title').hover();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(900);
+  await expect(page.locator('video.hover-preview')).toHaveCount(0);
+  // Screenshots have nothing to preview; the player replaces the preview.
+  await page.locator('.recording-item[data-id="i1"] .recording-title').hover();
+  await page.waitForTimeout(900);
+  await expect(page.locator('video.hover-preview')).toHaveCount(0);
+  await card.locator('.recording-title').hover();
+  await expect(preview).toHaveCount(1);
+  await card.getByRole('button', { name: 'Video abspielen' }).click();
+  await expect(card.locator('.recording-player video')).toHaveCount(1);
+  await expect(preview).toHaveCount(0);
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'GET_RECORDING').length)).toBe(1);
+});
+
+test('a preview is cancelled when its card is filtered away and stops when reduced motion is switched on', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await storeVideoBytes(page, 'v1');
+  const card = page.locator('.recording-item[data-id="v1"]');
+  await card.locator('.recording-title').hover();
+  await page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' }).evaluate(input => { input.value = 'nichts'; input.dispatchEvent(new Event('input')); });
+  await page.waitForTimeout(900);
+  await expect(page.locator('video.hover-preview')).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' }).evaluate(input => { input.value = ''; input.dispatchEvent(new Event('input')); });
+  await card.locator('.recording-title').hover();
+  await expect(card.locator('video.hover-preview')).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('video.hover-preview')).toHaveCount(0);
+});
+
+test('in the list the player covers the preview, its buttons stay on it, and rows stay readable on narrower windows', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  const tags = Array.from({ length: 12 }, (_, i) => `Thema ${i}`);
+  await libraryPage(page, filterRecordings.map(item => item.id === 'v1' ? { ...item, tags, cloud: { onedrive: { itemId: 'od1' } } } : item));
+  await page.getByRole('group', { name: 'Ansicht' }).getByRole('button', { name: 'Liste' }).click();
+  const card = page.locator('.recording-item[data-id="v1"]');
+  const thumb = await card.locator('.thumb').boundingBox();
+  // The middle of the preview is the play button, not the editor.
+  await page.mouse.click(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  const player = card.locator('.recording-player');
+  await expect(player).toHaveCount(1);
+  expect(await page.evaluate(() => window.__messages.some(m => m.type === 'OPEN_EDITOR'))).toBe(false);
+  const box = await player.boundingBox();
+  for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(box[key] - thumb[key])).toBeLessThan(2);
+  const inside = (inner, outer) => inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1;
+  expect(inside(await card.getByRole('button', { name: 'Video schließen' }).boundingBox(), box)).toBe(true);
+  for (const width of [801, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await card.locator('.recording-title').boundingBox()).width, `title at ${width}px`).toBeGreaterThan(80);
+    const select = await card.locator('.select-box').boundingBox();
+    for (const name of ['Video schließen', 'Vollbild']) {
+      const button = await card.getByRole('button', { name }).boundingBox();
+      expect(button.x >= select.x + select.width || button.y >= select.y + select.height, `${name} clear of the checkbox at ${width}px`).toBe(true);
+      expect(inside(button, await player.boundingBox()), `${name} on the player at ${width}px`).toBe(true);
+    }
+  }
+});

@@ -1,5 +1,5 @@
-// The filter on "Meine Aufnahmen", built like a Notion filter: a search, a list of
-// rules joined by "all" (and) or "any" (or), and one sort. Rules and sort are kept
+// The filter on "Meine Aufnahmen", built like a Notion view: a search, a list of
+// rules joined by "all" (and) or "any" (or), one sort and a grid or list layout. Rules and sort are kept
 // in extension storage; the search starts empty on every visit.
 import { collectionOf } from "./recording-collections.js";
 import { isImageRecording } from "./recording-thumbnail.js";
@@ -65,6 +65,7 @@ export function normalizeQuery(input) {
     search: typeof query.search === "string" ? query.search : "",
     match: query.match === "any" ? "any" : "all",
     sort: { by: Object.hasOwn(SORTS, sort.by) ? sort.by : "date", dir: sort.dir === "asc" ? "asc" : "desc" },
+    layout: query.layout === "list" ? "list" : "grid",
     rules,
   };
 }
@@ -102,6 +103,6 @@ export async function loadQuery(storage = chrome.storage.local) {
   return normalizeQuery({ ...(await storage.get(STORAGE_KEY))?.[STORAGE_KEY], search: "" });
 }
 export async function saveQuery(query, storage = chrome.storage.local) {
-  const { match, sort, rules } = normalizeQuery(query);
-  await storage.set({ [STORAGE_KEY]: { match, sort, rules } });
+  const { match, sort, layout, rules } = normalizeQuery(query);
+  await storage.set({ [STORAGE_KEY]: { match, sort, layout, rules } });
 }

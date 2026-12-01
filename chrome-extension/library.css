@@ -48,6 +48,32 @@
 .location-pill[data-location=folder]{background:var(--ok-soft);color:var(--ok)}
 .location-pill[data-location=online],.location-pill[data-location=shared]{background:var(--accent-soft);color:var(--accent)}
 .recording-actions{display:flex;justify-content:flex-end;gap:2px;margin-top:auto;padding:2px 8px 8px}
+.hover-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none}
+/* List view: one row per recording, a small preview on the left and the buttons on the
+   right. The rows follow the width of the list itself, not of the window. */
+.library-main{container-type:inline-size}
+.view-toggle>button{padding:0 9px}
+.recordings-list.as-list{grid-template-columns:minmax(0,1fr);gap:8px}
+.as-list .recording-day{margin:14px 0 0}
+.as-list .recording-item{flex-direction:row;border-radius:10px;--thumb-width:144px}
+.as-list .recording-row{flex:1;min-width:0;flex-direction:row;align-items:flex-start}
+.as-list .recording-open{flex:1;min-width:0;flex-direction:row;align-items:flex-start}
+.as-list .thumb,.as-list .thumb-play:not([aria-expanded=true]),.as-list .recording-player{width:var(--thumb-width);flex:0 0 var(--thumb-width)}
+.as-list .recording-text{padding:10px 14px}
+.as-list .recording-actions{flex:0 0 auto;align-self:center;margin:0;padding:0 10px}
+/* The player's buttons stay on the small preview. */
+.as-list .thumb-play[aria-expanded=true]{left:calc(var(--thumb-width) - 34px);right:auto;top:6px;width:28px;height:28px}
+.as-list .player-fullscreen{left:calc(var(--thumb-width) - 66px);right:auto;top:6px;width:28px;height:28px}
+@container (max-width:720px){
+  .as-list .recording-row{flex-wrap:wrap}
+  .as-list .recording-open{flex-basis:100%}
+  .as-list .recording-actions{width:100%;justify-content:flex-end;align-self:auto;padding:0 6px 6px}
+}
+@container (max-width:480px){
+  .as-list .recording-item{--thumb-width:112px}
+  .as-list .thumb-play[aria-expanded=true]{left:calc(var(--thumb-width) - 28px);top:4px;width:24px;height:24px}
+  .as-list .player-fullscreen{left:calc(var(--thumb-width) - 54px);top:4px;width:24px;height:24px}
+}
 .row-delete{font-size:0}
 .row-delete::before{content:"";width:18px;height:18px;flex:0 0 auto;background:currentColor;-webkit-mask:url("icons/trash-2.svg") center/contain no-repeat;mask:url("icons/trash-2.svg") center/contain no-repeat}
 .row-delete:hover:enabled{color:var(--error)}
