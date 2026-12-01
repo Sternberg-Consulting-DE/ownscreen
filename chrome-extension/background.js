@@ -694,8 +694,8 @@ async function meetingDetectionEnabled() {
 }
 // The page script cannot load the translations, so the worker sends the words.
 const MEETING_TEXT = {
-  title: "Diese Besprechung aufnehmen?", body: "OwnScreen hat eine Besprechung erkannt.", audio: "Nur Ton", video: "Video und Ton", later: "Nicht jetzt",
-  never: "Nicht mehr erinnern", neverHint: "Du kannst das jederzeit in den OwnScreen-Einstellungen unter „Videoaufnahme“ wieder einschalten.",
+  title: "Diese Besprechung aufnehmen?", body: "OwnScreen hat eine Besprechung erkannt.", audio: "Nur Ton", video: "Bildschirm und Ton", later: "Nicht jetzt",
+  more: "Weitere Optionen", never: "Nicht mehr erinnern", neverHint: "Du kannst das jederzeit in den OwnScreen-Einstellungen unter „Besprechungen“ wieder einschalten.",
   hint: "Wähle im nächsten Chrome-Dialog diesen Tab und lasse „Tab-Audio ebenfalls teilen“ eingeschaltet. Am besten mit Kopfhörern: Mit Lautsprechern kann etwas Echo bleiben.",
 };
 // Called on install, update and browser start, so the meeting sites are
@@ -708,6 +708,13 @@ async function updateMeetingDetection() {
     { id: ids[0], js: ["meeting-probe.js"], matches: MEETING_ORIGINS, runAt: "document_start", world: "MAIN" },
     { id: ids[1], js: ["meeting-prompt.js"], matches: MEETING_ORIGINS, runAt: "document_start" },
   ]);
+}
+// Meeting tabs open before an install or update never got the scripts. The
+// question script alone is enough there: it recognises the room by address.
+async function askInOpenMeetingTabs() {
+  if (!(await meetingDetectionEnabled())) return;
+  for (const tab of await chrome.tabs.query({ url: MEETING_ORIGINS }))
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["meeting-prompt.js"] }).catch(() => {});
 }
 async function meetingMessage(message, sender) {
   if (sender.id !== chrome.runtime.id || !Number.isInteger(sender.tab?.id) || (sender.frameId ?? 0) !== 0 || !isMeetingUrl(sender.url) ||
@@ -2039,6 +2046,6 @@ chrome.runtime.onStartup?.addListener(() => {
 ready.then(updateRetentionAlarm).catch(() => {});
 chrome.runtime.onInstalled?.addListener(() => {
   updateContextMenus();
-  updateMeetingDetection().catch(() => {});
+  updateMeetingDetection().then(askInOpenMeetingTabs).catch(() => {});
 });
 chrome.permissions?.onRemoved?.addListener(() => updateMeetingDetection().catch(() => {}));

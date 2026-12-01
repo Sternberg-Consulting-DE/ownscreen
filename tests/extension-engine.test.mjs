@@ -1841,9 +1841,9 @@ test("meeting detection is on for users who never changed it, off only for those
   const answer = await run.api("MEETING_DETECTED", {}, meeting);
   assert.equal(answer.prompt, true);
   // The page script cannot load the translations, so the worker sends the words.
-  assert.deepEqual(Object.keys(answer.text).sort(), ["audio", "body", "hint", "later", "never", "neverHint", "title", "video"]);
+  assert.deepEqual(Object.keys(answer.text).sort(), ["audio", "body", "hint", "later", "more", "never", "neverHint", "title", "video"]);
   assert.equal(answer.text.title, "Diese Besprechung aufnehmen?");
-  assert.match(answer.text.neverHint, /Einstellungen.*Videoaufnahme/);
+  assert.match(answer.text.neverHint, /Einstellungen.*„Besprechungen“/);
   run.disableMeetings();
   await assert.rejects(run.api("MEETING_DETECTED", {}, meeting), /not enabled/);
 });
@@ -1867,6 +1867,33 @@ test("meeting scripts are registered on install, update and browser start withou
   onStartup(); await settle();
   assert.deepEqual(registered, [], "A user who switched it off stays off");
   assert.deepEqual(unregistered, ids);
+});
+// A meeting tab open before the install or update never got the scripts, so
+// it gets the question script then. A browser start loads every tab afresh.
+test("meeting tabs already open on install or update get the question script", async () => {
+  let onInstalled, onStartup;
+  const injected = [];
+  const run = await background({}, {}, chrome => {
+    chrome.runtime.onInstalled = { addListener(listener) { onInstalled = listener; } };
+    chrome.runtime.onStartup = { addListener(listener) { onStartup = listener; } };
+    chrome.scripting.registerContentScripts = async () => {};
+    chrome.scripting.unregisterContentScripts = async () => {};
+    const execute = chrome.scripting.executeScript;
+    chrome.scripting.executeScript = async params => {
+      if (params.files?.includes("meeting-prompt.js")) { injected.push(`${params.target.tabId}:${params.files.join()}`); return [{ result: true }]; }
+      return execute(params);
+    };
+  });
+  run.openMeetingTab({ id: 9, url: "https://meet.google.com/abc-defg-hij" });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  onInstalled({ reason: "update" }); await settle();
+  assert.deepEqual(injected, ["9:meeting-prompt.js"]);
+  injected.length = 0;
+  onStartup(); await settle();
+  assert.deepEqual(injected, []);
+  run.disableMeetings();
+  onInstalled({ reason: "update" }); await settle();
+  assert.deepEqual(injected, [], "A user who switched it off gets nothing");
 });
 test("'Don't remind me again' on a meeting page switches meeting detection off", async () => {
   const unregistered = [];
