@@ -272,6 +272,22 @@ test("meeting detection shows as on until the user switched it off", async ({ pa
   await expect(page.locator("#meetingDetection")).not.toBeChecked();
 });
 
+test("meetings have their own settings section", async ({ page }) => {
+  await openOptions(page);
+  // This page has no tab capture, like Firefox, so the whole section is hidden.
+  const section = page.locator("section.settings-section[aria-labelledby=meetingHeading]");
+  await expect(section.locator("h2")).toHaveText("Besprechungen");
+  await expect(section.locator("#meetingDetection")).toHaveCount(1);
+  await expect(section).toBeHidden();
+  await expect(page.locator("section.settings-section", { has: page.getByRole("heading", { name: "Videoaufnahme" }) }).locator("#meetingDetection")).toHaveCount(0);
+  const translated = await page.evaluate(async () => {
+    const { translateText } = await import("/folder-options/i18n.js");
+    return ["Besprechungen", "Erkennen und aufnehmen", "Weitere Optionen", "Du kannst das jederzeit in den OwnScreen-Einstellungen unter „Besprechungen“ wieder einschalten."]
+      .flatMap(text => ["en", "fr", "es"].map(language => translateText(text, language) !== text));
+  });
+  expect(translated.every(Boolean)).toBe(true);
+});
+
 test("every header link has an icon, bugs get their own link and the developer app ID is gone", async ({ page }) => {
   await openOptions(page);
   const nav = page.locator(".page-header nav");

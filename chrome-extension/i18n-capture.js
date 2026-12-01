@@ -541,10 +541,13 @@ export default [
   // --- Package D: meetings ---
   ["Diese Besprechung aufnehmen?", "Record this meeting?", "Enregistrer cette réunion ?", "¿Grabar esta reunión?"],
   ["OwnScreen hat eine Besprechung erkannt.", "OwnScreen detected a meeting.", "OwnScreen a détecté une réunion.", "OwnScreen ha detectado una reunión."],
-  ["Video und Ton", "Video and audio", "Vidéo et son", "Vídeo y audio"],
+  ["Bildschirm und Ton", "Screen and audio", "Écran et son", "Pantalla y audio"],
   ["Nicht jetzt", "Not now", "Pas maintenant", "Ahora no"],
   ["Nicht mehr erinnern", "Don’t remind me again", "Ne plus me le rappeler", "No volver a recordármelo"],
-  ["Du kannst das jederzeit in den OwnScreen-Einstellungen unter „Videoaufnahme“ wieder einschalten.", "You can switch this back on at any time in the OwnScreen settings under “Video recording”.", "Vous pouvez le réactiver à tout moment dans les paramètres d’OwnScreen, sous « Enregistrement vidéo ».", "Puedes volver a activarlo en cualquier momento en los ajustes de OwnScreen, en «Grabación de video»."],
+  ["Du kannst das jederzeit in den OwnScreen-Einstellungen unter „Besprechungen“ wieder einschalten.", "You can switch this back on at any time in the OwnScreen settings under “Meetings”.", "Vous pouvez le réactiver à tout moment dans les paramètres d’OwnScreen, sous « Réunions ».", "Puedes volver a activarlo en cualquier momento en los ajustes de OwnScreen, en «Reuniones»."],
+  ["Weitere Optionen", "More options", "Plus d’options", "Más opciones"],
+  ["Besprechungen", "Meetings", "Réunions", "Reuniones"],
+  ["Erkennen und aufnehmen", "Detect and record", "Détecter et enregistrer", "Detectar y grabar"],
   ["Wähle im nächsten Chrome-Dialog diesen Tab und lasse „Tab-Audio ebenfalls teilen“ eingeschaltet. Am besten mit Kopfhörern: Mit Lautsprechern kann etwas Echo bleiben.", "In the next Chrome dialog, pick this tab and keep “Also share tab audio” switched on. Headphones work best: with speakers some echo may remain.", "Dans la prochaine boîte de dialogue de Chrome, choisissez cet onglet et laissez « Partager également l’audio de l’onglet » activé. Un casque donne le meilleur résultat : avec des haut-parleurs, un peu d’écho peut subsister.", "En el siguiente diálogo de Chrome, elige esta pestaña y deja activado «Compartir también el audio de la pestaña». Lo mejor son los auriculares: con altavoces puede quedar algo de eco."],
   // --- Package F ---
   ["OwnScreen · Mikrofon und Kamera", "OwnScreen · Microphone and camera", "OwnScreen · Micro et caméra", "OwnScreen · Micrófono y cámara"],
