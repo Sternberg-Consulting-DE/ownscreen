@@ -4,6 +4,7 @@ import { cloudTranscriptionLabel, transcriptionEndpoint } from "./ai-transcribe.
 import { loadAISettings, transcriptionSetup } from "./ai-settings.js";
 import { normalizeTranscript, speakerLabel, timestamp, transcriptProtocol, transcriptSrt, transcriptVtt } from "./transcript-core.js";
 import { transcribe } from "./transcriber.js";
+import { resultText, resultWords } from "./assist-panel.js";
 
 // The transcript of a video below the editor: create it (Whisper on this computer
 // or the cloud provider from the settings), read it with speakers, jump to a
@@ -26,6 +27,10 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
       <button data-settings class="button secondary" type="button">Transkription einstellen</button>
     </div>
     <p data-status class="status" role="status" aria-live="polite"></p>
+    <section data-summary class="video-transcript-summary" aria-labelledby="videoSummaryTitle" hidden>
+      <div class="video-edit-heading"><h3 id="videoSummaryTitle">Zusammenfassung</h3><button data-copy-summary class="button secondary" type="button">Zusammenfassung kopieren</button></div>
+      <div data-summary-text class="video-transcript-summary-text"></div>
+    </section>
     <div data-result hidden>
       <div class="video-transcript-tools">
         <input data-search type="search" placeholder="Im Transkript suchen" aria-label="Im Transkript suchen">
@@ -42,6 +47,11 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
   const element = name => panel.querySelector(`[data-${name}]`);
   const progress = panel.querySelector("progress");
   let transcript = normalizeTranscript(recording.transcript), controller = null, setup = null;
+  const summaryText = () => recording.aiSummary ? resultText(recording.aiSummary, resultWords(recording.aiSummary.language)) : "";
+  function showSummary() {
+    element("summary").hidden = !recording.aiSummary;
+    element("summary-text").textContent = summaryText();
+  }
 
   const status = (text, search = false) => { element("status").textContent = text; element("status").dataset.searchMessage = String(search); };
   async function showEngine() {
@@ -157,6 +167,11 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     status("Transkript gelöscht.");
     render();
   };
+  element("copy-summary").onclick = async () => {
+    try { await navigator.clipboard.writeText(summaryText()); status("Zusammenfassung kopiert."); }
+    catch { status("Kopieren hat nicht geklappt."); }
+  };
+  showSummary();
   void showEngine();
   // Settings may change in another tab.
   const refresh = () => { if (!document.hidden && !controller) void showEngine(); };
@@ -165,6 +180,13 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
   return {
     get transcript() { return transcript; },
     create,
+    // Keeps the assistant's summary of this video with the recording.
+    async keepResult(result) {
+      if (result?.action !== "analyze" || result.sourceType !== "video") return;
+      recording.aiSummary = result;
+      await ExtensionStore.update(recording.id, { aiSummary: result });
+      showSummary();
+    },
     focus() { panel.scrollIntoView({ behavior: "smooth", block: "start" }); panel.focus({ preventScroll: true }); },
     dispose() { controller?.abort(); document.removeEventListener("visibilitychange", refresh); panel.remove(); },
   };

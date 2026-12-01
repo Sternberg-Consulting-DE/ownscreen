@@ -67,4 +67,7 @@ export default [
   ["Kopieren hat nicht geklappt.", "Copying did not work.", "La copie a échoué.", "No se pudo copiar."],
   ["Das Transkript dieser Aufnahme löschen?", "Delete this recording’s transcript?", "Supprimer la transcription de cet enregistrement ?", "¿Eliminar la transcripción de esta grabación?"],
   ["Transkript gelöscht.", "Transcript deleted.", "Transcription supprimée.", "Transcripción eliminada."],
+  ["Zusammenfassung", "Summary", "Résumé", "Resumen"],
+  ["Zusammenfassung kopieren", "Copy summary", "Copier le résumé", "Copiar resumen"],
+  ["Zusammenfassung kopiert.", "Summary copied.", "Résumé copié.", "Resumen copiado."],
 ];

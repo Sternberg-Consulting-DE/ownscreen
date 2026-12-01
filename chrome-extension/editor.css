@@ -158,3 +158,6 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-transcript-time{margin-right:8px;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--accent);font:inherit;font-size:11px;font-variant-numeric:tabular-nums;cursor:pointer}
 .video-transcript-time:hover{border-color:var(--accent)}
 @media(max-width:600px){.video-transcript{padding:12px}.video-transcript-actions .button{width:100%}}
+.video-transcript-summary{margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--selected-bg)}
+.video-transcript-summary h3{margin:0;font-size:14px}.video-transcript-summary .video-edit-heading{margin-bottom:8px}
+.video-transcript-summary-text{white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere}

@@ -3,9 +3,11 @@ import { hasAIDataConsent, requestAIAccess } from "./ai-access.js";
 import { requestHelperPermission } from "./ai-helper.js";
 import { aiSetupFor, loadAISettings } from "./ai-settings.js";
 import { openRouterReasoning } from "./ai-models.js";
+import { timestamp, transcriptAISource } from "./transcript-core.js";
 
 const words = {
   de: {
+    transcript: "Quelle: das Transkript dieses Videos · {count} Abschnitte", tooLong: "Das Transkript ist zu lang für eine Anfrage. Kürze das Video oder frage nach einem Teil.", chapters: "Kapitel",
     title: "KI-Assistent", close: "Schließen", tabs: "Was soll passieren?", analyze: "Zusammenfassen", explain: "Erklären", ask: "Frage stellen", translate: "Übersetzen", runAsk: "Fragen",
     question: "Deine Frage", questionHint: "Was wurde zum Termin entschieden?", language: "Sprache der Antwort", translateInto: "Übersetzen in", source: "Text oder Transkript", upload: "TXT, SRT oder VTT laden", textNote: "Nur dieser Text wird gesendet.",
     waiting: "Anfrage läuft…", stop: "Abbrechen", change: "Ändern", copy: "Kopieren", copied: "Ergebnis kopiert.", copyError: "Markiere das Ergebnis und kopiere es selbst.", again: "Erneut ausführen", useTitle: "Als Titel der Aufnahme verwenden", titleUsed: "Titel übernommen.",
@@ -16,6 +18,7 @@ const words = {
     disclosure: "Die ausgewählten Inhalte und ein gegebenenfalls beigefügter Aufnahmename gehen an {provider}. Der Anbieter kann Gebühren berechnen.", ollama: "Die Anfrage geht an Ollama auf diesem Computer. Nichts wird ins Internet gesendet.", helper: "Nur die hier gewählten Inhalte gehen über den OwnScreen-Helfer auf diesem Computer an {provider}. Das zählt zu deinem Abo-Kontingent.",
   },
   en: {
+    transcript: "Source: this video’s transcript · {count} passages", tooLong: "The transcript is too long for one request. Trim the video or ask about a part.", chapters: "Chapters",
     title: "AI assistant", close: "Close", tabs: "What to do", analyze: "Summarize", explain: "Explain", ask: "Ask a question", translate: "Translate", runAsk: "Ask",
     question: "Your question", questionHint: "What did we decide about the date?", language: "Response language", translateInto: "Translate into", source: "Text or transcript", upload: "Load TXT, SRT or VTT", textNote: "Only this text is sent.",
     waiting: "Sending request…", stop: "Cancel", change: "Change", copy: "Copy", copied: "Result copied.", copyError: "Select and copy the result directly.", again: "Run again", useTitle: "Use as recording title", titleUsed: "Title applied.",
@@ -26,6 +29,7 @@ const words = {
     disclosure: "The selected content and any attached capture name go to {provider}. Your provider may charge for requests.", ollama: "The request goes to Ollama on this computer. Nothing is sent to the internet.", helper: "Only the contents selected here go to {provider} through the OwnScreen helper on this computer. This counts toward your plan’s usage.",
   },
   fr: {
+    transcript: "Source : la transcription de cette vidéo · {count} passages", tooLong: "La transcription est trop longue pour une seule demande. Raccourcissez la vidéo ou posez une question sur une partie.", chapters: "Chapitres",
     title: "Assistant IA", close: "Fermer", tabs: "Que faire ?", analyze: "Résumer", explain: "Expliquer", ask: "Poser une question", translate: "Traduire", runAsk: "Demander",
     question: "Votre question", questionHint: "Qu’a-t-on décidé pour la date ?", language: "Langue de la réponse", translateInto: "Traduire en", source: "Texte ou transcription", upload: "Charger un fichier TXT, SRT ou VTT", textNote: "Seul ce texte est envoyé.",
     waiting: "Envoi de la demande…", stop: "Annuler", change: "Modifier", copy: "Copier", copied: "Résultat copié.", copyError: "Sélectionnez et copiez directement le résultat.", again: "Relancer", useTitle: "Utiliser comme titre de l’enregistrement", titleUsed: "Titre appliqué.",
@@ -36,6 +40,7 @@ const words = {
     disclosure: "Les contenus sélectionnés et le nom de la capture, le cas échéant, sont envoyés à {provider}. Ce fournisseur peut facturer les demandes.", ollama: "La demande est envoyée à Ollama sur cet ordinateur. Rien n’est envoyé sur Internet.", helper: "Seuls les contenus sélectionnés ici sont envoyés à {provider} via l’assistant OwnScreen sur cet ordinateur. Cela compte dans l’utilisation de votre abonnement.",
   },
   es: {
+    transcript: "Fuente: la transcripción de este vídeo · {count} fragmentos", tooLong: "La transcripción es demasiado larga para una sola solicitud. Recorta el vídeo o pregunta por una parte.", chapters: "Capítulos",
     title: "Asistente de IA", close: "Cerrar", tabs: "Qué hacer", analyze: "Resumir", explain: "Explicar", ask: "Hacer una pregunta", translate: "Traducir", runAsk: "Preguntar",
     question: "Tu pregunta", questionHint: "¿Qué se decidió sobre la fecha?", language: "Idioma de la respuesta", translateInto: "Traducir a", source: "Texto o transcripción", upload: "Cargar TXT, SRT o VTT", textNote: "Solo se envía este texto.",
     waiting: "Enviando la solicitud…", stop: "Cancelar", change: "Cambiar", copy: "Copiar", copied: "Resultado copiado.", copyError: "Selecciona y copia directamente el resultado.", again: "Volver a ejecutar", useTitle: "Usar como título de la grabación", titleUsed: "Título aplicado.",
@@ -71,24 +76,26 @@ function readImage(blob) {
   });
 }
 
+export const resultWords = language => words[String(language || "").split("-")[0]] || words.en;
 const escape = value => String(value ?? "").replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+const chapterLines = value => value.chapters?.map(chapter => `${timestamp(chapter.start)} ${chapter.title}`);
 // The result as sections; also as plain text for copying.
-function resultText(value, l) {
+export function resultText(value, l = words.en) {
+  const list = (heading, items) => items?.length ? `${heading}\n${items.map(item => `- ${item}`).join("\n")}` : "";
   return [value.title, value.summary, value.answer, value.translation?.text,
-    value.keyPoints?.length ? `${l.keyPoints}\n${value.keyPoints.map(item => `- ${item}`).join("\n")}` : "",
-    value.actionItems?.length ? `${l.actionItems}\n${value.actionItems.map(item => `- ${item}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+    list(l.keyPoints, value.keyPoints), list(l.actionItems, value.actionItems), list(l.chapters, chapterLines(value))].filter(Boolean).join("\n\n");
 }
 function resultNodes(value, l) {
   const node = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   const nodes = [node("small", l.generated)];
   if (value.title) nodes.push(node("h3", value.title));
   for (const text of [value.summary, value.answer, value.translation?.text]) if (text) nodes.push(node("p", text));
-  for (const key of ["keyPoints", "actionItems"]) {
-    if (!value[key]?.length) continue;
+  for (const [key, items] of [["keyPoints", value.keyPoints], ["actionItems", value.actionItems], ["chapters", chapterLines(value)]]) {
+    if (!items?.length) continue;
     const section = document.createElement("section");
     section.dataset.section = key;
     const list = document.createElement("ul");
-    list.append(...value[key].map(item => node("li", item)));
+    list.append(...items.map(item => node("li", item)));
     section.append(node("h4", l[key]), list);
     nodes.push(section);
   }
@@ -96,8 +103,10 @@ function resultNodes(value, l) {
 }
 
 // `openSettings` opens the AI section of the settings; `onTitle` (optional)
-// renames the recording to a suggested title.
-export async function openAssistant({ name = "", image, openSettings, onTitle } = {}) {
+// renames the recording to a suggested title. `transcript`: the video's
+// transcript, used as the source instead of pasted text. `onResult(result)`:
+// called with every answer, so the caller can keep it.
+export async function openAssistant({ name = "", image, openSettings, onTitle, transcript, onResult } = {}) {
   existingDialog?.close();
   if (!document.querySelector("link[data-assistant-styles]")) {
     const styles = document.createElement("link");
@@ -132,6 +141,7 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
       <label>${escape(l.source)}<textarea name="source" rows="6" maxlength="80000"></textarea></label>
       <div class="cd-file-row"><label>${escape(l.upload)}<input name="file" type="file" accept=".txt,.srt,.vtt"></label><span>${escape(l.textNote)}</span></div>
     </section>
+    <p class="cd-transcript-source" data-transcript hidden></p>
     <figure class="cd-image" data-image hidden><img alt=""><span><strong>${escape(l.image)}</strong>${escape(l.imageNote)}</span></figure>
     <label class="cd-assist-language"><span data-language-label>${escape(l.language)}</span><select name="language"></select></label>
     <div class="cd-assist-run"><p data-disclosure></p><button type="button" data-stop hidden>${escape(l.stop)}</button><button type="submit" class="cd-primary" data-run>${escape(image ? l.explain : l.analyze)}</button></div>
@@ -166,6 +176,15 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
     result.hidden = true; element("compose").hidden = false; say("");
   };
   for (const button of dialog.querySelectorAll("[role=tab]")) button.addEventListener("click", () => selectTab(button.dataset.tab));
+  let transcriptSource = null;
+  if (transcript?.segments?.length && !image) {
+    element("text").hidden = true;
+    element("transcript").hidden = false;
+    try {
+      transcriptSource = transcriptAISource(transcript, { name, locale });
+      element("transcript").textContent = l.transcript.replace("{count}", transcriptSource.segments.length);
+    } catch { element("transcript").textContent = l.tooLong; submit.disabled = true; }
+  }
   if (image) {
     element("text").hidden = true;
     element("image").hidden = false;
@@ -206,7 +225,7 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
     event.preventDefault();
     if (controller || !configured) return;
     const text = fields.source.value.trim();
-    if (!image && !text) { say(l.needsSource, true); fields.source.focus(); return; }
+    if (!image && !transcriptSource && !text) { say(l.needsSource, true); fields.source.focus(); return; }
     if (action === "ask" && !fields.question.value.trim()) { say(l.needsQuestion, true); fields.question.focus(); return; }
     const request = { action, question: fields.question.value.trim(), language: fields.language.value };
     controller = new AbortController();
@@ -219,11 +238,12 @@ export async function openAssistant({ name = "", image, openSettings, onTitle } 
         if (!await requestHelperPermission()) throw Object.assign(new Error(l.denied), { code: "permission" });
         if (!await requestAIAccess(null, { data })) throw new Error(l.denied);
       } else if (!await requestAIAccess(aiHostPermission(setup), { data })) throw new Error(l.denied);
-      const source = image ? { kind: "image", name, image: await readImage(image) } : { kind: "text", name, text };
+      const source = image ? { kind: "image", name, image: await readImage(image) } : transcriptSource || { kind: "text", name, text };
       if (!await hasAIDataConsent(data)) throw new Error(l.denied);
       const reasoning = setup.provider === "openrouter" ? await openRouterReasoning(setup.model) : undefined;
       latest = await runBrowserAI({ ...setup, reasoning }, source, { ...request, signal: controller.signal });
       output.replaceChildren(...resultNodes(latest, l));
+      try { await onResult?.(latest); } catch { /* Keeping the result is optional. */ }
       element("title").hidden = !onTitle || !latest.title || action !== "analyze";
       element("compose").hidden = true;
       result.hidden = false;

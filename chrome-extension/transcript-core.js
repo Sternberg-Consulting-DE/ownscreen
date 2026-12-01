@@ -180,3 +180,28 @@ export function plausibleSegments(segments) {
   const kept = segments.filter(segment => !credits.test(segment.text));
   return kept.length === 1 && fillers.test(kept[0].text.trim()) ? [] : kept;
 }
+
+// The transcript as the AI assistant's source: speaker-labelled passages with their
+// times, joined so that long meetings stay within one request.
+export const AI_SOURCE_LIMIT = 80000;
+export function transcriptAISource(transcript, { name = "", locale = "en", maxSegments = 2000, limit = AI_SOURCE_LIMIT } = {}) {
+  const passages = [];
+  for (const segment of transcript?.segments || []) {
+    const last = passages.at(-1);
+    if (last && last.speaker === segment.speaker && segment.start - last.end < 5 && segment.end - last.start < 60) {
+      last.body += " " + segment.text; last.end = segment.end;
+    } else passages.push({ start: segment.start, end: segment.end, speaker: segment.speaker, body: segment.text });
+  }
+  // Still too many passages: join neighbours regardless of speaker.
+  while (passages.length > maxSegments) {
+    for (let index = passages.length - 2; index >= 0 && passages.length > maxSegments; index -= 2) {
+      const [left, right] = passages.slice(index, index + 2);
+      const label = item => item.speaker ? speakerLabel(item.speaker, locale) + ": " : "";
+      passages.splice(index, 2, { start: left.start, end: right.end, body: label(left) + left.body + " " + label(right) + right.body });
+    }
+  }
+  const segments = passages.map(item => ({ start: item.start, end: item.end, text: (item.speaker ? speakerLabel(item.speaker, locale) + ": " : "") + item.body }));
+  const text = segments.map(segment => segment.text).join("\n");
+  if (text.length > limit) throw new Error("transcript-too-long");
+  return { kind: "video", name, text, segments };
+}

@@ -721,3 +721,39 @@ test('a video gets a transcript with speakers that jumps to moments, searches, c
   await expect(panel).toBeFocused();
   await expect(page.locator('dialog.cd-assistant')).toHaveCount(0);
 });
+
+test('the AI assistant of a video makes the transcript first, works on it and keeps the summary', async ({ page }) => {
+  const requests = [];
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    const transcribing = Array.isArray(body.messages[0].content);
+    const content = transcribing
+      ? { segments: [{ start: 0, end: 0.4, speaker: 'Speaker 1', text: 'Bitte schickt mir bis Freitag die Zahlen.' }] }
+      : { title: 'Budget', summary: 'Die Zahlen kommen bis Freitag.', keyPoints: ['Budget'], actionItems: ['Zahlen bis Freitag schicken'], chapters: [{ segmentId: 0, title: 'Start' }] };
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }] } });
+  });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('editorTestStore')) localStorage.setItem('editorTestStore', JSON.stringify({
+      aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {}, transcription: { engine: 'cloud', cloudProvider: 'openrouter' } },
+    }));
+  });
+  await editor(page, { video: true, recording: { withAudio: true } });
+  await page.locator('#aiAssistantButton').click();
+  const dialog = page.locator('dialog.cd-assistant');
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('#videoTranscript li')).toHaveText(['00:00Speaker 1: Bitte schickt mir bis Freitag die Zahlen.']);
+  await expect(dialog.locator('[data-transcript]')).toHaveText('Quelle: das Transkript dieses Videos · 1 Abschnitte');
+  await expect(dialog.locator('[name="source"]')).toBeHidden();
+  await dialog.locator('[data-run]').click();
+  await expect(dialog.locator('[data-result] p')).toHaveText('Die Zahlen kommen bis Freitag.');
+  await expect(dialog.locator('[data-section="actionItems"] li')).toHaveText(['Zahlen bis Freitag schicken']);
+  await expect(dialog.locator('[data-section="chapters"]')).toContainText('Kapitel');
+  await expect(dialog.locator('[data-section="chapters"] li')).toHaveText(['00:00 Start']);
+  const sent = JSON.parse(requests.at(-1).messages[1].content);
+  expect(sent.SOURCE_DATA).toMatchObject({ kind: 'video', segments: [{ id: 0, text: 'Speaker 1: Bitte schickt mir bis Freitag die Zahlen.' }] });
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.locator('#videoTranscript [data-summary]')).toBeVisible();
+  await expect(page.locator('#videoTranscript [data-summary-text]')).toContainText('Die Zahlen kommen bis Freitag.');
+});

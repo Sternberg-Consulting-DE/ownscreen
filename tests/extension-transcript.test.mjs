@@ -133,3 +133,20 @@ test("OpenAI transcription uses the transcription endpoint, with speakers for th
   assert.equal(diarized.segments[0].speaker, "Speaker A");
   await assert.rejects(transcribeCloud({ provider: "openai" }, samples, [[0, rate]], { fetcher }), /API key/);
 });
+
+test("the AI assistant gets the transcript as speaker-labelled passages that fit one request", async () => {
+  const { transcriptAISource } = await import("../chrome-extension/transcript-core.js");
+  const transcript = normalizeTranscript({ segments: [
+    { start: 0, end: 2, text: "Hallo.", speaker: "me" }, { start: 2.5, end: 4, text: "Wie geht's?", speaker: "me" },
+    { start: 4.5, end: 6, text: "Gut.", speaker: "others" },
+  ] });
+  assert.deepEqual(transcriptAISource(transcript, { name: "Meeting", locale: "de" }), {
+    kind: "video", name: "Meeting", text: "Ich: Hallo. Wie geht's?\nAndere: Gut.",
+    segments: [{ start: 0, end: 4, text: "Ich: Hallo. Wie geht's?" }, { start: 4.5, end: 6, text: "Andere: Gut." }],
+  });
+  const many = normalizeTranscript({ segments: Array.from({ length: 50 }, (_, index) => ({ start: index * 100, end: index * 100 + 1, text: "Satz " + index, speaker: index % 2 ? "me" : "others" })) });
+  const joined = transcriptAISource(many, { maxSegments: 10 });
+  assert.ok(joined.segments.length <= 10);
+  assert.match(joined.segments[0].text, /^Others: Satz 0 Me: Satz 1/);
+  assert.throws(() => transcriptAISource(many, { limit: 100 }), /transcript-too-long/);
+});

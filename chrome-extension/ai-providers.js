@@ -248,7 +248,10 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   if (action === "ask" && !question) throw new Error("Enter a question about the source.");
   const source = browserSource(input);
   const request = { action, language, signal, question };
-  const settings = { provider, endpoint, model, key, helper, maxTokens: 5000, timeout: helper ? 200000 : 90000, browser: true,
+  // A translated transcript is about as long as the transcript itself.
+  const long = action === "translate" && source.text.length > 8000;
+  const settings = { provider, endpoint, model, key, helper, maxTokens: long ? Math.min(32000, Math.ceil(source.text.length / 2)) : 5000,
+    timeout: helper ? 200000 : long ? 300000 : 90000, browser: true,
     reasoning: provider === "openrouter" ? thinkingOff(config.reasoning) : undefined };
   const raw = await requestAICompletion(source, request, settings, fetcher);
   return normalizeAIResult(raw, source, request, settings);

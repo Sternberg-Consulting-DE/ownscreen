@@ -48,6 +48,7 @@
 .cd-file-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: -8px; color: var(--cd-muted); font-size: 13px; }
 .cd-file-row label { display: inline-flex; flex-direction: row; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--cd-line); border-radius: 9px; background: var(--cd-soft); font-size: 13px; cursor: pointer; }
 .cd-file-row label:focus-within { outline: 3px solid #91b4ff; outline-offset: 2px; }
+.cd-transcript-source { padding: 12px; border: 1px solid var(--cd-line); border-radius: 14px; background: var(--cd-soft); margin: 0; color: var(--cd-muted); font-size: 13px; }
 .cd-image { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--cd-line); border-radius: 14px; background: var(--cd-soft); margin: 0; }
 .cd-image img { width: 160px; height: 100px; object-fit: cover; border-radius: 9px; background: var(--cd-input); }
 .cd-image span { display: flex; flex-direction: column; color: var(--cd-muted); font-size: 13px; }

@@ -275,9 +275,17 @@ $('deleteRecordingButton').onclick = confirmingClick($('deleteRecordingButton'),
   status('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
 }));
 $('openRecorderButton').onclick = () => doAction(async () => { const id = await saveCurrentCopy(); await api('OPEN_RECORDER', { id }); status('Die Aufnahme wird im Screen Recorder online gespeichert.'); });
-$('aiAssistantButton').onclick = () => doAction(async () => openAssistant({
-  name: recording?.name, image: baseImage ? await canvasBlob() : undefined, openSettings: openAISettings,
-}));
+$('aiAssistantButton').onclick = async () => {
+  if (baseImage) return doAction(async () => openAssistant({ name: recording?.name, image: await canvasBlob(), openSettings: openAISettings }));
+  // A video's source is its transcript, made first if there is none yet. Not
+  // through doAction: other actions stay usable while it is being made.
+  if (transcriptPanel && !transcriptPanel.transcript) {
+    transcriptPanel.focus();
+    await transcriptPanel.create();
+    if (!transcriptPanel.transcript?.segments.length) return;
+  }
+  openVideoAssistant(recording);
+};
 // Videos: the pencil after the title renames the stored recording. Screenshots use the name field.
 function editName(open) {
   $('renameField').hidden = !open; $('recordingTitle').hidden = open; $('renameButton').hidden = open;
@@ -294,6 +302,11 @@ async function renameRecording(item, name) {
   await api('RENAME_RECORDING', { id: item.id, name });
   item.name = name;
   if (item === recording) { setRecordingTitle(name, true); status(`Aufnahme in „${name}“ umbenannt.`); }
+}
+// A video's assistant works on its transcript and keeps the result with it.
+function openVideoAssistant(item, ownTranscript = true) {
+  return openAssistant({ name: item?.name, openSettings: openAISettings, onTitle: title => renameRecording(item, title.slice(0, 120)),
+    transcript: ownTranscript ? transcriptPanel?.transcript : undefined, onResult: result => ownTranscript && transcriptPanel?.keepResult(result) });
 }
 // The assistant links to the AI section of the settings.
 const openAISettings = () => api('OPEN_OPTIONS', { section: 'ai' }).catch(error => status(error.message, true));
@@ -433,7 +446,7 @@ try {
         openCloud: APP_ORIGIN ? id => api('OPEN_RECORDER', { id }) : null,
         // Without the online recorder, the transcript is made here, below the editor.
         openAI: (id, mode) => mode === 'transcript' ? (APP_ORIGIN ? api('OPEN_AI_ASSISTANT', { id, mode }) : transcriptPanel?.focus())
-          : openAssistant({ name: recording.name, openSettings: openAISettings, onTitle: title => renameRecording(recording, title.slice(0, 120)) }),
+          : openVideoAssistant(recording, id === recording.id),
       });
       transcriptPanel = initTranscriptPanel({ host: $('videoMain'), recording, video: $('recordedVideo'), getBlob: () => fetch(url).then(response => response.blob()) });
       // Without a readable duration there is nothing to trim.
