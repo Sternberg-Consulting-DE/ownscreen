@@ -50,3 +50,11 @@ test("the packager writes app-config.js with the shared generator", async () => 
   assert.match(code, /import \{[^}]*\bappConfig\b[^}]*\} from "\.\/companion-build\.mjs"/);
   assert.doesNotMatch(code, /export const APP_ORIGIN/);
 });
+
+test("a store build also writes a test ZIP that keeps the key, so an unpacked copy signs in with the store ID", async () => {
+  const code = await readFile(new URL("../tools/package-extension.mjs", import.meta.url), "utf8");
+  assert.match(code, /const storeKey = manifest\.key;\s*\n[^\n]*\nif \(storeBuild\) delete manifest\.key;/);
+  assert.match(code, /const testOutput = [^\n]*-Test\.zip/);
+  assert.match(code, /JSON\.stringify\(\{ \.\.\.manifest, key: storeKey \}/);
+  assert.doesNotMatch(code, /firefox[^\n]*testOutput = /);
+});

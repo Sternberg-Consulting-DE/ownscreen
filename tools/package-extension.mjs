@@ -57,6 +57,7 @@ if (process.env.CAPTURE_DESK_APP_ORIGIN) {
   companionOrigin = checkedOrigin(process.env.CAPTURE_DESK_APP_ORIGIN);
   manifest = withCompanion(manifest, companionOrigin);
 }
+const storeKey = manifest.key;
 // The key only pins the store ID for unpacked development builds; the store rejects it.
 if (storeBuild) delete manifest.key;
 if (firefox) manifest = firefoxManifest(manifest);
@@ -119,6 +120,10 @@ await mkdir(outputDirectory, { recursive: true });
 const output = join(outputDirectory, firefox ? "OwnScreen-Firefox.zip" : storePreview ? "OwnScreen-Chrome-Web-Store-Preview.zip" :
   storeRelease ? "OwnScreen-Chrome-Web-Store.zip" : "ScreenRecorder-Chrome.zip");
 const temporary = join(outputDirectory, `extension-${Date.now()}.zip`);
+// Unpacked without the key, a Chrome store ZIP gets an ID from its folder, and Microsoft
+// and Google then refuse the sign-in. The test ZIP is the same package with the key, for local checks.
+const testOutput = !firefox && storeBuild && storeKey ? output.replace(/\.zip$/, "-Test.zip") : "";
+const testTemporary = `${temporary}.test`;
 const staging = await mkdtemp(join(tmpdir(), "capture-desk-build-"));
 let packagedFileCount;
 try {
@@ -157,9 +162,15 @@ try {
   execFileSync("unzip", ["-tqq", temporary], { stdio: "pipe" });
   await rename(temporary, output);
   packagedFileCount = paths.length;
+  if (testOutput) {
+    await writeFile(join(stagedExtension, "manifest.json"), JSON.stringify({ ...manifest, key: storeKey }, null, 2) + "\n");
+    execFileSync("zip", ["-q", "-X", testTemporary, ...paths], { cwd: stagedExtension, stdio: "pipe" });
+    await rename(testTemporary, testOutput);
+  }
 } finally {
   await rm(staging, { recursive: true, force: true });
   await rm(temporary, { force: true });
+  await rm(testTemporary, { force: true });
 }
 if (nextVersion.bumped) {
   const manifestFile = join(extension, "manifest.json");
@@ -183,4 +194,4 @@ const report = {
 };
 const reportName = firefox ? "firefox-package.json" : storePreview ? "chrome-web-store-preview.json" : storeRelease ? "chrome-web-store-package.json" : "extension-package.json";
 await writeFile(join(outputDirectory, reportName), JSON.stringify(report, null, 2) + "\n");
-console.log(JSON.stringify({ path: output, ...report }, null, 2));
+console.log(JSON.stringify({ path: output, ...(testOutput && { testPath: testOutput }), ...report }, null, 2));

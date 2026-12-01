@@ -15,6 +15,8 @@ and that address contains the extension ID.
 4. In the dashboard open **Package → View public key**. Copy the key into
    `chrome-extension/manifest.json` as `"key": "<public key>"`. Your unpacked
    test version now has the same ID as the store version.
+   `npm run package:extension:store` also writes `artifacts/OwnScreen-Chrome-Web-Store-Test.zip`
+   with this key. Unpack that one for local tests, never the store ZIP itself.
 5. For OneDrive, use the extension redirect URI `https://<extension-id>.chromiumapp.org/onedrive`.
    Google Drive uses the extension's Store item ID.
 
