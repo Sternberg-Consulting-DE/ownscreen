@@ -408,3 +408,96 @@ test('an empty new collection field closes when focus leaves it, and the move me
   await page.keyboard.press('Tab');
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
+
+// The Notion-style filter: search, rules as chips and a sort menu.
+const filterRecordings = [...recordings, { id: 'v2', name: 'Besprechung Müller', kind: 'video', mimeType: 'video/webm', durationMs: 20000, bytes: 30_000_000, createdAt: now - 5 * 86400000, status: 'finished', thumbnail: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }];
+const cardIds = page => page.locator('.recording-item').evaluateAll(items => items.map(item => item.dataset.id));
+
+test('a filter rule is added from the Filter menu, shown as a chip and removed again', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Größe' }).click();
+  const editor = page.getByRole('dialog', { name: 'Größe' });
+  await editor.getByRole('combobox', { name: 'Bedingung' }).selectOption('gt');
+  await editor.getByRole('spinbutton', { name: 'MB' }).fill('10');
+  await expect.poll(() => cardIds(page)).toEqual(['v2']);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  const chip = page.locator('.query-chip');
+  await expect(chip).toContainText('Größe');
+  await expect(chip).toContainText('10 MB');
+  // The chip opens the same rule again.
+  await chip.locator('.query-chip-open').click();
+  await page.getByRole('dialog', { name: 'Größe' }).getByRole('combobox', { name: 'Bedingung' }).selectOption('lt');
+  await expect.poll(() => cardIds(page)).toEqual(['v1', 'i1']);
+  await page.keyboard.press('Escape');
+  await chip.getByRole('button', { name: 'Filter entfernen' }).click();
+  await expect(page.locator('.query-chip')).toHaveCount(0);
+  await expect(page.locator('.recording-item')).toHaveCount(3);
+});
+
+test('search, rules joined by and or or, and the type tabs work together', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const search = page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' });
+  await search.fill('muller');
+  await expect.poll(() => cardIds(page)).toEqual(['v2']);
+  await search.fill('');
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Länge' }).click();
+  await page.getByRole('dialog', { name: 'Länge' }).getByRole('spinbutton', { name: 'Minuten' }).fill('1');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => cardIds(page)).toEqual(['v1']);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Im Ordner' }).click();
+  await page.getByRole('dialog', { name: 'Im Ordner' }).getByRole('combobox', { name: 'Wert' }).selectOption('false');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => cardIds(page)).toEqual([]);
+  await expect(page.locator('#recordingsList')).toContainText('Keine passenden Aufnahmen.');
+  await page.getByRole('combobox', { name: 'Verknüpfung' }).selectOption('any');
+  await expect.poll(() => cardIds(page)).toEqual(['v1', 'i1', 'v2']);
+  await page.getByRole('button', { name: 'Screenshots' }).click();
+  await expect.poll(() => cardIds(page)).toEqual(['i1']);
+  // The rules are kept for the next visit.
+  await expect.poll(() => page.evaluate(() => window.__storage.libraryQuery?.rules.length)).toBe(2);
+});
+
+test('the sort menu orders the cards by name or size and leaves the day headings out', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  await expect.poll(() => cardIds(page)).toEqual(['v1', 'i1', 'v2']);
+  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('menuitemradio', { name: 'Name' }).click();
+  await page.getByRole('menuitemradio', { name: 'Aufsteigend' }).click();
+  await expect.poll(() => cardIds(page)).toEqual(['v2', 'v1', 'i1']);
+  await expect(page.locator('.recording-day')).toHaveCount(0);
+  await page.getByRole('menuitemradio', { name: 'Größe' }).click();
+  await page.getByRole('menuitemradio', { name: 'Absteigend' }).click();
+  await expect.poll(() => cardIds(page)).toEqual(['v2', 'v1', 'i1']);
+  await page.getByRole('menuitemradio', { name: 'Aufsteigend' }).click();
+  await expect.poll(() => cardIds(page)).toEqual(['i1', 'v1', 'v2']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('menuitemradio', { name: 'Datum' }).click();
+  await page.getByRole('menuitemradio', { name: 'Absteigend' }).click();
+  await expect.poll(() => cardIds(page)).toEqual(['v1', 'i1', 'v2']);
+  await expect(page.locator('.recording-day').first()).toBeVisible();
+});
+
+test('Reset clears the search and every rule and shows all recordings again', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const reset = page.getByRole('button', { name: 'Zurücksetzen' });
+  await expect(reset).toBeHidden();
+  await page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' }).fill('rech');
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Online gespeichert' }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => cardIds(page)).toEqual([]);
+  await reset.click();
+  await expect(page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' })).toHaveValue('');
+  await expect(page.locator('.query-chip')).toHaveCount(0);
+  await expect(page.locator('.recording-item')).toHaveCount(3);
+  await expect(reset).toBeHidden();
+});

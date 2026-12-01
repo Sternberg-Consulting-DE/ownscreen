@@ -36,9 +36,15 @@
             <button type="button" data-filter="video" aria-pressed="false">Videos</button>
             <button type="button" data-filter="image" aria-pressed="false">Screenshots</button>
           </div>
+          <div class="query-tools">
+            <label class="query-search"><span class="i i16" data-icon="search" aria-hidden="true"></span><input id="librarySearch" type="search" placeholder="Suchen" aria-label="Aufnahmen durchsuchen" autocomplete="off"></label>
+            <button id="filterButton" class="query-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="i i16" data-icon="list-filter" aria-hidden="true"></span>Filter</button>
+            <button id="sortButton" class="query-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="i i16" data-icon="arrow-up-down" aria-hidden="true"></span>Sortieren</button>
+          </div>
           <span id="libraryStorage" class="library-storage" title="Belegter Speicher im Browser" hidden><span id="libraryStorageText"></span><span class="meter" aria-hidden="true"><span id="libraryStorageBar"></span></span></span>
         </div>
       </div>
+      <div id="queryBar" class="query-bar" hidden><div id="queryChips" class="query-chips"></div><button id="queryReset" class="query-reset" type="button" hidden>Zurücksetzen</button></div>
       <p id="libraryMessage" class="status" role="status" aria-live="polite" hidden></p>
       <div class="library-body">
         <nav id="collectionsNav" class="collections" aria-label="Sammlungen" hidden></nav>

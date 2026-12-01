@@ -3,6 +3,7 @@
 // add a checkbox, dragging and a "Verschieben nach…" menu to every card.
 import { confirmingClick } from "./confirm-button.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
+import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
 
 const RECORDINGS_TYPE = "application/x-ownscreen-recordings";
 const COLLECTION_TYPE = "application/x-ownscreen-collection";
@@ -143,8 +144,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
 
   // "Verschieben nach…": the same menu for one card and for the selection.
   function openMoveMenu(anchor, ids) {
-    closeMenu();
-    const menu = element("div", "move-menu");
+    const menu = moveMenu = element("div", "move-menu");
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", "Verschieben nach…");
     const here = new Set(ids.map(id => collectionOf(recordings.find(entry => entry.id === id) || {}, collections)));
@@ -156,7 +156,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       if (user) name.dataset.userTitle = "";
       item.append(icon(iconName, "i16"), name);
       if (here.size === 1 && here.has(collectionId)) item.append(icon("check", "i16"));
-      item.onclick = () => { closeMenu(); action(() => move(ids, collectionId)); };
+      item.onclick = () => { closePopover(); action(() => move(ids, collectionId)); };
       return item;
     };
     menu.append(entry("Ohne Sammlung", "", "inbox"));
@@ -164,33 +164,9 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     if (!collections.length) menu.append(element("p", "move-menu-empty", "Noch keine Sammlungen. Lege links eine an."));
     document.body.append(menu);
     showIcons(menu);
-    const box = anchor.getBoundingClientRect();
-    const top = box.bottom + 6 + menu.offsetHeight > innerHeight ? box.top - 6 - menu.offsetHeight : box.bottom + 6;
-    menu.style.top = `${Math.max(8, top + scrollY)}px`;
-    menu.style.left = `${Math.max(8, Math.min(box.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8) + scrollX)}px`;
-    anchor.setAttribute("aria-expanded", "true");
-    const items = () => [...menu.querySelectorAll("[role=menuitem]")];
-    items()[0]?.focus();
-    menu.onkeydown = event => {
-      const list = items(), index = list.indexOf(document.activeElement);
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        list[(index + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
-      } else if (event.key === "Escape") { closeMenu(); anchor.focus(); }
-    };
-    const outside = event => { if (!menu.contains(event.target) && !anchor.contains(event.target)) closeMenu(); };
-    // Tab past the last item, or focus moving anywhere else, closes the menu.
-    menu.addEventListener("focusout", event => { if (!menu.contains(event.relatedTarget) && event.relatedTarget !== anchor) closeMenu(); });
-    menuCleanup = () => { document.removeEventListener("pointerdown", outside, true); anchor.setAttribute("aria-expanded", "false"); menu.remove(); };
-    document.addEventListener("pointerdown", outside, true);
+    openPopover(anchor, menu);
   }
-  let menuCleanup = null;
-  // Chromium fires focusout while the focused menu is removed, which calls this again.
-  function closeMenu() {
-    const cleanup = menuCleanup;
-    menuCleanup = null;
-    cleanup?.();
-  }
+  let moveMenu = null;
   function moveButton(ids) {
     const button = element("button", "ib row-action");
     button.type = "button";
@@ -199,7 +175,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
     button.append(icon("folder-input", "i18"));
-    button.onclick = () => menuCleanup && button.getAttribute("aria-expanded") === "true" ? closeMenu() : openMoveMenu(button, ids());
+    button.onclick = () => popoverOpenFor(button) ? closePopover() : openMoveMenu(button, ids());
     return button;
   }
 
@@ -308,10 +284,11 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     },
     visible,
     decorate,
+    collections: () => collections,
     // Before every redraw of the cards: all recordings, so stale choices are dropped.
     update(all) {
       // A menu for cards that are about to be replaced would act on stale recordings.
-      closeMenu();
+      if (moveMenu?.isConnected) closePopover();
       recordings = all;
       for (const id of [...selected]) if (!all.some(entry => entry.id === id)) selected.delete(id);
       if (current !== "all" && current !== "none" && !collections.some(item => item.id === current)) current = "all";

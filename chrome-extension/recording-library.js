@@ -6,6 +6,7 @@ import { confirmingClick } from "./confirm-button.js";
 import { createRecordingThumbnail, isImageRecording } from "./recording-thumbnail.js";
 import { createCloudShare } from "./cloud-share.js";
 import { createLibraryOrganizer } from "./library-organize.js";
+import { createLibraryFilter } from "./library-filter.js";
 
 // Lucide SVG files are masks, so every icon takes the current text color.
 export function showIcons(root = document) {
@@ -378,12 +379,14 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   function renderLibrary() {
     organizer?.update(libraryRecordings);
     const inPlace = organizer ? libraryRecordings.filter(organizer.visible) : libraryRecordings;
-    const shown = inPlace.filter(recording => libraryFilter === "all" || (libraryFilter === "image") === isImageRecording(recording));
+    const ofType = inPlace.filter(recording => libraryFilter === "all" || (libraryFilter === "image") === isImageRecording(recording));
+    const shown = filter ? filter.apply(ofType) : ofType;
+    const byDay = !filter || filter.byDate();
     const list = $("recordingsList");
     list.replaceChildren();
     let day = "";
     for (const recording of shown) {
-      const label = recording.createdAt ? recordingDay(recording.createdAt) : "";
+      const label = byDay && recording.createdAt ? recordingDay(recording.createdAt) : "";
       if (label !== day) { day = label; list.append(element("h2", "recording-day", label)); }
       list.append(recordingItem(recording));
     }
@@ -407,9 +410,10 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   }
   // Collections, selection and drag and drop exist only on the "Meine Aufnahmen" page.
   const organizer = cards && $("collectionsNav") ? createLibraryOrganizer({ $, api, action, message, element, icon, showIcons }) : null;
+  const filter = organizer && $("queryBar") ? createLibraryFilter({ $, element, icon, showIcons, collections: organizer.collections, redraw: renderLibrary }) : null;
   let organizerReady;
   async function load() {
-    await (organizerReady ||= organizer?.init({ load, redraw: renderLibrary }));
+    await (organizerReady ||= Promise.all([organizer?.init({ load, redraw: renderLibrary }), filter?.init()]));
     const response = await api("GET_RECORDINGS");
     libraryRecordings = [...(response.recordings || [])].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     reconcileShareDialogs();
