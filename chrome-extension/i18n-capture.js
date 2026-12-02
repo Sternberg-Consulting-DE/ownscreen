@@ -770,6 +770,6 @@ export default [
   ["Tab", "Tab", "Onglet", "Pestaña"],
   ["Ganzer Bildschirm", "Entire screen", "Écran entier", "Toda la pantalla"],
   ["Teilen", "Share", "Partager", "Compartir"],
-  ["„Auch Tab-Audio teilen“ anlassen, sonst fehlt der Ton der anderen.", "Keep “Also share tab audio” on, or the others’ sound is missing.", "Laissez « Partager aussi l’audio de l’onglet » activé, sinon le son des autres manque.", "Deja activado «Compartir también el audio de la pestaña», o faltará el sonido de los demás."],
+  ["Den Audio-Schalter anlassen, sonst fehlt der Ton der anderen.", "Keep the audio switch on, or the others’ sound is missing.", "Laissez l’interrupteur audio activé, sinon le son des autres manque.", "Deja activado el interruptor de audio, o faltará el sonido de los demás."],
   ["Verstanden", "Got it", "Compris", "Entendido"],
 ];
