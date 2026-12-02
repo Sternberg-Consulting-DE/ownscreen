@@ -31,8 +31,9 @@ test("closed pages and finished downloads stop holding their links", () => {
     { holders: { a: ["document:open"], d: ["download:4"] }, unused: ["b", "c"] });
 });
 
-test("a recording that is still being opened keeps its link", () => {
-  assert.deepEqual(pruneLinkHolders({ a: ["opening:x"] }, { contexts: [], downloads: [] }), { holders: { a: ["opening:x"] }, unused: [] });
+test("a recording that is still being opened keeps its link until its worker stops", () => {
+  const holders = { a: ["opening:w1:x"], b: ["opening:w0:y"] };
+  assert.deepEqual(pruneLinkHolders(holders, { contexts: [], downloads: [], worker: "w1" }), { holders: { a: ["opening:w1:x"] }, unused: ["b"] });
 });
 
 test("without a list of open pages only downloads are checked", () => {

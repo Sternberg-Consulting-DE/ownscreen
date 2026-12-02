@@ -16,6 +16,7 @@ const EXTENSION_ORIGIN = chrome.runtime.getURL("");
 const CHUNK_SIZE = 524288;
 const CONTROL_CAPTURE_OPERATIONS = new Set(["SELECT_SOURCE", "PREPARE", "PREVIEW_REGION", "SET_CAPTURE_REGION", "BEGIN", "PAUSE", "RESUME", "STOP", "GET_STATE", "SET_AUDIO_STATE", "SET_CAMERA_STATE", "SET_CAMERA_DEVICE", "GET_AUDIO_DEVICES", "SET_MICROPHONE_DEVICE", "SET_AUTO_STOP", "CAPTURE_DISPLAY_IMAGE"]);
 let state = { status: "idle", elapsedMs: 0, startedAt: 0, targetTabId: null, controlsHidden: false };
+const workerId = crypto.randomUUID();
 let linkHolders = {}, linkQueue = Promise.resolve(), closingHelper = null, engineCalls = 0;
 let controlsWindowId, controlsTabId, controlsHostMode, creatingControls, creatingOffscreen, openingMenu, operation = false, focusPause = false, queuedPopupStart = false, selectingRegion = false;
 let handoffs = {};
@@ -499,7 +500,7 @@ async function updateLinkHolders({ holders, unused }) {
 // `use` gets the opened recording and returns { value, holder }; the holder
 // (a page or download) keeps the link afterwards.
 async function useRecordingLink(id, use) {
-  const opening = "opening:" + crypto.randomUUID();
+  const opening = `opening:${workerId}:${crypto.randomUUID()}`;
   await linkTask(() => saveLinkHolders(holdLink(linkHolders, id, opening)));
   let holder = "";
   try {
@@ -526,7 +527,7 @@ async function pruneNow() {
   if (!Object.keys(linkHolders).length) return;
   const contexts = chrome.runtime.getContexts ? await chrome.runtime.getContexts({ contextTypes: ["TAB", "POPUP"] }).catch(() => null) : null;
   const downloads = (await chrome.downloads?.search({ state: "in_progress" }).catch(() => []) || []).map(item => item.id);
-  await updateLinkHolders(pruneLinkHolders(linkHolders, { contexts, downloads }));
+  await updateLinkHolders(pruneLinkHolders(linkHolders, { contexts, downloads, worker: workerId }));
 }
 function scheduleHelperClose() {
   chrome.alarms?.create(HELPER_IDLE_ALARM, { delayInMinutes: 1 })?.catch?.(() => {});

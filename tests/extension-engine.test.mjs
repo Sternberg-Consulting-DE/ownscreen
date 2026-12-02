@@ -2297,9 +2297,9 @@ test("Stop with an empty name keeps the recording's name", async () => {
   assert.equal(run.state().status, "idle");
 });
 
-async function helperLifetime(initial = {}) {
+async function helperLifetime(initial = {}, stored = {}) {
   const fake = { alarm: null, closed: 0, open: [], running: [], revokeWait: null, contextsWait: null, contextsReached: null };
-  const run = await background(initial, {}, chrome => {
+  const run = await background(initial, stored, chrome => {
     const send = chrome.runtime.sendMessage;
     chrome.runtime.sendMessage = async message => {
       if (message.type === "REVOKE_URLS" && fake.revokeWait) await fake.revokeWait;
@@ -2404,4 +2404,11 @@ test("a slow video open does not hold up a download of another recording", async
   const done = await Promise.race([run.api("DOWNLOAD_RECORDING", { id: "other" }), new Promise(resolve => setTimeout(() => resolve("blocked"), 500))]);
   assert.equal(done?.downloadId, 1, "The download waited for the other video");
   finish(); await slow;
+});
+
+test("a video a stopped worker was still opening is let go after the restart", async () => {
+  const { fake, idle, revoked } = await helperLifetime({}, { recordingLinkHolders: { video: ["opening:old-worker:1"] } });
+  await idle();
+  assert.deepEqual(revoked(), [["video"]]);
+  assert.equal(fake.closed, 1);
 });
