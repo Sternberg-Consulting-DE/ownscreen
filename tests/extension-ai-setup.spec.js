@@ -277,14 +277,70 @@ test("plans run through the OwnScreen helper: a full-screen checklist that turns
   await expect(page.locator("#aiKey")).toBeVisible();
 });
 
-test("a helper that is installed but does not start is shown as a broken step with the repair command", async ({ page }) => {
+test("when the helper does not respond, the setup keeps the command visible and explains when to wait", async ({ page }) => {
   await openOptions(page);
   await page.addInitScript(() => { window.nativePermission = true; window.helperInstalled = true; window.helperReplies.status = { ok: false, code: "failed" }; });
   await page.reload();
   await expect(step(page, "helper")).toHaveAttribute("data-state", "error");
   await page.locator("#aiSetupOpen").click();
-  await expect(step(page, "helper")).toContainText("Der OwnScreen-Helfer startet nicht");
+  await expect(step(page, "helper")).toContainText("Der OwnScreen-Helfer antwortet nicht");
+  await expect(step(page, "helper")).toContainText("OwnScreen prüft automatisch weiter.");
   await expect(step(page, "helper").locator("code")).toBeVisible();
+});
+
+test("returning from Terminal keeps a successful helper check when an earlier check fails late", async ({ page }) => {
+  await openOptions(page);
+  await page.locator("#aiSetupOpen").click();
+  await page.locator("#aiHelperConnect").click();
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } });
+    const send = window.chrome.runtime.sendNativeMessage;
+    window.chrome.runtime.sendNativeMessage = (host, message) => {
+      if (window.finishOldHelperCheck) return send(host, message);
+      return new Promise((resolve, reject) => {
+        window.finishOldHelperCheck = () => reject(new Error("Native host has exited."));
+      });
+    };
+  });
+  await step(page, "helper").getByRole("button", { name: "Kopieren" }).click();
+  await expect(step(page, "helper")).toContainText("Warte auf den Helfer");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => page.evaluate(() => Boolean(window.finishOldHelperCheck))).toBe(true);
+
+  await page.evaluate(() => {
+    window.helperInstalled = true;
+    Object.assign(window.helperReplies.status, { codex: { found: true, signedIn: true } });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.locator("#aiSetupReady")).toBeVisible();
+  await page.evaluate(() => window.finishOldHelperCheck());
+  await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit", { timeout: 700 });
+});
+
+test("the setup keeps polling when Chrome does not answer a helper check", async ({ page }) => {
+  await page.clock.install();
+  await openOptions(page);
+  await page.locator("#aiSetupOpen").click();
+  await page.locator("#aiHelperConnect").click();
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
+  await page.evaluate(() => {
+    const send = window.chrome.runtime.sendNativeMessage;
+    window.chrome.runtime.sendNativeMessage = (host, message) => {
+      window.chrome.runtime.sendNativeMessage = send;
+      window.helperCheckWaiting = true;
+      return new Promise(() => {});
+    };
+  });
+  await page.clock.runFor(3100);
+  await expect.poll(() => page.evaluate(() => window.helperCheckWaiting)).toBe(true);
+
+  await page.evaluate(() => {
+    window.helperInstalled = true;
+    Object.assign(window.helperReplies.status, { codex: { found: true, signedIn: true } });
+  });
+  await page.clock.runFor(39000);
+  await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit", { timeout: 700 });
 });
 
 test("a helper that does not allow this copy of OwnScreen shows the install command with this copy's ID", async ({ page }) => {

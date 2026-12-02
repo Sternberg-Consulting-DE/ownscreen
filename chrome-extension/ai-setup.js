@@ -25,6 +25,8 @@ const SOURCES = {
   ollama: "Die in Ollama auf diesem Computer geladenen Modelle.",
 };
 const POLL = 3000, POLL_READY = 10000;
+// The helper gives its CLI version check and its sign-in/model checks up to 15 seconds each.
+const HELPER_CHECK_TIMEOUT = 35_000;
 const T = {
   checking: "Wird geprüft…", step: "Schritt {0} von {1}", ready: "Bereit", copy: "Kopieren", copied: "Kopiert", wait: "Warte auf {0}…",
   recommended: "Empfohlen", images: "Liest Bilder", textOnly: "Nur Text", free: "Kostenlos", notDownloaded: "Nicht geladen",
@@ -39,7 +41,7 @@ const T = {
   privacyPlan: "Deine Anmeldung bleibt in {0} auf diesem Computer. OwnScreen sieht sie nie.", privacyOllama: "Nichts wird ins Internet gesendet.",
   allowTitle: "OwnScreen-Helfer erlauben", allowDone: "Helfer erlaubt", allowText: "Chrome fragt einmal, ob OwnScreen mit einem Programm auf diesem Computer sprechen darf.", allow: "Erlauben",
   helperTitle: "OwnScreen-Helfer installieren", helperDone: "OwnScreen-Helfer", helperText: "Ein kleines Open-Source-Programm, das {0} für OwnScreen startet. Füge das im Terminal ein:",
-  helperBroken: "Der OwnScreen-Helfer startet nicht", helperBrokenText: "Er ist installiert, aber Chrome kann ihn nicht starten. Führe den Befehl im Terminal noch einmal aus, um ihn zu reparieren.", helperWait: "Warte auf den Helfer…",
+  helperBroken: "Der OwnScreen-Helfer antwortet nicht", helperBrokenText: "Führe den Befehl im Terminal aus. Wenn das Terminal die Installation bestätigt hat, warte hier. OwnScreen prüft automatisch weiter.", helperWait: "Warte auf den Helfer…",
   cliTitle: "{0} installieren", cliText: "OwnScreen nutzt dein eigenes {0}, wie jede andere App auf deinem Computer. Füge das im Terminal ein:",
   signinTitle: "Bei {0} anmelden", signinDone: "Bei {0} angemeldet", signinText: "Öffnet deinen Browser. Melde dich mit deinem Konto für {0} an.", signinWait: "Warte auf deine Anmeldung…",
   ollamaTitle: "Ollama installieren und öffnen", ollamaDone: "Ollama läuft", ollamaText: "Lade Ollama von ollama.com und öffne es. OwnScreen findet es unter der Adresse unten.", ollamaDownload: "Ollama herunterladen",
@@ -185,11 +187,29 @@ export function createAISetup({ $, onStatus }) {
   // --- Self-checking setup ---------------------------------------------------
   // Each check renders only when the answer changed.
   let helperSeen = "", ollamaSeen = "";
+  let helperCheck = 0, latestHelperResult = 0;
   async function refreshHelper() {
-    try { helper = await helperRequest({ type: "status" }); }
-    catch (error) { helper = { error: error.code || "failed" }; }
-    if (JSON.stringify(helper) === helperSeen) return;
-    helperSeen = JSON.stringify(helper);
+    const checkId = ++helperCheck;
+    let timeout, result;
+    try {
+      result = await Promise.race([
+        helperRequest({ type: "status" }),
+        new Promise(resolve => {
+          timeout = setTimeout(() => resolve({ error: "timeout" }), HELPER_CHECK_TIMEOUT);
+        }),
+      ]);
+    } catch (error) {
+      result = { error: error.code || "failed" };
+    } finally {
+      clearTimeout(timeout);
+    }
+    // A focus or visibility check can finish before a check that was already running.
+    if (checkId < latestHelperResult) return;
+    latestHelperResult = checkId;
+    helper = result;
+    const snapshot = JSON.stringify(helper);
+    if (snapshot === helperSeen) return;
+    helperSeen = snapshot;
     if (provider() === "chatgpt") await refreshModels();
     render();
   }
