@@ -36,8 +36,9 @@ export function pruneLinkHolders(holders, { contexts, downloads }) {
   return keepHolders(holders, holder => {
     const [kind, value] = [holder.slice(0, holder.indexOf(":")), holder.slice(holder.indexOf(":") + 1)];
     if (kind === "download") return downloads.includes(Number(value));
-    // A download being started has no id yet; it holds until it gets one.
-    if (kind === "download-start") return true;
+    // A recording being opened, or a download being started, holds until its
+    // page or download takes over.
+    if (kind === "opening") return true;
     if (!contexts) return true;
     if (kind === "document") return contexts.some(context => context.documentId === value);
     if (kind === "tab") return contexts.some(context => context.tabId === Number(value));

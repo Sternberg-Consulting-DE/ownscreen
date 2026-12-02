@@ -2301,7 +2301,11 @@ async function helperLifetime(initial = {}) {
   const fake = { alarm: null, closed: 0, open: [], running: [], revokeWait: null, contextsWait: null, contextsReached: null };
   const run = await background(initial, {}, chrome => {
     const send = chrome.runtime.sendMessage;
-    chrome.runtime.sendMessage = async message => { if (message.type === "REVOKE_URLS" && fake.revokeWait) await fake.revokeWait; return send(message); };
+    chrome.runtime.sendMessage = async message => {
+      if (message.type === "REVOKE_URLS" && fake.revokeWait) await fake.revokeWait;
+      if (message.type === "GET_RECORDING" && message.id === "slow") await fake.slowWait;
+      return send(message);
+    };
     chrome.alarms = { create: async () => {}, get: async () => null, clear: async () => {}, onAlarm: { addListener(listener) { fake.alarm = listener; } } };
     chrome.offscreen.closeDocument = async () => { fake.closed++; };
     const contexts = chrome.runtime.getContexts;
@@ -2390,4 +2394,14 @@ test("a recording opened while the idle check looks at open pages keeps its link
   await idle();
   assert.deepEqual(revoked(), []);
   assert.equal(fake.closed, 0);
+});
+
+test("a slow video open does not hold up a download of another recording", async () => {
+  const { run, fake } = await helperLifetime();
+  let finish; fake.slowWait = new Promise(resolve => { finish = resolve; });
+  const slow = run.api("GET_RECORDING", { id: "slow" }, { id: ID, url: EXT + "library.html", tab: { id: 9 }, documentId: "library-doc", frameId: 0 });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const done = await Promise.race([run.api("DOWNLOAD_RECORDING", { id: "other" }), new Promise(resolve => setTimeout(() => resolve("blocked"), 500))]);
+  assert.equal(done?.downloadId, 1, "The download waited for the other video");
+  finish(); await slow;
 });

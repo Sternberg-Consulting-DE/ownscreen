@@ -382,7 +382,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       stopPreview(item);
       const { objectUrl } = await api("GET_RECORDING", { id: recording.id });
       // The list may have been redrawn or filtered while the recording loaded.
-      if (!button.isConnected) return;
+      if (!button.isConnected) { Promise.resolve(api("RELEASE_RECORDING", { id: recording.id })).catch(() => {}); return; }
       const player = element("div", "recording-player");
       const video = element("video");
       Object.assign(video, { controls: true, playsInline: true, src: objectUrl });

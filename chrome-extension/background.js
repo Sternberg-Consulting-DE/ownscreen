@@ -474,8 +474,9 @@ async function engine(type, extra = {}) {
 }
 // The helper page keeps every opened recording in memory. A recording no page
 // or download uses any more is let go, and an idle helper page is closed.
-// Opening, letting go and clean-up run one at a time, so a release or a clean-up
-// never revokes a link that a page has just been handed.
+// Changes to the holders run one at a time. A recording being opened is held
+// from the start, so a release or a clean-up never revokes a link that a page is
+// about to be handed; loading it runs outside the queue, so it delays nothing else.
 function linkTask(task) {
   const run = linkQueue.then(task);
   linkQueue = run.catch(() => {});
@@ -495,12 +496,19 @@ async function updateLinkHolders({ holders, unused }) {
   await revokeRecordingLinks(unused).catch(() => {});
   scheduleHelperClose();
 }
-function openRecordingLink(id, holder) {
-  return linkTask(async () => {
-    const result = await engine("GET_RECORDING", { id });
-    if (holder) await saveLinkHolders(holdLink(linkHolders, id, holder));
-    return result;
-  });
+// `use` gets the opened recording and returns { value, holder }; the holder
+// (a page or download) keeps the link afterwards.
+async function useRecordingLink(id, use) {
+  const opening = "opening:" + crypto.randomUUID();
+  await linkTask(() => saveLinkHolders(holdLink(linkHolders, id, opening)));
+  let holder = "";
+  try {
+    const used = await use(await engine("GET_RECORDING", { id }));
+    holder = used.holder;
+    return used.value;
+  } finally {
+    await swapRecordingLink(id, opening, holder).catch(() => {});
+  }
 }
 function releaseRecordingLink(id, holder) {
   return linkTask(() => updateLinkHolders(releaseLink(linkHolders, id, holder)));
@@ -1465,19 +1473,13 @@ async function clearRecordingAnnotations() {
 }
 async function downloadRecording(id, preferences) {
   return withLibraryRead(async () => {
-    // The link is held from the start, since "Speichern unter" can keep Chrome waiting.
-    const starting = "download-start:" + crypto.randomUUID();
-    const result = await openRecordingLink(id, starting);
-    try {
+    // The link stays held while "Speichern unter" keeps Chrome waiting.
+    return useRecordingLink(id, async result => {
       preferences ||= await recorderPreferences();
       const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
       const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
-      await swapRecordingLink(id, starting, "download:" + downloadId);
-      return { downloadId };
-    } catch (error) {
-      await swapRecordingLink(id, starting).catch(() => {});
-      throw error;
-    }
+      return { value: { downloadId }, holder: "download:" + downloadId };
+    });
   });
 }
 // The offscreen document copies, so it works on any page. Without the editor
@@ -1893,7 +1895,7 @@ async function handle(message, sender) {
       return stopRecording({ discard: true });
     case "CAPTURE_SCREENSHOT": return screenshot(message.options);
     case "GET_RECORDINGS": return { recordings: await listRecordings() };
-    case "GET_RECORDING": return withLibraryRead(() => openRecordingLink(message.id, linkHolder(sender)));
+    case "GET_RECORDING": return withLibraryRead(() => useRecordingLink(message.id, result => ({ value: result, holder: linkHolder(sender) })));
     case "RELEASE_RECORDING": await releaseRecordingLink(message.id, linkHolder(sender)); return {};
     case "DOWNLOAD_RECORDING": return downloadRecording(message.id);
     case "SAVE_RECORDING_TO_FOLDER": return saveVideoToFolder(await ExtensionStore.get(message.id));
