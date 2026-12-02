@@ -2298,12 +2298,19 @@ test("Stop with an empty name keeps the recording's name", async () => {
 });
 
 async function helperLifetime(initial = {}) {
-  const fake = { alarm: null, closed: 0, open: [], running: [] };
+  const fake = { alarm: null, closed: 0, open: [], running: [], revokeWait: null, contextsWait: null, contextsReached: null };
   const run = await background(initial, {}, chrome => {
+    const send = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async message => { if (message.type === "REVOKE_URLS" && fake.revokeWait) await fake.revokeWait; return send(message); };
     chrome.alarms = { create: async () => {}, get: async () => null, clear: async () => {}, onAlarm: { addListener(listener) { fake.alarm = listener; } } };
     chrome.offscreen.closeDocument = async () => { fake.closed++; };
     const contexts = chrome.runtime.getContexts;
-    chrome.runtime.getContexts = async filter => filter?.contextTypes?.includes("TAB") && filter.contextTypes.includes("POPUP") ? fake.open : contexts(filter);
+    chrome.runtime.getContexts = async filter => {
+      if (!(filter?.contextTypes?.includes("TAB") && filter.contextTypes.includes("POPUP"))) return contexts(filter);
+      const open = fake.open;
+      if (fake.contextsWait) { fake.contextsReached?.(); await fake.contextsWait; }
+      return open;
+    };
     chrome.downloads.search = async () => fake.running.map(id => ({ id }));
     chrome.downloads.onChanged = { addListener() {} };
   });
@@ -2349,5 +2356,38 @@ test("closing the library player lets go of its video while another page keeps i
 test("the helper page stays open while it records", async () => {
   const { fake, idle } = await helperLifetime({ status: "recording", recordingId: "live" });
   await idle();
+  assert.equal(fake.closed, 0);
+});
+
+test("a player reopened while its old link is being let go gets a fresh link", async () => {
+  const { run, fake, revoked } = await helperLifetime();
+  const library = { id: ID, url: EXT + "library.html", tab: { id: 9 }, documentId: "library-doc", frameId: 0 };
+  await run.api("GET_RECORDING", { id: "video" }, library);
+  let letGo; fake.revokeWait = new Promise(resolve => { letGo = resolve; });
+  const releasing = run.api("RELEASE_RECORDING", { id: "video" }, library);
+  const reopening = run.api("GET_RECORDING", { id: "video" }, library);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  letGo(); await releasing; await reopening;
+  const order = run.mediaRequests.map(request => request.type).filter(type => ["GET_RECORDING", "REVOKE_URLS"].includes(type));
+  assert.deepEqual(order, ["GET_RECORDING", "REVOKE_URLS", "GET_RECORDING"]);
+  assert.deepEqual(revoked(), [["video"]]);
+});
+
+test("a recording opened while the idle check looks at open pages keeps its link", async () => {
+  const { run, fake, idle, revoked } = await helperLifetime();
+  fake.open = [{ documentId: "first-doc", tabId: 8 }];
+  await run.api("GET_RECORDING", { id: "first" }, { id: ID, url: EXT + "editor.html?id=first", tab: { id: 8 }, documentId: "first-doc", frameId: 0 });
+  let resume, reached = new Promise(resolve => { fake.contextsReached = resolve; });
+  fake.contextsWait = new Promise(resolve => { resume = resolve; });
+  const checking = idle();
+  await reached;
+  fake.contextsWait = null;
+  fake.open = [...fake.open, { documentId: "second-doc", tabId: 10 }];
+  const opening = run.api("GET_RECORDING", { id: "second" }, { id: ID, url: EXT + "editor.html?id=second", tab: { id: 10 }, documentId: "second-doc", frameId: 0 });
+  // Give the opening time to finish if it does not wait for the check.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  resume(); await checking; await opening;
+  await idle();
+  assert.deepEqual(revoked(), []);
   assert.equal(fake.closed, 0);
 });

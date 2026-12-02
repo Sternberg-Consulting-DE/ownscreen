@@ -483,7 +483,8 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const byDay = !filter || filter.byDate();
     const list = $("recordingsList");
     // Cards about to be replaced must not start a preview later.
-    for (const old of list.querySelectorAll(".recording-item")) stopPreview(old);
+    // Players about to be replaced give their video back.
+    for (const old of list.querySelectorAll(".recording-item")) { stopPreview(old); closePlayer(old); }
     list.replaceChildren();
     list.classList.toggle("as-list", filter?.layout() === "list");
     let day = "";

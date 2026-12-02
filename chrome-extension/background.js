@@ -16,7 +16,7 @@ const EXTENSION_ORIGIN = chrome.runtime.getURL("");
 const CHUNK_SIZE = 524288;
 const CONTROL_CAPTURE_OPERATIONS = new Set(["SELECT_SOURCE", "PREPARE", "PREVIEW_REGION", "SET_CAPTURE_REGION", "BEGIN", "PAUSE", "RESUME", "STOP", "GET_STATE", "SET_AUDIO_STATE", "SET_CAMERA_STATE", "SET_CAMERA_DEVICE", "GET_AUDIO_DEVICES", "SET_MICROPHONE_DEVICE", "SET_AUTO_STOP", "CAPTURE_DISPLAY_IMAGE"]);
 let state = { status: "idle", elapsedMs: 0, startedAt: 0, targetTabId: null, controlsHidden: false };
-let linkHolders = {}, closingHelper = null, engineCalls = 0;
+let linkHolders = {}, linkQueue = Promise.resolve(), closingHelper = null, engineCalls = 0;
 let controlsWindowId, controlsTabId, controlsHostMode, creatingControls, creatingOffscreen, openingMenu, operation = false, focusPause = false, queuedPopupStart = false, selectingRegion = false;
 let handoffs = {};
 let barWindowId, barTabId, barEmbedded = false, creatingBar, openingBar, finishingCapture;
@@ -474,6 +474,13 @@ async function engine(type, extra = {}) {
 }
 // The helper page keeps every opened recording in memory. A recording no page
 // or download uses any more is let go, and an idle helper page is closed.
+// Opening, letting go and clean-up run one at a time, so a release or a clean-up
+// never revokes a link that a page has just been handed.
+function linkTask(task) {
+  const run = linkQueue.then(task);
+  linkQueue = run.catch(() => {});
+  return run;
+}
 async function saveLinkHolders(next) {
   linkHolders = next;
   await chrome.storage.session.set({ [LINK_HOLDERS_KEY]: linkHolders });
@@ -488,12 +495,26 @@ async function updateLinkHolders({ holders, unused }) {
   await revokeRecordingLinks(unused).catch(() => {});
   scheduleHelperClose();
 }
-async function openRecordingLink(id, holder) {
-  const result = await engine("GET_RECORDING", { id });
-  if (holder) await saveLinkHolders(holdLink(linkHolders, id, holder));
-  return result;
+function openRecordingLink(id, holder) {
+  return linkTask(async () => {
+    const result = await engine("GET_RECORDING", { id });
+    if (holder) await saveLinkHolders(holdLink(linkHolders, id, holder));
+    return result;
+  });
 }
-async function pruneRecordingLinks() {
+function releaseRecordingLink(id, holder) {
+  return linkTask(() => updateLinkHolders(releaseLink(linkHolders, id, holder)));
+}
+function swapRecordingLink(id, from, to) {
+  return linkTask(() => updateLinkHolders(releaseLink(to ? holdLink(linkHolders, id, to) : linkHolders, id, from)));
+}
+function forgetRecordingLinks(ids) {
+  return linkTask(() => revokeRecordingLinks(ids));
+}
+function pruneRecordingLinks() {
+  return linkTask(pruneNow);
+}
+async function pruneNow() {
   if (!Object.keys(linkHolders).length) return;
   const contexts = chrome.runtime.getContexts ? await chrome.runtime.getContexts({ contextTypes: ["TAB", "POPUP"] }).catch(() => null) : null;
   const downloads = (await chrome.downloads?.search({ state: "in_progress" }).catch(() => []) || []).map(item => item.id);
@@ -502,14 +523,16 @@ async function pruneRecordingLinks() {
 function scheduleHelperClose() {
   chrome.alarms?.create(HELPER_IDLE_ALARM, { delayInMinutes: 1 })?.catch?.(() => {});
 }
-async function closeIdleHelper() {
-  await pruneRecordingLinks();
-  if (!await offscreenExists()) return;
-  const idle = mayCleanRecordings() && !engineCalls && !creatingOffscreen && !state.screenshotInProgress && !Object.keys(linkHolders).length;
-  if (!idle) return scheduleHelperClose();
-  closingHelper = (chrome.offscreen ? chrome.offscreen.closeDocument() : Promise.resolve(offscreenFrame()?.remove()))
-    .catch(() => {}).finally(() => { closingHelper = null; });
-  await closingHelper;
+function closeIdleHelper() {
+  return linkTask(async () => {
+    await pruneNow();
+    if (!await offscreenExists()) return;
+    const idle = mayCleanRecordings() && !engineCalls && !creatingOffscreen && !state.screenshotInProgress && !Object.keys(linkHolders).length;
+    if (!idle) return scheduleHelperClose();
+    closingHelper = (chrome.offscreen ? chrome.offscreen.closeDocument() : Promise.resolve(offscreenFrame()?.remove()))
+      .catch(() => {}).finally(() => { closingHelper = null; });
+    await closingHelper;
+  });
 }
 async function syncState() {
   // The native chooser belongs to the worker; the hidden media frame is idle
@@ -1287,7 +1310,7 @@ function finishCaptureUI(recordingId, published, inStep = null) {
     if (state.hostOnly) { await minimizeCaptureHost(); await bringMenuBackEarly(inStep); }
     if (!recordingId) return;
     if (state.discardRecordingId === recordingId) {
-      await revokeRecordingLinks([recordingId]).catch(() => {});
+      await forgetRecordingLinks([recordingId]).catch(() => {});
       await ExtensionStore.remove(recordingId);
       await publish({ discardRecordingId: null, lastRecordingResult: null, notice: "Aufnahme verworfen." });
       return;
@@ -1442,12 +1465,19 @@ async function clearRecordingAnnotations() {
 }
 async function downloadRecording(id, preferences) {
   return withLibraryRead(async () => {
-    const result = await openRecordingLink(id);
-    preferences ||= await recorderPreferences();
-    const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
-    const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
-    await saveLinkHolders(holdLink(linkHolders, id, "download:" + downloadId));
-    return { downloadId };
+    // The link is held from the start, since "Speichern unter" can keep Chrome waiting.
+    const starting = "download-start:" + crypto.randomUUID();
+    const result = await openRecordingLink(id, starting);
+    try {
+      preferences ||= await recorderPreferences();
+      const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
+      const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
+      await swapRecordingLink(id, starting, "download:" + downloadId);
+      return { downloadId };
+    } catch (error) {
+      await swapRecordingLink(id, starting).catch(() => {});
+      throw error;
+    }
   });
 }
 // The offscreen document copies, so it works on any page. Without the editor
@@ -1655,7 +1685,7 @@ function cleanExpiredRecordings() {
     if (removed.has(state.lastRecordingResult?.id)) patch.lastRecordingResult = null;
     if (Object.keys(patch).length) await publish(patch);
     chrome.runtime.sendMessage({ type: "RECORDINGS_REMOVED" }).catch(() => {});
-    await revokeRecordingLinks([...removed]);
+    await forgetRecordingLinks([...removed]);
   })().finally(() => { cleaningRecordings = null; });
   return cleaningRecordings;
 }
@@ -1864,7 +1894,7 @@ async function handle(message, sender) {
     case "CAPTURE_SCREENSHOT": return screenshot(message.options);
     case "GET_RECORDINGS": return { recordings: await listRecordings() };
     case "GET_RECORDING": return withLibraryRead(() => openRecordingLink(message.id, linkHolder(sender)));
-    case "RELEASE_RECORDING": await updateLinkHolders(releaseLink(linkHolders, message.id, linkHolder(sender))); return {};
+    case "RELEASE_RECORDING": await releaseRecordingLink(message.id, linkHolder(sender)); return {};
     case "DOWNLOAD_RECORDING": return downloadRecording(message.id);
     case "SAVE_RECORDING_TO_FOLDER": return saveVideoToFolder(await ExtensionStore.get(message.id));
     case "CLOUD_STATUS": return { providers: await cloud().status() };
@@ -1886,7 +1916,7 @@ async function handle(message, sender) {
     case "EDIT_COLLECTIONS": return collections().edit(message.edit);
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");
-      await revokeRecordingLinks([message.id]);
+      await forgetRecordingLinks([message.id]);
       await trashCloudCopies(message.id);
       await ExtensionStore.remove(message.id); return {};
     case "OPEN_RECORDER": return handoff(message.id);
