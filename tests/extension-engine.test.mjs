@@ -429,9 +429,12 @@ test("canceling Chrome selection preserves options and the next single Start rec
   assert.equal(run.state().popupHidden, false);
   assert.equal(run.events.includes("BEGIN"), false);
   assert.equal(run.savedSettings().resolution, 720);
+  // Pages that follow a start (the welcome page) learn that this idle ends it.
+  assert.equal(run.state().startAbandoned, true);
   run.cancelSelection(false);
   await run.start(options);
   assert.equal(run.state().status, "recording");
+  assert.equal(run.state().startAbandoned, false);
   assert.equal(run.events.filter(event => event === "PICKER").length, 2);
   assert.equal(run.events.filter(event => event === "BEGIN").length, 1);
   assert.ok(!run.events.includes("SHOW") && !run.events.includes("CONTROL_CREATE_VISIBLE"));

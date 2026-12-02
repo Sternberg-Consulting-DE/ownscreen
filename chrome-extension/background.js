@@ -748,6 +748,8 @@ async function startFromPopup(input = {}) {
     await syncState();
     if (["selecting", "preparing", "recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop the current recording first");
     if (!['tab', 'window', 'screen', 'camera'].includes(input.source)) throw new Error("Wähle zuerst eine Aufnahmequelle aus.");
+    // A new start: an earlier cancel no longer counts, also for the idle states before the picker.
+    if (state.startAbandoned) await publish({ startAbandoned: false });
     // Meeting banner and shortcut skip the popup's Start check; never record
     // into an online storage without a folder.
     if (CLOUD_DESTINATIONS.includes(input.saveDestination)) {
@@ -838,7 +840,8 @@ async function startFromPopup(input = {}) {
 }
 async function abandonStart() {
   await restoreCaptureTab();
-  await publish({ status: 'idle', captureSetup: false, sourceReady: false, popupHidden: false,
+  // startAbandoned tells pages that follow a start (the welcome page) that this idle ends it.
+  await publish({ status: 'idle', captureSetup: false, sourceReady: false, popupHidden: false, startAbandoned: true,
     notice: 'Auswahl abgebrochen. Du kannst die Aufnahme erneut starten.' });
   await setPopupEnabled(true);
 }

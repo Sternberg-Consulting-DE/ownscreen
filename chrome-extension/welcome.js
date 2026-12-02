@@ -163,7 +163,7 @@ chrome.runtime.onMessage.addListener(message => {
   const running = ["recording", "paused"].includes(status);
   showRecording(running);
   if (status === "error" && message.state.error) { $("startError").textContent = message.state.error; $("startError").hidden = false; }
-  if (status === "error" || (recorded && !running && status === "idle")) tracking = false;
+  if (status === "error" || (status === "idle" && (recorded || message.state.startAbandoned))) tracking = false;
   recorded ||= running;
 });
 $("libraryButton").addEventListener("click", () => api("OPEN_LIBRARY").catch(() => {}));

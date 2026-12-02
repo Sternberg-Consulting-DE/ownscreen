@@ -85,6 +85,19 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect(page.getByRole("button", { name: "Erste Aufnahme starten" })).toBeVisible();
 });
 
+test("a cancelled picker ends the test recording, so a later recording elsewhere does not show here", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page);
+  await page.getByRole("button", { name: "Einrichtung überspringen" }).click();
+  await page.getByRole("button", { name: "Erste Aufnahme starten" }).click();
+  await page.getByRole("button", { name: "Verstanden" }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === "START_RECORDING"))).toBe(true);
+  for (const state of [{ status: "selecting" }, { status: "idle", startAbandoned: true }, { status: "recording" }])
+    await page.evaluate(state => window.__emit({ type: "STATE_CHANGED", state }), state);
+  await expect(page.getByText("Aufnahme läuft …")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Erste Aufnahme starten" })).toBeVisible();
+});
+
 test("a refused start stays on the last step and says why", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
   await welcomePage(page, { start: { ok: false, error: "Eine Aufnahme wird bereits vorbereitet." } });
