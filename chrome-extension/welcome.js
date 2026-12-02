@@ -2,6 +2,7 @@ import { initializeTheme } from "./theme.js";
 import "./i18n.js";
 import { requestCloudPermissions } from "./cloud-storage.js";
 import { chooseCloudFolder } from "./cloud-folder-picker.js";
+import { getRecordingFolder, pickRecordingFolder, setFolderDestination } from "./recording-folder.js";
 import { cloudErrorText } from "./cloud-share.js";
 import { startDotField } from "./dot-field.js";
 
@@ -46,12 +47,27 @@ addEventListener("message", event => {
   if (data.done) go(current + 1);
 });
 
-// Nothing connected: a small skip link (recordings stay local). Once connected: "Weiter".
+// Nothing chosen yet: a small "Überspringen" link. Once a folder or a storage is set: "Weiter".
+let folderName = "", cloudConnected = false;
+function renderNext() {
+  const chosen = Boolean(folderName) || cloudConnected;
+  $("cloudNext").hidden = !chosen;
+  $("cloudSkip").hidden = chosen;
+}
+function renderFolder(name) {
+  folderName = name || "";
+  const card = $("folderCard");
+  card.toggleAttribute("data-connected", Boolean(folderName));
+  $("folderNote").textContent = `„${folderName}“`;
+  $("folderNote").hidden = !folderName;
+  $("folderButton").textContent = folderName ? "Ordner ändern" : "Ordner auswählen";
+  renderNext();
+}
 function renderCloud(providers = {}) {
-  let connected = false;
-  for (const card of document.querySelectorAll(".cloud")) {
+  cloudConnected = false;
+  for (const card of document.querySelectorAll(".cloud[data-provider]")) {
     const provider = providers[card.dataset.provider] || {};
-    connected ||= Boolean(provider.connected);
+    cloudConnected ||= Boolean(provider.connected);
     card.toggleAttribute("data-connected", Boolean(provider.connected));
     card.querySelector(".ok-note").hidden = !provider.connected;
     const button = card.querySelector(".connect");
@@ -59,20 +75,36 @@ function renderCloud(providers = {}) {
     button.disabled = provider.configured === false;
     if (provider.connected) showCloudError(card, "");
   }
-  $("cloudNext").hidden = !connected;
-  $("cloudSkip").hidden = connected;
+  renderNext();
 }
-// A failed sign-in is shown in its own card, and the button offers to try again.
+// A failed sign-in or folder choice is shown in its own card; sign-in buttons offer to try again.
 function showCloudError(card, text) {
   const error = card.querySelector(".cloud-error");
   error.textContent = text;
   error.hidden = !text;
   card.toggleAttribute("data-error", Boolean(text));
   const button = card.querySelector(".connect");
-  button.textContent = text ? "Erneut versuchen" : button.dataset.label;
+  if (button.dataset.label) button.textContent = text ? "Erneut versuchen" : button.dataset.label;
 }
-async function refreshCloud() { renderCloud((await api("CLOUD_STATUS")).providers); }
-for (const card of document.querySelectorAll(".cloud")) {
+async function refreshCloud() {
+  const { captureSettings = {} } = await chrome.storage.local.get("captureSettings");
+  const folder = captureSettings.saveDestination === "folder" ? await getRecordingFolder().catch(() => null) : null;
+  renderFolder(folder?.name);
+  renderCloud((await api("CLOUD_STATUS")).providers);
+}
+// The same folder as in the settings: new videos are written straight into it.
+$("folderButton").addEventListener("click", async () => {
+  const card = $("folderCard");
+  showCloudError(card, "");
+  try {
+    const name = await pickRecordingFolder();
+    await setFolderDestination(true);
+    renderFolder(name);
+  } catch (error) {
+    if (error.name !== "AbortError") showCloudError(card, error.message || "Der Ordner konnte nicht ausgewählt werden.");
+  }
+});
+for (const card of document.querySelectorAll(".cloud[data-provider]")) {
   const id = card.dataset.provider, name = card.querySelector("b").textContent;
   card.querySelector(".connect").addEventListener("click", async event => {
     const button = event.currentTarget;

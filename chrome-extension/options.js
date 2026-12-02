@@ -1,5 +1,5 @@
 import { defaultPreferences, normalizePreferences, safeDownloadDirectory, updateCapturePreferences, updatePreferences } from "./preferences.js";
-import { clearRecordingFolder, getRecordingFolder, pickRecordingFolder } from "./recording-folder.js";
+import { clearRecordingFolder, getRecordingFolder, pickRecordingFolder, setFolderDestination } from "./recording-folder.js";
 import { COUNTDOWN_SECONDS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, RECORDING_RETENTION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, normalizeRecordingRetention, screenshotSaveDestination, hideMissingFeatures } from "./capture-core.js";
 import { initializeTheme, setTheme } from "./theme.js";
 import { openAssistant } from "./assist-panel.js";
@@ -99,15 +99,6 @@ function showFolder(folder) {
 function folderStatus(text = "", error = false) {
   $("recordingFolderStatus").textContent = text;
   $("recordingFolderStatus").dataset.error = String(error);
-}
-async function setFolderDestination(selected) {
-  const { captureSettings = {} } = await chrome.storage.local.get("captureSettings");
-  const wasSelected = captureSettings.saveDestination === "folder";
-  if (wasSelected === selected) return;
-  const settings = { ...captureSettings, saveDestination: selected ? "folder" : "local" };
-  if (selected && !settings.screenshotDestination)
-    settings.screenshotDestination = screenshotSaveDestination(captureSettings);
-  await chrome.storage.local.set({ captureSettings: settings });
 }
 async function removeFolder() {
   await setFolderDestination(false);

@@ -14,6 +14,10 @@ async function welcomePage(page, { pinned = false, providers = {}, start = { ok:
   });
   await page.addInitScript(({ pinned, providers, start, connect }) => {
     window.__messages = [];
+    // Kept across reloads, like chrome.storage.
+    window.__storage = JSON.parse(sessionStorage.getItem("storage") || '{"captureSettings":{"source":"tab","microphone":true}}');
+    // A real, storable folder handle: a folder in the page's private file system.
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("Aufnahmen", { create: true });
     const listeners = [];
     window.__emit = message => listeners.forEach(listener => listener(message));
     const answers = { CLOUD_STATUS: { ok: true, providers }, START_RECORDING: start, CLOUD_CONNECT: connect, OPEN_LIBRARY: { ok: true } };
@@ -25,7 +29,7 @@ async function welcomePage(page, { pinned = false, providers = {}, start = { ok:
       i18n: { getUILanguage: () => "de" },
       permissions: { contains: async () => true, request: async () => true },
       storage: { onChanged: { addListener() {}, removeListener() {} },
-        local: { get: async () => ({ captureSettings: { source: "tab", microphone: true } }), set: async () => {} } },
+        local: { get: async () => structuredClone(window.__storage), set: async values => { Object.assign(window.__storage, values); sessionStorage.setItem("storage", JSON.stringify(window.__storage)); } } },
       tabs: { create: async () => ({ id: 11 }), getCurrent: async () => ({ id: 10 }), remove: async () => {} },
     };
   }, { pinned, providers, start, connect });
@@ -59,7 +63,7 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
 
   // Connected: one way on, "Weiter".
-  await expect(page.getByRole("button", { name: "Überspringen, nur lokal speichern" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Überspringen", exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
   // The last step shows where to find the real OwnScreen icon and splits shortcuts into keys.
   await expect(page.getByRole("heading", { name: "OwnScreen jederzeit finden" })).toBeVisible();
@@ -91,9 +95,9 @@ test("a cancelled sign-in is explained in its card and can be tried again", asyn
   const providers = { onedrive: { configured: true, connected: false }, gdrive: { configured: true, connected: false } };
   await welcomePage(page, { providers, connect: { ok: false, error: "The user did not approve access." } });
   await page.locator('.step[data-step="2"]').click();
-  // Nothing connected yet: only a small skip link leads on.
+  // Nothing chosen yet: only a small skip link leads on.
   await expect(page.getByRole("button", { name: "Weiter", exact: true })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Überspringen, nur lokal speichern" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Überspringen", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Mit Google anmelden" }).click();
   const card = page.locator('.cloud[data-provider="gdrive"]');
@@ -136,4 +140,26 @@ test("the dots behind the welcome page are drawn on a canvas that follows the mo
   await page.mouse.move(40, 300);
   await page.mouse.move(60, 320, { steps: 5 });
   await expect.poll(accentPixels).toBeGreaterThan(before + 50);
+});
+
+test("step 3 can pick a folder on this computer for new videos", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page, { providers: { onedrive: { configured: true }, gdrive: { configured: true } } });
+  await page.locator('.step[data-step="2"]').click();
+  await expect(page.getByRole("heading", { name: "Wo sollen deine Videos hin?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Überspringen", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Ordner auswählen" }).click();
+  await expect(page.locator("#folderNote")).toHaveText("„Aufnahmen“");
+  await expect(page.getByRole("button", { name: "Ordner ändern" })).toBeVisible();
+  // The same setting as "Speichern" in the settings: new videos go into the folder.
+  await expect.poll(() => page.evaluate(() => window.__storage.captureSettings.saveDestination)).toBe("folder");
+  await expect(page.getByRole("button", { name: "Überspringen", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Erste Aufnahme starten" })).toBeVisible();
+
+  // Coming back shows the chosen folder again.
+  await page.reload();
+  await page.locator('.step[data-step="2"]').click();
+  await expect(page.locator("#folderNote")).toHaveText("„Aufnahmen“");
 });

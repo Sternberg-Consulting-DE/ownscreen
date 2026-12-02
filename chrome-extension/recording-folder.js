@@ -1,4 +1,4 @@
-import { safeFilename } from "./capture-core.js";
+import { safeFilename, screenshotSaveDestination } from "./capture-core.js";
 
 const access = { mode: "readwrite" };
 const chooseAgain = "Klicke in den Recorder-Einstellungen auf „Schreibzugriff erlauben“ oder wähle den Speicherordner erneut.";
@@ -27,6 +27,17 @@ export async function pickRecordingFolder() {
   if (await folder.queryPermission(access) !== "granted") throw new Error(chooseAgain);
   await folderSetting("readwrite", store => store.put(folder, "directory"));
   return folder.name;
+}
+
+// Turns the chosen folder on (or off) as the place for new videos. Screenshots keep where they went.
+export async function setFolderDestination(selected) {
+  const { captureSettings = {} } = await chrome.storage.local.get("captureSettings");
+  const wasSelected = captureSettings.saveDestination === "folder";
+  if (wasSelected === selected) return;
+  const settings = { ...captureSettings, saveDestination: selected ? "folder" : "local" };
+  if (selected && !settings.screenshotDestination)
+    settings.screenshotDestination = screenshotSaveDestination(captureSettings);
+  await chrome.storage.local.set({ captureSettings: settings });
 }
 
 export async function getRecordingFolder() {
