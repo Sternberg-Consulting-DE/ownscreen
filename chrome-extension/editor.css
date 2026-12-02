@@ -162,3 +162,55 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-transcript-summary{margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--selected-bg)}
 .video-transcript-summary h3{margin:0;font-size:14px}.video-transcript-summary .video-edit-heading{margin-bottom:8px}
 .video-transcript-summary-text{white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere}
+
+/* Video timeline: thumbnails, waveform, trim handles, cut and muted parts. */
+.ico-scissors{--icon:url(icons/scissors.svg)}.ico-volume-x{--icon:url(icons/volume-x.svg)}.ico-play{--icon:url(icons/play-filled.svg)}.ico-undo{--icon:url(icons/undo-2.svg)}.ico-redo{--icon:url(icons/redo-2.svg)}.ico-x{--icon:url(icons/x.svg)}
+.trimmer{--trim:var(--accent-bg);--cut:#d42c41;--mute:#c2560c;--mute-soft:rgba(234,138,46,.2);--wave-kept:#7b8496;--wave-removed:#c3c9d4;--wave-muted:#ea8a2e;--dim:rgba(244,246,250,.8);margin:4px 0 16px;line-height:1.4}
+:root[data-theme=dark] .trimmer{--cut:#ff5a6e;--mute:#fb923c;--wave-kept:#a3abba;--wave-removed:#4a5162;--dim:rgba(22,24,29,.75)}
+@media(prefers-color-scheme:dark){:root:not([data-theme]) .trimmer{--cut:#ff5a6e;--mute:#fb923c;--wave-kept:#a3abba;--wave-removed:#4a5162;--dim:rgba(22,24,29,.75)}}
+.trimmer-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin-bottom:12px}
+.trimmer-modes{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--panel-2)}
+.trimmer-mode{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:12px;font-weight:600}
+.trimmer-mode .ico{width:15px;height:15px}
+.trimmer-mode:hover:not(:disabled){color:var(--text)}
+.trimmer-mode[aria-pressed=true]{background:var(--surface);box-shadow:var(--shadow-sm);color:var(--trim)}
+.trimmer-mode[data-mode=cut][aria-pressed=true]{color:var(--cut)}.trimmer-mode[data-mode=mute][aria-pressed=true]{color:var(--mute)}
+.trimmer-times{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.trimmer-times label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.video-edit-controls .trimmer-times input[type=number]{width:84px;font-variant-numeric:tabular-nums}
+.trimmer-play{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:18px;background:var(--accent-bg);color:#fff;flex:0 0 auto}
+.trimmer-play .ico{width:14px;height:14px}
+.trimmer-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.trimmer-length{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border-radius:10px;background:var(--accent-soft);font-size:12px;font-weight:600;margin-right:4px}
+.trimmer-length b{font-weight:600;font-variant-numeric:tabular-nums}
+.trimmer-actions .button{min-height:34px;font-size:12px;border-radius:10px;color:#fff;margin-right:4px}
+.trimmer-actions .danger-fill{background:var(--cut);border-color:var(--cut)}.trimmer-actions .mute-fill{background:var(--mute);border-color:var(--mute)}
+.trimmer-icon{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:var(--muted)}
+.trimmer-icon:hover:not(:disabled){background:var(--panel-2);color:var(--text)}
+.trimmer-icon .ico{width:16px;height:16px}
+.trimmer-ruler{position:relative;height:16px;margin:0 10px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.trimmer-ruler span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.trimmer-ruler span:first-child{transform:none}
+.trimmer-track{position:relative;height:92px;margin:0 10px;cursor:text;touch-action:none;user-select:none;border-radius:10px}
+.trimmer-track:focus-visible{outline-offset:6px}
+.trimmer-frames{position:absolute;left:0;top:0;width:100%;height:52px;border-radius:10px;display:block}
+.trimmer-wave{position:absolute;left:0;top:58px;width:100%;height:34px;display:block}
+.trimmer-dim{position:absolute;top:0;bottom:0;background:var(--dim);pointer-events:none}
+.trimmer-dim[data-side=start]{left:0;border-radius:10px 0 0 10px}.trimmer-dim[data-side=end]{right:0;border-radius:0 10px 10px 0}
+.trimmer-part{position:absolute;top:0;bottom:0;border-radius:8px}
+.trimmer-part.cuts{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--cut) 55%,transparent) 0 6px,color-mix(in srgb,var(--cut) 25%,transparent) 6px 12px);box-shadow:inset 0 0 0 1.5px var(--cut)}
+.trimmer-part.mutes{background:var(--mute-soft);box-shadow:inset 0 0 0 1.5px var(--mute)}
+.trimmer-part-remove{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm)}
+.trimmer-part-remove .ico{width:12px;height:12px}
+.trimmer-range{position:absolute;top:-3px;bottom:-3px;border-top:2px solid var(--trim);border-bottom:2px solid var(--trim);pointer-events:none}
+.trimmer-track[data-mode=cut] .trimmer-range{--trim:var(--cut);background:color-mix(in srgb,var(--cut) 10%,transparent)}
+.trimmer-track[data-mode=mute] .trimmer-range{--trim:var(--mute);background:color-mix(in srgb,var(--mute) 10%,transparent)}
+.trimmer-handle{position:absolute;top:-3px;bottom:-3px;width:14px;padding:0;border:0;background:var(--trim);cursor:ew-resize;display:grid;place-items:center;touch-action:none}
+.trimmer-handle::after{content:"";width:2px;height:20px;border-radius:1px;background:rgba(255,255,255,.9)}
+.trimmer-handle[data-edge=start]{transform:translateX(-100%);border-radius:8px 0 0 8px}.trimmer-handle[data-edge=end]{border-radius:0 8px 8px 0}
+.trimmer-track[data-mode=cut] .trimmer-handle{background:var(--cut)}.trimmer-track[data-mode=mute] .trimmer-handle{background:var(--mute)}
+.trimmer-playhead{position:absolute;top:-8px;bottom:-4px;width:2px;margin-left:-1px;background:var(--text);pointer-events:none;z-index:2}
+.trimmer-playhead::before{content:"";position:absolute;top:0;left:-5px;width:12px;height:12px;border-radius:6px;background:var(--text);box-shadow:0 0 0 2px var(--surface)}
+.trimmer-hint{margin:12px 0 0;font-size:12px;color:var(--muted)}
+#videoClipDuration:not(:empty){color:var(--error)}
+@media(max-width:600px){.trimmer-bar{align-items:stretch}.trimmer-modes{width:100%}.trimmer-mode{flex:1;justify-content:center}}

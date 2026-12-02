@@ -382,6 +382,24 @@ test('a video page has one separator, under the app bar, and none under the titl
   expect(Math.abs(brand - player)).toBeLessThan(2);
 });
 
+test('the video timeline cuts a part out of the middle, and Undo, Redo and its × take it back', async ({ page }) => {
+  await editor(page, { video: true });
+  const length = page.locator('#videoNewLength'), full = await length.textContent();
+  await page.getByRole('button', { name: 'Ausschneiden' }).click();
+  await expect(page.locator('#videoModeCut')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#videoTrimStart').fill('0.2'); await page.locator('#videoTrimStart').dispatchEvent('change');
+  await page.locator('#videoTrimEnd').fill('0.5'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  await page.getByRole('button', { name: 'Abschnitt entfernen' }).click();
+  await expect(page.locator('.trimmer-part.cuts')).toHaveCount(1);
+  await expect(length).not.toHaveText(full);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.locator('.trimmer-part.cuts')).toHaveCount(0); await expect(length).toHaveText(full);
+  await page.getByRole('button', { name: 'Wiederholen' }).click();
+  await expect(page.locator('.trimmer-part.cuts')).toHaveCount(1);
+  await page.getByRole('button', { name: /^Schnitt .* zurücknehmen$/ }).click();
+  await expect(page.locator('.trimmer-part.cuts')).toHaveCount(0); await expect(length).toHaveText(full);
+});
+
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
 test('closing a video editor leaves the shared video URL usable for the next tab', async ({ page }) => {
   await editor(page, { video: true });

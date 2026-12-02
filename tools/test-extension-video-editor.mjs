@@ -11,11 +11,12 @@ const root = resolve(import.meta.dirname, '..');
 const manifest = JSON.parse(await readFile(join(root, 'chrome-extension/manifest.json'), 'utf8'));
 const format = process.env.VIDEO_EDITOR_FORMAT || 'mp4';
 const run = await mkdtemp(join(tmpdir(), 'recorder-video-edit-'));
-const report = { time: new Date().toISOString(), version: manifest.version, status: 'running', requestedFormat: format, isolatedProfile: true, source: 'Four-second synthetic green video plus 1000Hz tone only', checks: [], pageErrors: [], externalRequests: [] };
+const report = { time: new Date().toISOString(), version: manifest.version, status: 'running', requestedFormat: format, isolatedProfile: true, source: 'Four-second synthetic green and blue video plus 1000Hz tone only', checks: [], pageErrors: [], externalRequests: [] };
 let context;
 try {
   const fixture = join(run, 'fixture.mp4');
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x20a070:s=640x360:r=30:d=4', '-f', 'lavfi', '-i', 'sine=frequency=1000:sample_rate=48000:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', fixture]);
+  // Green, with a blue part from 1.5 to 2.5 seconds, which the middle cut below must remove.
+  execFileSync('ffmpeg', ['-v', 'error', '-filter_complex', "color=c=0x20a070:s=640x360:r=30:d=4[a];color=c=0x20a0f0:s=640x360:r=30:d=4[b];[a][b]overlay=enable='between(t,1.5,2.49)'[v];sine=frequency=1000:sample_rate=48000:duration=4[s]", '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', fixture]);
   const source = await readFile(fixture), sourceHash = createHash('sha256').update(source).digest('hex');
   const extension = join(root, 'chrome-extension');
   context = await chromium.launchPersistentContext(join(run, 'profile'), { channel: 'chromium', headless: true, args: [`--load-extension=${extension}`, `--disable-extensions-except=${extension}`] });
@@ -24,6 +25,7 @@ try {
   const page = await context.newPage(); page.on('pageerror', error => report.pageErrors.push(error.message));
   await page.goto(`chrome-extension://${id}/editor.html?mode=import`);
   const original = await page.evaluate(async base64 => {
+    await chrome.storage.local.set({ captureDeskLanguage: 'de' });
     const { ExtensionStore } = await import('./capture-core.js'); const data = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
     return ExtensionStore.putBlob({ name: 'Synthetic original video', kind: 'video', mimeType: 'video/mp4', width: 640, height: 360, durationMs: 4000, saveDestination: 'local' }, new Blob([data], { type: 'video/mp4' }));
   }, source.toString('base64'));
@@ -75,6 +77,30 @@ try {
   await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent.includes('Export abgebrochen'));
   assert.equal(await page.evaluate(async () => (await (await import('./capture-core.js')).ExtensionStore.list()).length), 2);
   report.checks.push('Cancelling a subsequent export leaves no partial recording and retains the original and completed copy');
+  // Cut the blue part out of the middle and mute 3.0 to 3.5 seconds.
+  await page.locator('#videoShapeType').selectOption('none'); await page.locator('#videoCaptionText').fill('');
+  await page.locator('#videoTrimStart').fill('0'); await page.locator('#videoTrimEnd').fill('4');
+  await page.locator('#videoModeCut').click(); await page.locator('#videoTrimStart').fill('1.5'); await page.locator('#videoTrimEnd').fill('2.5'); await page.locator('#videoApplyButton').click();
+  await page.locator('#videoModeMute').click(); await page.locator('#videoTrimStart').fill('3'); await page.locator('#videoTrimEnd').fill('3.5'); await page.locator('#videoApplyButton').click();
+  assert.equal(await page.locator('#videoNewLength').textContent(), '0:03.0');
+  await page.locator('#exportVideoButton').click();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie lokal gespeichert.', null, { timeout: 30000 });
+  const cut = await page.evaluate(async () => { const { ExtensionStore } = await import('./capture-core.js'); const records = await ExtensionStore.list(); const edited = records.sort((a, b) => b.createdAt - a.createdAt)[0]; const bytes = new Uint8Array(await (await ExtensionStore.blob(edited.id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return { edited, count: records.length, output: btoa(string) }; });
+  assert.equal(cut.count, 3); assert.equal(cut.edited.durationMs, 3000);
+  assert.deepEqual(cut.edited.videoEdit.segments, [{ start: 0, end: 1.5 }, { start: 2.5, end: 4 }]);
+  const cutPath = join(run, cut.edited.mimeType.includes('mp4') ? 'cut.mp4' : 'cut.webm'); await writeFile(cutPath, Buffer.from(cut.output, 'base64'));
+  const cutDuration = Number(JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-of', 'json', cutPath], { encoding: 'utf8' })).format.duration);
+  assert.ok(cutDuration > 2.7 && cutDuration < 3.3, `Middle cut leaves three seconds, got ${cutDuration}`);
+  const cutDecode = spawnSync('ffmpeg', ['-v', 'error', '-i', cutPath, '-enc_time_base:v', 'demux', '-fps_mode', 'passthrough', '-f', 'null', '-'], { encoding: 'utf8' }); assert.equal(cutDecode.status, 0);
+  const pixel = time => [...execFileSync('ffmpeg', ['-v', 'error', '-ss', String(time), '-i', cutPath, '-an', '-vf', 'crop=1:1:100:60:exact=1,format=rgb24', '-frames:v', '1', '-f', 'rawvideo', '-'])];
+  const cutPixels = [.3, 1.2, 1.45, 1.55, 1.8, 2.4, 2.8].map(time => ({ time, rgb: pixel(time) }));
+  for (const { time, rgb } of cutPixels) assert.ok(rgb[1] > 140 && rgb[2] < 170, `No blue frame from the cut part at ${time}s: ${rgb}`);
+  const cutAudio = execFileSync('ffmpeg', ['-v', 'error', '-i', cutPath, '-vn', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-']);
+  const rmsBetween = (from, to) => { let total = 0, count = 0; for (let index = Math.floor(from * 48000) * 4; index < Math.min(cutAudio.length, Math.floor(to * 48000) * 4); index += 4) { total += cutAudio.readFloatLE(index) ** 2; count++; } return Math.sqrt(total / Math.max(1, count)); };
+  const loud = rmsBetween(.2, 1.3), quiet = rmsBetween(2.1, 2.4);
+  assert.ok(loud > .01, `Tone stays audible before the mute: ${loud}`); assert.ok(quiet < loud / 10, `Muted part is silent: ${quiet} vs ${loud}`);
+  report.cut = { duration: cutDuration, pixels: cutPixels, loudRMS: loud, mutedRMS: quiet };
+  report.checks.push('A cut in the middle removes exactly that part: three-second copy without a frame of it, and a muted part stays silent');
   assert.deepEqual(report.externalRequests, []); assert.deepEqual(report.pageErrors, []); report.status = 'passed';
 } catch (error) { report.status = 'failed'; report.error = error.stack; process.exitCode = 1; }
 finally { await context?.close(); await rm(run, { recursive: true, force: true }); await writeFile(join(root, 'verification', `extension-video-editor${format === 'mp4' ? '' : '-' + format}-${manifest.version}.json`), JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2)); }

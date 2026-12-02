@@ -1,4 +1,6 @@
 import { ExtensionStore, finalizeWebm, recordingMimeType, supportedRecordingFormats, safeFilename } from './capture-core.js';
+import { inRanges, keptSegments, mergeRanges, outputTime, segmentsLength } from './video-timeline.js';
+import { createTrimmer } from './video-trimmer.js';
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -11,8 +13,9 @@ const waitFor = (element, event, timeout = 15000) => new Promise((resolve, rejec
 export function normalizeVideoEdit(input, duration) {
   if (!(duration > 0) || !Number.isFinite(duration)) throw new Error('Für die Bearbeitung wird eine gültige Videodauer benötigt.');
   const start = clamp(finite(input.start), 0, duration), end = clamp(finite(input.end, duration), 0, duration);
-  if (!(end - start >= .1)) throw new Error('Der Ausschnitt muss mindestens 0,1 Sekunden lang sein und vor dem Ende beginnen.');
-  const length = end - start;
+  const segments = end > start ? keptSegments(start, end, input.cuts) : [], length = segmentsLength(segments);
+  if (!(length >= .1)) throw new Error('Der Ausschnitt muss mindestens 0,1 Sekunden lang sein und vor dem Ende beginnen.');
+  const mutes = mergeRanges(input.mutes, start, end);
   const timed = item => ({ ...item, start: clamp(finite(item.start), 0, length), end: clamp(finite(item.end, length), 0, length) });
   const caption = timed({ ...input.caption, text: String(input.caption?.text || '').trim().slice(0, 500), fontSize: clamp(finite(input.caption?.fontSize, 32), 12, 160) });
   if (caption.text && caption.end <= caption.start) throw new Error('Die Endzeit des Textes muss nach seiner Startzeit liegen.');
@@ -23,7 +26,7 @@ export function normalizeVideoEdit(input, duration) {
     width: clamp(finite(shape.width, 30), 1, 100), height: clamp(finite(shape.height, 20), 1, 100),
   }));
   for (const shape of shapes) if (shape.end <= shape.start) throw new Error('Die Endzeit einer Markierung muss nach ihrer Startzeit liegen.');
-  return { start, end, duration: length, caption, shapes, format: ['mp4', 'webm', 'auto'].includes(input.format) ? input.format : 'auto' };
+  return { start, end, segments, mutes, duration: length, caption, shapes, format: ['mp4', 'webm', 'auto'].includes(input.format) ? input.format : 'auto' };
 }
 export function drawVideoOverlays(context, edit, time) {
   const width = context.canvas.width, height = context.canvas.height;
@@ -53,7 +56,12 @@ export function drawVideoOverlays(context, edit, time) {
 
 // Real-time local export. Audio is copied from the original media element into
 // the recorder through WebAudio, so trimming and overlays preserve its sound.
+// Between kept parts the recorder pauses while the video seeks past a cut, so
+// the copy runs on without a gap. Muted parts lower a gain node to silence.
 // The export element is private; the user's preview and original stay intact.
+// LOOKAHEAD: how early part ends and mute edges are scheduled. EDGE: a kept part
+// ends this much early, so no frame of the following cut slips into the copy.
+const LOOKAHEAD = .06, EDGE = .02;
 export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = () => {} }) {
   if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Dieser Browser unterstützt den lokalen Videoexport nicht. Öffne das Video im Screen Recorder.');
   if (signal?.aborted) throw new DOMException('Export abgebrochen', 'AbortError');
@@ -68,10 +76,18 @@ export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = ()
   try {
     if (video.readyState < 2) await waitFor(video, 'loadeddata');
     if (!video.videoWidth || !video.videoHeight || video.videoWidth * video.videoHeight > 33554432) throw new Error('Die Videoauflösung ist für den lokalen Export zu groß. Öffne es im Screen Recorder.');
-    if (Math.abs(video.currentTime - edit.start) > .001) { const seeked = waitFor(video, 'seeked'); video.currentTime = edit.start; await seeked; }
+    const segments = edit.segments?.length ? edit.segments : [{ start: edit.start, end: edit.end }], mutes = edit.mutes || [];
+    if (Math.abs(video.currentTime - segments[0].start) > .001) { const seeked = waitFor(video, 'seeked'); video.currentTime = segments[0].start; await seeked; }
     const output = document.createElement('canvas'); output.width = video.videoWidth; output.height = video.videoHeight;
     const context = output.getContext('2d', { alpha: false });
-    const source = audio.createMediaElementSource(video); source.connect(destination); await audioStart;
+    const source = audio.createMediaElementSource(video), gain = audio.createGain(); source.connect(gain); gain.connect(destination); await audioStart;
+    // Mute edges are scheduled on the audio clock shortly before they play, so
+    // they land within milliseconds instead of at the next video frame.
+    const edges = mutes.flatMap(range => [{ time: range.start, level: 0 }, { time: range.end, level: 1 }]);
+    let nextEdge = 0;
+    const resetMutes = time => { gain.gain.cancelScheduledValues(audio.currentTime); gain.gain.setValueAtTime(inRanges(time, mutes) ? 0 : 1, audio.currentTime); nextEdge = edges.findIndex(edge => edge.time > time); if (nextEdge < 0) nextEdge = edges.length; };
+    const followMutes = (time, end) => { while (nextEdge < edges.length && edges[nextEdge].time < end && edges[nextEdge].time - time < LOOKAHEAD) { gain.gain.setValueAtTime(edges[nextEdge].level, audio.currentTime + Math.max(0, edges[nextEdge].time - time)); nextEdge++; } };
+    resetMutes(segments[0].start);
     // Bound the canvas output cadence. Manual requestFrame calls can produce
     // near-identical timestamps when a decoded frame arrives just after play().
     stream = output.captureStream(30); for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
@@ -80,7 +96,7 @@ export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = ()
     const result = new Promise((resolve, reject) => {
       let failure;
       const finish = error => {
-        if (finished) return; finished = true; failure = error; video.pause(); clearInterval(poll); clearTimeout(timeout);
+        if (finished) return; finished = true; failure = error; video.pause(); clearInterval(poll); clearTimeout(timeout); clearTimeout(jumpTimer);
         if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle);
         if (recorder.state !== 'inactive') recorder.stop(); else error ? reject(error) : resolve();
       };
@@ -89,17 +105,49 @@ export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = ()
       recorder.onstop = () => failure ? reject(failure) : resolve();
       abortHandler = () => finish(new DOMException('Export abgebrochen', 'AbortError'));
       signal?.addEventListener('abort', abortHandler, { once: true });
-      const draw = () => {
+      // part: index of the kept part being recorded; before: its start in the copy.
+      let part = 0, before = 0, jumping = false, jumpTimer;
+      const paint = (time = video.currentTime) => {
+        const current = segments[part];
+        context.drawImage(video, 0, 0, output.width, output.height); drawVideoOverlays(context, edit, before + clamp(time - current.start, 0, current.end - current.start));
+        onProgress(clamp((before + time - current.start) / edit.duration, 0, 1));
+      };
+      // At the end of a kept part: finish, or pause the recording and jump over the cut.
+      const atPartEnd = (force = false) => {
+        if (finished || jumping || !(force || video.currentTime >= segments[part].end - EDGE || video.ended)) return false;
+        clearTimeout(jumpTimer); jumpTimer = undefined;
+        if (part === segments.length - 1 || video.ended) { finish(); return true; }
+        jumping = true; recorder.pause(); video.pause(); before += segments[part].end - segments[part].start; part++;
+        waitFor(video, 'seeked').then(() => {
+          if (finished) return;
+          paint(); resetMutes(segments[part].start); jumping = false; return video.play();
+        }).catch(finish);
+        video.currentTime = segments[part].start;
+        return true;
+      };
+      // Checked often: schedules the end of the part and mute edges just before they come.
+      const watch = () => {
+        if (finished || jumping || atPartEnd()) return;
+        const time = video.currentTime, end = segments[part].end, left = end - time;
+        followMutes(time, end);
+        if (jumpTimer === undefined && left < LOOKAHEAD && !video.paused) jumpTimer = setTimeout(() => atPartEnd(true), Math.max(0, (left - EDGE) * 1000 / video.playbackRate));
+      };
+      // The frame's own media time decides: a frame from a cut part is never drawn.
+      const draw = (now, metadata) => {
         if (finished) return;
-        if (video.currentTime >= edit.end || video.ended) { finish(); return; }
-        context.drawImage(video, 0, 0, output.width, output.height); drawVideoOverlays(context, edit, Math.max(0, video.currentTime - edit.start));
-        onProgress(clamp((video.currentTime - edit.start) / edit.duration, 0, 1));
+        // drawImage takes the newest decoded frame, so both clocks must still be inside the part.
+        const time = metadata?.mediaTime ?? video.currentTime;
+        if (!jumping) { if (Math.max(time, video.currentTime) >= segments[part].end - EDGE) atPartEnd(true); else paint(time); }
         frameHandle = video.requestVideoFrameCallback(draw);
       };
-      recorder.start(); draw();
+      // The recording runs only while the video plays: a seek or a wait for data adds no frozen frames.
+      const hold = () => { if (recorder.state === 'recording') recorder.pause(); };
+      const run = () => { if (!finished && !jumping && recorder.state === 'paused') recorder.resume(); };
+      video.addEventListener('waiting', hold); video.addEventListener('playing', run);
+      recorder.start(); recorder.pause(); paint(); frameHandle = video.requestVideoFrameCallback(draw);
       video.play().catch(finish);
-      video.addEventListener('ended', () => finish(), { once: true });
-      poll = setInterval(() => { if (video.currentTime >= edit.end || video.ended) finish(); }, 30);
+      video.addEventListener('ended', () => { if (!jumping) finish(); });
+      poll = setInterval(watch, 10);
       timeout = setTimeout(() => finish(new Error('Der Export wurde unterbrochen. Das Original ist weiterhin verfügbar.')), Math.max(30000, edit.duration * 2000 + 10000));
       if (signal?.aborted) abortHandler();
     });
@@ -121,7 +169,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const overlay = document.createElement('canvas'); overlay.id = 'videoOverlayCanvas'; overlay.setAttribute('aria-label', 'Vorschau der Video-Markierungen'); stage.append(overlay);
   const controls = document.createElement('div'); controls.className = 'video-edit-controls'; controls.innerHTML = `
     <div class="video-edit-heading"><h2>Video bearbeiten</h2><div class="video-heading-actions"><span>Original bleibt erhalten</span><button id="videoTranscriptButton" class="button secondary" type="button">Transkript &amp; Untertitel</button></div></div>
-    <div class="video-trim-row"><label>Start (Sek.) <input id="videoTrimStart" type="number" min="0" step="0.1" value="0"></label><label>Ende (Sek.) <input id="videoTrimEnd" type="number" min="0.1" step="0.1"></label><button id="previewVideoEditButton" class="button secondary" type="button">Ausschnitt abspielen</button><span id="videoClipDuration" class="muted"></span></div>
+    <div id="videoTrimmerSlot"></div>
     <details class="video-edit-details"><summary>Text einblenden</summary><div class="video-caption-fields"><label>Text <textarea id="videoCaptionText" rows="2" maxlength="500" placeholder="Optionaler Text im Video"></textarea></label><div class="video-timing-row"><label>Ab Sek. <input id="videoCaptionStart" type="number" min="0" step="0.1" value="0"></label><label>Bis Sek. <input id="videoCaptionEnd" type="number" min="0" step="0.1"></label><label>Schriftgröße <select id="videoCaptionSize"><option>24</option><option selected>32</option><option>48</option><option>64</option></select></label></div></div></details>
     <details class="video-edit-details"><summary>Markierungen und Schwärzung</summary><div class="video-shape-fields"><label>Markierung <select id="videoShapeType"><option value="none">Keine neue Markierung</option><option value="rectangle">Rahmen</option><option value="arrow">Pfeil</option><option value="redact">Schwärzen</option></select></label><label>Farbe <input id="videoShapeColor" type="color" value="#ef4444"></label><div class="video-timing-row"><label>Ab Sek. <input id="videoShapeStart" type="number" min="0" step="0.1" value="0"></label><label>Bis Sek. <input id="videoShapeEnd" type="number" min="0" step="0.1"></label></div><div class="video-timing-row"><label>Links (%) <input id="videoShapeX" type="number" min="0" max="99" value="10"></label><label>Oben (%) <input id="videoShapeY" type="number" min="0" max="99" value="10"></label><label>Breite (%) <input id="videoShapeWidth" type="number" min="1" max="100" value="30"></label><label>Höhe (%) <input id="videoShapeHeight" type="number" min="1" max="100" value="20"></label></div><button id="addVideoShapeButton" class="button secondary" type="button">Markierung hinzufügen</button><div id="videoShapeList" class="video-shape-list"></div></div></details>
     <p class="muted">Text- und Markierungszeiten beziehen sich auf den gewählten Ausschnitt. Der Export läuft lokal in Echtzeit; lasse diesen Tab dabei geöffnet.</p>
@@ -136,16 +184,18 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   if (video.readyState < 1) await waitFor(video, 'loadedmetadata');
   const duration = Number.isFinite(video.duration) ? video.duration : recording.durationMs / 1000;
   if (!(duration > 0)) { controls.hidden = true; onStatus('Das Video kann im Screen Recorder bearbeitet werden.'); return; }
-  $('videoTrimEnd').value = duration.toFixed(2); $('videoCaptionEnd').value = duration.toFixed(2); $('videoShapeEnd').value = duration.toFixed(2);
+  const trimmer = createTrimmer({ video, duration, objectUrl, onChange: () => changed() }); $('videoTrimmerSlot').replaceWith(trimmer.element);
+  $('videoCaptionEnd').value = duration.toFixed(2); $('videoShapeEnd').value = duration.toFixed(2);
   for (const element of controls.querySelectorAll('input[type=number]')) if (!/Shape(?:X|Y|Width|Height)$/.test(element.id)) element.max = duration;
   let shapes = [], abort, edited, exporting = false, previewStop;
   const shape = () => ({ type: $('videoShapeType').value, color: $('videoShapeColor').value, x: $('videoShapeX').value, y: $('videoShapeY').value, width: $('videoShapeWidth').value, height: $('videoShapeHeight').value, start: $('videoShapeStart').value, end: $('videoShapeEnd').value });
-  const settings = () => normalizeVideoEdit({ start: $('videoTrimStart').value, end: $('videoTrimEnd').value, format: $('videoExportFormat').value,
+  const settings = () => normalizeVideoEdit({ ...trimmer.value(), format: $('videoExportFormat').value,
     caption: { text: $('videoCaptionText').value, start: $('videoCaptionStart').value, end: $('videoCaptionEnd').value, fontSize: finite($('videoCaptionSize').value, 32) },
     shapes: [...shapes, ...($('videoShapeType').value !== 'none' ? [shape()] : [])] }, duration);
   function drawPreview() {
     overlay.width = video.videoWidth; overlay.height = video.videoHeight;
-    try { const edit = settings(); $('videoClipDuration').textContent = `${edit.duration.toFixed(1)} Sek. Ausschnitt`; if (video.currentTime >= edit.start && video.currentTime < edit.end) drawVideoOverlays(overlay.getContext('2d'), edit, video.currentTime - edit.start); }
+    // Text and marks follow the time in the edited copy, so nothing shows during a cut part.
+    try { const edit = settings(), time = outputTime(video.currentTime, edit.segments); $('videoClipDuration').textContent = ''; if (time !== null) drawVideoOverlays(overlay.getContext('2d'), edit, time); }
     catch (error) { $('videoClipDuration').textContent = error.message; }
   }
   function changed() { drawPreview(); if (edited) $('videoEditStatus').textContent = 'Einstellungen geändert. Exportiere erneut, um sie in der Kopie zu übernehmen.'; }
@@ -153,7 +203,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const onTimeUpdate = () => { if (previewStop !== undefined && video.currentTime >= previewStop) { video.pause(); previewStop = undefined; } drawPreview(); };
   video.addEventListener('timeupdate', onTimeUpdate);
   video.addEventListener('seeked', drawPreview); video.addEventListener('loadeddata', drawPreview);
-  $('previewVideoEditButton').onclick = async () => { try { const edit = settings(); video.currentTime = edit.start; previewStop = edit.end; await video.play(); } catch (error) { $('videoEditStatus').textContent = error.message; } };
+  $('previewVideoEditButton').onclick = async () => { try { const edit = settings(); video.currentTime = edit.segments[0].start; previewStop = edit.segments.at(-1).end; await video.play(); } catch (error) { $('videoEditStatus').textContent = error.message; } };
   function renderShapes() {
     $('videoShapeList').replaceChildren(); shapes.forEach((item, index) => { const row = document.createElement('div'); row.className = 'video-shape-row'; const text = document.createElement('span'); text.textContent = `${index + 1}. ${{ rectangle: 'Rahmen', arrow: 'Pfeil', redact: 'Schwärzung' }[item.type]} · ${item.start}–${item.end} Sek.`; const button = document.createElement('button'); button.className = 'tool'; button.type = 'button'; button.textContent = 'Entfernen'; button.onclick = () => { shapes.splice(index, 1); renderShapes(); drawPreview(); }; row.append(text, button); $('videoShapeList').append(row); });
   }
@@ -161,7 +211,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
     try { if ($('videoShapeType').value === 'none') throw new Error('Wähle zuerst Rahmen, Pfeil oder Schwärzen.'); if (shapes.length >= 20) throw new Error('Du kannst höchstens 20 Markierungen hinzufügen.'); settings(); shapes.push(shape()); $('videoShapeType').value = 'none'; renderShapes(); changed(); }
     catch (error) { $('videoEditStatus').textContent = error.message; }
   };
-  function lock(locked) { exporting = locked; for (const element of controls.querySelectorAll('input,textarea,select,button')) element.disabled = locked; $('cancelVideoExportButton').disabled = false; $('cancelVideoExportButton').hidden = !locked; $('videoExportProgress').hidden = !locked; video.controls = !locked; }
+  function lock(locked) { exporting = locked; for (const element of controls.querySelectorAll('input,textarea,select,button')) element.disabled = locked; trimmer.setDisabled(locked); $('cancelVideoExportButton').disabled = false; $('cancelVideoExportButton').hidden = !locked; $('videoExportProgress').hidden = !locked; video.controls = !locked; }
   $('exportVideoButton').onclick = async () => {
     if (exporting) return;
     let edit; try { edit = settings(); } catch (error) { $('videoEditStatus').textContent = error.message; return; }
@@ -185,5 +235,5 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const beforeUnload = event => { if (exporting) { event.preventDefault(); event.returnValue = ''; } };
   const onPageHide = () => abort?.abort();
   window.addEventListener('beforeunload', beforeUnload); window.addEventListener('pagehide', onPageHide); drawPreview();
-  return { dispose() { abort?.abort(); video.pause(); controls.remove(); stage.replaceWith(video); video.removeEventListener('timeupdate', onTimeUpdate); video.removeEventListener('seeked', drawPreview); video.removeEventListener('loadeddata', drawPreview); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('pagehide', onPageHide); } };
+  return { dispose() { abort?.abort(); video.pause(); trimmer.dispose(); controls.remove(); stage.replaceWith(video); video.removeEventListener('timeupdate', onTimeUpdate); video.removeEventListener('seeked', drawPreview); video.removeEventListener('loadeddata', drawPreview); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('pagehide', onPageHide); } };
 }
