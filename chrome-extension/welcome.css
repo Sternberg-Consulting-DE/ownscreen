@@ -101,5 +101,7 @@ dialog p{margin:0}
 .mark-audio{left:93%;top:79%}.picker-shot .mark-pick{left:67%;top:48%;background:var(--ok-bg)}
 .audio-note{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn-text);border:1px solid var(--warn-line)}
 .audio-note i{flex:0 0 auto}
+/* The screenshot shows the Mac picker; other systems get a short text instead. */
+#shareDialog:not([data-os=mac]) .mac-only,#shareDialog[data-os=mac] .other-os{display:none}
 .actions.end{justify-content:flex-end}
 @media(max-width:820px){main{padding:20px 16px}nav{max-width:none;border-right:0;border-bottom:1px solid var(--line)}.pane{padding:24px 20px;min-height:0}.pane h1{font-size:24px}.toolbar-drawing{padding:18px}.pin-hint,.puzzle-hint{display:none}}

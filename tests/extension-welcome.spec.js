@@ -102,3 +102,20 @@ test("a cancelled sign-in is explained in its card and can be tried again", asyn
   await expect(page.locator('.cloud[data-provider="onedrive"] .cloud-error')).toBeHidden();
   await expect(page.getByText("The user did not approve access.")).toHaveCount(0);
 });
+
+// The test recording opens Chrome's picker on "Entire Screen". On a Mac it looks
+// like the screenshot; elsewhere Chrome shows previews and a "Share" button.
+for (const [platform, mac] of [["MacIntel", true], ["Win32", false]]) {
+  test(`the picker hint fits ${mac ? "macOS" : "other systems"}`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+    await page.addInitScript(value => Object.defineProperty(Navigator.prototype, "platform", { get: () => value }), platform);
+    await welcomePage(page);
+    await page.getByRole("button", { name: "Einrichtung überspringen" }).click();
+    await page.getByRole("button", { name: "Erste Aufnahme starten" }).click();
+    const dialog = page.getByRole("dialog", { name: "Wähle, was du aufnehmen willst" });
+    await expect(dialog.locator(".picker-shot")).toBeVisible({ visible: mac });
+    await expect(dialog.getByText("Choose a screen with audio", { exact: false })).toBeVisible({ visible: mac });
+    await expect(dialog.getByText("Wähle deinen Bildschirm, lass den Audio-Schalter an und klicke auf „Teilen“.", { exact: false })).toBeVisible({ visible: !mac });
+    await expect(dialog.getByText("Tab“, „Fenster“", { exact: false })).toHaveCount(0);
+  });
+}

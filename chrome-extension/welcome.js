@@ -97,6 +97,7 @@ function showRecording(recording) {
   $("finishedView").hidden = recording;
   $("recordingView").hidden = !recording;
 }
+$("shareDialog").dataset.os = /Mac/.test(navigator.platform) ? "mac" : "other";
 $("tryButton").addEventListener("click", () => { $("startError").hidden = true; $("shareDialog").showModal(); });
 $("shareCancel").addEventListener("click", () => $("shareDialog").close());
 $("shareConfirm").addEventListener("click", async () => {
