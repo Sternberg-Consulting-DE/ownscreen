@@ -61,6 +61,10 @@ test("the welcome page walks through pinning, permission, storage and a first re
   // Connected: one way on, "Weiter".
   await expect(page.getByRole("button", { name: "Nur lokal speichern" })).toBeHidden();
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  // The last step shows where to find the real OwnScreen icon and splits shortcuts into keys.
+  await expect(page.getByRole("heading", { name: "OwnScreen jederzeit finden" })).toBeVisible();
+  await expect(page.locator(".find .toolbar-icon img")).toHaveAttribute("src", "icons/recorder.svg");
+  await expect(page.locator(".shortcuts dl > div").first().locator("kbd")).toHaveText(["Alt", "Shift", "R"]);
   await page.getByRole("button", { name: "Erste Aufnahme starten" }).click();
   await expect(page.getByRole("dialog", { name: "Wähle, was du aufnehmen willst" })).toBeVisible();
   await page.getByRole("button", { name: "Verstanden" }).click();

@@ -58,15 +58,29 @@ nav{flex:1 1 240px;max-width:280px;min-width:220px;box-sizing:border-box;padding
 .pane .actions{margin-top:6px}
 .pane .actions .quiet{color:var(--text)}
 .pane .actions .quiet:hover{background:var(--panel)}
-/* Step 4 */
-.setup .record{display:flex;align-items:center;gap:10px;background:var(--rec-bg);color:#fff}
+/* Step 4: the finish, two buttons, then the shortcuts and where to find the icon. */
+.finished{display:flex;flex-direction:column;gap:32px}
+.finished .text{display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.done-mark{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:var(--ok-soft);color:var(--ok);border:1px solid var(--ok)}
+.finished .actions{padding-top:4px}
+.setup .record,.setup .outline{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:12px}
+.setup .record{background:var(--rec-bg);color:#fff;box-shadow:0 6px 20px rgba(232,51,72,.28)}
+.setup .outline{background:transparent;color:var(--text);border-color:var(--field)}
+.setup .outline:hover{background:var(--panel)}
 .record .dot{width:10px;height:10px;border-radius:50%;background:#fff}
-.shortcuts{flex:1 1 280px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
-.shortcuts h2{margin:0 0 10px;font-size:15px}
-.shortcuts dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center}
-.shortcuts dd{margin:0}
-.shortcuts kbd{background:var(--surface)}
-.shortcuts .link{padding:10px 0 0;min-height:0;font-size:12px}
+.info-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;align-items:start}
+.info-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.info-card h2{margin:0;font-size:15px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card-head .link{padding:0;min-height:0;font-size:13px;color:var(--accent)}
+.shortcuts dl{margin:0;display:flex;flex-direction:column}
+.shortcuts dl>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line)}
+.shortcuts dt{font-size:14px}
+.shortcuts dd{margin:0;display:flex;gap:4px}
+.shortcuts kbd{min-width:14px;text-align:center;background:var(--surface);border-bottom-width:2px}
+.find .toolbar{border-radius:12px;padding:8px 10px}
+.find .block{width:18px;height:18px;border-radius:5px;background:var(--line)}
+.toolbar-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--surface);box-shadow:0 0 0 2px var(--accent)}
 .recording{min-height:500px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
 .recording .lead{max-width:460px}
 .rec-title{display:flex;align-items:center;gap:14px;color:var(--rec);font-size:40px;font-weight:700;letter-spacing:-.02em}

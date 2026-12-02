@@ -757,6 +757,7 @@ export default [
   ["Probier es gleich aus: Eine kurze Testaufnahme zeigt dir Steuerleiste, Editor und „Meine Aufnahmen“.", "Try it right away: a short test recording shows you the control bar, the editor and My recordings.", "Essayez tout de suite : un court enregistrement de test vous montre la barre de contrôle, l’éditeur et « Mes enregistrements ».", "Pruébalo ahora: una grabación de prueba corta te muestra la barra de control, el editor y «Mis grabaciones»."],
   ["Erste Aufnahme starten", "Start first recording", "Démarrer le premier enregistrement", "Iniciar la primera grabación"],
   ["Meine Aufnahmen öffnen", "Open my recordings", "Ouvrir mes enregistrements", "Abrir mis grabaciones"],
+  ["OwnScreen jederzeit finden", "Find OwnScreen any time", "Retrouver OwnScreen à tout moment", "Encuentra OwnScreen cuando quieras"],
   ["Jederzeit über das OwnScreen-Symbol oben rechts.", "Any time from the OwnScreen icon at the top right.", "À tout moment via l’icône OwnScreen en haut à droite.", "Cuando quieras desde el icono de OwnScreen arriba a la derecha."],
   ["Aufnahme beenden", "Stop recording", "Arrêter l’enregistrement", "Detener grabación"],
   ["Bereich als Screenshot", "Screenshot of an area", "Capture d’une zone", "Captura de un área"],

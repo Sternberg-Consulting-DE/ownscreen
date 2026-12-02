@@ -91,27 +91,38 @@
       </section>
 
       <section class="pane" data-pane="3" hidden>
-        <div id="finishedView" class="split">
+        <div id="finishedView" class="finished">
           <div class="text">
+            <span class="done-mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
             <p class="eyebrow">Schritt 4 von 4</p>
             <h1>Alles bereit</h1>
             <p class="lead">Probier es gleich aus: Eine kurze Testaufnahme zeigt dir Steuerleiste, Editor und „Meine Aufnahmen“.</p>
             <div class="actions">
               <button id="tryButton" class="record" type="button"><span class="dot"></span>Erste Aufnahme starten</button>
-              <button id="libraryButton" class="secondary" type="button">Meine Aufnahmen öffnen</button>
+              <button id="libraryButton" class="outline" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5l4.5 2.5-4.5 2.5z"/></svg>Meine Aufnahmen öffnen</button>
             </div>
             <p id="startError" class="warning" role="alert" hidden></p>
-            <p class="small muted">Jederzeit über das OwnScreen-Symbol oben rechts.</p>
           </div>
-          <div class="shortcuts">
-            <h2>Tastenkürzel</h2>
-            <dl>
-              <dt><kbd>Alt Shift R</kbd></dt><dd>Aufnahme starten</dd>
-              <dt><kbd>Ctrl Shift 8</kbd></dt><dd>Aufnahme beenden</dd>
-              <dt><kbd>Alt Shift S</kbd></dt><dd>Bereich als Screenshot</dd>
-              <dt><kbd>Alt Shift V</kbd></dt><dd>Sichtbaren Bereich aufnehmen</dd>
-            </dl>
-            <button id="shortcutsButton" class="link" type="button">Tastenkürzel ändern</button>
+          <div class="info-cards">
+            <div class="info-card shortcuts">
+              <div class="card-head"><h2>Tastenkürzel</h2><button id="shortcutsButton" class="link" type="button">Tastenkürzel ändern</button></div>
+              <dl>
+                <div><dt>Aufnahme starten</dt><dd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>R</kbd></dd></div>
+                <div><dt>Aufnahme beenden</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>8</kbd></dd></div>
+                <div><dt>Bereich als Screenshot</dt><dd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></dd></div>
+                <div><dt>Sichtbaren Bereich aufnehmen</dt><dd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></dd></div>
+              </dl>
+            </div>
+            <div class="info-card find">
+              <h2>OwnScreen jederzeit finden</h2>
+              <p class="muted">Jederzeit über das OwnScreen-Symbol oben rechts.</p>
+              <div class="toolbar" aria-hidden="true">
+                <span class="omnibox"></span>
+                <span class="block"></span>
+                <span class="toolbar-icon"><img src="icons/recorder.svg" alt="" width="22" height="22"></span>
+                <span class="avatar"></span>
+              </div>
+            </div>
           </div>
         </div>
         <div id="recordingView" class="recording" hidden>
