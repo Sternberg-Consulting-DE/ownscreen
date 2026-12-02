@@ -400,6 +400,38 @@ test('the video timeline cuts a part out of the middle, and Undo, Redo and its �
   await expect(page.locator('.trimmer-part.cuts')).toHaveCount(0); await expect(length).toHaveText(full);
 });
 
+test('arrow keys move the focused timeline handle, and a 0.1 s part from 0.2 s can be cut', async ({ page }) => {
+  await editor(page, { video: true });
+  const time = page.locator('#recordedVideo');
+  await time.evaluate(video => { video.currentTime = .25; });
+  await page.getByRole('button', { name: 'Anfang verschieben' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#videoTrimStart')).toHaveValue('0.1');
+  expect(await time.evaluate(video => video.currentTime)).toBeLessThan(.3);
+  await page.getByRole('button', { name: 'Ausschneiden' }).click();
+  // 0.3 − 0.2 is 0.0999… in floating point; the cut must still count as 0.1 s.
+  for (const [id, value] of [['#videoTrimStart', '0.2'], ['#videoTrimEnd', '0.3']]) { await page.locator(id).fill(value); await page.locator(id).dispatchEvent('change'); }
+  await page.getByRole('button', { name: 'Abschnitt entfernen' }).click();
+  await expect(page.locator('.trimmer-part.cuts')).toHaveCount(1);
+});
+
+test('the clip preview stops at the end, inside a muted part, and gives the player its own mute setting back', async ({ page }) => {
+  await editor(page, { video: true });
+  const video = page.locator('#recordedVideo');
+  await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
+  await page.locator('#videoTrimEnd').fill('0.25'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  await page.getByRole('button', { name: 'Stumm' }).click();
+  for (const [id, value] of [['#videoTrimStart', '0.15'], ['#videoTrimEnd', '0.3']]) { await page.locator(id).fill(value); await page.locator(id).dispatchEvent('change'); }
+  await page.getByRole('button', { name: 'Ton stummschalten' }).click();
+  for (const muted of [false, true]) {
+    await video.evaluate((element, muted) => { element.muted = muted; }, muted);
+    await page.getByRole('button', { name: 'Ausschnitt abspielen' }).click();
+    await expect.poll(() => video.evaluate(element => element.paused), { timeout: 5000 }).toBe(true);
+    expect(await video.evaluate(element => element.currentTime)).toBeLessThan(.28);
+    expect(await video.evaluate(element => element.muted)).toBe(muted);
+  }
+});
+
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
 test('closing a video editor leaves the shared video URL usable for the next tab', async ({ page }) => {
   await editor(page, { video: true });

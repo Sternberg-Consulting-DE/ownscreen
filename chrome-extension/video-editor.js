@@ -59,9 +59,9 @@ export function drawVideoOverlays(context, edit, time) {
 // Between kept parts the recorder pauses while the video seeks past a cut, so
 // the copy runs on without a gap. Muted parts lower a gain node to silence.
 // The export element is private; the user's preview and original stay intact.
-// LOOKAHEAD: how early part ends and mute edges are scheduled. EDGE: a kept part
-// ends this much early, so no frame of the following cut slips into the copy.
-const LOOKAHEAD = .06, EDGE = .02;
+// LOOKAHEAD: how early part ends and mute edges are scheduled. EDGE: tolerance
+// for a frame time that lands on the end of a kept part.
+const LOOKAHEAD = .06, EDGE = .001;
 export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = () => {} }) {
   if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Dieser Browser unterstützt den lokalen Videoexport nicht. Öffne das Video im Screen Recorder.');
   if (signal?.aborted) throw new DOMException('Export abgebrochen', 'AbortError');
@@ -187,7 +187,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const trimmer = createTrimmer({ video, duration, objectUrl, onChange: () => changed() }); $('videoTrimmerSlot').replaceWith(trimmer.element);
   $('videoCaptionEnd').value = duration.toFixed(2); $('videoShapeEnd').value = duration.toFixed(2);
   for (const element of controls.querySelectorAll('input[type=number]')) if (!/Shape(?:X|Y|Width|Height)$/.test(element.id)) element.max = duration;
-  let shapes = [], abort, edited, exporting = false, previewStop;
+  let shapes = [], abort, edited, exporting = false;
   const shape = () => ({ type: $('videoShapeType').value, color: $('videoShapeColor').value, x: $('videoShapeX').value, y: $('videoShapeY').value, width: $('videoShapeWidth').value, height: $('videoShapeHeight').value, start: $('videoShapeStart').value, end: $('videoShapeEnd').value });
   const settings = () => normalizeVideoEdit({ ...trimmer.value(), format: $('videoExportFormat').value,
     caption: { text: $('videoCaptionText').value, start: $('videoCaptionStart').value, end: $('videoCaptionEnd').value, fontSize: finite($('videoCaptionSize').value, 32) },
@@ -200,10 +200,10 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   }
   function changed() { drawPreview(); if (edited) $('videoEditStatus').textContent = 'Einstellungen geändert. Exportiere erneut, um sie in der Kopie zu übernehmen.'; }
   controls.addEventListener('input', changed); controls.addEventListener('change', changed);
-  const onTimeUpdate = () => { if (previewStop !== undefined && video.currentTime >= previewStop) { video.pause(); previewStop = undefined; } drawPreview(); };
+  const onTimeUpdate = drawPreview;
   video.addEventListener('timeupdate', onTimeUpdate);
   video.addEventListener('seeked', drawPreview); video.addEventListener('loadeddata', drawPreview);
-  $('previewVideoEditButton').onclick = async () => { try { const edit = settings(); video.currentTime = edit.segments[0].start; previewStop = edit.segments.at(-1).end; await video.play(); } catch (error) { $('videoEditStatus').textContent = error.message; } };
+  $('previewVideoEditButton').onclick = async () => { try { settings(); await trimmer.preview(); } catch (error) { $('videoEditStatus').textContent = error.message; } };
   function renderShapes() {
     $('videoShapeList').replaceChildren(); shapes.forEach((item, index) => { const row = document.createElement('div'); row.className = 'video-shape-row'; const text = document.createElement('span'); text.textContent = `${index + 1}. ${{ rectangle: 'Rahmen', arrow: 'Pfeil', redact: 'Schwärzung' }[item.type]} · ${item.start}–${item.end} Sek.`; const button = document.createElement('button'); button.className = 'tool'; button.type = 'button'; button.textContent = 'Entfernen'; button.onclick = () => { shapes.splice(index, 1); renderShapes(); drawPreview(); }; row.append(text, button); $('videoShapeList').append(row); });
   }

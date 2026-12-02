@@ -90,7 +90,7 @@ try {
   assert.deepEqual(cut.edited.videoEdit.segments, [{ start: 0, end: 1.5 }, { start: 2.5, end: 4 }]);
   const cutPath = join(run, cut.edited.mimeType.includes('mp4') ? 'cut.mp4' : 'cut.webm'); await writeFile(cutPath, Buffer.from(cut.output, 'base64'));
   const cutDuration = Number(JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-of', 'json', cutPath], { encoding: 'utf8' })).format.duration);
-  assert.ok(cutDuration > 2.7 && cutDuration < 3.3, `Middle cut leaves three seconds, got ${cutDuration}`);
+  assert.ok(cutDuration > 2.9 && cutDuration < 3.1, `Middle cut leaves three seconds, got ${cutDuration}`);
   const cutDecode = spawnSync('ffmpeg', ['-v', 'error', '-i', cutPath, '-enc_time_base:v', 'demux', '-fps_mode', 'passthrough', '-f', 'null', '-'], { encoding: 'utf8' }); assert.equal(cutDecode.status, 0);
   const pixel = time => [...execFileSync('ffmpeg', ['-v', 'error', '-ss', String(time), '-i', cutPath, '-an', '-vf', 'crop=1:1:100:60:exact=1,format=rgb24', '-frames:v', '1', '-f', 'rawvideo', '-'])];
   const cutPixels = [.3, 1.2, 1.45, 1.55, 1.8, 2.4, 2.8].map(time => ({ time, rgb: pixel(time) }));
@@ -101,6 +101,18 @@ try {
   assert.ok(loud > .01, `Tone stays audible before the mute: ${loud}`); assert.ok(quiet < loud / 10, `Muted part is silent: ${quiet} vs ${loud}`);
   report.cut = { duration: cutDuration, pixels: cutPixels, loudRMS: loud, mutedRMS: quiet };
   report.checks.push('A cut in the middle removes exactly that part: three-second copy without a frame of it, and a muted part stays silent');
+  // Many short kept parts: eleven 0.25 s cuts with 0.1 s kept between them must not lose time at each jump.
+  while (await page.locator('.trimmer-part-remove').count()) await page.locator('.trimmer-part-remove').first().click();
+  await page.locator('#videoModeCut').click();
+  for (let index = 0; index < 11; index++) { const start = .1 + index * .35; await page.locator('#videoTrimStart').fill(start.toFixed(2)); await page.locator('#videoTrimStart').dispatchEvent('change'); await page.locator('#videoTrimEnd').fill((start + .25).toFixed(2)); await page.locator('#videoTrimEnd').dispatchEvent('change'); await page.locator('#videoApplyButton').click(); }
+  await page.locator('#exportVideoButton').click();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie lokal gespeichert.', null, { timeout: 30000 });
+  const many = await page.evaluate(async () => { const { ExtensionStore } = await import('./capture-core.js'); const edited = (await ExtensionStore.list()).sort((a, b) => b.createdAt - a.createdAt)[0]; const bytes = new Uint8Array(await (await ExtensionStore.blob(edited.id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return { durationMs: edited.durationMs, mimeType: edited.mimeType, output: btoa(string) }; });
+  const manyPath = join(run, many.mimeType.includes('mp4') ? 'many.mp4' : 'many.webm'); await writeFile(manyPath, Buffer.from(many.output, 'base64'));
+  const manyDuration = Number(JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-of', 'json', manyPath], { encoding: 'utf8' })).format.duration);
+  assert.ok(Math.abs(manyDuration - many.durationMs / 1000) < .12, `Eleven cuts keep the stored length ${many.durationMs} ms, got ${manyDuration}`);
+  report.many = { expected: many.durationMs / 1000, duration: manyDuration };
+  report.checks.push('Eleven short cuts in a row keep the copy at its stored length');
   assert.deepEqual(report.externalRequests, []); assert.deepEqual(report.pageErrors, []); report.status = 'passed';
 } catch (error) { report.status = 'failed'; report.error = error.stack; process.exitCode = 1; }
 finally { await context?.close(); await rm(run, { recursive: true, force: true }); await writeFile(join(root, 'verification', `extension-video-editor${format === 'mp4' ? '' : '-' + format}-${manifest.version}.json`), JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2)); }

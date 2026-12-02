@@ -158,7 +158,8 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
     drag = { edge: edge || 'playhead', pointer: event.pointerId };
     track.setPointerCapture(event.pointerId); event.preventDefault();
     if (!edge) video.currentTime = timeAt(event.clientX);
-    if (edge) event.target.focus();
+    // Focus moves to the timeline, so I, O and the arrow keys work right after a click.
+    (edge ? event.target.closest('.trimmer-handle') : track).focus({ preventScroll: true });
   });
   track.addEventListener('pointermove', event => {
     if (drag?.pointer !== event.pointerId) return;
@@ -194,29 +195,36 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
     if (edge === 'start') setRange(time, current.end); else setRange(current.start, time);
   });
   $('#videoApplyButton').onclick = () => {
-    const list = MODES[mode].list; if (!list || !(selection.end - selection.start >= MIN_RANGE)) return;
+    // Rounded: 0.5 − 0.4 is 0.0999… in floating point.
+    const list = MODES[mode].list; if (!list || !(Math.round((selection.end - selection.start) * 1000) >= MIN_RANGE * 1000)) return;
     remember(); value = { ...value, [list]: mergeRanges([...value[list], selection], 0, duration) }; render(); onChange();
   };
   $('#videoUndoButton').onclick = () => { if (!past.length) return; future.push(value); value = past.pop(); render(); onChange(); };
   $('#videoRedoButton').onclick = () => { if (!future.length) return; past.push(value); value = future.pop(); render(); onChange(); };
 
-  // While the preview plays, cut parts are skipped and muted parts are silent.
-  let silenced = false, frameHandle;
+  // While the video plays, cut parts are skipped and muted parts are silent. A timer
+  // checks every 15 ms, so a video with few frames per second misses nothing. The
+  // player's own mute setting comes back when a muted part ends or playback stops.
+  let silenced = false, userMuted = false, previewing = false, ticker;
+  const restoreMute = () => { if (silenced) { silenced = false; video.muted = userMuted; } };
+  const stopAt = time => { previewing = false; video.pause(); video.currentTime = time; };
   const follow = () => {
-    frameHandle = undefined; if (disposed) return;
-    const time = video.currentTime;
-    if (!video.paused && inRanges(time, value.cuts) && time >= value.start && time < value.end) {
+    if (disposed) return;
+    let time = video.currentTime;
+    if (video.paused) { restoreMute(); renderPlayhead(); return; }
+    if (previewing && time >= value.end - .01) { stopAt(value.end); return; }
+    if (inRanges(time, value.cuts) && time >= value.start && time < value.end) {
       const next = nextKeptTime(time, keptSegments(value.start, value.end, value.cuts));
-      if (next === null) { video.pause(); video.currentTime = value.end; } else video.currentTime = next;
+      if (next === null) { stopAt(value.end); return; }
+      video.currentTime = time = next;
     }
     const mute = inRanges(time, value.mutes);
-    if (mute !== silenced) { silenced = mute; video.muted = mute; }
+    if (mute && !silenced) { userMuted = video.muted; silenced = true; video.muted = true; } else if (!mute) restoreMute();
     renderPlayhead();
-    if (!video.paused) frameHandle = video.requestVideoFrameCallback(follow);
   };
-  const onPlay = () => { if (frameHandle === undefined) frameHandle = video.requestVideoFrameCallback(follow); };
-  const onSeeked = () => { if (frameHandle === undefined) follow(); };
-  video.addEventListener('play', onPlay); video.addEventListener('seeked', onSeeked); video.addEventListener('timeupdate', renderPlayhead);
+  const onPlay = () => { clearInterval(ticker); ticker = setInterval(follow, 15); follow(); };
+  const onPause = () => { clearInterval(ticker); ticker = undefined; previewing = false; restoreMute(); renderPlayhead(); };
+  video.addEventListener('play', onPlay); video.addEventListener('pause', onPause); video.addEventListener('seeked', follow); video.addEventListener('timeupdate', renderPlayhead);
   const resize = new ResizeObserver(() => { drawWave(); drawFrames(); }); resize.observe(track);
 
   // Ruler labels: about one per 100 px at round steps.
@@ -233,11 +241,12 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
     element: root,
     value: () => structuredClone(value),
     segments: () => keptSegments(value.start, value.end, value.cuts),
+    // Plays the clip from its first kept part and stops at its end.
+    async preview() { const [first] = keptSegments(value.start, value.end, value.cuts); if (!first) return; video.currentTime = first.start; previewing = true; await video.play(); },
     setDisabled(disabled) { for (const element of root.querySelectorAll('button,input')) element.disabled = disabled; track.inert = disabled; if (!disabled) render(); },
     dispose() {
-      disposed = true; resize.disconnect(); rulerResize.disconnect(); if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle);
-      if (silenced) video.muted = false;
-      video.removeEventListener('play', onPlay); video.removeEventListener('seeked', onSeeked); video.removeEventListener('timeupdate', renderPlayhead);
+      disposed = true; resize.disconnect(); rulerResize.disconnect(); clearInterval(ticker); restoreMute();
+      video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); video.removeEventListener('seeked', follow); video.removeEventListener('timeupdate', renderPlayhead);
     },
   };
 }
