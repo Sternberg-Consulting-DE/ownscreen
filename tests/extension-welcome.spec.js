@@ -5,14 +5,14 @@ const extension = new URL("../chrome-extension/", import.meta.url);
 test.setTimeout(20000);
 
 // The welcome page with a simulated extension API: the worker's answers are recorded.
-async function welcomePage(page, { pinned = false, providers = {}, start = { ok: true }, connect = { ok: true, providers } } = {}) {
+async function welcomePage(page, { pinned = false, providers = {}, start = { ok: true }, connect = { ok: true, providers }, commands = null } = {}) {
   await page.route("**/extension-ui/**", async route => {
     const name = new URL(route.request().url()).pathname.replace("/extension-ui/", "");
     if (!/^[a-z0-9/._-]+$/i.test(name) || name.includes("..")) return route.abort();
     const contentType = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".svg") ? "image/svg+xml" : "image/png";
     await route.fulfill({ contentType, body: await readFile(new URL(name, extension)) });
   });
-  await page.addInitScript(({ pinned, providers, start, connect }) => {
+  await page.addInitScript(({ pinned, providers, start, connect, commands }) => {
     window.__messages = [];
     // Kept across reloads, like chrome.storage.
     window.__storage = JSON.parse(sessionStorage.getItem("storage") || '{"captureSettings":{"source":"tab","microphone":true}}');
@@ -26,13 +26,14 @@ async function welcomePage(page, { pinned = false, providers = {}, start = { ok:
         onMessage: { addListener: listener => listeners.push(listener) },
         sendMessage: async message => { if (message.target === "background") window.__messages.push(message); return answers[message.type] || { ok: true }; } },
       action: { getUserSettings: async () => ({ isOnToolbar: pinned }) },
+      ...(commands && { commands: { getAll: async () => commands } }),
       i18n: { getUILanguage: () => "de" },
       permissions: { contains: async () => true, request: async () => true },
       storage: { onChanged: { addListener() {}, removeListener() {} },
         local: { get: async () => structuredClone(window.__storage), set: async values => { Object.assign(window.__storage, values); sessionStorage.setItem("storage", JSON.stringify(window.__storage)); } } },
       tabs: { create: async () => ({ id: 11 }), getCurrent: async () => ({ id: 10 }), remove: async () => {} },
     };
-  }, { pinned, providers, start, connect });
+  }, { pinned, providers, start, connect, commands });
   await page.goto("/extension-ui/welcome.html");
 }
 
@@ -58,6 +59,8 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect(page.getByRole("heading", { name: "Mikrofon und Kamera erlauben" })).toBeVisible();
 
   await page.locator('.step[data-step="2"]').click();
+  // Leaving the step unloads the frame, so camera and microphone turn off.
+  await expect(page.locator("#permissionFrame")).not.toHaveAttribute("src", /.+/);
   await expect(page.locator('.cloud[data-provider="onedrive"] .ok-note')).toBeVisible();
   await expect(page.getByRole("button", { name: "Mit Microsoft anmelden" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
@@ -74,7 +77,8 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await page.getByRole("button", { name: "Verstanden" }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === "START_RECORDING")?.options))
     .toMatchObject({ source: "screen", regionCapture: false, microphone: true });
-  await page.evaluate(() => window.__emit({ type: "STATE_CHANGED", state: { status: "recording" } }));
+  // The worker reports "idle" once before the picker; the page keeps following it.
+  for (const status of ["idle", "selecting", "recording"]) await page.evaluate(status => window.__emit({ type: "STATE_CHANGED", state: { status } }), status);
   await expect(page.getByText("Aufnahme läuft …")).toBeVisible();
   await page.evaluate(() => window.__emit({ type: "STATE_CHANGED", state: { status: "idle" } }));
   await expect(page.getByRole("button", { name: "Erste Aufnahme starten" })).toBeVisible();
@@ -162,4 +166,17 @@ test("step 3 can pick a folder on this computer for new videos", async ({ page, 
   await page.reload();
   await page.locator('.step[data-step="2"]').click();
   await expect(page.locator("#folderNote")).toHaveText("„Aufnahmen“");
+});
+
+test("the shortcuts are the ones Chrome reports, and unset ones are left out", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page, { commands: [
+    { name: "start-recording", shortcut: "⌥⇧R" }, { name: "stop-recording", shortcut: "⇧⌘8" },
+    { name: "capture-region", shortcut: "Alt+Shift+S" }, { name: "capture-visible", shortcut: "" }] });
+  await page.getByRole("button", { name: "Einrichtung überspringen" }).click();
+  const rows = page.locator(".shortcuts dl > div");
+  await expect(rows.nth(1).locator("kbd")).toHaveText(["⇧", "⌘", "8"]);
+  await expect(rows.nth(2).locator("kbd")).toHaveText(["Alt", "Shift", "S"]);
+  await expect(rows.nth(3)).toBeHidden();
+  await expect(page.locator("#recordingView kbd")).toHaveText(["⇧", "⌘", "8"]);
 });

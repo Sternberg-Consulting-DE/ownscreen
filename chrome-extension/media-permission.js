@@ -16,7 +16,9 @@ if (embedded) {
   document.documentElement.dataset.embedded = "";
   $("doneButton").textContent = "Klingt gut, weiter";
   $("restartNote").hidden = true;
-  new ResizeObserver(() => tellWelcome({ height: document.documentElement.scrollHeight })).observe(document.body);
+  // The content height, not scrollHeight: that never drops below the frame, so the frame could only grow.
+  const main = document.querySelector("main");
+  new ResizeObserver(() => tellWelcome({ height: main.offsetTop + main.offsetHeight })).observe(main);
 } else {
   startDotField();
 }

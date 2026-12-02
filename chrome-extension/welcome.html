@@ -20,7 +20,7 @@
       <nav aria-label="Einrichtung">
         <p class="rail-title">In 4 Schritten startklar</p>
         <button class="step" type="button" data-step="0"><span class="circle">1</span><span><b>Anheften</b><small>Immer griffbereit</small></span></button>
-        <button class="step" type="button" data-step="1"><span class="circle">2</span><span><b>Mikrofon &amp; Kamera</b><small>Einmal erlauben</small></span></button>
+        <button class="step" type="button" data-step="1"><span class="circle">2</span><span><b>Mikrofon und Kamera</b><small>Einmal erlauben</small></span></button>
         <button class="step" type="button" data-step="2"><span class="circle">3</span><span><b>Speicherort</b><small>Optional</small></span></button>
         <button class="step" type="button" data-step="3"><span class="circle">4</span><span><b>Fertig</b><small>Erste Aufnahme</small></span></button>
       </nav>
@@ -114,10 +114,10 @@
             <div class="info-card shortcuts">
               <div class="card-head"><h2>Tastenkürzel</h2><button id="shortcutsButton" class="link" type="button">Tastenkürzel ändern</button></div>
               <dl>
-                <div><dt>Aufnahme starten</dt><dd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>R</kbd></dd></div>
-                <div><dt>Aufnahme beenden</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>8</kbd></dd></div>
-                <div><dt>Bereich als Screenshot</dt><dd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></dd></div>
-                <div><dt>Sichtbaren Bereich aufnehmen</dt><dd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></dd></div>
+                <div><dt>Aufnahme starten</dt><dd data-command="start-recording"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>R</kbd></dd></div>
+                <div><dt>Aufnahme beenden</dt><dd data-command="stop-recording"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>8</kbd></dd></div>
+                <div><dt>Bereich als Screenshot</dt><dd data-command="capture-region"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></dd></div>
+                <div><dt>Sichtbaren Bereich aufnehmen</dt><dd data-command="capture-visible"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></dd></div>
               </dl>
             </div>
             <div class="info-card find">
@@ -135,7 +135,7 @@
         <div id="recordingView" class="recording" hidden>
           <p class="rec-title"><span class="os-rec"></span>Aufnahme läuft …</p>
           <p class="lead">Zum Beenden klicke in der Steuerleiste auf „Stopp“ oder oben rechts auf das OwnScreen-Symbol. Danach öffnet sich der Editor mit deiner Aufnahme.</p>
-          <p class="small muted">Oder drücke <kbd>Ctrl Shift 8</kbd></p>
+          <p class="small muted">Oder drücke <span data-command="stop-recording"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>8</kbd></span></p>
         </div>
       </section>
     </div>

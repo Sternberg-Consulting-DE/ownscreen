@@ -13,7 +13,9 @@ const $ = id => document.getElementById(id);
 const steps = [...document.querySelectorAll(".step")];
 const panes = [...document.querySelectorAll(".pane")];
 const last = panes.length - 1;
-let current = 0, recordingStarted = false;
+const firefox = /Firefox\//.test(navigator.userAgent);
+// tracking: the test recording was asked for; active: the worker has begun it.
+let current = 0, tracking = false, active = false;
 
 async function api(type, values = {}) {
   const result = await chrome.runtime.sendMessage({ target: "background", type, ...values });
@@ -28,8 +30,11 @@ function go(step) {
     button.toggleAttribute("data-done", index < current);
   });
   panes.forEach((pane, index) => { pane.hidden = index !== current; });
-  // The frame asks for access only when its step is shown.
-  if (current === 1 && !$("permissionFrame").src) $("permissionFrame").src = "media-permission.html?kinds=microphone,camera&embedded";
+  // The frame asks for access only when its step is shown, and is unloaded
+  // when the step is left, so camera and microphone turn off.
+  const frame = $("permissionFrame");
+  if (current === 1 && !frame.getAttribute("src")) frame.src = "media-permission.html?kinds=microphone,camera&embedded";
+  if (current !== 1 && frame.getAttribute("src")) frame.removeAttribute("src");
   if (current === 2) refreshCloud().catch(() => {});
   if (current === 1 || current === 0) checkPinned().catch(() => {});
 }
@@ -132,33 +137,60 @@ function showRecording(recording) {
   $("recordingView").hidden = !recording;
 }
 $("shareDialog").dataset.os = /Mac/.test(navigator.platform) ? "mac" : "other";
-$("tryButton").addEventListener("click", () => { $("startError").hidden = true; $("shareDialog").showModal(); });
+// Firefox's recorder tab explains its own share button, so the Chrome picker hint is skipped.
+$("tryButton").addEventListener("click", () => {
+  $("startError").hidden = true;
+  if (firefox) startTry(); else $("shareDialog").showModal();
+});
 $("shareCancel").addEventListener("click", () => $("shareDialog").close());
-$("shareConfirm").addEventListener("click", async () => {
-  $("shareDialog").close();
+$("shareConfirm").addEventListener("click", () => { $("shareDialog").close(); startTry(); });
+async function startTry() {
   try {
     const { captureSettings = {} } = await chrome.storage.local.get("captureSettings");
     await api("START_RECORDING", { options: { ...captureSettings, source: "screen", regionCapture: false } });
-    recordingStarted = true;
+    tracking = true; active = false;
   } catch (error) {
     $("startError").textContent = error.message;
     $("startError").hidden = false;
   }
-});
+}
 chrome.runtime.onMessage.addListener(message => {
-  if (message?.type !== "STATE_CHANGED" || !recordingStarted) return;
+  if (message?.type !== "STATE_CHANGED" || !tracking) return;
   const status = message.state?.status;
+  // The worker may report "idle" once before the source selection begins.
+  if (!["idle", "error"].includes(status)) active = true;
   showRecording(["recording", "paused"].includes(status));
   if (status === "error" && message.state.error) { $("startError").textContent = message.state.error; $("startError").hidden = false; }
-  if (["idle", "error"].includes(status)) recordingStarted = false;
+  if (active && ["idle", "error"].includes(status)) tracking = false;
 });
 $("libraryButton").addEventListener("click", () => api("OPEN_LIBRARY").catch(() => {}));
 $("shortcutsButton").addEventListener("click", () => api("OPEN_SHORTCUTS").catch(() => {}));
+// Firefox cannot open its shortcut page for an extension.
+$("shortcutsButton").hidden = firefox;
+// The real shortcuts: macOS shows ⇧⌘8, and the user may have changed them.
+// A command without a shortcut drops its row.
+function shortcutKeys(shortcut = "") {
+  return shortcut.includes("+") ? shortcut.split("+") : [...shortcut];
+}
+async function showShortcuts() {
+  const commands = new Map((await chrome.commands?.getAll?.() || []).map(command => [command.name, command.shortcut]));
+  if (!commands.size) return;
+  for (const slot of document.querySelectorAll("[data-command]")) {
+    const shortcut = commands.get(slot.dataset.command);
+    (slot.closest("dl > div") || slot.closest("p")).hidden = !shortcut;
+    if (shortcut) slot.replaceChildren(...shortcutKeys(shortcut).flatMap((key, index) => {
+      const kbd = document.createElement("kbd");
+      kbd.textContent = key;
+      return index ? [" ", kbd] : [kbd];
+    }));
+  }
+}
 
 steps.forEach((button, index) => button.addEventListener("click", () => go(index)));
 for (const button of document.querySelectorAll(".next")) button.addEventListener("click", () => go(current + 1));
 $("skipButton").addEventListener("click", () => go(last));
 addEventListener("focus", () => checkPinned().catch(() => {}));
 
+showShortcuts().catch(() => {});
 initializeTheme().catch(() => {});
 go(0);
