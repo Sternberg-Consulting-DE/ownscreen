@@ -14,6 +14,7 @@ const tellWelcome = message => parent.postMessage({ source: "ownscreen-permissio
 if (embedded) {
   document.documentElement.dataset.embedded = "";
   $("doneButton").textContent = "Klingt gut, weiter";
+  $("restartNote").hidden = true;
   new ResizeObserver(() => tellWelcome({ height: document.documentElement.scrollHeight })).observe(document.body);
 }
 
@@ -39,6 +40,8 @@ async function states() {
 }
 function show(view) {
   for (const [name, id] of Object.entries(views)) $(id).hidden = name !== view;
+  // Picture and level meter answer the question: the drawing of Chrome's question goes away.
+  document.querySelector(".guide").hidden = view === "live";
 }
 function stop() {
   cancelAnimationFrame(meterFrame);

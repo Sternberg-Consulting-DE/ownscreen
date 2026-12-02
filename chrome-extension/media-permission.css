@@ -5,6 +5,7 @@ h1{margin:0;font-size:17px}h2{margin:0 0 8px;font-size:17px}h3{margin:14px 0 2px
 p{margin:0 0 12px}
 main{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:24px;max-width:1100px;margin:0 auto;padding:40px 32px}
 .guide{order:-1}
+main:has(>.guide[hidden]){grid-template-columns:minmax(0,640px);justify-content:center}
 @media(max-width:820px){main{grid-template-columns:1fr;padding:20px 16px}}
 .state,.guide{padding:28px}
 ol{padding-left:20px;margin:0 0 12px}li{margin-bottom:8px}
@@ -34,7 +35,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;object-fit
 .tip{padding:12px 14px;border-radius:10px;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn-text);margin:0}
 :root[data-embedded] body.setup{background:transparent}
 :root[data-embedded] .setup-header{display:none}
-:root[data-embedded] main{padding:4px 2px 8px;gap:20px}
-:root[data-embedded] .state,:root[data-embedded] .guide{box-shadow:none;border-radius:14px}
-:root[data-embedded] .guide{background:var(--panel)}
-:root[data-embedded] .guide{order:1}
+:root[data-embedded] main{grid-template-columns:minmax(0,1fr);justify-content:stretch;padding:4px 2px 8px;gap:24px}
+/* Embedded, the state sits directly in the welcome card: no card inside the card. */
+:root[data-embedded] .state{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
+:root[data-embedded] .guide{order:1;box-shadow:none;border-radius:14px;background:var(--panel)}

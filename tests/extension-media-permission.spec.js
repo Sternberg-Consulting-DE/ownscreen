@@ -64,6 +64,8 @@ test("before Chrome asks, the page shows its question with the recommended answe
   expect(await page.evaluate(() => window.__requests)).toBe(0);
   await page.getByRole("button", { name: "Zugriff erlauben" }).click();
   await expect(page.locator("#liveView")).toBeVisible();
+  // Picture and level meter answer the question: the drawing of Chrome's question goes away.
+  await expect(page.locator(".guide")).toBeHidden();
   await expect(page.locator("#cameraPreview")).toHaveJSProperty("paused", false);
   await expect.poll(() => page.locator("#microphoneSelect option").count()).toBeGreaterThan(0);
   await expect.poll(() => page.locator("#cameraSelect option").count()).toBeGreaterThan(0);

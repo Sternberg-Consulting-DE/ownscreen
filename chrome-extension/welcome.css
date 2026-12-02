@@ -23,7 +23,7 @@ nav{flex:1 1 240px;max-width:280px;min-width:220px;box-sizing:border-box;padding
 .small{font-size:13px}.muted{color:var(--muted)}
 .warning{padding:10px 12px;border-radius:8px;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn-text)}
 /* Step 1: a drawing of the toolbar and the extensions menu. */
-.toolbar-drawing{flex:1 1 320px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 96px}
+.toolbar-drawing{position:relative;flex:1 1 320px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:130px 18px 110px}
 .toolbar{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 10px 8px 16px}
 .omnibox{flex:1 1 auto;height:10px;border-radius:5px;background:var(--line)}
 .puzzle{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accent-soft);color:var(--accent);border:2px solid var(--accent)}
@@ -35,11 +35,16 @@ nav{flex:1 1 240px;max-width:280px;min-width:220px;box-sizing:border-box;padding
 .menu-row img{width:22px;height:22px}.menu-row b{flex:1 1 auto}
 .menu-row .pin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent-bg);color:#fff}
 .menu-row.faded{opacity:.55}.block{width:22px;height:22px;border-radius:6px;background:var(--line)}.bar{flex:1 1 auto;height:9px;border-radius:5px;background:var(--line)}
+/* Numbered arrows in the order of the steps: 1 at the puzzle, 2 at the pin. */
+.hint .num{display:grid;place-items:center;width:28px;height:28px;margin:0;border-radius:50%;background:var(--arrow);color:var(--surface);font-size:15px;transform:none}
+.puzzle-hint{right:59px;top:14px;align-items:flex-start}
+.puzzle-hint::after{transform:rotate(-90deg)}
 .pin-hint{right:-50px;top:84px;width:100px;height:92px;display:block}
 .pin-hint::after{transform:rotate(90deg)}
-.pin-hint span{position:absolute;right:-4px;top:96px;margin:0}
+.pin-hint .num{position:absolute;right:-2px;top:96px}
 /* Step 2: the permission page in a frame, sized to its content. */
-#permissionFrame{width:100%;height:560px;border:0;background:transparent;color-scheme:normal}
+/* No color-scheme of its own: a scheme other than the page's makes Chrome paint the frame opaque. */
+#permissionFrame{width:100%;height:560px;border:0;background:transparent}
 /* Step 3 */
 .clouds{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:8px;max-width:680px}
 .cloud{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
@@ -83,4 +88,4 @@ dialog p{margin:0}
 .audio-note{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn-text);border:1px solid var(--warn-line)}
 .audio-note i{flex:0 0 auto}
 .actions.end{justify-content:flex-end}
-@media(max-width:820px){main{padding:20px 16px}nav{max-width:none;border-right:0;border-bottom:1px solid var(--line)}.pane{padding:24px 20px;min-height:0}.pane h1{font-size:24px}.pin-hint{display:none}}
+@media(max-width:820px){main{padding:20px 16px}nav{max-width:none;border-right:0;border-bottom:1px solid var(--line)}.pane{padding:24px 20px;min-height:0}.pane h1{font-size:24px}.toolbar-drawing{padding:18px}.pin-hint,.puzzle-hint{display:none}}

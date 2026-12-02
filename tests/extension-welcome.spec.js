@@ -38,6 +38,8 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect(page.getByRole("heading", { name: "Willkommen bei OwnScreen" })).toBeVisible();
   await expect(page.locator("#pinnedNote")).toBeVisible();
   await expect(page.locator(".step").first()).toHaveAttribute("aria-current", "step");
+  // Two numbered arrows: first the puzzle, then the pin.
+  await expect(page.locator(".toolbar-drawing .hint")).toHaveText(["1", "2"]);
 
   await page.getByRole("button", { name: "Erledigt, weiter" }).click();
   await expect(page.locator("#permissionFrame")).toHaveAttribute("src", /media-permission\.html\?kinds=microphone,camera&embedded/);
@@ -45,8 +47,13 @@ test("the welcome page walks through pinning, permission, storage and a first re
   const frame = page.frameLocator("#permissionFrame");
   await expect(frame.locator(".setup-header")).toBeHidden();
   await expect(frame.locator(".prompt-buttons .hint")).toBeVisible();
+  // Same color scheme inside and outside, or Chrome paints the frame opaque.
+  const scheme = await page.locator("#permissionFrame").evaluate(frame => getComputedStyle(frame).colorScheme);
+  await expect.poll(() => frame.locator("html").evaluate(root => getComputedStyle(root).colorScheme)).toBe(scheme);
+  await expect(page.getByRole("button", { name: "Ohne Mikrofon weiter" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Mikrofon und Kamera erlauben" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Ohne Mikrofon weiter" }).click();
+  await page.locator('.step[data-step="2"]').click();
   await expect(page.locator('.cloud[data-provider="onedrive"] .ok-note')).toBeVisible();
   await expect(page.getByRole("button", { name: "Mit Microsoft anmelden" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
