@@ -14,8 +14,8 @@ const steps = [...document.querySelectorAll(".step")];
 const panes = [...document.querySelectorAll(".pane")];
 const last = panes.length - 1;
 const firefox = /Firefox\//.test(navigator.userAgent);
-// tracking: the test recording was asked for; active: the worker has begun it.
-let current = 0, tracking = false, active = false;
+// tracking: the test recording was asked for; recorded: it has really begun.
+let current = 0, tracking = false, recorded = false;
 
 async function api(type, values = {}) {
   const result = await chrome.runtime.sendMessage({ target: "background", type, ...values });
@@ -148,7 +148,7 @@ async function startTry() {
   try {
     const { captureSettings = {} } = await chrome.storage.local.get("captureSettings");
     await api("START_RECORDING", { options: { ...captureSettings, source: "screen", regionCapture: false } });
-    tracking = true; active = false;
+    tracking = true; recorded = false;
   } catch (error) {
     $("startError").textContent = error.message;
     $("startError").hidden = false;
@@ -157,11 +157,14 @@ async function startTry() {
 chrome.runtime.onMessage.addListener(message => {
   if (message?.type !== "STATE_CHANGED" || !tracking) return;
   const status = message.state?.status;
-  // The worker may report "idle" once before the source selection begins.
-  if (!["idle", "error"].includes(status)) active = true;
-  showRecording(["recording", "paused"].includes(status));
+  // "idle" also comes between the steps of a start (before the picker, and in
+  // Firefox while the recorder tab waits for its share button), so only an
+  // error or the end of a recording that really ran ends the tracking.
+  const running = ["recording", "paused"].includes(status);
+  showRecording(running);
   if (status === "error" && message.state.error) { $("startError").textContent = message.state.error; $("startError").hidden = false; }
-  if (active && ["idle", "error"].includes(status)) tracking = false;
+  if (status === "error" || (recorded && !running && status === "idle")) tracking = false;
+  recorded ||= running;
 });
 $("libraryButton").addEventListener("click", () => api("OPEN_LIBRARY").catch(() => {}));
 $("shortcutsButton").addEventListener("click", () => api("OPEN_SHORTCUTS").catch(() => {}));
@@ -189,7 +192,8 @@ async function showShortcuts() {
 steps.forEach((button, index) => button.addEventListener("click", () => go(index)));
 for (const button of document.querySelectorAll(".next")) button.addEventListener("click", () => go(current + 1));
 $("skipButton").addEventListener("click", () => go(last));
-addEventListener("focus", () => checkPinned().catch(() => {}));
+// Back from Chrome's toolbar or shortcut settings: show what changed there.
+addEventListener("focus", () => { checkPinned().catch(() => {}); showShortcuts().catch(() => {}); });
 
 showShortcuts().catch(() => {});
 initializeTheme().catch(() => {});

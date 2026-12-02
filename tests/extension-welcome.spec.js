@@ -78,7 +78,8 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === "START_RECORDING")?.options))
     .toMatchObject({ source: "screen", regionCapture: false, microphone: true });
   // The worker reports "idle" once before the picker; the page keeps following it.
-  for (const status of ["idle", "selecting", "recording"]) await page.evaluate(status => window.__emit({ type: "STATE_CHANGED", state: { status } }), status);
+  // Firefox adds another "idle" while its recorder tab waits for the share button.
+  for (const status of ["idle", "selecting", "idle", "preparing", "recording"]) await page.evaluate(status => window.__emit({ type: "STATE_CHANGED", state: { status } }), status);
   await expect(page.getByText("Aufnahme läuft …")).toBeVisible();
   await page.evaluate(() => window.__emit({ type: "STATE_CHANGED", state: { status: "idle" } }));
   await expect(page.getByRole("button", { name: "Erste Aufnahme starten" })).toBeVisible();
@@ -179,4 +180,9 @@ test("the shortcuts are the ones Chrome reports, and unset ones are left out", a
   await expect(rows.nth(2).locator("kbd")).toHaveText(["Alt", "Shift", "S"]);
   await expect(rows.nth(3)).toBeHidden();
   await expect(page.locator("#recordingView kbd")).toHaveText(["⇧", "⌘", "8"]);
+  // Cleared in Chrome's shortcut settings: coming back hides it without a reload.
+  await page.evaluate(() => { const all = chrome.commands.getAll; chrome.commands.getAll = async () => (await all()).map(command => command.name === "stop-recording" ? { ...command, shortcut: "" } : command); });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(rows.nth(1)).toBeHidden();
+  await expect(page.locator("#recordingView p:has(kbd)")).toBeHidden();
 });
