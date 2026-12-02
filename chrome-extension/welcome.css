@@ -56,8 +56,9 @@ nav{flex:1 1 240px;max-width:280px;min-width:220px;box-sizing:border-box;padding
 .cloud-error{display:flex;gap:8px;padding:10px 12px;border-radius:10px;background:var(--error-soft);border:1px solid var(--error-line);color:var(--error-text);font-size:13px}
 .cloud-error::before{content:"!";display:grid;place-items:center;flex:0 0 auto;width:18px;height:18px;margin-top:1px;border-radius:50%;background:var(--error-text);color:var(--surface);font-size:12px;font-weight:800}
 .pane .actions{margin-top:6px}
-.pane .actions .quiet{color:var(--text)}
-.pane .actions .quiet:hover{background:var(--panel)}
+.setup .skip{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:0;padding:6px 2px;font-size:13px;font-weight:500}
+.setup .skip span{text-decoration:underline;text-underline-offset:3px}
+.setup .skip:hover{color:var(--text)}
 /* Step 4: the finish, two buttons, then the shortcuts and where to find the icon. */
 .finished{display:flex;flex-direction:column;gap:32px}
 .finished .text{display:flex;flex-direction:column;align-items:flex-start;gap:14px}

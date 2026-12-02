@@ -46,7 +46,7 @@ addEventListener("message", event => {
   if (data.done) go(current + 1);
 });
 
-// Nothing connected: the only way on is to save locally. Once connected: "Weiter".
+// Nothing connected: a small skip link (recordings stay local). Once connected: "Weiter".
 function renderCloud(providers = {}) {
   let connected = false;
   for (const card of document.querySelectorAll(".cloud")) {

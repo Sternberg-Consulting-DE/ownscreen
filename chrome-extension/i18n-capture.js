@@ -754,6 +754,7 @@ export default [
   ["Weiter", "Continue", "Continuer", "Continuar"],
   ["Nur lokal speichern", "Save locally only", "Enregistrer uniquement en local", "Guardar solo en local"],
   ["Erneut versuchen", "Try again", "Réessayer", "Reintentar"],
+  ["Überspringen, nur lokal speichern", "Skip, save locally only", "Passer, enregistrer uniquement en local", "Omitir, guardar solo en local"],
   ["Probier es gleich aus: Eine kurze Testaufnahme zeigt dir Steuerleiste, Editor und „Meine Aufnahmen“.", "Try it right away: a short test recording shows you the control bar, the editor and My recordings.", "Essayez tout de suite : un court enregistrement de test vous montre la barre de contrôle, l’éditeur et « Mes enregistrements ».", "Pruébalo ahora: una grabación de prueba corta te muestra la barra de control, el editor y «Mis grabaciones»."],
   ["Erste Aufnahme starten", "Start first recording", "Démarrer le premier enregistrement", "Iniciar la primera grabación"],
   ["Meine Aufnahmen öffnen", "Open my recordings", "Ouvrir mes enregistrements", "Abrir mis grabaciones"],

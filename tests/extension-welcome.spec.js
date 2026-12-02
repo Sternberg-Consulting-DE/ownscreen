@@ -59,7 +59,7 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
 
   // Connected: one way on, "Weiter".
-  await expect(page.getByRole("button", { name: "Nur lokal speichern" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Überspringen, nur lokal speichern" })).toBeHidden();
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
   // The last step shows where to find the real OwnScreen icon and splits shortcuts into keys.
   await expect(page.getByRole("heading", { name: "OwnScreen jederzeit finden" })).toBeVisible();
@@ -91,9 +91,9 @@ test("a cancelled sign-in is explained in its card and can be tried again", asyn
   const providers = { onedrive: { configured: true, connected: false }, gdrive: { configured: true, connected: false } };
   await welcomePage(page, { providers, connect: { ok: false, error: "The user did not approve access." } });
   await page.locator('.step[data-step="2"]').click();
-  // Nothing connected yet: saving locally is the only way on.
+  // Nothing connected yet: only a small skip link leads on.
   await expect(page.getByRole("button", { name: "Weiter", exact: true })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Nur lokal speichern" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Überspringen, nur lokal speichern" })).toBeVisible();
 
   await page.getByRole("button", { name: "Mit Google anmelden" }).click();
   const card = page.locator('.cloud[data-provider="gdrive"]');
