@@ -238,7 +238,7 @@ export const SHARE_BLOCKED_MS = 400;
 export function shareBlockedByFirefox({ firefox, errorName, elapsedMs }) {
   return Boolean(firefox) && errorName === "NotAllowedError" && elapsedMs < SHARE_BLOCKED_MS;
 }
-export const SHARE_BLOCKED_NOTICE = "Firefox blockiert die Freigabe in diesem Tab, weil du sie abgelehnt hast. Klicke links in der Adressleiste auf das durchgestrichene Bildschirm-Symbol, entferne „Vorübergehend blockiert“ und versuche es erneut. Oder schließe diesen Tab und starte die Aufnahme neu.";
+export const SHARE_BLOCKED_NOTICE = "Firefox blockiert die Bildschirmfreigabe für OwnScreen. Klicke links in der Adressleiste auf das durchgestrichene Bildschirm-Symbol, entferne bei „Auf Bildschirm zugreifen“ die Sperre mit dem × und versuche es erneut. Steht dort „Temporär blockiert“, reicht es auch, diesen Tab zu schließen und die Aufnahme neu zu starten.";
 
 export function normalizeOptions(input = {}) {
   const source = ["tab", "window", "screen", "camera"].includes(input.source) ? input.source : "tab";
