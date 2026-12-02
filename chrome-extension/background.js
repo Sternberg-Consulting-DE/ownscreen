@@ -8,6 +8,7 @@ import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "./recording-countdown.js";
 import { showClipboardNotice } from "./screenshot-clipboard.js";
+import { HELPER_IDLE_ALARM, holdLink, LINK_HOLDERS_KEY, linkHolder, pruneLinkHolders, releaseLink } from "./recording-links.js";
 import "./media-permission-opener.js";
 const WELCOME_PAGE = "welcome.html";
 
@@ -15,6 +16,7 @@ const EXTENSION_ORIGIN = chrome.runtime.getURL("");
 const CHUNK_SIZE = 524288;
 const CONTROL_CAPTURE_OPERATIONS = new Set(["SELECT_SOURCE", "PREPARE", "PREVIEW_REGION", "SET_CAPTURE_REGION", "BEGIN", "PAUSE", "RESUME", "STOP", "GET_STATE", "SET_AUDIO_STATE", "SET_CAMERA_STATE", "SET_CAMERA_DEVICE", "GET_AUDIO_DEVICES", "SET_MICROPHONE_DEVICE", "SET_AUTO_STOP", "CAPTURE_DISPLAY_IMAGE"]);
 let state = { status: "idle", elapsedMs: 0, startedAt: 0, targetTabId: null, controlsHidden: false };
+let linkHolders = {}, closingHelper = null, engineCalls = 0;
 let controlsWindowId, controlsTabId, controlsHostMode, creatingControls, creatingOffscreen, openingMenu, operation = false, focusPause = false, queuedPopupStart = false, selectingRegion = false;
 let handoffs = {};
 let barWindowId, barTabId, barEmbedded = false, creatingBar, openingBar, finishingCapture;
@@ -29,7 +31,7 @@ const popupSessions = new Map(), readyControls = new Set();
 const POPUP_URL = chrome.runtime.getURL("popup.html");
 const BAR_URL = chrome.runtime.getURL("floatingbar.html");
 const AUDIO_WARNING_URL = chrome.runtime.getURL("audio-warning.html");
-const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barWindowId", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId"]).then(values => {
+const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barWindowId", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId", LINK_HOLDERS_KEY]).then(values => {
   state = values.captureState || state;
   controlsWindowId = values.controlsWindowId;
   controlsTabId = values.controlsTabId;
@@ -42,6 +44,7 @@ const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "c
   if (state.lastFinishedRecordingId) completedRecordings.add(state.lastFinishedRecordingId);
   for (const [token, session] of values.popupSessions || []) popupSessions.set(token, session);
   if (Number.isInteger(values.readyControlsTabId)) readyControls.add(values.readyControlsTabId);
+  linkHolders = values[LINK_HOLDERS_KEY] || {};
 });
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 function internal(sender) {
@@ -449,6 +452,8 @@ function createOffscreenFrame() {
   });
 }
 async function ensureOffscreen() {
+  if (closingHelper) await closingHelper;
+  scheduleHelperClose();
   if (await offscreenExists()) return;
   if (!creatingOffscreen) creatingOffscreen = (chrome.offscreen ? chrome.offscreen.createDocument({ url: "offscreen.html",
     reasons: ["USER_MEDIA", "DISPLAY_MEDIA", "BLOBS", "CLIPBOARD"], justification: "Record selected media in the background, retain local recording chunks and copy screenshots to the clipboard." })
@@ -457,12 +462,54 @@ async function ensureOffscreen() {
 }
 async function engine(type, extra = {}) {
   const target = state.engineContext === "controls" && CONTROL_CAPTURE_OPERATIONS.has(type) ? "capture-controls" : "offscreen";
-  if (target === "offscreen") await ensureOffscreen();
-  else if (!Number.isInteger(controlsTabId)) throw new Error("Öffne die Erweiterung über ihr Symbol in der Chrome-Leiste.");
-  const response = await chrome.runtime.sendMessage({ target, type, ...(target === "capture-controls" ? { controllerTabId: controlsTabId } : {}), ...extra });
-  if (!response?.ok) throw new Error(response?.error || "The capture engine did not respond");
-  if (response.state) await publishMedia(response.state);
-  return response;
+  engineCalls++;
+  try {
+    if (target === "offscreen") await ensureOffscreen();
+    else if (!Number.isInteger(controlsTabId)) throw new Error("Öffne die Erweiterung über ihr Symbol in der Chrome-Leiste.");
+    const response = await chrome.runtime.sendMessage({ target, type, ...(target === "capture-controls" ? { controllerTabId: controlsTabId } : {}), ...extra });
+    if (!response?.ok) throw new Error(response?.error || "The capture engine did not respond");
+    if (response.state) await publishMedia(response.state);
+    return response;
+  } finally { engineCalls--; }
+}
+// The helper page keeps every opened recording in memory. A recording no page
+// or download uses any more is let go, and an idle helper page is closed.
+async function saveLinkHolders(next) {
+  linkHolders = next;
+  await chrome.storage.session.set({ [LINK_HOLDERS_KEY]: linkHolders });
+}
+async function revokeRecordingLinks(ids) {
+  if (!ids.length) return;
+  if (ids.some(id => id in linkHolders)) await saveLinkHolders(Object.fromEntries(Object.entries(linkHolders).filter(([id]) => !ids.includes(id))));
+  if (await offscreenExists()) await engine("REVOKE_URLS", { ids });
+}
+async function updateLinkHolders({ holders, unused }) {
+  await saveLinkHolders(holders);
+  await revokeRecordingLinks(unused).catch(() => {});
+  scheduleHelperClose();
+}
+async function openRecordingLink(id, holder) {
+  const result = await engine("GET_RECORDING", { id });
+  if (holder) await saveLinkHolders(holdLink(linkHolders, id, holder));
+  return result;
+}
+async function pruneRecordingLinks() {
+  if (!Object.keys(linkHolders).length) return;
+  const contexts = chrome.runtime.getContexts ? await chrome.runtime.getContexts({ contextTypes: ["TAB", "POPUP"] }).catch(() => null) : null;
+  const downloads = (await chrome.downloads?.search({ state: "in_progress" }).catch(() => []) || []).map(item => item.id);
+  await updateLinkHolders(pruneLinkHolders(linkHolders, { contexts, downloads }));
+}
+function scheduleHelperClose() {
+  chrome.alarms?.create(HELPER_IDLE_ALARM, { delayInMinutes: 1 })?.catch?.(() => {});
+}
+async function closeIdleHelper() {
+  await pruneRecordingLinks();
+  if (!await offscreenExists()) return;
+  const idle = mayCleanRecordings() && !engineCalls && !creatingOffscreen && !state.screenshotInProgress && !Object.keys(linkHolders).length;
+  if (!idle) return scheduleHelperClose();
+  closingHelper = (chrome.offscreen ? chrome.offscreen.closeDocument() : Promise.resolve(offscreenFrame()?.remove()))
+    .catch(() => {}).finally(() => { closingHelper = null; });
+  await closingHelper;
 }
 async function syncState() {
   // The native chooser belongs to the worker; the hidden media frame is idle
@@ -1240,7 +1287,7 @@ function finishCaptureUI(recordingId, published, inStep = null) {
     if (state.hostOnly) { await minimizeCaptureHost(); await bringMenuBackEarly(inStep); }
     if (!recordingId) return;
     if (state.discardRecordingId === recordingId) {
-      if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [recordingId] }).catch(() => {});
+      await revokeRecordingLinks([recordingId]).catch(() => {});
       await ExtensionStore.remove(recordingId);
       await publish({ discardRecordingId: null, lastRecordingResult: null, notice: "Aufnahme verworfen." });
       return;
@@ -1395,10 +1442,11 @@ async function clearRecordingAnnotations() {
 }
 async function downloadRecording(id, preferences) {
   return withLibraryRead(async () => {
-    const result = await engine("GET_RECORDING", { id });
+    const result = await openRecordingLink(id);
     preferences ||= await recorderPreferences();
     const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
     const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
+    await saveLinkHolders(holdLink(linkHolders, id, "download:" + downloadId));
     return { downloadId };
   });
 }
@@ -1607,7 +1655,7 @@ function cleanExpiredRecordings() {
     if (removed.has(state.lastRecordingResult?.id)) patch.lastRecordingResult = null;
     if (Object.keys(patch).length) await publish(patch);
     chrome.runtime.sendMessage({ type: "RECORDINGS_REMOVED" }).catch(() => {});
-    if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [...removed] });
+    await revokeRecordingLinks([...removed]);
   })().finally(() => { cleaningRecordings = null; });
   return cleaningRecordings;
 }
@@ -1815,7 +1863,8 @@ async function handle(message, sender) {
       return stopRecording({ discard: true });
     case "CAPTURE_SCREENSHOT": return screenshot(message.options);
     case "GET_RECORDINGS": return { recordings: await listRecordings() };
-    case "GET_RECORDING": return withLibraryRead(() => engine("GET_RECORDING", { id: message.id }));
+    case "GET_RECORDING": return withLibraryRead(() => openRecordingLink(message.id, linkHolder(sender)));
+    case "RELEASE_RECORDING": await updateLinkHolders(releaseLink(linkHolders, message.id, linkHolder(sender))); return {};
     case "DOWNLOAD_RECORDING": return downloadRecording(message.id);
     case "SAVE_RECORDING_TO_FOLDER": return saveVideoToFolder(await ExtensionStore.get(message.id));
     case "CLOUD_STATUS": return { providers: await cloud().status() };
@@ -1837,7 +1886,7 @@ async function handle(message, sender) {
     case "EDIT_COLLECTIONS": return collections().edit(message.edit);
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");
-      if (await offscreenExists()) await engine("REVOKE_URLS", { ids: [message.id] });
+      await revokeRecordingLinks([message.id]);
       await trashCloudCopies(message.id);
       await ExtensionStore.remove(message.id); return {};
     case "OPEN_RECORDER": return handoff(message.id);
@@ -1993,6 +2042,7 @@ chrome.tabs.onRemoved.addListener(async id => {
   if (controlsHostMode === "tab" && id === controlsTabId) await captureHostClosed();
   for (const [nonce, grant] of Object.entries(handoffs)) if (grant.tabId === id) delete handoffs[nonce];
   chrome.storage.session.set({ handoffs });
+  ready.then(pruneRecordingLinks).catch(() => {});
 });
 async function createContextMenu(id, properties) {
   const created = await new Promise((resolve, reject) => {
@@ -2044,6 +2094,10 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 });
 chrome.alarms?.onAlarm.addListener(alarm => {
   if (alarm.name === retentionAlarm) ready.then(cleanExpiredRecordings).catch(() => {});
+  if (alarm.name === HELPER_IDLE_ALARM) ready.then(closeIdleHelper).catch(() => {});
+});
+chrome.downloads?.onChanged?.addListener(delta => {
+  if (["complete", "interrupted"].includes(delta.state?.current)) ready.then(pruneRecordingLinks).catch(() => {});
 });
 chrome.runtime.onStartup?.addListener(() => {
   updateContextMenus();

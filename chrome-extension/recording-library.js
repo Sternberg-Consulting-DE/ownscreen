@@ -358,6 +358,8 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     if (!player) return false;
     player.querySelector("video")?.pause();
     player.remove();
+    // The helper page can let go of the video once no page shows it.
+    Promise.resolve(api("RELEASE_RECORDING", { id: item.dataset.id })).catch(() => {});
     const button = item.querySelector(".thumb-play");
     if (button) showPlayButton(button, false);
     return true;

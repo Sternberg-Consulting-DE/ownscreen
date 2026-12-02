@@ -9,6 +9,7 @@ import { CLOUD_PROVIDERS } from "../chrome-extension/cloud-storage.js";
 import { renameRecording } from "../chrome-extension/names.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "../chrome-extension/recording-countdown.js";
 import { showClipboardNotice } from "../chrome-extension/screenshot-clipboard.js";
+import * as recordingLinks from "../chrome-extension/recording-links.js";
 
 const ID = "abcdefghijklmnopabcdefghijklmnop";
 const EXT = `chrome-extension://${ID}/`;
@@ -242,7 +243,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       return recording.name + (blob.type.includes("mp4") ? ".mp4" : ".webm");
     },
     normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", translateText: source => source, crypto: webcrypto, URL, URLSearchParams,
-    removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording,
+    removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording, ...recordingLinks,
     btoa: value => Buffer.from(value, "binary").toString("base64"), setTimeout, clearTimeout, setInterval, clearInterval, console });
   const source = (await readFile(new URL("../chrome-extension/background.js", import.meta.url), "utf8"))
     .replace(/^import[^\n]+\n/gm, "") + "\nglobalThis.engineTest={handle,ready,cleanExpiredRecordings,getState:()=>state,settled:()=>!queuedPopupStart&&!operation,menusSettled:()=>contextMenuUpdate};";
@@ -2294,4 +2295,59 @@ test("Stop with an empty name keeps the recording's name", async () => {
   await run.api("STOP_RECORDING", { barTabId: 1, name: "   " }, embedded);
   assert.equal(run.media.name, before);
   assert.equal(run.state().status, "idle");
+});
+
+async function helperLifetime(initial = {}) {
+  const fake = { alarm: null, closed: 0, open: [], running: [] };
+  const run = await background(initial, {}, chrome => {
+    chrome.alarms = { create: async () => {}, get: async () => null, clear: async () => {}, onAlarm: { addListener(listener) { fake.alarm = listener; } } };
+    chrome.offscreen.closeDocument = async () => { fake.closed++; };
+    const contexts = chrome.runtime.getContexts;
+    chrome.runtime.getContexts = async filter => filter?.contextTypes?.includes("TAB") && filter.contextTypes.includes("POPUP") ? fake.open : contexts(filter);
+    chrome.downloads.search = async () => fake.running.map(id => ({ id }));
+    chrome.downloads.onChanged = { addListener() {} };
+  });
+  const idle = async () => { fake.alarm({ name: "ownscreen-helper-idle" }); await new Promise(resolve => setTimeout(resolve, 20)); };
+  const revoked = () => run.mediaRequests.filter(request => request.type === "REVOKE_URLS").map(request => request.ids);
+  return { run, fake, idle, revoked };
+}
+
+test("the helper page lets go of videos no page or download uses and then closes", async () => {
+  const { run, fake, idle, revoked } = await helperLifetime();
+  fake.open = [{ contextType: "TAB", documentId: "editor-doc", tabId: 8 }];
+  await run.api("GET_RECORDING", { id: "video" }, { id: ID, url: EXT + "editor.html?id=video", tab: { id: 8 }, documentId: "editor-doc", frameId: 0 });
+  fake.running = [1];
+  await run.api("DOWNLOAD_RECORDING", { id: "other" });
+  await idle();
+  assert.deepEqual(revoked(), []);
+  assert.equal(fake.closed, 0);
+  fake.open = [];
+  await idle();
+  assert.deepEqual(revoked(), [["video"]]);
+  assert.equal(fake.closed, 0, "A running download still reads its video");
+  fake.running = [];
+  await idle();
+  assert.deepEqual(revoked(), [["video"], ["other"]]);
+  assert.equal(fake.closed, 1);
+});
+
+test("closing the library player lets go of its video while another page keeps its own", async () => {
+  const { run, fake, idle, revoked } = await helperLifetime();
+  const library = { id: ID, url: EXT + "library.html", tab: { id: 9 }, documentId: "library-doc", frameId: 0 };
+  const editor = { id: ID, url: EXT + "editor.html?id=video", tab: { id: 8 }, documentId: "editor-doc", frameId: 0 };
+  fake.open = [{ documentId: "library-doc", tabId: 9 }, { documentId: "editor-doc", tabId: 8 }];
+  await run.api("GET_RECORDING", { id: "video" }, library);
+  await run.api("GET_RECORDING", { id: "video" }, editor);
+  await run.api("GET_RECORDING", { id: "clip" }, library);
+  await run.api("RELEASE_RECORDING", { id: "video" }, library);
+  await run.api("RELEASE_RECORDING", { id: "clip" }, library);
+  assert.deepEqual(revoked(), [["clip"]]);
+  await idle();
+  assert.equal(fake.closed, 0);
+});
+
+test("the helper page stays open while it records", async () => {
+  const { fake, idle } = await helperLifetime({ status: "recording", recordingId: "live" });
+  await idle();
+  assert.equal(fake.closed, 0);
 });

@@ -78,7 +78,7 @@ const required = [
   "controls.html", "controls-view.html", "controls.js", "controls.css", "select.css",
   "floatingbar.html", "floatingbar.js", "floatingbar.css", "bar-host.js",
   "audio-warning.html", "audio-warning.js", "audio-warning.css", "meeting-probe.js", "meeting-prompt.js",
-  "recording-countdown.js",
+  "recording-countdown.js", "recording-links.js",
   "editor.html", "editor.js", "editor.css", "editor-ocr.js", "video-editor.js",
   "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js",
   "vendor/ocr/tesseract.min.js", "vendor/ocr/worker.min.js", "vendor/ocr/eng.traineddata.gz", "vendor/ocr/deu.traineddata.gz",
