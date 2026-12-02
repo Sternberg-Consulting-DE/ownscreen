@@ -1,7 +1,7 @@
 import { ExtensionStore, finalizeWebm, recordingMimeType, supportedRecordingFormats, safeFilename } from './capture-core.js';
 import { inRanges, keptSegments, mergeRanges, outputTime, segmentsLength } from './video-timeline.js';
 import { createTrimmer } from './video-trimmer.js';
-import { normalizeCrop } from './video-crop.js';
+import { containBox, normalizeCrop } from './video-crop.js';
 import { createCropper } from './video-cropper.js';
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -199,21 +199,25 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const trimmer = createTrimmer({ video, duration, objectUrl, onChange: () => changed() }); $('videoTrimmerSlot').replaceWith(trimmer.element);
   // Cropping needs the picture size; a recording without a picture has none.
   const size = video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null;
-  const cropper = size && createCropper({ video, stage, size, outputSize, onChange: () => changed(), onStatus: text => { $('videoEditStatus').textContent = text; } });
+  const cropper = size && createCropper({ video, stage, size, outputSize, onChange: () => changed(), onLayout: () => drawPreview(), onStatus: text => { $('videoEditStatus').textContent = text; } });
   if (cropper) controls.querySelector('.video-edit-details').before(cropper.element);
   $('videoCaptionEnd').value = duration.toFixed(2); $('videoShapeEnd').value = duration.toFixed(2);
-  for (const element of controls.querySelectorAll('input[type=number]')) if (!/Shape(?:X|Y|Width|Height)$/.test(element.id)) element.max = duration;
+  for (const element of controls.querySelectorAll('input[type=number]')) if (!/Shape(?:X|Y|Width|Height)$|^videoCrop/.test(element.id)) element.max = duration;
   let shapes = [], abort, edited, exporting = false;
   const shape = () => ({ type: $('videoShapeType').value, color: $('videoShapeColor').value, x: $('videoShapeX').value, y: $('videoShapeY').value, width: $('videoShapeWidth').value, height: $('videoShapeHeight').value, start: $('videoShapeStart').value, end: $('videoShapeEnd').value });
   const settings = () => normalizeVideoEdit({ ...trimmer.value(), crop: cropper?.value(), scale: cropper?.scale(), format: $('videoExportFormat').value,
     caption: { text: $('videoCaptionText').value, start: $('videoCaptionStart').value, end: $('videoCaptionEnd').value, fontSize: finite($('videoCaptionSize').value, 32) },
     shapes: [...shapes, ...($('videoShapeType').value !== 'none' ? [shape()] : [])] }, duration, size);
-  // The preview canvas covers the crop, so text and marks sit where the copy shows them.
+  // The preview canvas lies over the cropped part of the picture and has the copy's
+  // pixel size, so text and marks look as they will in the copy.
   function drawPreview() {
-    const area = (() => { try { return settings().crop; } catch { return null; } })();
-    overlay.width = area?.width || video.videoWidth; overlay.height = area?.height || video.videoHeight;
-    const percent = (value, total) => `${value / total * 100}%`;
-    Object.assign(overlay.style, area ? { left: percent(area.x, size.width), top: percent(area.y, size.height), width: percent(area.width, size.width), height: percent(area.height, size.height) } : { left: '', top: '', width: '', height: '' });
+    const edit = (() => { try { return settings(); } catch { return null; } })();
+    const out = size && edit ? outputSize(edit, size) : { width: video.videoWidth, height: video.videoHeight };
+    overlay.width = out.width; overlay.height = out.height;
+    if (size && video.clientWidth) {
+      const picture = containBox(video.clientWidth, video.clientHeight, size.width, size.height), area = edit?.crop || { x: 0, y: 0, ...size }, k = picture.width / size.width;
+      Object.assign(overlay.style, { left: `${picture.left + area.x * k}px`, top: `${picture.top + area.y * k}px`, width: `${area.width * k}px`, height: `${area.height * k}px` });
+    }
     // Text and marks follow the time in the edited copy, so nothing shows during a cut part.
     try { const edit = settings(), time = outputTime(video.currentTime, edit.segments); $('videoClipDuration').textContent = ''; if (time !== null) drawVideoOverlays(overlay.getContext('2d'), edit, time); }
     catch (error) { $('videoClipDuration').textContent = error.message; }
@@ -231,7 +235,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
     try { if ($('videoShapeType').value === 'none') throw new Error('Wähle zuerst Rahmen, Pfeil oder Schwärzen.'); if (shapes.length >= 20) throw new Error('Du kannst höchstens 20 Markierungen hinzufügen.'); settings(); shapes.push(shape()); $('videoShapeType').value = 'none'; renderShapes(); changed(); }
     catch (error) { $('videoEditStatus').textContent = error.message; }
   };
-  function lock(locked) { exporting = locked; for (const element of controls.querySelectorAll('input,textarea,select,button')) element.disabled = locked; trimmer.setDisabled(locked); cropper?.setDisabled(locked); $('cancelVideoExportButton').disabled = false; $('cancelVideoExportButton').hidden = !locked; $('videoExportProgress').hidden = !locked; video.controls = !locked; }
+  function lock(locked) { exporting = locked; for (const element of controls.querySelectorAll('input,textarea,select,button')) element.disabled = locked; trimmer.setDisabled(locked); cropper?.setDisabled(locked); $('cancelVideoExportButton').disabled = false; $('cancelVideoExportButton').hidden = !locked; $('videoExportProgress').hidden = !locked; video.controls = !locked && !cropper?.isOpen(); }
   $('exportVideoButton').onclick = async () => {
     if (exporting) return;
     let edit; try { edit = settings(); } catch (error) { $('videoEditStatus').textContent = error.message; return; }

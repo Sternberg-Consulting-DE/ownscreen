@@ -290,6 +290,7 @@ export default [
   ["Ecke oben rechts","Top right corner","Coin supérieur droit","Esquina superior derecha"],
   ["Ecke unten links","Bottom left corner","Coin inférieur gauche","Esquina inferior izquierda"],
   ["Ecke unten rechts","Bottom right corner","Coin inférieur droit","Esquina inferior derecha"],
+  ["Im aktuellen Bild ist nichts zu sehen. Spiele das Video kurz an und versuche es dann erneut.","The current frame is empty. Play the video briefly, then try again.","L’image actuelle est vide. Lisez brièvement la vidéo, puis réessayez.","El fotograma actual está vacío. Reproduce el vídeo un momento y vuelve a intentarlo."],
   ["Kürzen","Trim","Raccourcir","Recortar"],
   ["Ausschneiden","Cut","Couper","Cortar"],
   ["Stumm","Mute","Muet","Silenciar"],

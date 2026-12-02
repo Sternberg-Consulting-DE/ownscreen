@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeVideoEdit, outputSize } from '../chrome-extension/video-editor.js';
-import { contentBox, fitRatio, normalizeCrop } from '../chrome-extension/video-crop.js';
+import { containBox, contentBox, fitRatio, normalizeCrop } from '../chrome-extension/video-crop.js';
 import { outputTime, nextKeptTime } from '../chrome-extension/video-timeline.js';
 
 test('video edits reject reversed or empty trims before recording an export', () => {
@@ -40,10 +40,10 @@ test('source times map onto the shortened output timeline', () => {
   assert.equal(nextKeptTime(1.25, segments), 1.5);
   assert.equal(nextKeptTime(2.5, segments), null);
 });
-test('a crop stays inside the video, uses even pixel sizes and keeps a minimum size', () => {
+test('a crop stays inside the video and uses even pixel sizes', () => {
   const size = { width: 1920, height: 1080 };
   assert.deepEqual(normalizeCrop({ x: -10, y: 1000, width: 3000, height: 301 }, size), { x: 0, y: 778, width: 1920, height: 302 });
-  assert.deepEqual(normalizeCrop({ x: 100.6, y: 51, width: 10, height: 10 }, size), { x: 100, y: 50, width: 32, height: 32 });
+  assert.deepEqual(normalizeCrop({ x: 100.6, y: 51, width: 10, height: 10 }, size), { x: 100, y: 50, width: 10, height: 10 });
   assert.equal(normalizeCrop(null, size), null);
   assert.equal(normalizeCrop({ x: 0, y: 0, width: 1920, height: 1080 }, size), null);
 });
@@ -65,4 +65,15 @@ test('black bars are found from the frame edges', () => {
   const width = 10, height = 6, data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const dark = x < 2 || x > 7 || y === 0, i = (y * width + x) * 4; data[i] = data[i + 1] = data[i + 2] = dark ? 4 : 120; data[i + 3] = 255; }
   assert.deepEqual(contentBox({ data, width, height }), { x: 2, y: 1, width: 6, height: 5 });
+});
+test('the picture inside a player box is found like object-fit: contain', () => {
+  assert.deepEqual(containBox(800, 450, 720, 1280), { left: 273.4375, top: 0, width: 253.125, height: 450 });
+  assert.deepEqual(containBox(800, 450, 1920, 1080), { left: 0, top: 0, width: 800, height: 450 });
+});
+test('a frame that is black everywhere has no picture to crop to', () => {
+  const width = 8, height = 4, data = new Uint8ClampedArray(width * height * 4).fill(0);
+  assert.equal(contentBox({ data, width, height }), null);
+});
+test('a video smaller than the minimum crop can still be cropped to a ratio', () => {
+  assert.deepEqual(normalizeCrop(fitRatio(9 / 16, { width: 16, height: 12 }), { width: 16, height: 12 }), { x: 4, y: 0, width: 6, height: 12 });
 });

@@ -438,6 +438,9 @@ test('the crop panel fits 1:1, moves the frame by mouse and keys, and resets to 
   test.skip(!size.width, 'The fixture has no picture');
   await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
   await expect(page.locator('.crop-overlay')).toBeVisible();
+  // The frame lies over the player's own controls, so they are hidden while cropping.
+  expect(await page.locator('#recordedVideo').evaluate(video => video.controls)).toBe(false);
+  await expect(page.locator('#videoCropWidth')).toHaveAttribute('max', String(size.width));
   await page.getByRole('button', { name: '1:1' }).click();
   const side = Math.min(size.width, size.height) - Math.min(size.width, size.height) % 2;
   await expect(page.locator('#videoCropWidth')).toHaveValue(String(side));
@@ -448,12 +451,18 @@ test('the crop panel fits 1:1, moves the frame by mouse and keys, and resets to 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 - box.width / 4, box.y + box.height / 2, { steps: 4 }); await page.mouse.up();
   expect(Number(await page.locator('#videoCropX').inputValue())).toBeLessThan(x);
-  await frame.focus(); const before = Number(await page.locator('#videoCropX').inputValue());
+  // Clicking the frame gives it the keyboard.
+  const before = Number(await page.locator('#videoCropX').inputValue()); await frame.click();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#videoCropX')).toHaveValue(String(before + 2));
+  await page.locator('#videoCropScale').selectOption('720');
   await page.getByRole('button', { name: 'Zurücksetzen' }).click();
   await expect(page.locator('#videoCropWidth')).toHaveValue(String(size.width - size.width % 2));
   await expect(page.locator('#videoCropX')).toHaveValue('0');
+  await expect(page.locator('#videoCropScale')).toHaveValue('source');
+  await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
+  await expect(page.locator('.crop-overlay')).toBeHidden();
+  expect(await page.locator('#recordedVideo').evaluate(video => video.controls)).toBe(true);
 });
 
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
