@@ -608,6 +608,7 @@ export default [
   ["Nein", "No", "Non", "No"],
   ["Gelöschte Sammlung", "Deleted collection", "Collection supprimée", "Colección eliminada"],
   ["{0} Min.", "{0} min", "{0} min", "{0} min"],
+  ["Filter hinzufügen", "Add filter", "Ajouter un filtre", "Añadir filtro"],
   ["Filter entfernen", "Remove filter", "Supprimer le filtre", "Quitar filtro"],
   ["Verknüpfung", "Match", "Correspondance", "Coincidencia"],
   ["Alle Regeln", "All rules", "Toutes les règles", "Todas las reglas"],

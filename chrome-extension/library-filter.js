@@ -216,6 +216,17 @@ export function createLibraryFilter({ $, element, icon, showIcons, collections, 
       chip.append(open, remove);
       chips.append(chip);
     });
+    // Once a rule is set, "+ Filter" next to the chips shows that more can be added.
+    if (query.rules.length) {
+      const more = element("button", "query-add");
+      more.type = "button";
+      more.setAttribute("aria-label", "Filter hinzufügen");
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-expanded", "false");
+      more.append(icon("plus", "i16"), element("span", "", "Filter"));
+      more.onclick = () => popoverOpenFor(more) ? closePopover() : openFilterMenu(more);
+      chips.append(more);
+    }
     refreshChips();
     showIcons(bar);
   }

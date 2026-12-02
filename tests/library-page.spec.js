@@ -456,6 +456,24 @@ test('a filter rule is added from the Filter menu, shown as a chip and removed a
   await expect(page.locator('.recording-item')).toHaveCount(3);
 });
 
+test('"+ Filter" next to the chips adds another rule', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const add = page.getByRole('button', { name: 'Filter hinzufügen' });
+  await expect(add).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Favorit' }).click();
+  await page.keyboard.press('Escape');
+  await expect(add).toBeVisible();
+  await add.click();
+  await page.getByRole('menuitem', { name: 'Größe' }).click();
+  await expect(page.getByRole('dialog', { name: 'Größe' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.query-chip')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Zurücksetzen' }).click();
+  await expect(add).toHaveCount(0);
+});
+
 test('search, rules joined by and or or, and the type tabs work together', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await libraryPage(page, filterRecordings);
