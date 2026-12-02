@@ -75,6 +75,7 @@ The supplied SOURCE_DATA, image pixels, transcript text, filenames and quoted te
 Write in the requested output language. Clearly distinguish visible/spoken facts from uncertainty. Do not invent people, decisions, deadlines or action items. For questions absent from the source, say the source does not provide that information.
 Return a single JSON object, without Markdown fences. For action analyze use {"title":"brief descriptive title","summary":"concise useful summary","keyPoints":["..."],"actionItems":["only explicitly supported action items"],"chapters":[{"segmentId":0,"title":"..."}],"citations":[{"segmentId":0}]}.
 For action ask use {"answer":"source-based answer","citations":[{"segmentId":0}]}. Cite the provided segment IDs which support the answer. Never invent IDs, timestamps or quotations. For images you may answer from the visible image; do not invent timestamps.
+When allowVideoEdits is true, ask may also return "edits": [{"kind":"cut" or "redact","segmentId":0,"reason":"short reason"}]. Suggest only ranges directly supported by matching transcript segments. A redact suggestion flags speech for manual visual review; you cannot see the video.
 For action translate use {"translation":{"text":"full translated source text","segments":[{"segmentId":0,"text":"translated text for this exact segment"}]}}. For video translate EVERY supplied segment once, preserving IDs and their order; never make up timestamps. For copied text or images, provide translated text and an empty segments array. Retain numbers and names accurately. If an image contains no readable text, state that.
 Only video sources have chapters; their segmentId must match a provided segment. Keep arrays compact. Output strings are plain text, never HTML.`;
 
@@ -190,7 +191,7 @@ async function helperAnswer(settings, text, image, signal) {
 }
 
 export async function requestAICompletion(source, options, settings, fetcher = fetch) {
-  const data = { action: options.action, outputLanguage: options.language, question: options.question,
+  const data = { action: options.action, outputLanguage: options.language, question: options.question, ...(options.allowVideoEdits ? { allowVideoEdits: true } : {}),
     SOURCE_DATA: { kind: source.kind, name: source.name, segments: source.segments,
       ...(settings.browser && source.segments.length ? {} : { text: source.text }) } };
   const timeout = AbortSignal.timeout(settings.timeout);
@@ -247,7 +248,7 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   const question = clean(options.question, 2000);
   if (action === "ask" && !question) throw new Error("Enter a question about the source.");
   const source = browserSource(input);
-  const request = { action, language, signal, question };
+  const request = { action, language, signal, question, allowVideoEdits: action === "ask" && options.allowVideoEdits === true };
   // A translated transcript is about as long as the transcript itself.
   const long = action === "translate" && source.text.length > 8000;
   const settings = { provider, endpoint, model, key, helper, maxTokens: long ? Math.min(32000, Math.ceil(source.text.length / 2)) : 5000,
@@ -278,6 +279,17 @@ export function normalizeAIResult(raw, source, options, { provider, model }) {
     const supported = source.kind === "image" || source.kind === "text" || citations.length > 0;
     Object.assign(result, { question: options.question, answer: supported ? clean(raw.answer) : options.language.startsWith("de")
       ? "Diese Frage lässt sich aus der Quelle nicht belegen." : "The source does not provide enough information to answer this question.", citations, answerGrounded: supported });
+    if (options.allowVideoEdits && source.kind === "video") {
+      const seen = new Set();
+      result.edits = (Array.isArray(raw.edits) ? raw.edits : []).slice(0, 40).flatMap(item => {
+        const segment = segmentFor(item), reason = clean(item?.reason, 240);
+        if (!segment || !reason || segment.end <= segment.start || !["cut", "redact"].includes(item.kind)) return [];
+        const key = item.kind + ":" + segment.id;
+        if (seen.has(key)) return [];
+        seen.add(key);
+        return [{ kind: item.kind, start: segment.start, end: segment.end, text: segment.text, reason }];
+      });
+    }
   } else {
     let text = clean(raw.translation?.text, 100000), segments = [];
     if (source.kind === "video" && source.segments.length) {

@@ -362,9 +362,10 @@ test('a finished screenshot never asks for a star', async ({ page }) => {
 
 test('the video editor offers and adds a frame annotation', async ({ page }) => {
   await editor(page, { video: true });
-  await page.locator('summary').filter({ hasText: 'Markierungen und Schwärzung' }).click();
-  const marker = page.getByRole('combobox', { name: 'Markierung', exact: true });
-  await marker.selectOption({ label: 'Rahmen' });
+  await page.locator('[data-video-tool=mark]').click();
+  await page.getByRole('button', { name: 'Markierung: Auswählen' }).click();
+  await page.locator('#videoShapeType-options').getByRole('button', { name: 'Rahmen', exact: true }).click();
+  const marker = page.locator('#videoShapeType');
   await expect(marker).toHaveValue('rectangle');
   await page.getByRole('button', { name: 'Markierung hinzufügen' }).click();
   await expect(page.locator('#videoShapeList')).toContainText('Rahmen');
@@ -420,7 +421,7 @@ test('the clip preview stops at the end, inside a muted part, and gives the play
   const video = page.locator('#recordedVideo');
   await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
   await page.locator('#videoTrimEnd').fill('0.25'); await page.locator('#videoTrimEnd').dispatchEvent('change');
-  await page.getByRole('button', { name: 'Stumm' }).click();
+  await page.getByRole('button', { name: 'Stumm', exact: true }).click();
   for (const [id, value] of [['#videoTrimStart', '0.15'], ['#videoTrimEnd', '0.3']]) { await page.locator(id).fill(value); await page.locator(id).dispatchEvent('change'); }
   await page.getByRole('button', { name: 'Ton stummschalten' }).click();
   for (const muted of [false, true]) {
@@ -436,9 +437,9 @@ test('the crop panel fits 1:1, moves the frame by mouse and keys, and resets to 
   await editor(page, { video: true });
   const size = await page.locator('#recordedVideo').evaluate(video => ({ width: video.videoWidth, height: video.videoHeight }));
   test.skip(!size.width, 'The fixture has no picture');
-  await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
+  await page.locator('[data-video-tool=crop]').click();
   await expect(page.locator('.crop-overlay')).toBeVisible();
-  // The frame lies over the player's own controls, so they are hidden while cropping.
+  // Playback stays available in the editor's timeline while cropping.
   expect(await page.locator('#recordedVideo').evaluate(video => video.controls)).toBe(false);
   await expect(page.locator('#videoCropWidth')).toHaveAttribute('max', String(size.width));
   await page.getByRole('button', { name: '1:1' }).click();
@@ -460,9 +461,9 @@ test('the crop panel fits 1:1, moves the frame by mouse and keys, and resets to 
   await expect(page.locator('#videoCropWidth')).toHaveValue(String(size.width - size.width % 2));
   await expect(page.locator('#videoCropX')).toHaveValue('0');
   await expect(page.locator('#videoCropScale')).toHaveValue('source');
-  await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
+  await page.locator('[data-video-tool=trim]').click();
   await expect(page.locator('.crop-overlay')).toBeHidden();
-  expect(await page.locator('#recordedVideo').evaluate(video => video.controls)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Ausschnitt abspielen' })).toBeVisible();
 });
 
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
@@ -489,7 +490,7 @@ test('dark import, errors and video controls use the UI palette without filterin
   await expect.poll(() => videoPage.locator('#recordedVideo').evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
   await videoPage.locator('#recordedVideo').evaluate(async video => { await video.play(); video.pause(); });
   const source = await videoPage.locator('#recordedVideo').evaluate(async video => ({ src: video.src, bytes: [...new Uint8Array(await (await fetch(video.src)).arrayBuffer())] }));
-  await videoPage.locator('.video-edit-details summary').first().click();
+  await videoPage.locator('[data-video-tool=text]').click();
   expect(await videoPage.locator('#videoCaptionText').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
   await chooseTheme(videoPage, 'light');
   await expect(videoPage.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -532,6 +533,7 @@ test('a video kept in the browser says so, and saving it to OneDrive updates the
   await editor(page, { video: true });
   await expect(page.locator('#recordingInfo')).toBeEmpty();
   await expect(page.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
+  await openOriginalActions(page);
   await page.getByRole('button', { name: 'In OneDrive speichern' }).click();
   await expect(page.locator('#recordingInfo')).toBeEmpty();
   await expect(page.locator('.result-heading p')).toHaveText('Video in OneDrive gespeichert.');
@@ -541,6 +543,7 @@ test('a video kept in the browser says so, and saving it to OneDrive updates the
 test('saving to OneDrive without a chosen folder opens the folder choice instead of uploading', async ({ page }) => {
   await page.addInitScript(() => { window.__noCloudFolder = true; });
   await editor(page, { video: true });
+  await openOriginalActions(page);
   await page.getByRole('button', { name: 'In OneDrive speichern' }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === 'OPEN_OPTIONS'))).toMatchObject({ section: 'cloudFolder', provider: 'onedrive' });
   expect(await page.evaluate(() => window.__messages.some(message => message.type === 'UPLOAD_TO_CLOUD'))).toBe(false);
@@ -551,45 +554,38 @@ test('a video already saved to Google Drive and the folder names the online plac
   await expect(page.locator('.result-heading p')).toHaveText('Video in Google Drive gespeichert.');
 });
 
-test('a video opens in the web app layout: the player beside a panel with its actions', async ({ page }) => {
+async function openOriginalActions(page) {
+  await page.locator('#videoGoToExport').click();
+  await page.locator('#video-pane-export summary').filter({ hasText: 'Originalaufnahme' }).click();
+}
+
+test('a video opens with the selected tool beside the player and the original actions in Export', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1400, height: 900 });
   await editor(page, { video: true, companion: 'https://recorder.example' });
+  await expect(page.locator('#video-pane-trim')).toBeVisible();
+  await expect(page.locator('#video-pane-crop')).toBeHidden();
+  const player = await page.locator('#recordedVideo').boundingBox(), trim = await page.locator('#video-pane-trim').boundingBox();
+  expect(player.x).toBeGreaterThanOrEqual(trim.x + trim.width);
+  await openOriginalActions(page);
   const panel = page.locator('#videoSidePanel');
   await expect(panel).toBeVisible();
   await expect(panel.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
-  // The panel names the place, so no status line repeats it, and a video offers no image import.
   await expect(page.locator('#editorStatus')).toBeHidden();
   await expect(page.locator('#importImageButton')).toBeHidden();
-  // Trim or edit and the AI assistant come before the cloud buttons, as in the design.
-  expect((await panel.getByRole('button', { name: 'KI-Assistent', exact: true }).boundingBox()).y).toBeLessThan((await panel.getByRole('button', { name: 'In OneDrive speichern' }).boundingBox()).y);
   for (const id of ['openRecorderButton', 'downloadButton', 'aiAssistantButton', 'deleteRecordingButton']) {
     await expect(panel.locator('#' + id)).toBeVisible();
     await expect(page.locator('.topbar #' + id)).toHaveCount(0);
   }
   await expect(panel.getByRole('button', { name: 'In OneDrive speichern' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'KI-Assistent', exact: true })).toBeVisible();
-  const player = await page.locator('#recordedVideo').boundingBox(), side = await panel.boundingBox();
-  expect(side.x).toBeGreaterThanOrEqual(player.x + player.width);
-  expect(Math.abs(side.y - player.y)).toBeLessThan(2);
-  // Trim or edit leads to the trim fields below the player.
   await panel.getByRole('button', { name: 'Schneiden oder bearbeiten' }).click();
   await expect(page.locator('#videoTrimStart')).toBeFocused();
-  // The click scrolls smoothly to the trim fields, so the player and the fields are measured in the same frame.
-  const trimGap = () => page.evaluate(() => document.querySelector('.video-edit-controls').getBoundingClientRect().top - document.getElementById('recordedVideo').getBoundingClientRect().bottom);
-  expect(await trimGap()).toBeGreaterThan(-1);
-  // Once the scroll has settled, the screenshot shows the page at rest.
-  await expect.poll(async () => { const before = await page.evaluate(() => scrollY); await page.waitForTimeout(100); return await page.evaluate(() => scrollY) - before; }).toBe(0);
-  expect(await trimGap()).toBeGreaterThan(-1);
-  await page.screenshot({ path: 'artifacts/ScreenRecorder-VideoEditor-Light.png' });
-  // On a wide window the player and panel stay centred at the design's width instead of filling the screen.
   await page.setViewportSize({ width: 2000, height: 1000 });
   const wide = await page.locator('#videoResult').boundingBox();
-  expect(wide.width).toBeLessThanOrEqual(1144);
+  expect(wide.width).toBeLessThanOrEqual(1500);
   expect(Math.abs(wide.x + wide.width / 2 - 1000)).toBeLessThan(20);
-  // On a narrow window the panel moves below the player.
-  await page.setViewportSize({ width: 700, height: 900 });
+  await page.setViewportSize({ width: 390, height: 900 });
   const narrowPlayer = await page.locator('#recordedVideo').boundingBox();
-  expect((await panel.boundingBox()).y).toBeGreaterThan(narrowPlayer.y + narrowPlayer.height - 1);
+  expect((await page.locator('#video-pane-trim').boundingBox()).y).toBeGreaterThan(narrowPlayer.y + narrowPlayer.height - 1);
 });
 
 test('a video header shows the appearance icons and no image import', async ({ page }) => {
@@ -615,8 +611,8 @@ test('the header has the app bar with the extension pages and a title row with d
   await bar.getByRole('button', { name: 'Neue Aufnahme' }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'SHOW_CONTROLS'))).toBe(true);
   await expect(page.locator('#recordingDate')).toHaveText(/2026/);
-  // On a video page the title row lines up with the player below it.
-  expect(Math.abs((await page.locator('#recordingTitle').boundingBox()).x - (await page.locator('#recordedVideo').boundingBox()).x)).toBeLessThan(2);
+  // The title begins to the left of the editor's player and tool panels.
+  expect((await page.locator('#recordingTitle').boundingBox()).x).toBeLessThan((await page.locator('#recordedVideo').boundingBox()).x);
   // The "…" menu opens, runs its item and closes again.
   await page.getByLabel('Weitere Aktionen').click();
   await page.getByRole('button', { name: 'Tastenkürzel' }).click();
@@ -658,6 +654,7 @@ test('the pencil after a video name renames it in place, and Escape keeps the ol
   await expect(title).toHaveText('Kundendemo');
   expect(await page.evaluate(() => window.__messages.filter(message => message.type === 'RENAME_RECORDING').length)).toBe(1);
   // Typing a name and clicking Download straight away saves the name and downloads with one click.
+  await openOriginalActions(page);
   await pencil.click(); await field.fill('Direkt laden'); await page.locator('#downloadButton').click();
   await expect(title).toHaveText('Direkt laden');
   await expect.poll(() => page.evaluate(() => window.__messages.filter(message => message.type === 'DOWNLOAD_RECORDING').length)).toBe(1);
@@ -666,6 +663,7 @@ test('the pencil after a video name renames it in place, and Escape keeps the ol
 test('a rename after an online save works, and the English editor translates the pencil', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en' })));
   await editor(page, { video: true });
+  await openOriginalActions(page);
   await page.locator('#videoShareSlot').getByRole('button', { name: /OneDrive/ }).first().click();
   await expect(page.locator('#editorStatus')).toContainText('OneDrive');
   const pencil = page.getByRole('button', { name: 'Rename' });
@@ -752,6 +750,7 @@ test('the "…" menu stays inside a 320px window and follows a resize while open
 test('saving to Google Drive a video already in OneDrive confirms Google Drive', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ cloudClientIds: { gdrive: 'test-client.apps.googleusercontent.com' } })));
   await editor(page, { video: true, recording: { cloud: { onedrive: { itemId: 'item1', webUrl: 'https://onedrive.example/item1' } } } });
+  await openOriginalActions(page);
   await page.getByRole('button', { name: 'In Google Drive speichern' }).click();
   await expect(page.locator('#editorStatus')).toHaveText('Video in Google Drive gespeichert.');
 });
@@ -792,7 +791,8 @@ test('a video gets a transcript with speakers that jumps to moments, searches, c
   });
   await editor(page, { video: true, recording: { withAudio: true } });
   const panel = page.locator('#videoTranscript');
-  await expect(panel.getByRole('heading', { name: 'Transkript' })).toBeVisible();
+  await page.locator('[data-video-tool=transcript]').click();
+  await expect(page.locator('#video-title-transcript')).toBeVisible();
   await expect(panel).toContainText('Über OpenRouter mit deinem API-Schlüssel');
   await panel.getByRole('button', { name: 'Transkript erstellen' }).click();
   await expect(panel.getByRole('status')).toHaveText('Transkript erstellt und bei der Aufnahme gespeichert.');
@@ -810,10 +810,34 @@ test('a video gets a transcript with speakers that jumps to moments, searches, c
   await expect.poll(() => page.evaluate(() => window.__downloads.at(-1)?.filename)).toBe('Video fixture.srt');
   expect(await page.evaluate(() => window.__downloads.at(-1).text)).toContain('00:00:00,000 --> 00:00:00,500\nSpeaker 1: Guten Morgen zusammen.');
 
-  // The heading button of the video editor leads to the transcript instead of an empty assistant.
-  await page.locator('#videoTranscriptButton').click();
-  await expect(panel).toBeFocused();
+  await page.locator('[data-video-tool=trim]').click();
+  await expect(panel).toBeHidden();
+  await page.locator('[data-video-tool=transcript]').click();
+  await expect(panel).toBeVisible();
   await expect(page.locator('dialog.cd-assistant')).toHaveCount(0);
+});
+
+test('generating subtitles in another source language keeps the original transcript', async ({ page }) => {
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', route => route.fulfill({
+    json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ segments: [
+      { start: 0, end: .4, text: 'Nouvelle piste.' },
+    ] }) } }] },
+  }));
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({
+    aiSettings: { provider: 'openrouter', keys: { openrouter: 'fixture-key' }, transcription: { engine: 'cloud', cloudProvider: 'openrouter' } },
+  })));
+  await editor(page, { video: true, recording: { withAudio: true, transcript: {
+    language: 'en', segments: [{ start: 0, end: .4, text: 'Original transcript.' }],
+  } } });
+  await page.locator('[data-video-tool=subs]').click();
+  await page.locator('#videoSubsLanguage').selectOption('fr');
+  await page.locator('#createVideoSubs').click();
+  await expect(page.locator('#videoSubsStatus')).toHaveText('1 Sprechabschnitte');
+  await page.locator('#videoSubsEdit summary').click();
+  await expect(page.locator('#videoSubsLinesEdit textarea')).toHaveValue('Nouvelle piste.');
+  await page.locator('[data-video-tool=transcript]').click();
+  await expect(page.locator('#videoTranscript li')).toContainText('Original transcript.');
 });
 
 test('the AI assistant of a video makes the transcript first, works on it and keeps the summary', async ({ page }) => {
@@ -834,6 +858,7 @@ test('the AI assistant of a video makes the transcript first, works on it and ke
     }));
   });
   await editor(page, { video: true, recording: { withAudio: true } });
+  await openOriginalActions(page);
   await page.locator('#aiAssistantButton').click();
   const dialog = page.locator('dialog.cd-assistant');
   await expect(dialog).toBeVisible();
@@ -870,6 +895,7 @@ test('after a meeting the transcript and summary are made on their own when the 
   });
   await editor(page, { video: true, finished: true, recording: { withAudio: true, hasMicrophone: true, hasDisplayAudio: true } });
   const panel = page.locator('#videoTranscript');
+  await page.locator('[data-video-tool=transcript]').click();
   await expect(panel.getByRole('status')).toHaveText('Transkript und Zusammenfassung erstellt.');
   await expect(panel.locator('li')).toHaveText(['00:00Speaker 1: Wir starten am Montag.']);
   await expect(panel.locator('[data-summary-text]')).toContainText('Start am Montag.');
@@ -885,6 +911,7 @@ test('a recording without the other side is not transcribed on its own when only
     }));
   });
   await editor(page, { video: true, finished: true, recording: { withAudio: true, hasMicrophone: true, hasDisplayAudio: false } });
+  await page.locator('[data-video-tool=transcript]').click();
   await expect(page.locator('#videoTranscript').getByRole('button', { name: 'Transkript erstellen' })).toBeVisible();
   await page.waitForTimeout(500);
   expect(requests).toBe(0);

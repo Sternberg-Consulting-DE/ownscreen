@@ -28,33 +28,32 @@ try {
   const original = await page.evaluate(async base64 => {
     await chrome.storage.local.set({ captureDeskLanguage: 'de' });
     const { ExtensionStore } = await import('./capture-core.js'); const data = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
-    return ExtensionStore.putBlob({ name: 'Synthetic original video', kind: 'video', mimeType: 'video/mp4', width: 640, height: 360, durationMs: 4000, saveDestination: 'local' }, new Blob([data], { type: 'video/mp4' }));
+    return ExtensionStore.putBlob({ name: 'Synthetic original video', kind: 'video', mimeType: 'video/mp4', width: 640, height: 360, durationMs: 4000, saveDestination: 'local', transcript: { language: 'en', segments: [{ start: .55, end: 1.45, text: 'First synthetic subtitle' }, { start: 2.55, end: 3.9, text: 'Second synthetic subtitle' }] } }, new Blob([data], { type: 'video/mp4' }));
   }, source.toString('base64'));
   await page.goto(`chrome-extension://${id}/editor.html?id=${original.id}`);
   await page.setViewportSize({ width: 1280, height: 1500 });
-  await page.locator('#exportVideoButton').waitFor({ state: 'visible' });
-  await page.evaluate(() => {
-    window.__aiHandoffs = [];
-    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
-    chrome.runtime.sendMessage = (message, ...args) => {
-      if (message.target === 'background' && message.type === 'OPEN_AI_ASSISTANT') { window.__aiHandoffs.push(message); return Promise.resolve({ ok: true }); }
-      return send(message, ...args);
-    };
-  });
-  await page.locator('#aiAssistantButton').click();
-  await page.locator('#videoTranscriptButton').click();
-  assert.deepEqual(await page.evaluate(() => window.__aiHandoffs.map(message => ({ id: message.id, mode: message.mode }))), [{ id: original.id, mode: 'analyze' }, { id: original.id, mode: 'transcript' }]);
+  await page.locator('#video-pane-trim').waitFor({ state: 'visible' });
+  const tool = id => page.locator(`[data-video-tool=${id}]`).click();
+  const startExport = async () => { await tool('export'); await page.locator('#exportVideoButton').click(); };
+  await tool('transcript');
+  await page.getByText('First synthetic subtitle').waitFor();
+  await tool('ai');
+  await page.locator('#aiPrompt').fill('Write a brief guide.');
+  await page.locator('#videoAIProposals').check();
+  await page.locator('#videoAIRun').click();
+  await page.getByText('Richte zuerst einen KI-Anbieter in den Einstellungen ein.').waitFor();
+  await tool('trim');
   await page.locator('#videoTrimStart').fill('0.5'); await page.locator('#videoTrimEnd').fill('2.5');
-  await page.locator('summary').filter({ hasText: 'Text einblenden' }).click(); await page.locator('#videoCaptionText').fill('Recorded clip'); await page.locator('#videoCaptionStart').fill('0.6'); await page.locator('#videoCaptionEnd').fill('1.6');
-  await page.locator('summary').filter({ hasText: 'Markierungen' }).click(); await page.locator('#videoShapeType').selectOption('redact'); await page.locator('#videoShapeStart').fill('0.3'); await page.locator('#videoShapeEnd').fill('1.2');
-  await page.locator('#videoExportFormat').selectOption(format);
+  await tool('text'); await page.locator('#videoCaptionText').fill('Recorded clip'); await page.locator('#videoCaptionStart').fill('0.6'); await page.locator('#videoCaptionEnd').fill('1.6');
+  await tool('mark'); await page.locator('#videoShapeType').selectOption('redact'); await page.locator('#videoShapeStart').fill('0.3'); await page.locator('#videoShapeEnd').fill('1.2');
+  await tool('export');
+  await page.getByRole('button', { name: /Format: Automatisch/ }).click();
+  await page.locator('#videoExportFormat-options').getByRole('button', { name: format.toUpperCase() }).click();
   await page.locator('#exportVideoButton').click(); await page.locator('#videoExportResult').waitFor({ state: 'visible', timeout: 30000 });
   const result = await page.evaluate(async originalId => { const { ExtensionStore } = await import('./capture-core.js'); const records = await ExtensionStore.list(); const edited = records.find(record => record.id !== originalId); const encoded = async id => { const bytes = new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return btoa(string); }; return { edited, count: records.length, original: await encoded(originalId), output: await encoded(edited.id) }; }, original.id);
   assert.equal(result.count, 2); assert.equal(createHash('sha256').update(Buffer.from(result.original, 'base64')).digest('hex'), sourceHash);
   assert.equal(result.edited.sourceId, original.id); assert.equal(result.edited.durationMs, 2000); assert.equal(result.edited.width, 640); assert.equal(result.edited.height, 360);
-  await page.locator('#analyzeEditedVideoButton').click();
-  assert.deepEqual(await page.evaluate(() => { const message = window.__aiHandoffs.at(-1); return { id: message.id, mode: message.mode }; }), { id: result.edited.id, mode: 'analyze' });
-  report.checks.push('Original video analysis/transcript and edited-copy AI links hand off only their intended recording IDs; no provider requests run');
+  report.checks.push('Transcript, custom prompt setup, and format picker work without requesting a provider');
   const editedPath = join(run, result.edited.mimeType.includes('mp4') ? 'edited.mp4' : 'edited.webm'); await writeFile(editedPath, Buffer.from(result.output, 'base64'));
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', editedPath], { encoding: 'utf8' }));
   const duration = Number(probe.format.duration); assert.ok(duration > 1.7 && duration < 2.3, 'Trimmed output has two-second duration'); assert.ok(probe.streams.some(stream => stream.codec_type === 'audio'));
@@ -71,21 +70,24 @@ try {
   report.output = { duration, width: 640, height: 360, mimeType: result.edited.mimeType, audioRMS: rms, privacyPixels: { before, during, after } };
   await page.locator('#recordedVideo').evaluate(video => { video.currentTime = 1.3; });
   await page.waitForFunction(() => document.getElementById('videoOverlayCanvas').getContext('2d').getImageData(100, 60, 1, 1).data[3] === 255);
-  await page.screenshot({ path: join(root, 'artifacts/ScreenRecorder-VideoEditor.png'), fullPage: true });
+  if (process.env.EDITOR_SCREENSHOTS) await page.screenshot({ path: join(process.env.EDITOR_SCREENSHOTS, 'export.png'), fullPage: true });
   report.checks.push('Real local trim/export creates a separate playable two-second video while original bytes remain unchanged');
   report.checks.push('Timed opaque privacy pixels appear only during their configured interval; original audio remains in export');
-  await page.locator('#videoTrimEnd').fill('3.5'); await page.locator('#exportVideoButton').click(); await page.locator('#cancelVideoExportButton').waitFor({ state: 'visible' }); await page.locator('#cancelVideoExportButton').click();
+  await tool('trim'); await page.locator('#videoTrimEnd').fill('3.5'); await startExport(); await page.locator('#cancelVideoExportButton').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#videoSidePanel').evaluate(panel => panel.closest('details').inert), true);
+  await page.locator('#cancelVideoExportButton').click();
   await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent.includes('Export abgebrochen'));
   assert.equal(await page.evaluate(async () => (await (await import('./capture-core.js')).ExtensionStore.list()).length), 2);
   report.checks.push('Cancelling a subsequent export leaves no partial recording and retains the original and completed copy');
   // Cut the blue part out of the middle and mute 3.0 to 3.5 seconds.
-  await page.locator('#videoShapeType').selectOption('none'); await page.locator('#videoCaptionText').fill('');
+  await tool('mark'); await page.locator('#videoShapeType').selectOption('none'); await tool('text'); await page.locator('#videoCaptionText').fill('');
+  await tool('trim');
   await page.locator('#videoTrimStart').fill('0'); await page.locator('#videoTrimEnd').fill('4');
   await page.locator('#videoModeCut').click(); await page.locator('#videoTrimStart').fill('1.5'); await page.locator('#videoTrimEnd').fill('2.5'); await page.locator('#videoApplyButton').click();
   await page.locator('#videoModeMute').click(); await page.locator('#videoTrimStart').fill('3'); await page.locator('#videoTrimEnd').fill('3.5'); await page.locator('#videoApplyButton').click();
   assert.equal(await page.locator('#videoNewLength').textContent(), '0:03.0');
-  await page.locator('#exportVideoButton').click();
-  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie lokal gespeichert.', null, { timeout: 30000 });
+  await startExport();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie gespeichert.', null, { timeout: 30000 });
   const cut = await page.evaluate(async () => { const { ExtensionStore } = await import('./capture-core.js'); const records = await ExtensionStore.list(); const edited = records.sort((a, b) => b.createdAt - a.createdAt)[0]; const bytes = new Uint8Array(await (await ExtensionStore.blob(edited.id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return { edited, count: records.length, output: btoa(string) }; });
   assert.equal(cut.count, 3); assert.equal(cut.edited.durationMs, 3000);
   assert.deepEqual(cut.edited.videoEdit.segments, [{ start: 0, end: 1.5 }, { start: 2.5, end: 4 }]);
@@ -103,11 +105,12 @@ try {
   report.cut = { duration: cutDuration, pixels: cutPixels, loudRMS: loud, mutedRMS: quiet };
   report.checks.push('A cut in the middle removes exactly that part: three-second copy without a frame of it, and a muted part stays silent');
   // Many short kept parts: eleven 0.25 s cuts with 0.1 s kept between them must not lose time at each jump.
+  await tool('trim');
   while (await page.locator('.trimmer-part-remove').count()) await page.locator('.trimmer-part-remove').first().click();
   await page.locator('#videoModeCut').click();
   for (let index = 0; index < 11; index++) { const start = .1 + index * .35; await page.locator('#videoTrimStart').fill(start.toFixed(2)); await page.locator('#videoTrimStart').dispatchEvent('change'); await page.locator('#videoTrimEnd').fill((start + .25).toFixed(2)); await page.locator('#videoTrimEnd').dispatchEvent('change'); await page.locator('#videoApplyButton').click(); }
-  await page.locator('#exportVideoButton').click();
-  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie lokal gespeichert.', null, { timeout: 30000 });
+  await startExport();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie gespeichert.', null, { timeout: 30000 });
   const many = await page.evaluate(async () => { const { ExtensionStore } = await import('./capture-core.js'); const edited = (await ExtensionStore.list()).sort((a, b) => b.createdAt - a.createdAt)[0]; const bytes = new Uint8Array(await (await ExtensionStore.blob(edited.id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return { durationMs: edited.durationMs, mimeType: edited.mimeType, output: btoa(string) }; });
   const manyPath = join(run, many.mimeType.includes('mp4') ? 'many.mp4' : 'many.webm'); await writeFile(manyPath, Buffer.from(many.output, 'base64'));
   const manyDuration = Number(JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-of', 'json', manyPath], { encoding: 'utf8' })).format.duration);
@@ -115,12 +118,13 @@ try {
   report.many = { expected: many.durationMs / 1000, duration: manyDuration };
   report.checks.push('Eleven short cuts in a row keep the copy at its stored length');
   // Crop the right half: the copy is 320 × 180 and shows the red stripe at its right.
+  await tool('trim');
   while (await page.locator('.trimmer-part-remove').count()) await page.locator('.trimmer-part-remove').first().click();
-  await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
+  await tool('crop');
   for (const [id, value] of [['#videoCropWidth', '320'], ['#videoCropHeight', '180'], ['#videoCropX', '320'], ['#videoCropY', '0']]) { await page.locator(id).fill(value); await page.locator(id).dispatchEvent('change'); }
   assert.equal(await page.locator('#videoCropResult').textContent(), '320 × 180 · 16:9');
-  await page.locator('#exportVideoButton').click();
-  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie lokal gespeichert.', null, { timeout: 30000 });
+  await startExport();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie gespeichert.', null, { timeout: 30000 });
   const cropped = await page.evaluate(async () => { const { ExtensionStore } = await import('./capture-core.js'); const edited = (await ExtensionStore.list()).sort((a, b) => b.createdAt - a.createdAt)[0]; const bytes = new Uint8Array(await (await ExtensionStore.blob(edited.id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return { width: edited.width, height: edited.height, crop: edited.videoEdit.crop, mimeType: edited.mimeType, output: btoa(string) }; });
   assert.deepEqual([cropped.width, cropped.height], [320, 180]); assert.deepEqual(cropped.crop, { x: 320, y: 0, width: 320, height: 180 });
   const cropPath = join(run, cropped.mimeType.includes('mp4') ? 'crop.mp4' : 'crop.webm'); await writeFile(cropPath, Buffer.from(cropped.output, 'base64'));
@@ -131,6 +135,45 @@ try {
   assert.ok(left[1] > 140 && left[0] < 80, `Left of the crop is green: ${left}`); assert.ok(right[0] > 180 && right[1] < 80, `Right of the crop is the red stripe: ${right}`);
   report.crop = { width: cropStream.width, height: cropStream.height, left, right };
   report.checks.push('Cropping the right half exports a 320 × 180 copy that shows exactly that part');
+  // Captions make real pixels, support keyboard position and remain usable on a phone.
+  await tool('crop'); await page.locator('#videoCropReset').click();
+  await tool('subs');
+  await page.locator('#createVideoSubs').click();
+  await page.getByText('2 Sprechabschnitte').waitFor();
+  await page.locator('#videoSubsPreset').selectOption('karaoke');
+  await page.locator('#videoSubsPosition').selectOption('free');
+  await page.getByRole('button', { name: 'Untertitel verschieben', exact: true }).press('ArrowUp');
+  assert.equal(await page.locator('#videoSubsY').inputValue(), '92');
+  assert.equal(await page.locator('#recordedVideo').evaluate(video => video.controls), false);
+  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#videoSubsSrt').click();
+  const subtitle = await downloadEvent;
+  assert.match(await readFile(await subtitle.path(), 'utf8'), /00:00:00,550 --> 00:00:01,450\s+First synthetic subtitle/);
+  await page.locator('#recordedVideo').evaluate(video => { video.currentTime = .9; });
+  await page.waitForFunction(() => {
+    const canvas = document.getElementById('videoOverlayCanvas');
+    return canvas.getContext('2d').getImageData(320, 330, 1, 1).data[3] > 0;
+  });
+  if (process.env.EDITOR_SCREENSHOTS) {
+    await page.screenshot({ path: join(process.env.EDITOR_SCREENSHOTS, 'subtitles.png') });
+    await page.setViewportSize({ width: 390, height: 880 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The workspace fits a phone viewport');
+    await page.screenshot({ path: join(process.env.EDITOR_SCREENSHOTS, 'mobile.png'), fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 1024 });
+  }
+  await tool('audio');
+  await page.locator('#videoSpeed').selectOption('2');
+  await page.locator('#videoVolume').fill('50');
+  await startExport();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie gespeichert.', null, { timeout: 30000 });
+  const captioned = await page.evaluate(async () => {
+    const { ExtensionStore } = await import('./capture-core.js');
+    const item = (await ExtensionStore.list()).sort((a, b) => b.createdAt - a.createdAt)[0];
+    return { duration: item.durationMs, subtitle: item.videoEdit.subtitles, volume: item.videoEdit.audio.volume };
+  });
+  assert.deepEqual(captioned, { duration: 2000, subtitle: { burnedIn: true }, volume: .5 });
+  report.checks.push('Existing transcript generates positioned subtitle pixels and an SRT file, and a 2× export stores a two-second captioned copy');
   assert.deepEqual(report.externalRequests, []); assert.deepEqual(report.pageErrors, []); report.status = 'passed';
 } catch (error) { report.status = 'failed'; report.error = error.stack; process.exitCode = 1; }
-finally { await context?.close(); await rm(run, { recursive: true, force: true }); await writeFile(join(root, 'verification', `extension-video-editor${format === 'mp4' ? '' : '-' + format}-${manifest.version}.json`), JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2)); }
+finally { await context?.close(); await rm(run, { recursive: true, force: true }); console.log(JSON.stringify(report, null, 2)); }

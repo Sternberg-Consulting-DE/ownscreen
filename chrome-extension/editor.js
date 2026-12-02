@@ -7,7 +7,7 @@ import { openAssistant } from './assist-panel.js';
 import { initTranscriptPanel } from './transcript-panel.js';
 import './i18n.js';
 import { confirmingClick } from './confirm-button.js';
-import { configuredCloudProviders, createCloudShare } from './cloud-share.js';
+import { configuredCloudProviders, connectCloudProvider, createCloudShare } from './cloud-share.js';
 import { askForStarAfterRecording } from './star-prompt.js';
 
 const $ = id => document.getElementById(id);
@@ -263,13 +263,24 @@ function placeVideoActions() {
   $('videoTiles').append($('aiAssistantButton'));
   $('videoFileActions').append($('downloadButton'), $('deleteRecordingButton'));
 }
+function closeVideoEditor() {
+  transcriptPanel?.dispose(); transcriptPanel = null;
+  const side = $('videoResult').querySelector('.side-col');
+  side.append($('videoSidePanel'));
+  side.hidden = false;
+  const date = $('recordingDate');
+  date.before(...['downloadButton', 'aiAssistantButton', 'openRecorderButton', 'deleteRecordingButton'].map($));
+  videoEditor?.dispose(); videoEditor = null;
+  $('videoResult').classList.remove('has-video-editor');
+}
 $('videoEditTile').onclick = () => {
-  const controls = document.querySelector('.video-edit-controls');
-  controls.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('videoTrimStart').focus({ preventScroll: true });
+  videoEditor?.show('trim');
+  $('videoTrimStart')?.focus();
 };
 $('deleteRecordingButton').onclick = confirmingClick($('deleteRecordingButton'), () => doAction(async () => {
   await api('DELETE_RECORDING', { id: recordingId });
   dirty = false; recording = null;
+  closeVideoEditor();
   $('recordedVideo').removeAttribute('src');
   for (const id of ['imageEditor', 'videoResult', 'deleteRecordingButton', 'renameButton']) $(id).hidden = true;
   setRecordingTitle('Aufnahme gelöscht'); setInfo(); showRecordingDate(null);
@@ -281,7 +292,7 @@ $('aiAssistantButton').onclick = async () => {
   // A video's source is its transcript, made first if there is none yet. Not
   // through doAction: other actions stay usable while it is being made.
   if (transcriptPanel && !transcriptPanel.transcript) {
-    transcriptPanel.focus();
+    videoEditor?.show('transcript'); transcriptPanel.focus();
     await transcriptPanel.create();
     if (!transcriptPanel.transcript?.segments.length) return;
   }
@@ -319,12 +330,12 @@ $('renameField').onkeydown = event => {
 };
 $('recordingName').oninput = () => { if (recording && imageName() !== recording.name) dirty = true; savedCopy = null; setRecordingTitle(imageName(), true); };
 async function showImage(blob, name, existing) {
-  videoEditor?.dispose(); videoEditor = null; transcriptPanel?.dispose(); transcriptPanel = null;
   await cancelOCR();
   const url = URL.createObjectURL(blob), image = new Image();
   try { await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('Dieses Bildformat konnte nicht geöffnet werden. Wähle PNG, JPEG oder WebP.')); image.src = url; }); checkDimensions(image.naturalWidth, image.naturalHeight); }
   catch (error) { URL.revokeObjectURL(url); throw error; }
   // Only once the image is valid: a rejected image keeps the video and its pencil.
+  if (!$('videoResult').hidden) closeVideoEditor();
   editName(false); $('renameButton').hidden = true;
   if (baseUrl.startsWith('blob:')) URL.revokeObjectURL(baseUrl); baseUrl = url; baseImage = image;
   actions = []; redo = []; savedCopy = null; draft = null; dirty = false;
@@ -447,11 +458,30 @@ try {
       videoEditor = await initVideoEditor({
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
         openCloud: APP_ORIGIN ? id => api('OPEN_RECORDER', { id }) : null,
-        // Without the online recorder, the transcript is made here, below the editor.
-        openAI: (id, mode) => mode === 'transcript' ? (APP_ORIGIN ? api('OPEN_AI_ASSISTANT', { id, mode }) : transcriptPanel?.focus())
-          : openVideoAssistant(recording, id === recording.id),
+        getTranscriptPanel: () => transcriptPanel,
+        copyProviders: (await configuredCloudProviders().catch(() => [])).map(provider => provider.id),
+        uploadCopy: async (id, provider) => {
+          const state = await connectCloudProvider(api, provider);
+          if (!state?.[provider]?.folder) {
+            await api('OPEN_OPTIONS', { section: 'cloudFolder', provider });
+            throw new Error(`Wähle in den geöffneten Einstellungen einen Ordner in ${placeNames[provider]}.`);
+          }
+          await api('UPLOAD_TO_CLOUD', { id, provider });
+        },
+        openAI: async id => openVideoAssistant(await ExtensionStore.get(id), false),
       });
-      transcriptPanel = initTranscriptPanel({ host: $('videoMain'), recording, video: $('recordedVideo'), getBlob: () => fetch(url).then(response => response.blob()) });
+      transcriptPanel = initTranscriptPanel({ host: videoEditor?.transcriptHost || $('videoMain'), recording, video: $('recordedVideo'),
+        getBlob: () => fetch(url).then(response => response.blob()), onChange: value => videoEditor?.transcriptChanged(value) });
+      if (videoEditor) {
+        videoEditor.transcriptChanged(transcriptPanel.transcript);
+        const originalActions = document.createElement('details');
+        originalActions.className = 'video-advanced';
+        originalActions.innerHTML = '<summary>Originalaufnahme</summary>';
+        originalActions.append($('videoSidePanel'));
+        $('video-pane-export').append(originalActions);
+        $('videoResult').querySelector('.side-col').hidden = true;
+        $('videoResult').classList.add('has-video-editor');
+      }
       // Without a readable duration there is nothing to trim.
       $('videoEditTile').hidden = !document.querySelector('.video-edit-controls:not([hidden])');
       showVideoPlace();

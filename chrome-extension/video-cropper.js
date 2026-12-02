@@ -84,7 +84,7 @@ export function createCropper({ video, stage, size, outputSize, onChange, onLayo
     set(next);
   });
   $('#videoCropCenter').onclick = () => set({ ...crop, x: (size.width - crop.width) / 2, y: (size.height - crop.height) / 2 }, { keepRatio: false });
-  $('#videoCropReset').onclick = () => { ratioKey = 'free'; lock = false; $('#videoCropScale').value = 'source'; set({ ...full }, { keepRatio: false }); };
+  $('#videoCropReset').onclick = () => { ratioKey = 'free'; lock = false; $('#videoCropScale').value = 'source'; $('#videoCropScale').dispatchEvent(new Event('change')); set({ ...full }, { keepRatio: false }); };
   $('#videoCropScale').addEventListener('change', () => { render(); onChange(); });
   // Black bars: the current frame, scaled down, is searched from its edges.
   $('#videoCropBars').onclick = () => {

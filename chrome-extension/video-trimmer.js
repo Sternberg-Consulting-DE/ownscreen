@@ -46,7 +46,8 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
       <div class="trimmer-playhead"></div>
     </div>
     <p class="trimmer-hint"><span id="videoTrimHint"></span> <span id="videoClipDuration"></span></p>`;
-  const $ = selector => root.querySelector(selector);
+  const toolbar = root.querySelector('.trimmer-bar');
+  const $ = selector => root.querySelector(selector) || toolbar.querySelector(selector);
   const track = $('.trimmer-track'), frames = $('.trimmer-frames'), wave = $('.trimmer-wave');
   let value = { start: 0, end: duration, cuts: [], mutes: [] }, mode = 'trim', selection = null, past = [], future = [], peaks = null, thumbs = [], drag = null, disposed = false;
 
@@ -68,7 +69,7 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
 
   function render() {
     const current = range(), config = MODES[mode];
-    for (const button of root.querySelectorAll('.trimmer-mode')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    for (const button of toolbar.querySelectorAll('.trimmer-mode')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     track.dataset.mode = mode;
     for (const [id, time] of [['#videoTrimStart', current.start], ['#videoTrimEnd', current.end]]) {
       const input = $(id); if (document.activeElement !== input) input.value = String(Math.round(time * 100) / 100);
@@ -153,7 +154,7 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
   const timeAt = clientX => { const box = track.getBoundingClientRect(); return clamp((clientX - box.left) / box.width * duration, 0, duration); };
   track.addEventListener('pointerdown', event => {
     if (event.button !== 0 || event.target.closest('.trimmer-part-remove')) return;
-    const edge = event.target.closest('.trimmer-handle')?.dataset.edge;
+    const edge = root.dataset.editable !== 'false' && event.target.closest('.trimmer-handle')?.dataset.edge;
     if (edge && mode === 'trim') remember();
     drag = { edge: edge || 'playhead', pointer: event.pointerId };
     track.setPointerCapture(event.pointerId); event.preventDefault();
@@ -172,6 +173,12 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
   track.addEventListener('pointerup', endDrag); track.addEventListener('pointercancel', endDrag);
   // Arrow keys move a handle by 0.1 s (Shift: 1 s); I and O put the start or end at the playhead.
   track.addEventListener('keydown', event => {
+    if (root.dataset.editable === 'false') {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault(); video.currentTime = clamp(video.currentTime + (event.key === 'ArrowLeft' ? -.1 : .1), 0, duration);
+      }
+      return;
+    }
     const edge = event.target.closest?.('.trimmer-handle')?.dataset.edge, current = range(), key = event.key.toLowerCase();
     if (edge && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       const step = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 1 : .1);
@@ -186,7 +193,7 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
     event.preventDefault();
   });
 
-  for (const button of root.querySelectorAll('.trimmer-mode')) button.onclick = () => {
+  for (const button of toolbar.querySelectorAll('.trimmer-mode')) button.onclick = () => {
     mode = button.dataset.mode; if (mode !== 'trim' && !selection) selection = newSelection(); render(); onChange();
   };
   for (const [id, edge] of [['#videoTrimStart', 'start'], ['#videoTrimEnd', 'end']]) $(id).addEventListener('change', event => {
@@ -238,12 +245,20 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
 
   render(); void loadThumbnails(); void loadWaveform();
   return {
-    element: root,
+    element: root, toolbar,
+    addCut(part) {
+      const cuts = mergeRanges([...value.cuts, part], value.start, value.end);
+      if (segmentsLength(keptSegments(value.start, value.end, cuts)) < .1) throw new Error('Der Schnitt würde den ganzen Ausschnitt entfernen.');
+      if (part.end <= value.start || part.start >= value.end) throw new Error('Der Vorschlag liegt außerhalb des Ausschnitts.');
+      if (JSON.stringify(cuts) === JSON.stringify(value.cuts)) throw new Error('Dieser Abschnitt ist schon entfernt oder zu kurz.');
+      remember(); value = { ...value, cuts }; render(); onChange();
+    },
+    setEditable(editable) { root.dataset.editable = String(editable); if (!editable) drag = null; },
     value: () => structuredClone(value),
     segments: () => keptSegments(value.start, value.end, value.cuts),
     // Plays the clip from its first kept part and stops at its end.
     async preview() { const [first] = keptSegments(value.start, value.end, value.cuts); if (!first) return; video.currentTime = first.start; previewing = true; await video.play(); },
-    setDisabled(disabled) { for (const element of root.querySelectorAll('button,input')) element.disabled = disabled; track.inert = disabled; if (!disabled) render(); },
+    setDisabled(disabled) { for (const element of [...root.querySelectorAll('button,input'), ...toolbar.querySelectorAll('button,input')]) element.disabled = disabled; track.inert = disabled; if (!disabled) render(); },
     dispose() {
       disposed = true; resize.disconnect(); rulerResize.disconnect(); clearInterval(ticker); restoreMute();
       video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); video.removeEventListener('seeked', follow); video.removeEventListener('timeupdate', renderPlayhead);

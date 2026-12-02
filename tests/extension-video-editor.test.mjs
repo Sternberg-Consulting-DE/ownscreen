@@ -77,3 +77,40 @@ test('a frame that is black everywhere has no picture to crop to', () => {
 test('a video smaller than the minimum crop can still be cropped to a ratio', () => {
   assert.deepEqual(normalizeCrop(fitRatio(9 / 16, { width: 16, height: 12 }), { width: 16, height: 12 }), { x: 4, y: 0, width: 6, height: 12 });
 });
+
+test('subtitle words avoid cut parts and follow the speed of each kept part', async () => {
+  const { captionCues } = await import('../chrome-extension/video-text.js');
+  const edit = normalizeVideoEdit({ cuts: [{ start: 1, end: 2 }], audio: { speed: 2, pausesOnly: true, speech: [{ start: 0, end: 1 }] } }, 3);
+  const cues = captionCues([{ start: 0, end: 3, text: 'First removed last' }], edit.plan);
+  assert.deepEqual(cues.map(({ start, end, text }) => ({ start, end, text })), [
+    { start: 0, end: 1, text: 'First' }, { start: 1, end: 1.5, text: 'last' }
+  ]);
+  assert.equal(edit.duration, 1.5);
+});
+
+test('a blur drawn from the source can never paint over a privacy cover', async () => {
+  const { drawVideoOverlays } = await import('../chrome-extension/video-editor.js');
+  const regions = [{ type: 'redact', x: 1.2, y: 1.2, width: 10.4, height: 10.4 },
+    { type: 'blur', x: 1, y: 1, width: 15, height: 15 }];
+  const edit = normalizeVideoEdit({ shapes: regions }, 3);
+  const painted = [];
+  const context = { canvas: { width: 100, height: 100 }, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    drawImage() { painted.push('source'); }, fillRect(...bounds) { painted.push([this.fillStyle, ...bounds]); } };
+  drawVideoOverlays(context, edit, 1, {}, { x: 0, y: 0, width: 100, height: 100 });
+  assert.deepEqual(painted, ['source', ['#000', 1, 1, 11, 11]]);
+});
+
+test('video edit suggestions require explicit opt-in and valid transcript references', async () => {
+  const { normalizeAIResult } = await import('../chrome-extension/ai-providers.js');
+  const source = { kind: 'video', segments: [{ id: 0, start: 1, end: 1.5, text: 'Um.' }] };
+  const raw = { answer: 'Ein Vorschlag', citations: [{ segmentId: 0 }], edits: [
+    { kind: 'cut', segmentId: 0, reason: 'Füllwort' },
+    { kind: 'cut', segmentId: 0, reason: 'Duplikat' },
+    { kind: 'redact', segmentId: 2, reason: 'Unbekannter Abschnitt' },
+    { kind: 'upload', segmentId: 0, reason: 'Unzulässige Aktion' }
+  ] };
+  const req = { action: 'ask', language: 'de' }, provider = { provider: 'ollama', model: 'test' };
+  assert.equal(normalizeAIResult(raw, source, req, provider).edits, undefined);
+  assert.deepEqual(normalizeAIResult(raw, source, { ...req, allowVideoEdits: true }, provider).edits,
+    [{ kind: 'cut', start: 1, end: 1.5, text: 'Um.', reason: 'Füllwort' }]);
+});

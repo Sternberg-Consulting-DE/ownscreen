@@ -48,7 +48,7 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
   host.append(panel);
   const element = name => panel.querySelector(`[data-${name}]`);
   const progress = panel.querySelector("progress");
-  let transcript = normalizeTranscript(recording.transcript), controller = null, setup = null;
+  let transcript = normalizeTranscript(recording.transcript), controller = null, setup = null, pending;
   const summaryText = () => recording.aiSummary ? resultText(recording.aiSummary, resultWords(recording.aiSummary.language)) : "";
   function showSummary() {
     element("summary").hidden = !recording.aiSummary;
@@ -99,18 +99,26 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
   }
   const leaveWarning = event => { event.preventDefault(); event.returnValue = ""; };
   // automatic: started without a click, so no permission prompts.
-  async function create({ automatic = false } = {}) {
-    if (controller) return;
+  function create(options) {
+    if (pending) return pending;
+    pending = transcribeRecording(options).finally(() => { pending = null; });
+    return pending;
+  }
+  async function transcribeRecording({ automatic = false, language, onStatus = () => {}, signal, saveResult = true } = {}) {
+    const tell = message => { status(message); onStatus(message); };
     // Ask for access first, while the click still counts as the user's action (Firefox).
-    const current = setup || await showEngine();
+    const current = { ...(setup || await showEngine()), ...(language ? { language } : {}) };
     if (current.engine === "cloud") {
-      if (!current.cloud.key) { status(`Speichere zuerst in den Einstellungen einen API-Schlüssel für ${cloudTranscriptionLabel(current.cloud.provider)}.`); return; }
+      if (!current.cloud.key) { tell(`Speichere zuerst in den Einstellungen einen API-Schlüssel für ${cloudTranscriptionLabel(current.cloud.provider)}.`); return; }
       const origin = new URL(transcriptionEndpoint(current.cloud.provider)).origin + "/*";
       if (!await requestAIAccess(origin, { prompt: !automatic }) || !await hasAIDataConsent())
-        return status(automatic ? "Für das automatische Transkript fehlt der Zugriff auf den Anbieter. Klicke einmal auf „Transkript erstellen“."
+        return tell(automatic ? "Für das automatische Transkript fehlt der Zugriff auf den Anbieter. Klicke einmal auf „Transkript erstellen“."
           : "Der Zugriff auf den gewählten Anbieter wurde nicht erlaubt.");
     }
-    controller = new AbortController();
+    if (signal?.aborted) return;
+    const job = controller = new AbortController();
+    const abort = () => job.abort();
+    signal?.addEventListener('abort', abort, { once: true });
     window.addEventListener("beforeunload", leaveWarning);
     element("cancel").hidden = false;
     progress.hidden = false;
@@ -120,7 +128,7 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     const show = value => {
       progress.value = value;
       const percent = Math.round(value * 100);
-      status(stage === "download" ? `Whisper-Modell wird einmalig heruntergeladen · ${percent} %`
+      tell(stage === "download" ? `Whisper-Modell wird einmalig heruntergeladen · ${percent} %`
         : stage === "decode" ? "Ton wird gelesen…" : `Wird transkribiert · ${percent} %`);
     };
     show(0);
@@ -130,13 +138,18 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
       const stored = await ExtensionStore.get(recording.id).catch(() => null);
       const tracks = stored?.audioTracks?.me instanceof Blob && stored.audioTracks.others instanceof Blob ? stored.audioTracks : {};
       const result = await transcribe({ video: blob, tracks }, current, {
-        signal: controller.signal, onProgress: show, onStage: next => { stage = next; show(0); },
+        signal: job.signal, onProgress: show, onStage: next => { stage = next; show(0); },
       });
-      await save(result);
-      status(result.segments.length ? "Transkript erstellt und bei der Aufnahme gespeichert." : "In dieser Aufnahme wurde keine Sprache erkannt.");
+      job.signal.throwIfAborted();
+      if (saveResult) await save(result);
+      tell(result.segments.length
+        ? saveResult ? "Transkript erstellt und bei der Aufnahme gespeichert." : "Transkript für die Untertitel erstellt."
+        : "In dieser Aufnahme wurde keine Sprache erkannt.");
+      return result;
     } catch (error) {
-      status(error.name === "AbortError" ? "Transkript abgebrochen." : `Transkript fehlgeschlagen: ${error.message}`);
+      tell(error.name === "AbortError" ? "Transkript abgebrochen." : `Transkript fehlgeschlagen: ${error.message}`);
     } finally {
+      signal?.removeEventListener('abort', abort);
       controller = null;
       window.removeEventListener("beforeunload", leaveWarning);
       element("cancel").hidden = true;
@@ -210,6 +223,7 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
   return {
     get transcript() { return transcript; },
     create,
+    status: () => element("status").textContent,
     // Keeps the assistant's summary of this video with the recording.
     keepResult,
     // After a recording, does what the settings ask for on their own.
