@@ -66,10 +66,11 @@ function savedSentence(item) {
   const cloudId = Object.keys(placeNames).find(id => item?.cloud?.[id]?.itemId);
   return cloudId ? `Video in ${placeNames[cloudId]} gespeichert.` : item?.folderSavedAt ? 'Video im Aufnahmeordner gespeichert.' : 'Video im Browser gespeichert.';
 }
-// The side panel's heading names the place. The status line repeats it only after a save, as its confirmation.
+// The side panel's heading names the place, so a video has no info line under its title.
+// The status line repeats the place only after a save, as its confirmation.
 function showVideoPlace({ savedTo = '' } = {}) {
   $('videoResultPlace').textContent = savedSentence(recording);
-  setInfo(recording.width && recording.height ? `${recording.width} × ${recording.height}` : '', 'Video', ...places(recording));
+  setInfo();
   status(savedTo ? `Video in ${placeNames[savedTo] || savedTo} gespeichert.` : '');
 }
 function imageName() { return $('recordingName').value.trim().slice(0, 120) || recording?.name || 'Screenshot'; }

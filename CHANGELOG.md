@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Video page header: the separator line now runs full width under the app bar instead of under the recording title, and the info line under the title ("3456 × 2234 · Video · Im Browser gespeichert") is gone; the side panel still says where the video is saved.
 - Meine Aufnahmen: once a filter is set, a "+ Filter" button next to the filter chips opens the same filter menu, so more filters can be added there.
 - Welcome page, step 3 ("Speicherort", formerly "Online speichern") now asks "Wo sollen deine Videos hin?" and offers a third card, "Lokaler Ordner": "Ordner auswählen" picks a folder on the computer, the same setting as "Speichern → Videos" in the settings, so new videos are written into it. The card then shows the folder name and "Ordner ändern". The skip link is now just "Überspringen"; "Weiter" replaces it once a folder or an online storage is chosen. The card buttons stay on one line.
 - Welcome page fixes: the first test recording shows "Aufnahme läuft …" while it runs (it went back to "Alles bereit" too early). Leaving step 2 turns camera and microphone off. The shortcuts in step 4 are the ones the browser really uses (for example ⇧⌘8 on a Mac), and unset ones are left out. In Firefox the picker hint and "Tastenkürzel ändern" are left out. The permission frame also shrinks when its content gets smaller. The step 2 label reads "Mikrofon und Kamera" and is translated in full.

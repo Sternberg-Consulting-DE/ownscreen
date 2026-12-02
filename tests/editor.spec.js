@@ -370,6 +370,14 @@ test('the video editor offers and adds a frame annotation', async ({ page }) => 
   await expect(page.locator('#videoShapeList')).toContainText('Rahmen');
 });
 
+test('a video page has one separator, under the app bar, and none under the title', async ({ page }) => {
+  await editor(page, { video: true });
+  const borders = await page.evaluate(() => ['.app-bar', '.topbar'].map(selector => getComputedStyle(document.querySelector(selector)).borderBottomStyle));
+  expect(borders).toEqual(['solid', 'none']);
+  const [bar, shell] = await page.evaluate(() => ['.app-bar', '.editor-shell'].map(selector => document.querySelector(selector).getBoundingClientRect().width));
+  expect(bar).toBeGreaterThan(shell - 60);
+});
+
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
 test('closing a video editor leaves the shared video URL usable for the next tab', async ({ page }) => {
   await editor(page, { video: true });
@@ -427,18 +435,18 @@ test('the editor uses the web app design: brand header, tokens and primary butto
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-Light.png' });
 });
 
-test('a video saved in the recording folder says so in the info line and the side panel', async ({ page }) => {
+test('a video saved in the recording folder says so in the side panel, with no info line under the title', async ({ page }) => {
   await editor(page, { video: true, recording: { saveDestination: 'folder', folderSavedAt: Date.now() } });
-  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Aufnahmeordner gespeichert');
+  await expect(page.locator('#recordingInfo')).toBeEmpty();
   await expect(page.locator('.result-heading p')).toHaveText('Video im Aufnahmeordner gespeichert.');
 });
 
-test('a video kept in the browser says so, and saving it to OneDrive updates the info line and the side panel', async ({ page }) => {
+test('a video kept in the browser says so, and saving it to OneDrive updates the side panel', async ({ page }) => {
   await editor(page, { video: true });
-  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Browser gespeichert');
+  await expect(page.locator('#recordingInfo')).toBeEmpty();
   await expect(page.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
   await page.getByRole('button', { name: 'In OneDrive speichern' }).click();
-  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · In OneDrive gespeichert');
+  await expect(page.locator('#recordingInfo')).toBeEmpty();
   await expect(page.locator('.result-heading p')).toHaveText('Video in OneDrive gespeichert.');
   expect(await page.evaluate(() => window.__messages.filter(message => message.type === 'UPLOAD_TO_CLOUD').map(message => message.provider))).toEqual(['onedrive']);
 });
@@ -451,9 +459,8 @@ test('saving to OneDrive without a chosen folder opens the folder choice instead
   expect(await page.evaluate(() => window.__messages.some(message => message.type === 'UPLOAD_TO_CLOUD'))).toBe(false);
 });
 
-test('a video already saved to Google Drive and the folder names both places', async ({ page }) => {
+test('a video already saved to Google Drive and the folder names the online place in the side panel', async ({ page }) => {
   await editor(page, { video: true, recording: { folderSavedAt: Date.now(), cloud: { gdrive: { itemId: 'file1', webUrl: 'https://drive.example/file1' } } } });
-  await expect(page.locator('#recordingInfo')).toHaveText('320 × 180 · Video · Im Aufnahmeordner gespeichert · In Google Drive gespeichert');
   await expect(page.locator('.result-heading p')).toHaveText('Video in Google Drive gespeichert.');
 });
 

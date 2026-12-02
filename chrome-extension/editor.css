@@ -134,9 +134,10 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .title-bar .recording-heading{max-width:min(60%,720px)}
 .title-bar h1{font-size:20px;font-weight:650;letter-spacing:-.01em}
 .recording-date{color:var(--muted);font-size:13px;padding-right:12px;border-right:1px solid var(--line)}
-/* A video page centres both header rows at the player's width, like the content below them. */
-.editor-shell:has(#videoResult:not([hidden])) :is(.app-bar,.title-bar){max-width:1200px;margin:0 auto}
-.editor-shell:has(#videoResult:not([hidden])) .app-bar{border-bottom:0}
+/* A video page centres both header rows at the player's width, like the content below them.
+   Its only separator runs full width under the app bar, not under the title. */
+.editor-shell:has(#videoResult:not([hidden])) :is(.app-bar,.title-bar){padding-inline:max(28px,calc((100% - 1200px) / 2 + 28px))}
+.editor-shell:has(#videoResult:not([hidden])) .topbar{border-bottom:0}
 .more-button .ico{width:20px;height:20px}
 .more-menu{position:relative}
 .more-button{list-style:none;width:44px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer}
