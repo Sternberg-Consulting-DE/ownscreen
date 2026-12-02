@@ -376,6 +376,10 @@ test('a video page has one separator, under the app bar, and none under the titl
   expect(borders).toEqual(['solid', 'none']);
   const [bar, shell] = await page.evaluate(() => ['.app-bar', '.editor-shell'].map(selector => document.querySelector(selector).getBoundingClientRect().width));
   expect(bar).toBeGreaterThan(shell - 60);
+  // On a phone the header text lines up with the player's 16px gutter.
+  await page.setViewportSize({ width: 390, height: 800 });
+  const [brand, player] = await page.evaluate(() => ['.brand-block', '#videoResult'].map(selector => document.querySelector(selector).getBoundingClientRect().left));
+  expect(Math.abs(brand - player)).toBeLessThan(2);
 });
 
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
