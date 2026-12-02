@@ -199,3 +199,12 @@ test("the shortcuts are the ones Chrome reports, and unset ones are left out", a
   await expect(rows.nth(1)).toBeHidden();
   await expect(page.locator("#recordingView p:has(kbd)")).toBeHidden();
 });
+
+test("without a folder picker (Firefox) step 3 leaves the local folder out", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await page.addInitScript(() => { Object.defineProperty(window, "showDirectoryPicker", { value: undefined, configurable: true, writable: false }); });
+  await welcomePage(page, { providers: { onedrive: { configured: true }, gdrive: { configured: true } } });
+  await page.locator('.step[data-step="2"]').click();
+  await expect(page.locator("#folderCard")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
+});

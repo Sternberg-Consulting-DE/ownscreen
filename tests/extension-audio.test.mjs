@@ -367,3 +367,14 @@ test("a camera still starting when the recording ends is released", async () => 
   release();
   await assert.rejects(switching);
 });
+
+test("only a quick refusal in Firefox counts as its remembered share block", async () => {
+  const { shareBlockedByFirefox, SHARE_BLOCKED_MS, SHARE_BLOCKED_NOTICE } = await import("../chrome-extension/capture-core.js");
+  assert.equal(shareBlockedByFirefox({ firefox: true, errorName: "NotAllowedError", elapsedMs: 30 }), true);
+  // A person who clicks "Block" or closes the prompt takes longer: that stays a cancel.
+  assert.equal(shareBlockedByFirefox({ firefox: true, errorName: "NotAllowedError", elapsedMs: SHARE_BLOCKED_MS + 500 }), false);
+  assert.equal(shareBlockedByFirefox({ firefox: false, errorName: "NotAllowedError", elapsedMs: 30 }), false);
+  assert.equal(shareBlockedByFirefox({ firefox: true, errorName: "AbortError", elapsedMs: 30 }), false);
+  const { translateText } = await import("../chrome-extension/i18n.js");
+  for (const language of ["en", "fr", "es"]) assert.notEqual(translateText(SHARE_BLOCKED_NOTICE, language), SHARE_BLOCKED_NOTICE, language);
+});

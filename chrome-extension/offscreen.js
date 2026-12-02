@@ -1,4 +1,4 @@
-import { ExtensionStore, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, finalizeWebm, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
+import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, finalizeWebm, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
 import { createSpeakerTracks } from "./speaker-tracks.js";
 
 const controlsFrame = typeof location !== "undefined" && location.href === chrome.runtime.getURL("controls.html");
@@ -149,6 +149,7 @@ function selectSource(input = {}) {
   if (!input.hosted && !navigator.userActivation?.isActive) throw new Error("Öffne die Chrome-Freigabe über die Schaltfläche im Aufnahmefenster.");
   change({ status: 'selecting', sourceMode: options.source, elapsedMs: 0, startedAt: 0, recordingId: null, error: '', warning: '', storageWarning: '', notice: '', sourceReady: false });
   // Call before any await: Chrome requires this exact foreground click's activation.
+  const askedAt = Date.now();
   const selection = navigator.mediaDevices.getDisplayMedia({
     video: { displaySurface: { tab: 'browser', window: 'window', screen: 'monitor' }[options.source], frameRate: { ideal: options.frameRate } },
     audio: options.systemAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
@@ -171,6 +172,10 @@ function selectSource(input = {}) {
     if (error.name === 'NotReadableError') {
       const unreadable = new Error('Die gewählte Quelle konnte nicht geöffnet werden. Prüfe die Bildschirmaufnahme-Berechtigung für Chrome und wähle die Quelle erneut.');
       change({ status: 'error', sourceReady: false, error: unreadable.message }); throw unreadable;
+    }
+    if (shareBlockedByFirefox({ firefox: /Firefox\//.test(navigator.userAgent), errorName: error.name, elapsedMs: Date.now() - askedAt })) {
+      change({ status: 'idle', sourceReady: false, error: '', notice: SHARE_BLOCKED_NOTICE });
+      return { cancelled: true, state: publicState() };
     }
     if (['NotAllowedError', 'AbortError'].includes(error.name)) {
       change({ status: 'idle', sourceReady: false, error: '', notice: 'Auswahl abgebrochen. Öffne die Chrome-Freigabe, um es erneut zu versuchen.' });

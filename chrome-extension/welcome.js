@@ -98,6 +98,8 @@ async function refreshCloud() {
   renderCloud((await api("CLOUD_STATUS")).providers);
 }
 // The same folder as in the settings: new videos are written straight into it.
+// Firefox has no folder picker, and its settings hide the folder too.
+$("folderCard").hidden = !globalThis.showDirectoryPicker;
 $("folderButton").addEventListener("click", async () => {
   const card = $("folderCard");
   showCloudError(card, "");

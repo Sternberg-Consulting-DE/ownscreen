@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import { normalizePreferences } from "../chrome-extension/preferences.js";
-import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
 import { CLOUD_PROVIDERS } from "../chrome-extension/cloud-storage.js";
 import { renameRecording } from "../chrome-extension/names.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "../chrome-extension/recording-countdown.js";
@@ -1417,7 +1417,7 @@ test("accepted popup setup survives popup closure and reserves against duplicate
 });
 
 async function offscreen(globals = {}) {
-  const context = vm.createContext({ ...globals, createSpeakerTracks: () => null, messageRecording: record => record, ExtensionStore: {}, normalizeOptions: value => value, finalizeWebm: value => value, recordingUrlCache,
+  const context = vm.createContext({ ...globals, createSpeakerTracks: () => null, messageRecording: record => record, ExtensionStore: {}, normalizeOptions: value => value, finalizeWebm: value => value, recordingUrlCache, shareBlockedByFirefox, SHARE_BLOCKED_NOTICE,
     chrome: { runtime: { id: ID, onMessage: { addListener() {} }, sendMessage: async () => ({}) } },
     setTimeout, clearTimeout, setInterval, clearInterval, URL, Blob, console });
   const source = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8"))
@@ -1464,7 +1464,7 @@ test("offscreen pause does not publish paused state until actual MediaRecorder p
   acknowledge(); await paused; assert.equal(engine.getState().status, "paused");
 });
 
-async function nativeChooser({ active = true, reject } = {}) {
+async function nativeChooser({ active = true, reject, userAgent = 'Chrome/140', delay = 0 } = {}) {
   const calls = [], selected = { getVideoTracks: () => [{ getSettings: () => ({ displaySurface: 'monitor' }) }] };
   const source = await readFile(new URL('../chrome-extension/offscreen.js', import.meta.url), 'utf8');
   const functions = source.slice(source.indexOf('function captureSourceMode('), source.indexOf('async function playable('));
@@ -1472,9 +1472,11 @@ async function nativeChooser({ active = true, reject } = {}) {
   const context = vm.createContext({ controlsFrame: true, controlsFrameTabId: 3, recorder: null,
     normalizeOptions: value => ({ frameRate: 30, systemAudio: true, ...value }),
     state, change: patch => { Object.assign(state, patch); }, stopStreams: () => {},
-    publicState: () => ({ ...state }),
-    navigator: { userActivation: { isActive: active }, mediaDevices: { getDisplayMedia: options => {
-      calls.push(options); return reject ? Promise.reject(reject) : Promise.resolve(selected);
+    publicState: () => ({ ...state }), shareBlockedByFirefox, SHARE_BLOCKED_NOTICE, Date,
+    navigator: { userAgent, userActivation: { isActive: active }, mediaDevices: { getDisplayMedia: options => {
+      calls.push(options);
+      if (!reject) return Promise.resolve(selected);
+      return delay ? new Promise((resolve, fail) => setTimeout(() => fail(reject), delay)) : Promise.reject(reject);
     } } },
     prepare: async value => { prepared = value; return { state: { status: 'preparing' } }; },
     chrome: { runtime: { sendMessage: async () => ({}) } }, setInterval, clearInterval,
@@ -1510,6 +1512,17 @@ test('standard chooser cancellation leaves a retryable idle setup', async () => 
   assert.equal(result.cancelled, true);
   assert.equal(result.state.status, 'idle');
   assert.equal(result.state.sourceReady, false);
+});
+test('Firefox: an instant refusal explains its remembered block, a slower one stays a cancel', async () => {
+  const error = new Error('The request is not allowed'); error.name = 'NotAllowedError';
+  const firefox = 'Mozilla/5.0 Gecko/20100101 Firefox/161.0';
+  const blocked = await (await nativeChooser({ reject: error, userAgent: firefox })).selectSource({ source: 'screen' });
+  assert.equal(blocked.cancelled, true);
+  assert.equal(blocked.state.notice, SHARE_BLOCKED_NOTICE);
+  const declined = await (await nativeChooser({ reject: error, userAgent: firefox, delay: 600 })).selectSource({ source: 'screen' });
+  assert.match(declined.state.notice, /^Auswahl abgebrochen/);
+  const chrome = await (await nativeChooser({ reject: error })).selectSource({ source: 'screen' });
+  assert.match(chrome.state.notice, /^Auswahl abgebrochen/);
 });
 test('system-level screen permission denial is actionable rather than treated as cancellation', async () => {
   const error = new Error('Permission denied by system'); error.name = 'NotAllowedError';

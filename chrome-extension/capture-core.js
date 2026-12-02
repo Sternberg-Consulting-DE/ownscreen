@@ -231,6 +231,15 @@ export function tabRegionAudioOf(settings = {}) {
 // Seconds the recording countdown may last; 0 means none.
 export const COUNTDOWN_SECONDS = Object.freeze([0, 3, 4, 5, 10]);
 export const DEFAULT_COUNTDOWN = 4;
+// Firefox remembers a "Block" in its share prompt for the tab and then refuses
+// at once without asking. Nobody dismisses a prompt that fast, so a quick
+// refusal there means the remembered block, not a cancel.
+export const SHARE_BLOCKED_MS = 400;
+export function shareBlockedByFirefox({ firefox, errorName, elapsedMs }) {
+  return Boolean(firefox) && errorName === "NotAllowedError" && elapsedMs < SHARE_BLOCKED_MS;
+}
+export const SHARE_BLOCKED_NOTICE = "Firefox blockiert die Freigabe in diesem Tab, weil du sie abgelehnt hast. Klicke links in der Adressleiste auf das durchgestrichene Bildschirm-Symbol, entferne „Vorübergehend blockiert“ und versuche es erneut. Oder schließe diesen Tab und starte die Aufnahme neu.";
+
 export function normalizeOptions(input = {}) {
   const source = ["tab", "window", "screen", "camera"].includes(input.source) ? input.source : "tab";
   // Audio-only keeps a shared source just for its sound; no picture is saved.
