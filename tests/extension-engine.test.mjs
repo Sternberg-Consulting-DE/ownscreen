@@ -1970,6 +1970,14 @@ test("without Chrome's chooser (Firefox) the visible recorder tab asks for the c
   assert.equal(run.state().captureSetup, false);
 });
 const firefox = chrome => { delete chrome.desktopCapture; delete chrome.tabCapture; };
+test("Firefox: closing the recorder tab before the share click ends that start for pages that follow it", async () => {
+  const run = await background({}, {}, firefox);
+  await run.start({ source: "screen", systemAudio: true, controlBar: false });
+  assert.equal(run.state().captureSetup, true);
+  assert.notEqual(run.state().startAbandoned, true);
+  await run.removeHost();
+  assert.equal(run.state().startAbandoned, true);
+});
 test("Firefox: sound missing after the share click is asked about before recording starts", async () => {
   const run = await background({}, {}, firefox);
   const options = { source: "screen", systemAudio: true, microphone: true, controlBar: false };

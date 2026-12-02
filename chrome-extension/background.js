@@ -1956,6 +1956,8 @@ async function captureHostClosed() {
   readyControls.delete(controlsTabId);
   controlsWindowId = controlsTabId = controlsHostMode = undefined;
   await chrome.storage.session.remove(["controlsWindowId", "controlsTabId", "controlsHostMode", "readyControlsTabId"]);
+  // Firefox: the recorder tab closed while it waited for its share button ends that start.
+  if (state.captureSetup && state.status === "idle") await publish({ startAbandoned: true });
   if (state.engineContext === "controls") {
     await closeFloatingBar();
     const interrupted = ["selecting", "preparing", "recording", "paused", "stopping"].includes(state.status);
