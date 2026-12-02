@@ -2,6 +2,7 @@ import { initializeTheme } from "./theme.js";
 import "./i18n.js";
 import { requestCloudPermissions } from "./cloud-storage.js";
 import { chooseCloudFolder } from "./cloud-folder-picker.js";
+import { cloudErrorText } from "./cloud-share.js";
 
 // The page the worker opens after install: pin, allow microphone and camera,
 // connect an online storage, then a first test recording.
@@ -43,15 +44,30 @@ addEventListener("message", event => {
   if (data.done) go(current + 1);
 });
 
+// Nothing connected: the only way on is to save locally. Once connected: "Weiter".
 function renderCloud(providers = {}) {
+  let connected = false;
   for (const card of document.querySelectorAll(".cloud")) {
     const provider = providers[card.dataset.provider] || {};
+    connected ||= Boolean(provider.connected);
     card.toggleAttribute("data-connected", Boolean(provider.connected));
     card.querySelector(".ok-note").hidden = !provider.connected;
     const button = card.querySelector(".connect");
     button.hidden = Boolean(provider.connected);
     button.disabled = provider.configured === false;
+    if (provider.connected) showCloudError(card, "");
   }
+  $("cloudNext").hidden = !connected;
+  $("cloudSkip").hidden = connected;
+}
+// A failed sign-in is shown in its own card, and the button offers to try again.
+function showCloudError(card, text) {
+  const error = card.querySelector(".cloud-error");
+  error.textContent = text;
+  error.hidden = !text;
+  card.toggleAttribute("data-error", Boolean(text));
+  const button = card.querySelector(".connect");
+  button.textContent = text ? "Erneut versuchen" : button.dataset.label;
 }
 async function refreshCloud() { renderCloud((await api("CLOUD_STATUS")).providers); }
 for (const card of document.querySelectorAll(".cloud")) {
@@ -59,17 +75,20 @@ for (const card of document.querySelectorAll(".cloud")) {
   card.querySelector(".connect").addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
-    $("cloudMessage").textContent = `Anmeldung bei ${name}…`;
+    showCloudError(card, "");
+    button.textContent = `Anmeldung bei ${name}…`;
     try {
       await requestCloudPermissions(id);
       renderCloud((await api("CLOUD_CONNECT", { provider: id })).providers);
-      $("cloudMessage").textContent = "";
       // Recordings go into a folder the user picks, as in the settings.
       const providers = await chooseCloudFolder({ provider: id, name, api });
       if (providers) renderCloud(providers);
     } catch (error) {
-      $("cloudMessage").textContent = error.message;
-    } finally { button.disabled = false; }
+      showCloudError(card, cloudErrorText(error, name));
+    } finally {
+      button.disabled = false;
+      if (!card.hasAttribute("data-error")) button.textContent = button.dataset.label;
+    }
   });
 }
 

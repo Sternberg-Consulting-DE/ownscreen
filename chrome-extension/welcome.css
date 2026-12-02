@@ -47,7 +47,12 @@ nav{flex:1 1 240px;max-width:280px;min-width:220px;box-sizing:border-box;padding
 .cloud-head{display:flex;align-items:center;gap:10px;font-size:15px}
 .cloud p:not(.ok-note){font-size:13px;color:var(--muted)}
 .cloud .connect{align-self:flex-start}
-.cloud-message:empty{display:none}
+.cloud[data-error]{border-color:var(--error-line)}
+.cloud-error{display:flex;gap:8px;padding:10px 12px;border-radius:10px;background:var(--error-soft);border:1px solid var(--error-line);color:var(--error-text);font-size:13px}
+.cloud-error::before{content:"!";display:grid;place-items:center;flex:0 0 auto;width:18px;height:18px;margin-top:1px;border-radius:50%;background:var(--error-text);color:var(--surface);font-size:12px;font-weight:800}
+.pane .actions{margin-top:6px}
+.pane .actions .quiet{color:var(--text)}
+.pane .actions .quiet:hover{background:var(--panel)}
 /* Step 4 */
 .setup .record{display:flex;align-items:center;gap:10px;background:var(--rec-bg);color:#fff}
 .record .dot{width:10px;height:10px;border-radius:50%;background:#fff}

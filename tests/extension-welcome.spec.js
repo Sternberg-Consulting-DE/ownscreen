@@ -5,18 +5,18 @@ const extension = new URL("../chrome-extension/", import.meta.url);
 test.setTimeout(20000);
 
 // The welcome page with a simulated extension API: the worker's answers are recorded.
-async function welcomePage(page, { pinned = false, providers = {}, start = { ok: true } } = {}) {
+async function welcomePage(page, { pinned = false, providers = {}, start = { ok: true }, connect = { ok: true, providers } } = {}) {
   await page.route("**/extension-ui/**", async route => {
     const name = new URL(route.request().url()).pathname.replace("/extension-ui/", "");
     if (!/^[a-z0-9/._-]+$/i.test(name) || name.includes("..")) return route.abort();
     const contentType = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".svg") ? "image/svg+xml" : "image/png";
     await route.fulfill({ contentType, body: await readFile(new URL(name, extension)) });
   });
-  await page.addInitScript(({ pinned, providers, start }) => {
+  await page.addInitScript(({ pinned, providers, start, connect }) => {
     window.__messages = [];
     const listeners = [];
     window.__emit = message => listeners.forEach(listener => listener(message));
-    const answers = { CLOUD_STATUS: { ok: true, providers }, START_RECORDING: start, OPEN_LIBRARY: { ok: true } };
+    const answers = { CLOUD_STATUS: { ok: true, providers }, START_RECORDING: start, CLOUD_CONNECT: connect, OPEN_LIBRARY: { ok: true } };
     window.chrome = {
       runtime: { id: "a".repeat(32), getURL: path => `${location.origin}/extension-ui/${path}`, getManifest: () => ({}),
         onMessage: { addListener: listener => listeners.push(listener) },
@@ -28,7 +28,7 @@ async function welcomePage(page, { pinned = false, providers = {}, start = { ok:
         local: { get: async () => ({ captureSettings: { source: "tab", microphone: true } }), set: async () => {} } },
       tabs: { create: async () => ({ id: 11 }), getCurrent: async () => ({ id: 10 }), remove: async () => {} },
     };
-  }, { pinned, providers, start });
+  }, { pinned, providers, start, connect });
   await page.goto("/extension-ui/welcome.html");
 }
 
@@ -51,7 +51,9 @@ test("the welcome page walks through pinning, permission, storage and a first re
   await expect(page.getByRole("button", { name: "Mit Microsoft anmelden" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Nur lokal speichern" }).click();
+  // Connected: one way on, "Weiter".
+  await expect(page.getByRole("button", { name: "Nur lokal speichern" })).toBeHidden();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await page.getByRole("button", { name: "Erste Aufnahme starten" }).click();
   await expect(page.getByRole("dialog", { name: "Wähle, was du aufnehmen willst" })).toBeVisible();
   await page.getByRole("button", { name: "Verstanden" }).click();
@@ -71,4 +73,21 @@ test("a refused start stays on the last step and says why", async ({ page, brows
   await page.getByRole("button", { name: "Verstanden" }).click();
   await expect(page.getByRole("alert")).toHaveText("Eine Aufnahme wird bereits vorbereitet.");
   await expect(page.getByText("Aufnahme läuft …")).toBeHidden();
+});
+
+test("a cancelled sign-in is explained in its card and can be tried again", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  const providers = { onedrive: { configured: true, connected: false }, gdrive: { configured: true, connected: false } };
+  await welcomePage(page, { providers, connect: { ok: false, error: "The user did not approve access." } });
+  await page.locator('.step[data-step="2"]').click();
+  // Nothing connected yet: saving locally is the only way on.
+  await expect(page.getByRole("button", { name: "Weiter", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Nur lokal speichern" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Mit Google anmelden" }).click();
+  const card = page.locator('.cloud[data-provider="gdrive"]');
+  await expect(card.getByRole("alert")).toHaveText("Die Anmeldung bei Google Drive wurde abgebrochen. Versuche es erneut, wenn du bereit bist.");
+  await expect(card.getByRole("button", { name: "Erneut versuchen" })).toBeEnabled();
+  await expect(page.locator('.cloud[data-provider="onedrive"] .cloud-error')).toBeHidden();
+  await expect(page.getByText("The user did not approve access.")).toHaveCount(0);
 });

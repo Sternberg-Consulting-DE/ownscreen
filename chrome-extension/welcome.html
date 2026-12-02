@@ -73,19 +73,20 @@
             <div class="cloud-head"><img src="icons/logo-onedrive.svg" alt="" width="30" height="30"><b>OneDrive</b></div>
             <p>Privat oder mit dem Konto deiner Firma (Microsoft 365).</p>
             <p class="ok-note" hidden>Verbunden</p>
-            <button class="secondary connect" type="button">Mit Microsoft anmelden</button>
+            <p class="cloud-error" role="alert" hidden></p>
+            <button class="secondary connect" type="button" data-label="Mit Microsoft anmelden">Mit Microsoft anmelden</button>
           </div>
           <div class="cloud" data-provider="gdrive">
             <div class="cloud-head"><img src="icons/logo-google-drive.svg" alt="" width="30" height="30"><b>Google Drive</b></div>
             <p>OwnScreen sieht nur die Dateien, die es selbst anlegt.</p>
             <p class="ok-note" hidden>Verbunden</p>
-            <button class="secondary connect" type="button">Mit Google anmelden</button>
+            <p class="cloud-error" role="alert" hidden></p>
+            <button class="secondary connect" type="button" data-label="Mit Google anmelden">Mit Google anmelden</button>
           </div>
         </div>
-        <p id="cloudMessage" class="cloud-message" role="status"></p>
         <div class="actions">
-          <button class="primary next" type="button">Weiter</button>
-          <button class="quiet next" type="button">Nur lokal speichern</button>
+          <button id="cloudNext" class="primary next" type="button" hidden>Weiter</button>
+          <button id="cloudSkip" class="quiet next" type="button">Nur lokal speichern</button>
         </div>
       </section>
 
