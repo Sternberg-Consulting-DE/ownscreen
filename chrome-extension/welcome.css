@@ -98,7 +98,7 @@ dialog p{margin:0}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .shot-light{display:none}:root:not([data-theme=light]) .shot-dark{display:block}}
 .picker-shot i,.audio-note i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;font-style:normal;line-height:1;background:var(--accent-bg)}
 .picker-shot i{position:absolute;transform:translate(-50%,-50%);box-shadow:0 0 0 2px var(--surface)}
-.mark-pick{left:67%;top:48%}.mark-audio{left:93%;top:79%}.picker-shot .mark-share{left:96.5%;top:90.5%;background:var(--ok-bg)}
+.mark-audio{left:93%;top:79%}.picker-shot .mark-pick{left:67%;top:48%;background:var(--ok-bg)}
 .audio-note{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn-text);border:1px solid var(--warn-line)}
 .audio-note i{flex:0 0 auto}
 .actions.end{justify-content:flex-end}

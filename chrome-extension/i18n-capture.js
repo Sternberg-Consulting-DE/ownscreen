@@ -771,6 +771,6 @@ export default [
   ["Tab", "Tab", "Onglet", "Pestaña"],
   ["Ganzer Bildschirm", "Entire screen", "Écran entier", "Toda la pantalla"],
   ["Teilen", "Share", "Partager", "Compartir"],
-  ["Den Audio-Schalter anlassen, sonst fehlt der Ton der anderen.", "Keep the audio switch on, or the others’ sound is missing.", "Laissez l’interrupteur audio activé, sinon le son des autres manque.", "Deja activado el interruptor de audio, o faltará el sonido de los demás."],
+  ["Zuerst den Audio-Schalter anlassen, sonst fehlt der Ton der anderen.", "First keep the audio switch on, or the others’ sound is missing.", "D’abord, laissez l’interrupteur audio activé, sinon le son des autres manque.", "Primero deja activado el interruptor de audio, o faltará el sonido de los demás."],
   ["Verstanden", "Got it", "Compris", "Entendido"],
 ];
