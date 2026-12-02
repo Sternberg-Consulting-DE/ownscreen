@@ -432,6 +432,30 @@ test('the clip preview stops at the end, inside a muted part, and gives the play
   }
 });
 
+test('the crop panel fits 1:1, moves the frame by mouse and keys, and resets to the whole picture', async ({ page }) => {
+  await editor(page, { video: true });
+  const size = await page.locator('#recordedVideo').evaluate(video => ({ width: video.videoWidth, height: video.videoHeight }));
+  test.skip(!size.width, 'The fixture has no picture');
+  await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
+  await expect(page.locator('.crop-overlay')).toBeVisible();
+  await page.getByRole('button', { name: '1:1' }).click();
+  const side = Math.min(size.width, size.height) - Math.min(size.width, size.height) % 2;
+  await expect(page.locator('#videoCropWidth')).toHaveValue(String(side));
+  await expect(page.locator('#videoCropHeight')).toHaveValue(String(side));
+  await expect(page.locator('#videoCropResult')).toHaveText(`${side} × ${side} · 1:1`);
+  const x = Number(await page.locator('#videoCropX').inputValue());
+  const frame = page.locator('.crop-frame'); await frame.scrollIntoViewIfNeeded(); const box = await frame.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - box.width / 4, box.y + box.height / 2, { steps: 4 }); await page.mouse.up();
+  expect(Number(await page.locator('#videoCropX').inputValue())).toBeLessThan(x);
+  await frame.focus(); const before = Number(await page.locator('#videoCropX').inputValue());
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#videoCropX')).toHaveValue(String(before + 2));
+  await page.getByRole('button', { name: 'Zurücksetzen' }).click();
+  await expect(page.locator('#videoCropWidth')).toHaveValue(String(size.width - size.width % 2));
+  await expect(page.locator('#videoCropX')).toHaveValue('0');
+});
+
 // The video URL belongs to the extension's shared cache, which hands it to the next editor tab.
 test('closing a video editor leaves the shared video URL usable for the next tab', async ({ page }) => {
   await editor(page, { video: true });

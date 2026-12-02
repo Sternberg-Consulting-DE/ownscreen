@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeVideoEdit } from '../chrome-extension/video-editor.js';
+import { normalizeVideoEdit, outputSize } from '../chrome-extension/video-editor.js';
+import { contentBox, fitRatio, normalizeCrop } from '../chrome-extension/video-crop.js';
 import { outputTime, nextKeptTime } from '../chrome-extension/video-timeline.js';
 
 test('video edits reject reversed or empty trims before recording an export', () => {
@@ -38,4 +39,30 @@ test('source times map onto the shortened output timeline', () => {
   assert.equal(outputTime(1.25, segments), null);
   assert.equal(nextKeptTime(1.25, segments), 1.5);
   assert.equal(nextKeptTime(2.5, segments), null);
+});
+test('a crop stays inside the video, uses even pixel sizes and keeps a minimum size', () => {
+  const size = { width: 1920, height: 1080 };
+  assert.deepEqual(normalizeCrop({ x: -10, y: 1000, width: 3000, height: 301 }, size), { x: 0, y: 778, width: 1920, height: 302 });
+  assert.deepEqual(normalizeCrop({ x: 100.6, y: 51, width: 10, height: 10 }, size), { x: 100, y: 50, width: 32, height: 32 });
+  assert.equal(normalizeCrop(null, size), null);
+  assert.equal(normalizeCrop({ x: 0, y: 0, width: 1920, height: 1080 }, size), null);
+});
+test('the crop goes into the edit, and the output size follows the crop and the chosen resolution', () => {
+  const edit = normalizeVideoEdit({ start: 0, end: 2, crop: { x: 320, y: 0, width: 320, height: 180 }, scale: '720' }, 4, { width: 640, height: 360 });
+  assert.deepEqual(edit.crop, { x: 320, y: 0, width: 320, height: 180 });
+  assert.deepEqual(outputSize(edit, { width: 640, height: 360 }), { width: 320, height: 180 });
+  assert.deepEqual(outputSize({ crop: { x: 0, y: 0, width: 1600, height: 900 }, scale: '720' }, { width: 1920, height: 1080 }), { width: 1280, height: 720 });
+  assert.deepEqual(outputSize({ crop: null, scale: '1080' }, { width: 3840, height: 2160 }), { width: 1920, height: 1080 });
+  assert.deepEqual(outputSize({ crop: null, scale: 'source' }, { width: 641, height: 361 }), { width: 641, height: 361 });
+});
+test('fitting an aspect ratio picks the largest centred frame', () => {
+  assert.deepEqual(fitRatio(1, { width: 1920, height: 1080 }), { x: 420, y: 0, width: 1080, height: 1080 });
+  assert.deepEqual(fitRatio(9 / 16, { width: 1920, height: 1080 }), { x: 656, y: 0, width: 608, height: 1080 });
+  assert.deepEqual(fitRatio(16 / 9, { width: 1000, height: 1000 }), { x: 0, y: 218, width: 1000, height: 562 });
+});
+test('black bars are found from the frame edges', () => {
+  // 10×6 grey frame with black columns 0–1 and 8–9 and a black top row.
+  const width = 10, height = 6, data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const dark = x < 2 || x > 7 || y === 0, i = (y * width + x) * 4; data[i] = data[i + 1] = data[i + 2] = dark ? 4 : 120; data[i + 3] = 255; }
+  assert.deepEqual(contentBox({ data, width, height }), { x: 2, y: 1, width: 6, height: 5 });
 });

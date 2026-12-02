@@ -403,8 +403,8 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keydown', event => {
   const video = $('recordedVideo'), step = { ArrowRight: 5, ArrowLeft: -5 }[event.key];
   if (!step || $('videoResult').hidden || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-  // The timeline uses the arrow keys for its handles.
-  if (document.activeElement?.closest?.('.trimmer-track')) return;
+  // The timeline and the crop frame use the arrow keys themselves.
+  if (document.activeElement?.closest?.('.trimmer-track, .crop-frame')) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable) return;
   event.preventDefault(); event.stopImmediatePropagation();
   const end = Number.isFinite(video.duration) ? video.duration : Infinity;

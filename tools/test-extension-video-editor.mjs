@@ -15,8 +15,9 @@ const report = { time: new Date().toISOString(), version: manifest.version, stat
 let context;
 try {
   const fixture = join(run, 'fixture.mp4');
-  // Green, with a blue part from 1.5 to 2.5 seconds, which the middle cut below must remove.
-  execFileSync('ffmpeg', ['-v', 'error', '-filter_complex', "color=c=0x20a070:s=640x360:r=30:d=4[a];color=c=0x20a0f0:s=640x360:r=30:d=4[b];[a][b]overlay=enable='between(t,1.5,2.49)'[v];sine=frequency=1000:sample_rate=48000:duration=4[s]", '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', fixture]);
+  // Green, with a blue part from 1.5 to 2.5 seconds, which the middle cut below must remove,
+  // and a red stripe on the right quarter for the crop test.
+  execFileSync('ffmpeg', ['-v', 'error', '-filter_complex', "color=c=0x20a070:s=640x360:r=30:d=4[a];color=c=0x20a0f0:s=640x360:r=30:d=4[b];[a][b]overlay=enable='between(t,1.5,2.49)',drawbox=x=480:y=0:w=160:h=360:color=0xe02020:t=fill[v];sine=frequency=1000:sample_rate=48000:duration=4[s]", '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', fixture]);
   const source = await readFile(fixture), sourceHash = createHash('sha256').update(source).digest('hex');
   const extension = join(root, 'chrome-extension');
   context = await chromium.launchPersistentContext(join(run, 'profile'), { channel: 'chromium', headless: true, args: [`--load-extension=${extension}`, `--disable-extensions-except=${extension}`] });
@@ -113,6 +114,23 @@ try {
   assert.ok(Math.abs(manyDuration - many.durationMs / 1000) < .12, `Eleven cuts keep the stored length ${many.durationMs} ms, got ${manyDuration}`);
   report.many = { expected: many.durationMs / 1000, duration: manyDuration };
   report.checks.push('Eleven short cuts in a row keep the copy at its stored length');
+  // Crop the right half: the copy is 320 × 180 and shows the red stripe at its right.
+  while (await page.locator('.trimmer-part-remove').count()) await page.locator('.trimmer-part-remove').first().click();
+  await page.locator('summary').filter({ hasText: 'Zuschneiden' }).click();
+  for (const [id, value] of [['#videoCropWidth', '320'], ['#videoCropHeight', '180'], ['#videoCropX', '320'], ['#videoCropY', '0']]) { await page.locator(id).fill(value); await page.locator(id).dispatchEvent('change'); }
+  assert.equal(await page.locator('#videoCropResult').textContent(), '320 × 180 · 16:9');
+  await page.locator('#exportVideoButton').click();
+  await page.waitForFunction(() => document.getElementById('videoEditStatus').textContent === 'Bearbeitete Kopie lokal gespeichert.', null, { timeout: 30000 });
+  const cropped = await page.evaluate(async () => { const { ExtensionStore } = await import('./capture-core.js'); const edited = (await ExtensionStore.list()).sort((a, b) => b.createdAt - a.createdAt)[0]; const bytes = new Uint8Array(await (await ExtensionStore.blob(edited.id)).arrayBuffer()); let string = ''; for (let offset = 0; offset < bytes.length; offset += 32768) string += String.fromCharCode(...bytes.subarray(offset, offset + 32768)); return { width: edited.width, height: edited.height, crop: edited.videoEdit.crop, mimeType: edited.mimeType, output: btoa(string) }; });
+  assert.deepEqual([cropped.width, cropped.height], [320, 180]); assert.deepEqual(cropped.crop, { x: 320, y: 0, width: 320, height: 180 });
+  const cropPath = join(run, cropped.mimeType.includes('mp4') ? 'crop.mp4' : 'crop.webm'); await writeFile(cropPath, Buffer.from(cropped.output, 'base64'));
+  const cropStream = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'json', cropPath], { encoding: 'utf8' })).streams[0];
+  assert.deepEqual([cropStream.width, cropStream.height], [320, 180]);
+  const cropPixel = (x, y) => [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', cropPath, '-an', '-vf', `crop=1:1:${x}:${y}:exact=1,format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', '-'])];
+  const left = cropPixel(20, 60), right = cropPixel(250, 60);
+  assert.ok(left[1] > 140 && left[0] < 80, `Left of the crop is green: ${left}`); assert.ok(right[0] > 180 && right[1] < 80, `Right of the crop is the red stripe: ${right}`);
+  report.crop = { width: cropStream.width, height: cropStream.height, left, right };
+  report.checks.push('Cropping the right half exports a 320 × 180 copy that shows exactly that part');
   assert.deepEqual(report.externalRequests, []); assert.deepEqual(report.pageErrors, []); report.status = 'passed';
 } catch (error) { report.status = 'failed'; report.error = error.stack; process.exitCode = 1; }
 finally { await context?.close(); await rm(run, { recursive: true, force: true }); await writeFile(join(root, 'verification', `extension-video-editor${format === 'mp4' ? '' : '-' + format}-${manifest.version}.json`), JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2)); }

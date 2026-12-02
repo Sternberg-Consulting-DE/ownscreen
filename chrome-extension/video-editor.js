@@ -1,6 +1,8 @@
 import { ExtensionStore, finalizeWebm, recordingMimeType, supportedRecordingFormats, safeFilename } from './capture-core.js';
 import { inRanges, keptSegments, mergeRanges, outputTime, segmentsLength } from './video-timeline.js';
 import { createTrimmer } from './video-trimmer.js';
+import { normalizeCrop } from './video-crop.js';
+import { createCropper } from './video-cropper.js';
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -10,7 +12,8 @@ const waitFor = (element, event, timeout = 15000) => new Promise((resolve, rejec
   const timer = setTimeout(() => { clear(); reject(new Error('Das Video antwortet nicht. Öffne es erneut.')); }, timeout);
   element.addEventListener(event, success, { once: true }); element.addEventListener('error', failure, { once: true });
 });
-export function normalizeVideoEdit(input, duration) {
+// size: the video's width and height in pixels; without it the edit has no crop.
+export function normalizeVideoEdit(input, duration, size) {
   if (!(duration > 0) || !Number.isFinite(duration)) throw new Error('Für die Bearbeitung wird eine gültige Videodauer benötigt.');
   const start = clamp(finite(input.start), 0, duration), end = clamp(finite(input.end, duration), 0, duration);
   const segments = end > start ? keptSegments(start, end, input.cuts) : [], length = segmentsLength(segments);
@@ -26,7 +29,15 @@ export function normalizeVideoEdit(input, duration) {
     width: clamp(finite(shape.width, 30), 1, 100), height: clamp(finite(shape.height, 20), 1, 100),
   }));
   for (const shape of shapes) if (shape.end <= shape.start) throw new Error('Die Endzeit einer Markierung muss nach ihrer Startzeit liegen.');
-  return { start, end, segments, mutes, duration: length, caption, shapes, format: ['mp4', 'webm', 'auto'].includes(input.format) ? input.format : 'auto' };
+  const crop = size ? normalizeCrop(input.crop, size) : null, scale = ['1080', '720'].includes(input.scale) ? input.scale : 'source';
+  return { start, end, segments, mutes, duration: length, crop, scale, caption, shapes, format: ['mp4', 'webm', 'auto'].includes(input.format) ? input.format : 'auto' };
+}
+// The size of the exported copy: the crop (or the whole video), scaled down to
+// 1080 or 720 lines when that resolution is chosen and the crop is larger.
+export function outputSize(edit, size) {
+  const source = edit.crop || size, lines = { 1080: 1080, 720: 720 }[edit.scale];
+  if (!lines || source.height <= lines) return { width: source.width, height: source.height };
+  return { width: Math.round(source.width * lines / source.height / 2) * 2, height: lines };
 }
 export function drawVideoOverlays(context, edit, time) {
   const width = context.canvas.width, height = context.canvas.height;
@@ -78,7 +89,8 @@ export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = ()
     if (!video.videoWidth || !video.videoHeight || video.videoWidth * video.videoHeight > 33554432) throw new Error('Die Videoauflösung ist für den lokalen Export zu groß. Öffne es im Screen Recorder.');
     const segments = edit.segments?.length ? edit.segments : [{ start: edit.start, end: edit.end }], mutes = edit.mutes || [];
     if (Math.abs(video.currentTime - segments[0].start) > .001) { const seeked = waitFor(video, 'seeked'); video.currentTime = segments[0].start; await seeked; }
-    const output = document.createElement('canvas'); output.width = video.videoWidth; output.height = video.videoHeight;
+    const output = document.createElement('canvas'), size = outputSize(edit, { width: video.videoWidth, height: video.videoHeight }); output.width = size.width; output.height = size.height;
+    const area = edit.crop || { x: 0, y: 0, width: video.videoWidth, height: video.videoHeight };
     const context = output.getContext('2d', { alpha: false });
     const source = audio.createMediaElementSource(video), gain = audio.createGain(); source.connect(gain); gain.connect(destination); await audioStart;
     // Mute edges are scheduled on the audio clock shortly before they play, so
@@ -109,7 +121,7 @@ export async function exportVideoEdit({ objectUrl, edit, signal, onProgress = ()
       let part = 0, before = 0, jumping = false, jumpTimer;
       const paint = (time = video.currentTime) => {
         const current = segments[part];
-        context.drawImage(video, 0, 0, output.width, output.height); drawVideoOverlays(context, edit, before + clamp(time - current.start, 0, current.end - current.start));
+        context.drawImage(video, area.x, area.y, area.width, area.height, 0, 0, output.width, output.height); drawVideoOverlays(context, edit, before + clamp(time - current.start, 0, current.end - current.start));
         onProgress(clamp((before + time - current.start) / edit.duration, 0, 1));
       };
       // At the end of a kept part: finish, or pause the recording and jump over the cut.
@@ -185,15 +197,23 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const duration = Number.isFinite(video.duration) ? video.duration : recording.durationMs / 1000;
   if (!(duration > 0)) { controls.hidden = true; onStatus('Das Video kann im Screen Recorder bearbeitet werden.'); return; }
   const trimmer = createTrimmer({ video, duration, objectUrl, onChange: () => changed() }); $('videoTrimmerSlot').replaceWith(trimmer.element);
+  // Cropping needs the picture size; a recording without a picture has none.
+  const size = video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null;
+  const cropper = size && createCropper({ video, stage, size, outputSize, onChange: () => changed(), onStatus: text => { $('videoEditStatus').textContent = text; } });
+  if (cropper) controls.querySelector('.video-edit-details').before(cropper.element);
   $('videoCaptionEnd').value = duration.toFixed(2); $('videoShapeEnd').value = duration.toFixed(2);
   for (const element of controls.querySelectorAll('input[type=number]')) if (!/Shape(?:X|Y|Width|Height)$/.test(element.id)) element.max = duration;
   let shapes = [], abort, edited, exporting = false;
   const shape = () => ({ type: $('videoShapeType').value, color: $('videoShapeColor').value, x: $('videoShapeX').value, y: $('videoShapeY').value, width: $('videoShapeWidth').value, height: $('videoShapeHeight').value, start: $('videoShapeStart').value, end: $('videoShapeEnd').value });
-  const settings = () => normalizeVideoEdit({ ...trimmer.value(), format: $('videoExportFormat').value,
+  const settings = () => normalizeVideoEdit({ ...trimmer.value(), crop: cropper?.value(), scale: cropper?.scale(), format: $('videoExportFormat').value,
     caption: { text: $('videoCaptionText').value, start: $('videoCaptionStart').value, end: $('videoCaptionEnd').value, fontSize: finite($('videoCaptionSize').value, 32) },
-    shapes: [...shapes, ...($('videoShapeType').value !== 'none' ? [shape()] : [])] }, duration);
+    shapes: [...shapes, ...($('videoShapeType').value !== 'none' ? [shape()] : [])] }, duration, size);
+  // The preview canvas covers the crop, so text and marks sit where the copy shows them.
   function drawPreview() {
-    overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+    const area = (() => { try { return settings().crop; } catch { return null; } })();
+    overlay.width = area?.width || video.videoWidth; overlay.height = area?.height || video.videoHeight;
+    const percent = (value, total) => `${value / total * 100}%`;
+    Object.assign(overlay.style, area ? { left: percent(area.x, size.width), top: percent(area.y, size.height), width: percent(area.width, size.width), height: percent(area.height, size.height) } : { left: '', top: '', width: '', height: '' });
     // Text and marks follow the time in the edited copy, so nothing shows during a cut part.
     try { const edit = settings(), time = outputTime(video.currentTime, edit.segments); $('videoClipDuration').textContent = ''; if (time !== null) drawVideoOverlays(overlay.getContext('2d'), edit, time); }
     catch (error) { $('videoClipDuration').textContent = error.message; }
@@ -211,7 +231,7 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
     try { if ($('videoShapeType').value === 'none') throw new Error('Wähle zuerst Rahmen, Pfeil oder Schwärzen.'); if (shapes.length >= 20) throw new Error('Du kannst höchstens 20 Markierungen hinzufügen.'); settings(); shapes.push(shape()); $('videoShapeType').value = 'none'; renderShapes(); changed(); }
     catch (error) { $('videoEditStatus').textContent = error.message; }
   };
-  function lock(locked) { exporting = locked; for (const element of controls.querySelectorAll('input,textarea,select,button')) element.disabled = locked; trimmer.setDisabled(locked); $('cancelVideoExportButton').disabled = false; $('cancelVideoExportButton').hidden = !locked; $('videoExportProgress').hidden = !locked; video.controls = !locked; }
+  function lock(locked) { exporting = locked; for (const element of controls.querySelectorAll('input,textarea,select,button')) element.disabled = locked; trimmer.setDisabled(locked); cropper?.setDisabled(locked); $('cancelVideoExportButton').disabled = false; $('cancelVideoExportButton').hidden = !locked; $('videoExportProgress').hidden = !locked; video.controls = !locked; }
   $('exportVideoButton').onclick = async () => {
     if (exporting) return;
     let edit; try { edit = settings(); } catch (error) { $('videoEditStatus').textContent = error.message; return; }
@@ -235,5 +255,5 @@ export async function initVideoEditor({ video, recording, objectUrl, onStatus, o
   const beforeUnload = event => { if (exporting) { event.preventDefault(); event.returnValue = ''; } };
   const onPageHide = () => abort?.abort();
   window.addEventListener('beforeunload', beforeUnload); window.addEventListener('pagehide', onPageHide); drawPreview();
-  return { dispose() { abort?.abort(); video.pause(); trimmer.dispose(); controls.remove(); stage.replaceWith(video); video.removeEventListener('timeupdate', onTimeUpdate); video.removeEventListener('seeked', drawPreview); video.removeEventListener('loadeddata', drawPreview); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('pagehide', onPageHide); } };
+  return { dispose() { abort?.abort(); video.pause(); trimmer.dispose(); cropper?.dispose(); controls.remove(); stage.replaceWith(video); video.removeEventListener('timeupdate', onTimeUpdate); video.removeEventListener('seeked', drawPreview); video.removeEventListener('loadeddata', drawPreview); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('pagehide', onPageHide); } };
 }
