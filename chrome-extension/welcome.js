@@ -3,9 +3,11 @@ import "./i18n.js";
 import { requestCloudPermissions } from "./cloud-storage.js";
 import { chooseCloudFolder } from "./cloud-folder-picker.js";
 import { cloudErrorText } from "./cloud-share.js";
+import { startDotField } from "./dot-field.js";
 
 // The page the worker opens after install: pin, allow microphone and camera,
 // connect an online storage, then a first test recording.
+startDotField();
 const $ = id => document.getElementById(id);
 const steps = [...document.querySelectorAll(".step")];
 const panes = [...document.querySelectorAll(".pane")];

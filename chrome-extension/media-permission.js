@@ -1,5 +1,6 @@
 import { initializeTheme } from "./theme.js";
 import { localizeDocument } from "./i18n.js";
+import { startDotField } from "./dot-field.js";
 import { chromeSiteSettingsUrl, isVirtualDevice, mediaPermissionView, requestedKinds } from "./media-permission-state.js";
 
 const $ = id => document.getElementById(id);
@@ -16,6 +17,8 @@ if (embedded) {
   $("doneButton").textContent = "Klingt gut, weiter";
   $("restartNote").hidden = true;
   new ResizeObserver(() => tellWelcome({ height: document.documentElement.scrollHeight })).observe(document.body);
+} else {
+  startDotField();
 }
 
 $("pageTitle").textContent = wants("camera")

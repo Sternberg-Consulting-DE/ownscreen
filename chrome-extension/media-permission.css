@@ -34,6 +34,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;object-fit
 .best-choice{position:absolute;z-index:1;top:-11px;right:12px;padding:2px 9px;border-radius:999px;background:var(--ok-bg);color:#fff;font-size:12px;font-weight:700}
 .tip{padding:12px 14px;border-radius:10px;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn-text);margin:0}
 :root[data-embedded] body.setup{background:transparent}
+:root[data-embedded] body.setup::before{display:none}
 :root[data-embedded] .setup-header{display:none}
 :root[data-embedded] main{grid-template-columns:minmax(0,1fr);justify-content:stretch;padding:4px 2px 8px;gap:24px}
 /* Embedded, the state sits directly in the welcome card: no card inside the card. */

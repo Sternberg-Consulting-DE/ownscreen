@@ -7,13 +7,16 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--dot:#262b36;--ring:#1d2433;--glow:#22325a;--header:rgba(30,33,40,.85);--rail:#1a1d23;--arrow:#b49cff;--card-shadow:0 1px 2px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.35)}}
 html,body{height:auto;min-height:100%;width:auto;overflow:auto}
 [hidden]{display:none!important}
-body.setup{margin:0;color:var(--text);font-size:14px;line-height:1.5;background-color:var(--bg);background-attachment:fixed;background-image:
+/* The rings sit on a layer above the dots, so dots pulled by the mouse
+   (dot-field.js draws them on a canvas) stay behind the rings too. */
+body.setup{margin:0;color:var(--text);font-size:14px;line-height:1.5;background:var(--bg) radial-gradient(var(--dot) 1.2px,transparent 1.7px) fixed;background-size:22px 22px}
+body.setup::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:
   radial-gradient(circle at calc(100% - 110px) 150px,rgba(232,51,72,.85) 0 26px,transparent 27px),
   radial-gradient(circle at calc(100% - 110px) 150px,transparent 133px,var(--ring) 133px 167px,transparent 167px 223px,var(--ring) 223px 257px,transparent 257px 313px,var(--ring) 313px 347px,transparent 347px),
   radial-gradient(circle at 70px calc(100% - 40px),transparent 115px,var(--ring) 115px 145px,transparent 145px 195px,var(--ring) 195px 225px,transparent 225px),
-  radial-gradient(circle 420px at calc(100% - 110px) 150px,var(--glow),transparent),
-  radial-gradient(var(--dot) 1.2px,transparent 1.7px)}
-body.setup{background-size:auto,auto,auto,auto,22px 22px}
+  radial-gradient(circle 420px at calc(100% - 110px) 150px,var(--glow),transparent)}
+.dot-field-on body.setup{background-image:none}
+.dot-field{position:fixed;inset:0;z-index:-2;width:100%;height:100%;pointer-events:none}
 .setup-header{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:16px 32px;background:var(--header);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
 .setup-header .brand{font-size:17px;font-weight:700;letter-spacing:-.01em}
 .setup-header h1{margin:0;font-size:17px}

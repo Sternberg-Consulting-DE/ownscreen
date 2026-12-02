@@ -119,3 +119,21 @@ for (const [platform, mac] of [["MacIntel", true], ["Win32", false]]) {
     await expect(dialog.getByText("Tab“, „Fenster“", { exact: false })).toHaveCount(0);
   });
 }
+
+test("the dots behind the welcome page are drawn on a canvas that follows the mouse", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page);
+  const canvas = page.locator("canvas.dot-field");
+  await expect(canvas).toHaveCount(1);
+  await expect(page.locator("html")).toHaveClass(/dot-field-on/);
+  const accentPixels = () => canvas.evaluate(element => {
+    const data = element.getContext("2d").getImageData(0, 0, element.width, element.height).data;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] && data[i + 2] > data[i] + 60) count++;
+    return count;
+  });
+  const before = await accentPixels();
+  await page.mouse.move(40, 300);
+  await page.mouse.move(60, 320, { steps: 5 });
+  await expect.poll(accentPixels).toBeGreaterThan(before + 50);
+});
