@@ -101,6 +101,9 @@ function applyState(state) {
   current = state || current;
   document.body.dataset.status = current.status;
   const active = ["recording", "paused"].includes(current.status);
+  document.body.toggleAttribute("data-audio-only", audioOnly());
+  $("barLevel").hidden = !audioOnly();
+  if (!active) $("barNameForm").hidden = true;
   const visible = ready && !hiddenForCapture && current.barVisible === true && active;
   document.body.style.visibility = visible ? "visible" : "hidden";
   $("barPauseButton").hidden = current.status !== "recording";
@@ -163,7 +166,45 @@ async function action(fn) {
 }
 $("barPauseButton").onclick = () => action(() => api("PAUSE_RECORDING"));
 $("barResumeButton").onclick = () => action(() => api("RESUME_RECORDING"));
-$("barStopButton").onclick = () => action(() => api("STOP_RECORDING"));
+$("barStopButton").onclick = () => audioOnly() ? askName() : action(() => api("STOP_RECORDING"));
+// A sound-only recording pauses at Stop and asks for its name, so nothing
+// more is recorded while the user types. Esc or "Weiter aufnehmen" resumes.
+function audioOnly() { return current.settings?.audioOnly === true; }
+async function askName() {
+  if (current.status === "recording") await action(() => api("PAUSE_RECORDING"));
+  if (current.status !== "paused") return;
+  $("barNameInput").value = current.name || current.settings?.name || "";
+  $("barNameForm").hidden = false;
+  resize();
+  $("barNameInput").focus();
+  $("barNameInput").select();
+}
+function closeNameForm() {
+  $("barNameForm").hidden = true;
+  resize();
+}
+$("barNameForm").onsubmit = event => {
+  event.preventDefault();
+  const name = $("barNameInput").value;
+  closeNameForm();
+  return action(() => api("STOP_RECORDING", { name }));
+};
+$("barNameCancel").onclick = () => {
+  closeNameForm();
+  if (current.status === "paused") return action(() => api("RESUME_RECORDING"));
+};
+$("barNameInput").addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  event.preventDefault(); event.stopPropagation();
+  $("barNameCancel").click();
+});
+// Only the recorder (offscreen document or capture tab) reports sound levels.
+const levelSenders = ["offscreen.html", "controls.html"].map(path => chrome.runtime.getURL(path));
+function showLevel(level) {
+  const value = Math.min(1, Math.max(0, Number(level) || 0));
+  $("barLevel").style.setProperty("--level", String(value));
+  $("barLevel").dataset.active = String(value > 0.05);
+}
 $("barMicrophoneButton").onclick = () => action(() => api("SET_AUDIO_STATE", { microphoneEnabled: !audioState("microphone").enabled }));
 $("barSourceAudioButton").onclick = () => action(() => api("SET_AUDIO_STATE", { sourceAudioEnabled: !audioState("source").enabled }));
 function renderTools(available) {
@@ -231,6 +272,7 @@ $("barCollapseButton").onclick = () => {
 };
 chrome.storage.local.get("controlBarCollapsed").then(saved => setCollapsed(saved.controlBarCollapsed === true)).catch(() => {});
 chrome.runtime.onMessage.addListener((event, sender, sendResponse) => {
+  if (event?.type === "AUDIO_LEVEL" && sender?.id === chrome.runtime.id && levelSenders.includes(sender.url)) { showLevel(event.level); return; }
   const fromBackground = sentByBackground(sender);
   if (!fromBackground) return;
   if (event.target === "floatingbar" && event.type === "HIDE_FOR_CAPTURE" && event.barTabId === barTabId) {

@@ -6,6 +6,7 @@ import { webcrypto } from "node:crypto";
 import { normalizePreferences } from "../chrome-extension/preferences.js";
 import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
 import { CLOUD_PROVIDERS } from "../chrome-extension/cloud-storage.js";
+import { renameRecording } from "../chrome-extension/names.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "../chrome-extension/recording-countdown.js";
 import { showClipboardNotice } from "../chrome-extension/screenshot-clipboard.js";
 
@@ -241,7 +242,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       return recording.name + (blob.type.includes("mp4") ? ".mp4" : ".webm");
     },
     normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", translateText: source => source, crypto: webcrypto, URL, URLSearchParams,
-    removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice,
+    removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording,
     btoa: value => Buffer.from(value, "binary").toString("base64"), setTimeout, clearTimeout, setInterval, clearInterval, console });
   const source = (await readFile(new URL("../chrome-extension/background.js", import.meta.url), "utf8"))
     .replace(/^import[^\n]+\n/gm, "") + "\nglobalThis.engineTest={handle,ready,cleanExpiredRecordings,getState:()=>state,settled:()=>!queuedPopupStart&&!operation,menusSettled:()=>contextMenuUpdate};";
@@ -2226,4 +2227,47 @@ test("a video opened in the editor or handed off while its copy is checked is ke
     hold.release(); await cleaning;
     assert.deepEqual(run.expiredVideos().map(item => item.id), ["second"]);
   }
+});
+
+// Only the sound of an audio-only meeting is recorded, so its bar may sit in
+// the meeting tab itself; a meeting recorded with its picture never gets it.
+async function meetingRun(audioOnly) {
+  const run = await background();
+  run.enableMeetings(); run.allowEmbeddedBar(); run.useDisplayPicker(); run.saveSettings({ source: "tab" });
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
+  const meeting = { id: ID, url: "https://meet.google.com/abc-defg-hij", tab: { id: 1, windowId: 5, title: "Meet" }, frameId: 0 };
+  await run.api("START_MEETING_RECORDING", { audioOnly }, meeting);
+  await run.settled();
+  // The fixture recorder hands out no id of its own; a real BEGIN does.
+  await run.api("CONTROL_CAPTURE_STATE", { controllerTabId: 3, state: { ...run.state(), recordingId: "video" } });
+  return run;
+}
+test("an audio-only meeting recording shows its bar in the meeting tab", async () => {
+  const run = await meetingRun(true);
+  assert.equal(run.state().status, "recording");
+  assert.equal(run.state().barVisible, true);
+  assert.ok(run.events.includes("BAR_EMBED:1"));
+});
+test("a meeting recorded with its picture keeps the bar out of the recorded tab", async () => {
+  const run = await meetingRun(false);
+  assert.equal(run.state().status, "recording");
+  assert.notEqual(run.state().barVisible, true);
+  assert.ok(!run.events.includes("BAR_EMBED:1"));
+});
+test("Stop with a name renames the recording before it is saved", async () => {
+  const run = await meetingRun(true);
+  const embedded = { id: ID, url: run.barUrl(), tab: { id: 1 }, frameId: 4 };
+  run.events.length = 0;
+  await run.api("STOP_RECORDING", { barTabId: 1, name: "  Kundentermin  Müller " }, embedded);
+  assert.equal(run.media.name, "Kundentermin Müller");
+  assert.equal(run.state().status, "idle");
+  assert.ok(run.events.indexOf("STOP") >= 0);
+});
+test("Stop with an empty name keeps the recording's name", async () => {
+  const run = await meetingRun(true);
+  const before = run.media.name;
+  const embedded = { id: ID, url: run.barUrl(), tab: { id: 1 }, frameId: 4 };
+  await run.api("STOP_RECORDING", { barTabId: 1, name: "   " }, embedded);
+  assert.equal(run.media.name, before);
+  assert.equal(run.state().status, "idle");
 });

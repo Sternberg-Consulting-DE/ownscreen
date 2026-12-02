@@ -19,11 +19,20 @@
       <button class="swatch" type="button" data-color="#4d8bff" aria-label="Blau" title="Blau"></button>
       <span class="cpop-hint">Esc beendet das Zeichnen</span>
     </div>
+    <form id="barNameForm" class="name-card" hidden>
+      <label for="barNameInput">Wie soll die Aufnahme heißen?</label>
+      <input id="barNameInput" type="text" maxlength="120" autocomplete="off" spellcheck="false">
+      <div class="name-actions">
+        <button id="barNameCancel" class="name-button" type="button">Weiter aufnehmen</button>
+        <button id="barNameSave" class="name-button save" type="submit">Speichern</button>
+      </div>
+    </form>
     </div>
     <div class="bar-wrap">
       <section class="cbar transport" role="toolbar" aria-label="Aufnahme steuern">
         <span class="handle" aria-hidden="true"><span class="i i16" data-icon="grip-vertical"></span></span>
         <span id="barTimer" class="timer" aria-label="Aufnahmedauer">00:00</span>
+        <span id="barLevel" class="level" role="img" aria-label="Tonpegel" title="Tonpegel" hidden><i></i><i></i><i></i><i></i><i></i></span>
         <div class="bar-controls">
           <button id="barPauseButton" class="cb pause" type="button" aria-label="Aufnahme pausieren" title="Pause"><span class="i i18" data-icon="pause-filled"></span></button>
           <button id="barResumeButton" class="cb pause" type="button" aria-label="Aufnahme fortsetzen" title="Fortsetzen" hidden><span class="i i18" data-icon="play-filled"></span></button>

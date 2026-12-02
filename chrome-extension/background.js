@@ -995,7 +995,8 @@ async function startRecording(input = {}, { anchored = false } = {}) {
       controlBarEnabled: options.controlBar !== false, recordedTabId: null });
     // The bar must never be drawn into a recorded tab, so find out which one
     // it is before the countdown. Without certainty no tab gets it by itself.
-    if (sourceMode === 'tab') await publish({ recordedTabId: state.regionTabId ?? (Number.isInteger(state.chosenTabId) ? state.chosenTabId : "unknown") });
+    // A sound-only recording has no picture, so the bar may sit in that tab.
+    if (sourceMode === 'tab' && !options.audioOnly) await publish({ recordedTabId: state.regionTabId ?? (Number.isInteger(state.chosenTabId) ? state.chosenTabId : "unknown") });
     await hidePopupSurfaces();
     await hideControls();
     await engine('BEGIN');
@@ -1037,7 +1038,7 @@ async function pauseRecording({ anchored = false } = {}) {
     return { ...result, state };
   } finally { operation = false; }
 }
-async function stopRecording({ discard = false } = {}) {
+async function stopRecording({ discard = false, name = "" } = {}) {
   if (operation || queuedPopupStart) throw new Error("Finish the current capture operation first");
   operation = true; beginStep();
   stopStep = step;
@@ -1052,6 +1053,9 @@ async function stopRecording({ discard = false } = {}) {
       if (openingBar) await openingBar;
       if (openingMenu) await openingMenu;
       if (creatingBar) await creatingBar;
+      // The name asked for at Stop is stored before the recording is saved, so
+      // a folder or online copy carries it too. A blank answer keeps the old one.
+      if (!discard && String(name ?? "").trim() && state.recordingId) await renameRecording(ExtensionStore, state.recordingId, name);
       stopSent = true;
       result = await engine("STOP");
     } catch (error) {
@@ -1802,7 +1806,7 @@ async function handle(message, sender) {
       if (!["recording", "paused"].includes(state.status)) throw new Error("Es läuft keine Aufnahme.");
       if (typeof message.deviceId !== "string") throw new Error("Invalid camera device");
       return { ...(await engine("SET_CAMERA_DEVICE", { deviceId: message.deviceId })), state };
-    case "STOP_RECORDING": return stopRecording();
+    case "STOP_RECORDING": return stopRecording({ name: typeof message.name === "string" ? message.name : "" });
     case "DISCARD_RECORDING":
       if (!["recording", "paused"].includes(state.status) || !state.recordingId) throw new Error("Es läuft keine Aufnahme.");
       return stopRecording({ discard: true });

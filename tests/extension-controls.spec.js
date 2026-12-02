@@ -32,6 +32,7 @@ async function popup(page, values = {}, { host = false, bar = false, options = f
     window.__permissionRequests = [];
     const cloud = structuredClone(values.cloud || {});
     window.__setCloud = providers => Object.assign(cloud, structuredClone(providers));
+    window.__extensionEvent = (message, sender) => { for (const listener of listeners) listener(message, sender, () => {}); };
     window.__setExtensionState = patch => {
       state = { ...state, ...patch };
       for (const listener of listeners) listener({ type: "STATE_CHANGED", state }, { id: "a".repeat(32) }, () => {});
@@ -74,6 +75,8 @@ async function popup(page, values = {}, { host = false, bar = false, options = f
           if (message.type === "CREATE_CLOUD_LINK") return { ok: true, url: "https://example.test/link", item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
           if (message.type === "CLOUD_SHARING_FEATURES") return { ok: true, features: { account: "business", domain: "firma.de", organization: true, link: { expiry: true, blockDownload: true }, people: { expiry: false, blockDownload: false } } };
           if (message.type === "STOP_RECORDING" && values.stopResult) window.__setExtensionState(values.stopResult);
+          if (message.type === "PAUSE_RECORDING" && values.pauseResult) window.__setExtensionState(values.pauseResult);
+          if (message.type === "RESUME_RECORDING" && values.resumeResult) window.__setExtensionState(values.resumeResult);
           if (message.type === "CONFIRM_CAPTURE_REGION") window.__setExtensionState({ status: "recording", choosingRegion: false, controlsHidden: true });
           if (message.type === "CANCEL_CAPTURE_REGION") window.__setExtensionState({ status: "idle", choosingRegion: false, controlsHidden: true });
           if (message.type === "GET_AUDIO_DEVICES") return { ok: true, devices: [{ deviceId: "default", label: "Standardmikrofon" }, { deviceId: "usb", label: "USB-Mikrofon" }], cameras: [{ deviceId: "camera-usb", label: "USB-Kamera" }], microphoneDeviceId: state.microphoneDeviceId || "" };
@@ -666,6 +669,54 @@ test("folded on a very narrow screen, Stop is left out so the chevron and close 
   for (const selector of ["#barCollapseButton", "#hideBarButton"]) await expect(page.locator(selector)).toBeVisible();
   await page.evaluate(() => { window.__availWidth = 900; window.__setExtensionState({ status: "recording" }); });
   await expect(page.locator("#barStopButton")).toBeVisible();
+});
+
+// A sound-only recording draws nothing, so its bar is small: a live level
+// meter, Pause and Stop. Stop asks for the recording's name first.
+const audioBar = { barVisible: true, sourceMode: "tab", pauseResult: { status: "paused" }, resumeResult: { status: "recording" }, name: "Besprechung 02.12.2026", settings: { source: "tab", audioOnly: true, microphone: true, systemAudio: true } };
+test("an audio-only recording shows a small bar with a level meter, Pause and Stop only", async ({ page }) => {
+  await popup(page, audioBar, { bar: true });
+  await expect(page.locator("body")).toHaveCSS("visibility", "visible");
+  await expect(page.locator("#barLevel")).toBeVisible();
+  await expect(page.locator("#barPauseButton")).toBeVisible();
+  await expect(page.locator("#barStopButton")).toBeVisible();
+  for (const id of ["#barMicrophoneButton", "#barSourceAudioButton", "#barAnnotationTools", "#barCollapseButton"])
+    await expect(page.locator(id)).toBeHidden();
+  const bar = await page.locator(".cbar").boundingBox();
+  expect(bar.width).toBeLessThanOrEqual(260);
+  // Levels from the recorder move the meter; foreign senders are ignored.
+  const recorder = { id: "a".repeat(32), url: `${page.url().replace(/floatingbar\.html.*/, "")}offscreen.html` };
+  await page.evaluate(sender => window.__extensionEvent({ type: "AUDIO_LEVEL", level: 0.8 }, sender), recorder);
+  await expect(page.locator("#barLevel")).toHaveAttribute("data-active", "true");
+  await expect.poll(() => page.locator("#barLevel i:nth-child(3)").evaluate(bar => bar.getBoundingClientRect().height)).toBeGreaterThan(18);
+  await page.evaluate(() => window.__extensionEvent({ type: "AUDIO_LEVEL", level: 0 }, { id: "a".repeat(32), url: "https://evil.test/" }));
+  await expect(page.locator("#barLevel")).toHaveAttribute("data-active", "true");
+  await page.screenshot({ path: "test-results/audio-bar.png" });
+});
+test("a video recording keeps the full bar without the level meter", async ({ page }) => {
+  await popup(page, { barVisible: true }, { bar: true });
+  await expect(page.locator("#barLevel")).toBeHidden();
+  await expect(page.locator("#barMicrophoneButton")).toBeVisible();
+});
+test("Stop on the audio bar pauses and asks for a name, then saves under that name", async ({ page }) => {
+  await popup(page, audioBar, { bar: true });
+  await page.locator("#barStopButton").click();
+  await expect.poll(() => page.evaluate(() => window.__extensionMessages.map(message => message.type))).toContain("PAUSE_RECORDING");
+  const name = page.locator("#barNameInput");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Besprechung 02.12.2026");
+  await name.fill("Kundentermin Müller");
+  await page.screenshot({ path: "test-results/audio-bar-name.png" });
+  await name.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.__extensionMessages.find(message => message.type === "STOP_RECORDING")?.name)).toBe("Kundentermin Müller");
+});
+test("closing the name question resumes the audio recording without stopping", async ({ page }) => {
+  await popup(page, audioBar, { bar: true });
+  await page.locator("#barStopButton").click();
+  await page.locator("#barNameInput").press("Escape");
+  await expect.poll(() => page.evaluate(() => window.__extensionMessages.map(message => message.type))).toContain("RESUME_RECORDING");
+  await expect(page.locator("#barNameForm")).toBeHidden();
+  expect(await page.evaluate(() => window.__extensionMessages.some(message => message.type === "STOP_RECORDING"))).toBe(false);
 });
 
 test("the close button above the bar hides it", async ({ page }) => {

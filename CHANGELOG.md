@@ -8,6 +8,7 @@
 - The AI setup for the plans and Ollama opens full screen, with nothing else on it, when you pick one of them or choose "Einrichten". In the settings page an unfinished setup shows only its progress and "Einrichten"; "Schließen" (or "Fertig" when ready) returns to the page.
 - The helper setup works with a copy of OwnScreen that has its own extension ID (for example the store ZIP loaded unpacked). The install command then includes that ID (`OWNSCREEN_EXTENSION_ID=…`), and a helper that does not allow this copy shows the install step instead of "helper does not start". The installer no longer tells you to choose "Check again", which does not exist: the settings notice the helper by themselves.
 - The ChatGPT and Claude plans no longer mark a model as "Empfohlen". The Codex CLI's models show in its own order.
+- A sound-only recording (such as "Nur Ton" for a meeting) now shows its control bar right in the recorded tab, which used to get no bar at all. The bar is small: time, a live sound meter that moves green while sound is recorded, Pause and Stop. Microphone, source-sound, drawing, fold and close buttons are left out there. Stop pauses the recording and asks "Wie soll die Aufnahme heißen?" with the current name filled in; "Speichern" (or Enter) saves it under that name, "Weiter aufnehmen" (or Esc) resumes. Recordings with a picture keep the full bar and stop at once as before.
 
 ## 0.1.0 — 2026-12-01
 

@@ -9,7 +9,7 @@ if (controlsFrame) chrome.tabs.getCurrent().then(tab => { controlsFrameTabId = t
 let state = { status: "idle", elapsedMs: 0, startedAt: 0 };
 let source, microphone, camera, sourceVideo, cameraVideo, audioContext, canvas, drawTimer;
 let regionPreview, captureRegionDimensions;
-let recorder, preparingCapture, stopPromise, signalRecorderStopped, stopTimer, pickerRequest, autoStopTimer;
+let recorder, preparingCapture, stopPromise, signalRecorderStopped, stopTimer, pickerRequest, autoStopTimer, levelTimer;
 let writes = Promise.resolve(), storageError;
 const urls = recordingUrlCache();
 const notify = () => chrome.runtime.sendMessage({ target: "background", type: controlsFrame ? "CONTROL_CAPTURE_STATE" : "OFFSCREEN_STATE",
@@ -266,7 +266,7 @@ async function freshFrames(count = 3, signal) {
 }
 function elapsed() { return state.elapsedMs + (state.status === "recording" ? Date.now() - state.startedAt : 0); }
 function stopStreams(output) {
-  clearInterval(autoStopTimer); autoStopTimer = null;
+  clearInterval(autoStopTimer); clearInterval(levelTimer); autoStopTimer = levelTimer = null;
   clearTimeout(drawTimer); drawTimer = null;
   for (const stream of [source, microphone, camera, pendingCamera, output]) for (const track of stream?.getTracks() || []) track.stop();
   pendingCamera = null;
@@ -560,6 +560,7 @@ async function begin() {
     stopPromise.catch(error => change({ status: "error", error: error.message }));
     change({ status: "recording", recordingId: record.id, startedAt: Date.now(), elapsedMs: 0, storageWarning });
     restoreMicrophoneProcessing();
+    if (audioOnly) levelTimer = reportAudioLevel(mixedAudio);
     let shownSecond = -1;
     autoStopTimer = setInterval(() => {
       if (state.status === "recording" && state.settings.autoStopSeconds > 0 && elapsed() >= state.settings.autoStopSeconds * 1000)
@@ -578,6 +579,23 @@ async function begin() {
     cancelPreparation(attempt, error);
     throw error;
   }
+}
+// A sound-only recording has no picture to check, so the control bar shows
+// how loud the recorded sound is. The level goes to every extension page; only
+// the bar listens for it.
+function reportAudioLevel(stream) {
+  const analyser = audioContext.createAnalyser();
+  analyser.fftSize = 1024;
+  audioContext.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  return setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const sample of samples) sum += sample * sample;
+    const decibels = 20 * Math.log10(Math.sqrt(sum / samples.length) || 1e-6);
+    const level = state.status === "recording" ? Math.min(1, Math.max(0, (decibels + 60) / 50)) : 0;
+    chrome.runtime.sendMessage({ type: "AUDIO_LEVEL", level: Math.round(level * 100) / 100 }).catch(() => {});
+  }, 100);
 }
 function setAutoStop(seconds) {
   requireActiveAudio();
@@ -780,7 +798,7 @@ async function complete(record, bytesWritten) {
   return result;
 }
 async function finish() {
-  clearInterval(autoStopTimer); autoStopTimer = null;
+  clearInterval(autoStopTimer); clearInterval(levelTimer); autoStopTimer = levelTimer = null;
   if (!recorder) {
     if (stopPromise) return stopPromise;
     if (pickerRequest !== undefined) { chrome.desktopCapture.cancelChooseDesktopMedia(pickerRequest); pickerRequest = undefined; }

@@ -53,6 +53,24 @@ body[data-collapsed] .bar-controls>:not(.stop):not(.pause),body[data-collapsed] 
 body[data-collapsed] .fold .i{transform:rotate(180deg)}
 body[data-collapsed][data-no-room] .bar-controls{display:none!important}
 
+/* Sound-only recording: level meter, Pause and Stop; nothing to draw on. */
+body[data-audio-only] :is(#barDevices,#barAnnotationTools,.sep,#barCollapseButton,#hideBarButton,.cpop){display:none!important}
+body[data-audio-only] .bar-wrap{padding:0}
+body[data-audio-only] .cbar{gap:6px;padding:6px 6px 6px 2px}
+.level{display:flex;align-items:center;gap:3px;height:28px;padding:0 6px 0 2px;--level:0}
+.level i{width:4px;height:calc(4px + 22px * var(--level) * var(--w));border-radius:2px;background:#5b6270;transition:height .09s linear,background .2s}
+.level i:nth-child(1),.level i:nth-child(5){--w:.45}.level i:nth-child(2),.level i:nth-child(4){--w:.75}.level i:nth-child(3){--w:1}
+.level[data-active=true] i{background:#3ccb7f}
+body[data-status=paused] .level i{height:4px;background:#5b6270}
+.name-card{display:flex;flex-direction:column;gap:8px;width:260px;padding:12px;border-radius:14px;background:var(--pill);color:var(--pill-text);box-shadow:var(--shadow)}
+.name-card label{font-size:12px;font-weight:600;color:#c9cfda}
+.name-card input{width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--pill-line);background:#14171c;color:#fff;outline:none}
+.name-card input:focus{border-color:#8fb0ff}
+.name-actions{display:flex;justify-content:flex-end;gap:6px}
+.name-button{height:30px;padding:0 12px;border-radius:9px;background:var(--pill-hover);color:var(--pill-text);font-weight:600}
+.name-button:hover:enabled{background:var(--pill-on)}
+.name-button.save{background:var(--rec-bg);color:#fff}.name-button.save:hover:enabled{background:#b8233a}
+
 /* Messages follow the menu theme. */
 .message{max-width:min(420px,calc(var(--room,9999px) - 28px));margin:0;border-radius:12px;padding:8px 10px;background:var(--notice-bg);color:var(--notice-text);font-size:12px;line-height:1.45;overflow-wrap:anywhere;box-shadow:var(--shadow)}
 .message.error{background:var(--error-bg);color:var(--error-text)}
