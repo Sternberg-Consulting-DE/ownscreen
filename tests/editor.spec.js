@@ -383,7 +383,7 @@ test('a video page has one separator, under the app bar, and none under the titl
   expect(bar).toBeGreaterThan(shell - 60);
   // On a phone the header text lines up with the player's 16px gutter.
   await page.setViewportSize({ width: 390, height: 800 });
-  const [brand, player] = await page.evaluate(() => ['.brand-block', '#videoResult'].map(selector => document.querySelector(selector).getBoundingClientRect().left));
+  const [brand, player] = await page.evaluate(() => ['.brand-block', '#recordedVideo'].map(selector => document.querySelector(selector).getBoundingClientRect().left));
   expect(Math.abs(brand - player)).toBeLessThan(2);
 });
 
@@ -559,7 +559,7 @@ test('a video already saved to Google Drive and the folder names the online plac
 });
 
 async function openOriginalActions(page) {
-  await page.locator('#videoGoToExport').click();
+  await page.locator('.video-tool[data-video-tool=export]').click();
   await page.locator('#video-pane-export summary').filter({ hasText: 'Originalaufnahme' }).click();
 }
 
@@ -584,9 +584,10 @@ test('a video opens with the selected tool beside the player and the original ac
   await panel.getByRole('button', { name: 'Schneiden oder bearbeiten' }).click();
   await expect(page.locator('#videoTrimStart')).toBeFocused();
   await page.setViewportSize({ width: 2000, height: 1000 });
-  const wide = await page.locator('#videoResult').boundingBox();
-  expect(wide.width).toBeLessThanOrEqual(1500);
-  expect(Math.abs(wide.x + wide.width / 2 - 1000)).toBeLessThan(20);
+  // The editor fills the page like the main window instead of a centred card.
+  const wide = await page.locator('#videoResult').boundingBox(), shell = await page.locator('.editor-body').boundingBox();
+  expect(Math.abs(wide.width - shell.width)).toBeLessThan(2);
+  expect(await page.locator('.video-editor-layout').evaluate(element => getComputedStyle(element).borderTopStyle)).toBe('none');
   await page.setViewportSize({ width: 390, height: 900 });
   const narrowPlayer = await page.locator('#recordedVideo').boundingBox();
   expect((await page.locator('#video-pane-trim').boundingBox()).y).toBeGreaterThan(narrowPlayer.y + narrowPlayer.height - 1);
@@ -615,8 +616,14 @@ test('the header has the app bar with the extension pages and a title row with d
   await bar.getByRole('button', { name: 'Neue Aufnahme' }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'SHOW_CONTROLS'))).toBe(true);
   await expect(page.locator('#recordingDate')).toHaveText(/2026/);
-  // The title begins to the left of the editor's player and tool panels.
-  expect((await page.locator('#recordingTitle').boundingBox()).x).toBeLessThan((await page.locator('#recordedVideo').boundingBox()).x);
+  // The editor fills the page: no title row above it and no export shortcut there;
+  // the title and date sit directly under the player, aligned with its left edge.
+  await expect(page.locator('.title-bar')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Exportieren', exact: true })).toHaveCount(1);
+  const [title, video, date] = await Promise.all(['#recordingTitle', '#recordedVideo', '#recordingDate'].map(selector => page.locator(selector).boundingBox()));
+  expect(title.y).toBeGreaterThan(video.y + video.height);
+  expect(Math.abs(title.x - video.x)).toBeLessThan(2);
+  expect(Math.abs(date.y - title.y)).toBeLessThan(title.height);
   // The "…" menu opens, runs its item and closes again.
   await page.getByLabel('Weitere Aktionen').click();
   await page.getByRole('button', { name: 'Tastenkürzel' }).click();

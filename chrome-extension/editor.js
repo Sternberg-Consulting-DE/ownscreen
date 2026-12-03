@@ -268,8 +268,11 @@ function closeVideoEditor() {
   const side = $('videoResult').querySelector('.side-col');
   side.append($('videoSidePanel'));
   side.hidden = false;
-  const date = $('recordingDate');
-  date.before(...['downloadButton', 'aiAssistantButton', 'openRecorderButton', 'deleteRecordingButton'].map($));
+  const actions = document.querySelector('.title-bar .export-actions');
+  document.querySelector('.title-bar').prepend(document.querySelector('.recording-heading'));
+  actions.append($('recordingDate'), $('moreMenu'));
+  $('recordingDate').before(...['downloadButton', 'aiAssistantButton', 'openRecorderButton', 'deleteRecordingButton'].map($));
+  document.querySelector('.video-meta')?.remove();
   videoEditor?.dispose(); videoEditor = null;
   $('videoResult').classList.remove('has-video-editor');
 }
@@ -335,8 +338,9 @@ async function showImage(blob, name, existing) {
   try { await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('Dieses Bildformat konnte nicht geöffnet werden. Wähle PNG, JPEG oder WebP.')); image.src = url; }); checkDimensions(image.naturalWidth, image.naturalHeight); }
   catch (error) { URL.revokeObjectURL(url); throw error; }
   // Only once the image is valid: a rejected image keeps the video and its pencil.
-  if (!$('videoResult').hidden) closeVideoEditor();
+  // Close the rename field first: moving the title back would blur it and save the draft name.
   editName(false); $('renameButton').hidden = true;
+  if (!$('videoResult').hidden) closeVideoEditor();
   if (baseUrl.startsWith('blob:')) URL.revokeObjectURL(baseUrl); baseUrl = url; baseImage = image;
   actions = []; redo = []; savedCopy = null; draft = null; dirty = false;
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; context.drawImage(image, 0, 0);
@@ -481,6 +485,12 @@ try {
         $('video-pane-export').append(originalActions);
         $('videoResult').querySelector('.side-col').hidden = true;
         $('videoResult').classList.add('has-video-editor');
+        // The editor fills the page: the title, date and "…" menu sit directly under the player.
+        const meta = document.createElement('div'); meta.className = 'video-meta';
+        const details = document.createElement('div'); details.className = 'video-meta-actions';
+        details.append($('recordingDate'), $('moreMenu'));
+        meta.append(document.querySelector('.recording-heading'), details);
+        $('videoResult').querySelector('.video-editor-main').append(meta);
       }
       // Without a readable duration there is nothing to trim.
       $('videoEditTile').hidden = !document.querySelector('.video-edit-controls:not([hidden])');
