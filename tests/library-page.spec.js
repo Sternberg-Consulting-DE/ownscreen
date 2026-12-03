@@ -86,6 +86,8 @@ test('My recordings lists every recording under the app bar and opens one in the
   const bar = page.locator('.app-bar');
   for (const name of ['Meine Aufnahmen', 'Einstellungen', 'Neue Aufnahme']) await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(bar.getByRole('link', { name: 'Feedback' })).toBeVisible();
+  // The theme is chosen in Settings, not in the app bar.
+  await expect(bar.getByRole('radiogroup', { name: 'Darstellung' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Meine Aufnahmen', level: 1 })).toBeVisible();
   await expect(page.locator('.recording-item')).toHaveCount(2);
   await expect(page.locator('.recording-item').first()).toContainText('Kundendemo');

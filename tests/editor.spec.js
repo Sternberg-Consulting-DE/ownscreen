@@ -5,11 +5,8 @@ const extension = new URL('../chrome-extension/', import.meta.url);
 
 // companion: an origin for the private build, which saves online on its own server.
 // recording: fields merged into the video fixture, such as saveDestination, folderSavedAt or cloud.
-// The appearance switch: three icon radios (Wie Chrome, Hell, Dunkel) in one labelled group.
-const appearance = (page, name) => page.getByRole('radiogroup', { name: 'Darstellung', exact: true }).getByRole('radio', { name, exact: true });
-const themeNames = { system: 'Wie Chrome', light: 'Hell', dark: 'Dunkel' };
-const chooseTheme = (page, value) => appearance(page, themeNames[value]).check();
-const expectTheme = (page, value) => expect(appearance(page, themeNames[value])).toBeChecked();
+// The theme is chosen in Settings; here it changes the stored preference, as Settings does.
+const chooseTheme = (page, theme) => page.evaluate(theme => window.__setPreferences({ quality: '1080p', theme }), theme);
 
 async function editor(page, { imported = false, ocr = false, video = false, unavailable = false, storageFails = false, companion = '', recording = {}, finished = false, googleReview = '', starPrompt } = {}) {
   await page.route('**/extension-ui/**', async route => {
@@ -268,16 +265,14 @@ test('editor follows Chrome, remembers overrides and preserves image/export pixe
   await page.emulateMedia({ colorScheme: 'dark' });
   await editor(page);
   const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-theme', 'dark'); await expectTheme(page, 'system');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
   const original = await page.locator('#editorCanvas').evaluate(canvas => canvas.toDataURL());
   await page.emulateMedia({ colorScheme: 'light' }); await expect(root).toHaveAttribute('data-theme', 'light');
   await page.emulateMedia({ colorScheme: 'dark' }); await expect(root).toHaveAttribute('data-theme', 'dark');
   await chooseTheme(page, 'light'); await expect(root).toHaveAttribute('data-theme', 'light');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('editorTestPreferences')))).toEqual({ quality: '1080p', theme: 'light' });
   await page.reload(); await expect(page.locator('#imageEditor')).toBeVisible();
-  await expectTheme(page, 'light'); await expect(root).toHaveAttribute('data-theme', 'light');
-  await page.evaluate(() => window.__setPreferences({ quality: '1080p', theme: 'dark' }));
-  await expectTheme(page, 'dark'); await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await chooseTheme(page, 'dark'); await expect(root).toHaveAttribute('data-theme', 'dark');
   await page.emulateMedia({ colorScheme: 'light' }); await expect(root).toHaveAttribute('data-theme', 'dark');
   await page.locator('#showOCRButton').click();
   expect(await page.locator('#ocrText').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
@@ -511,9 +506,6 @@ test('unavailable theme storage does not block image editing', async ({ page }) 
   await page.emulateMedia({ colorScheme: 'dark' }); await editor(page, { storageFails: true });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await draw(page, 'redact', [120, 360], [240, 450]); expect(await pixel(page, 180, 390)).toEqual([0, 0, 0, 255]);
-  await appearance(page, 'Hell').click();
-  await expect(page.locator('#editorStatus')).toContainText('Darstellung konnte nicht gespeichert werden');
-  await expectTheme(page, 'system');
   await page.locator('#downloadButton').click(); await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
 });
 
@@ -593,12 +585,12 @@ test('a video opens with the selected tool beside the player and the original ac
   expect((await page.locator('#video-pane-trim').boundingBox()).y).toBeGreaterThan(narrowPlayer.y + narrowPlayer.height - 1);
 });
 
-test('a video header shows the appearance icons and no image import', async ({ page }) => {
+test('a video header has no appearance switch and no image import', async ({ page }) => {
   await editor(page, { video: true });
   await expect(page.locator('#recordedVideo')).toBeVisible();
   await expect(page.locator('#importImageButton')).toBeHidden();
   await expect(page.locator('.topbar select:visible')).toHaveCount(0);
-  for (const name of Object.values(themeNames)) await expect(appearance(page, name)).toHaveCount(1);
+  await expect(page.getByRole('radiogroup', { name: 'Darstellung' })).toHaveCount(0);
   await expect(page.locator('.topbar')).not.toContainText('Chrome');
   await page.locator('.topbar').screenshot({ path: 'test-results/editor-video-header.png' });
 });
