@@ -8,7 +8,7 @@ import { startDotField } from "./dot-field.js";
 
 // The page the worker opens after install: pin, allow microphone and camera,
 // connect an online storage, then a first test recording.
-startDotField();
+const dots = startDotField();
 const $ = id => document.getElementById(id);
 const steps = [...document.querySelectorAll(".step")];
 const panes = [...document.querySelectorAll(".pane")];
@@ -34,7 +34,7 @@ function go(step) {
   // when the step is left, so camera and microphone turn off.
   const frame = $("permissionFrame");
   if (current === 1 && !frame.getAttribute("src")) frame.src = "media-permission.html?kinds=microphone,camera&embedded";
-  if (current !== 1 && frame.getAttribute("src")) frame.removeAttribute("src");
+  if (current !== 1 && frame.getAttribute("src")) { frame.removeAttribute("src"); dots?.release(frame); }
   if (current === 2) refreshCloud().catch(() => {});
   if (current === 1 || current === 0) checkPinned().catch(() => {});
 }
@@ -48,6 +48,12 @@ addEventListener("message", event => {
   if (event.origin !== location.origin || event.source !== $("permissionFrame").contentWindow) return;
   const data = event.data || {};
   if (data.source !== "ownscreen-permission") return;
+  if ("pointer" in data) {
+    const frame = $("permissionFrame"), box = frame.getBoundingClientRect();
+    if (data.pointer) dots?.follow(box.left + frame.clientLeft + data.pointer.x, box.top + frame.clientTop + data.pointer.y, frame);
+    else dots?.release(frame);
+    return;
+  }
   if (Number.isFinite(data.height)) $("permissionFrame").style.height = `${Math.ceil(data.height)}px`;
   if (data.done) go(current + 1);
 });

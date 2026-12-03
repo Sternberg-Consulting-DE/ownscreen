@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Welcome and permission pages: the dots now react to the mouse in a wider circle (240 instead of 150 px), and in step 2 ("Mikrofon und Kamera") they also follow the mouse over the permission panel.
+
 - Transcription and the editor waveform decode audio in two-minute windows instead of loading a whole recording into memory.
 
 - Video playback and downloads use a temporary browser file where supported, so opening large recordings reads them from storage in batches.

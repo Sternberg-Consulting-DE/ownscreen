@@ -160,6 +160,29 @@ test("the dots behind the welcome page are drawn on a canvas that follows the mo
   await expect.poll(accentPixels).toBeGreaterThan(before + 50);
 });
 
+test("the dots follow the mouse over the permission step as well", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await welcomePage(page);
+  await page.getByRole("button", { name: "Erledigt, weiter" }).click();
+  const frame = page.locator("#permissionFrame");
+  await expect(frame).toHaveAttribute("src", /embedded/);
+  await expect(page.frameLocator("#permissionFrame").locator(".prompt-buttons .hint")).toBeVisible();
+  // The pulled dots sit where the mouse is, also while it is over the frame.
+  const canvas = page.locator("canvas.dot-field");
+  const pulledCenter = () => canvas.evaluate(element => {
+    const data = element.getContext("2d").getImageData(0, 0, element.width, element.height).data;
+    let x = 0, count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] && data[i + 2] > data[i] + 60) { x += (i / 4) % element.width; count++; }
+    return count ? x / count / devicePixelRatio : -1;
+  });
+  const box = await frame.boundingBox();
+  await page.mouse.move(box.x + 40, box.y + 40, { steps: 4 });
+  await expect.poll(pulledCenter).toBeLessThan(box.x + 140);
+  await page.mouse.move(box.x + box.width - 40, box.y + 40, { steps: 8 });
+  await expect.poll(pulledCenter).toBeGreaterThan(box.x + box.width - 140);
+  await expect(page.frameLocator("#permissionFrame").locator("canvas.dot-field")).toHaveCount(0);
+});
+
 test("step 3 can pick a folder on this computer for new videos", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
   await welcomePage(page, { providers: { onedrive: { configured: true }, gdrive: { configured: true } } });

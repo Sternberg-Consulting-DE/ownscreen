@@ -1,8 +1,8 @@
 // Dotted backdrop of the welcome and permission pages. Near the mouse the
 // dots are pulled towards it and stretch into short dashes that point at it.
 export const GAP = 22;
-export const RADIUS = 150;
-const DOT = 1.45, PULL = 16, STRETCH = 9;
+export const RADIUS = 240;
+const DOT = 1.45, PULL = 20, STRETCH = 10;
 
 // Where a grid dot at (x, y) is drawn while the pointer is at (px, py):
 // `t` is 0 outside the radius and grows to 1 at the pointer.
@@ -14,6 +14,9 @@ export function pullDot(x, y, px, py, strength = 1) {
   return { x: x + dx / distance * shift, y: y + dy / distance * shift, t, angle: Math.atan2(dy, dx), length: STRETCH * t };
 }
 
+// Returns `follow(x, y, source)` and `release(source)` for pointer positions
+// a frame on the page reports, since its mouse events never reach the page.
+// A release only counts while the last position came from that source.
 export function startDotField(doc = document) {
   const view = doc.defaultView;
   if (view.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -79,17 +82,30 @@ export function startDotField(doc = document) {
   }
   const animate = () => { if (!frame) frame = view.requestAnimationFrame(step); };
 
-  view.addEventListener("pointermove", event => {
-    if (event.pointerType !== "mouse") return;
-    if (!pointer.strength) { pointer.x = event.clientX; pointer.y = event.clientY; }
-    pointer.targetX = event.clientX; pointer.targetY = event.clientY; pointer.target = 1;
+  let owner = view;
+  const follow = (x, y, source = view) => {
+    owner = source;
+    if (!pointer.strength) { pointer.x = x; pointer.y = y; }
+    pointer.targetX = x; pointer.targetY = y; pointer.target = 1;
     animate();
-  }, { passive: true });
-  doc.documentElement.addEventListener("pointerleave", () => { pointer.target = 0; animate(); });
-  view.addEventListener("blur", () => { pointer.target = 0; animate(); });
+  };
+  const release = (source = view) => { if (source !== owner) return; pointer.target = 0; animate(); };
+  view.addEventListener("pointermove", event => { if (event.pointerType === "mouse") follow(event.clientX, event.clientY); }, { passive: true });
+  doc.documentElement.addEventListener("pointerleave", () => release());
+  // Focus moving into a frame on the page is no reason to let go.
+  view.addEventListener("blur", () => { if (!doc.hasFocus()) release(owner); });
   view.addEventListener("resize", resize);
   new view.MutationObserver(() => { readColors(); draw(); }).observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   view.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); draw(); });
   readColors();
   resize();
+  return { follow, release };
+}
+
+// Inside a frame: reports the mouse to the page around it, which draws the dots.
+export function relayPointer(send, doc = document) {
+  doc.defaultView.addEventListener("pointermove", event => {
+    if (event.pointerType === "mouse") send({ pointer: { x: event.clientX, y: event.clientY } });
+  }, { passive: true });
+  doc.documentElement.addEventListener("pointerleave", () => send({ pointer: null }));
 }

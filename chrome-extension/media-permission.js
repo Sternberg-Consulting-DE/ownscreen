@@ -1,6 +1,6 @@
 import { initializeTheme } from "./theme.js";
 import { localizeDocument } from "./i18n.js";
-import { startDotField } from "./dot-field.js";
+import { relayPointer, startDotField } from "./dot-field.js";
 import { chromeSiteSettingsUrl, isVirtualDevice, mediaPermissionView, requestedKinds } from "./media-permission-state.js";
 
 const $ = id => document.getElementById(id);
@@ -19,6 +19,7 @@ if (embedded) {
   // The content height, not scrollHeight: that never drops below the frame, so the frame could only grow.
   const main = document.querySelector("main");
   new ResizeObserver(() => tellWelcome({ height: main.offsetTop + main.offsetHeight })).observe(main);
+  relayPointer(tellWelcome);
 } else {
   startDotField();
 }
