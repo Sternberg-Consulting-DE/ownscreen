@@ -29,6 +29,7 @@ These rules apply to every coding agent and every person working here.
 - Do not remove, hide, move or restyle existing features, settings sections or screens unless the task asks for it. If a change seems necessary, ask first.
 - When a feature the user expects is missing, check `git log` across all branches before rebuilding it, and say whether it ever existed.
 - Mention every user-visible change in the commit message, so nothing changes unnoticed.
+- A change to a feature's code path keeps its tests passing and adds a test for each new path through it (for example a new start route must still show the countdown). Never delete or weaken an existing test to make a change pass; ask first.
 
 ## Checks
 
