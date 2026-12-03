@@ -222,15 +222,15 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
     const state = await load();
     if (!state.refreshToken) return { signedIn: false };
     let timer;
-    const late = new Promise(resolve => { timer = setTimeout(() => resolve({ signedIn: true, models: [] }), statusTimeout); });
+    const late = new Promise(resolve => { timer = setTimeout(() => resolve({ signedIn: true, models: [], modelsUnavailable: true }), statusTimeout); });
     const check = (async () => {
       try {
         const response = await fetcher(API + "/models", { signal: AbortSignal.timeout(statusTimeout), headers: { Authorization: "Bearer " + await accessToken() } });
-        const body = response.ok ? await response.json() : {};
-        return { signedIn: true, models: planModels(body.models) };
+        if (!response.ok) return { signedIn: true, models: [], modelsUnavailable: true };
+        return { signedIn: true, models: planModels((await response.json()).models) };
       } catch (error) {
         if (error.code === "signin_required") return { signedIn: false };
-        return { signedIn: true, models: [] };
+        return { signedIn: true, models: [], modelsUnavailable: true };
       }
     })();
     try { return await Promise.race([check, late]); } finally { clearTimeout(timer); }

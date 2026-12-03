@@ -46,6 +46,7 @@ const T = {
   helperOutdated: "OwnScreen-Helfer aktualisieren", helperOutdatedText: "Dein OwnScreen-Helfer ist zu alt für die Anmeldung mit ChatGPT. Füge das im Terminal ein, um ihn zu aktualisieren:",
   signedOut: "Von ChatGPT abgemeldet.", signedOutLocal: "Auf diesem Computer abgemeldet. OpenAI hat das nicht bestätigt. Entferne OwnScreen bei Bedarf in ChatGPT unter „App-Limits“.",
   signOutFailed: "Die Abmeldung hat nicht geklappt. Versuche es erneut.",
+  modelsUnavailable: "Die Modelle deines ChatGPT-Kontos konnten gerade nicht geladen werden. OwnScreen versucht es weiter. Bis dahin ist das Modell nicht geprüft.",
   planCodex: "ChatGPT-Abo über die Codex CLI", planClaude: "Claude-Abo über Claude Code", planOllama: "Ollama auf diesem Computer",
   subCodex: "Nutzt die Codex CLI, bei der du schon angemeldet bist.", subClaude: "Nutzt das Claude Code, bei dem du schon angemeldet bist.", subOllama: "Kostenlos und privat: Aufnahmen verlassen diesen Computer nicht.",
   readyCodex: "Bereit. Der Assistent nutzt dein ChatGPT-Abo, das zählt zu dessen Kontingent.", readyClaude: "Bereit. Der Assistent nutzt dein Claude-Abo, das zählt zu dessen Kontingent.", readyOllama: "Bereit. Der Assistent läuft mit Ollama auf diesem Computer.",
@@ -83,7 +84,10 @@ export function createAISetup({ $, onStatus }) {
   const provider = () => draft.provider;
   const route = () => helperRoute(provider(), draft);
   const kind = () => usesHelper(provider()) ? "plan" : provider() === "ollama" ? "ollama" : "api";
-  const selectedModel = () => draft.models[provider()] || AI_PROVIDERS[provider()].model;
+  // A plan's model when none was chosen: the first its account or CLI offers, per
+  // route, so it never carries over to a route that does not offer it.
+  const autoModels = {};
+  const selectedModel = () => draft.models[provider()] || (kind() === "plan" && autoModels[route()]) || AI_PROVIDERS[provider()].model;
 
   // --- Provider cards --------------------------------------------------------
   $("aiProvider").replaceChildren(...GROUPS.map(([label, ids]) => element("div", { className: "provider-group" },
@@ -161,9 +165,8 @@ export function createAISetup({ $, onStatus }) {
     try {
       models[id] = await loadModels(setup, { helperStatus: helper?.error ? null : helper });
       // A plan offers only the account's models: without a chosen model, use the first it offers.
-      const offered = models[id];
-      if (kind() === "plan" && !draft.models[id] && offered.length && !offered.some(item => item.id === selectedModel()))
-        draft = { ...draft, models: { ...draft.models, [id]: offered[0].id } };
+      const offered = models[id], fallback = AI_PROVIDERS[id].model;
+      if (kind() === "plan") autoModels[route()] = offered.length && !offered.some(item => item.id === fallback) ? offered[0].id : undefined;
       if (kind() === "api" && id !== "openrouter") keyState = { state: "ok", text: fill(T.keyOk, CARDS[id][0]) };
       if (id === "openrouter") keyState = setup.key ? await openRouterKey(setup.key) : null;
     } catch (error) {
@@ -285,15 +288,21 @@ export function createAISetup({ $, onStatus }) {
       { id: "signin", state: signedIn, title: fill(T.signinTitle, account), done: fill(T.signinDone, account), text: fill(T.signinText, cli.plan), command: cli.login, wait: T.signinWait },
     ];
   }
+  // Messages of the setup go to a live region inside it, which moves into the
+  // full-screen dialog with it (outside, a modal dialog hides them).
+  function announce(text, error = false) {
+    $("aiSetupStatus").textContent = text;
+    $("aiSetupStatus").dataset.error = String(error);
+  }
   // The helper waits until the user finished signing in, in the browser tab it opened.
   let signingIn = false, signInError = "";
   const SIGN_IN_ERRORS = { signin_cancelled: T.signinCancelled, not_eligible: T.notEligible };
   async function signInChatGPT() {
     if (signingIn) return;
     signingIn = true; signInError = ""; render();
-    onStatus(T.signinWait);
-    try { await helperRequest({ type: "chatgpt.signIn", language: document.documentElement.lang.split("-")[0] }); onStatus(""); }
-    catch (error) { signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; onStatus(signInError, true); }
+    announce(T.signinWait);
+    try { await helperRequest({ type: "chatgpt.signIn", language: document.documentElement.lang.split("-")[0] }); announce(""); }
+    catch (error) { signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; announce(signInError, true); }
     signingIn = false;
     helperSeen = "";
     await refreshHelper();
@@ -302,8 +311,8 @@ export function createAISetup({ $, onStatus }) {
   $("aiChatgptSignOut").addEventListener("click", async () => {
     try {
       const { revoked } = await helperRequest({ type: "chatgpt.signOut" });
-      onStatus(revoked === false ? T.signedOutLocal : T.signedOut, revoked === false);
-    } catch { onStatus(T.signOutFailed, true); }
+      announce(revoked === false ? T.signedOutLocal : T.signedOut, revoked === false);
+    } catch { announce(T.signOutFailed, true); }
     helperSeen = "";
     await refreshHelper();
   });
@@ -317,15 +326,15 @@ export function createAISetup({ $, onStatus }) {
   }
   async function copyStep(item) {
     try { await navigator.clipboard.writeText(item.command); copied = item.id; render(); }
-    catch { onStatus(T.copyFailed, true); }
+    catch { announce(T.copyFailed, true); }
   }
   $("aiHelperGuide").href = HELPER_GUIDE;
   const browserName = () => /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Microsoft Edge" : navigator.brave ? "Brave" : "Chrome";
   $("aiHelperCopyPrompt").addEventListener("click", async () => {
     await ready;
     const prompt = helperSetupPrompt({ route: route(), os, browser: browserName(), language: document.documentElement.lang, labels: { section: translateText("KI-Assistent"), signIn: translateText(T.chatgptSignIn) }, extensionId: globalThis.chrome?.runtime?.id });
-    try { await navigator.clipboard.writeText(prompt); onStatus(T.promptCopied); }
-    catch { onStatus(T.copyFailed, true); }
+    try { await navigator.clipboard.writeText(prompt); announce(T.promptCopied); }
+    catch { announce(T.copyFailed, true); }
   });
   $("aiBaseUrl").addEventListener("change", () => { keep(); ollama = null; ollamaSeen = ""; render(); void refreshOllama(); });
 
@@ -353,7 +362,8 @@ export function createAISetup({ $, onStatus }) {
     $("aiModelName").textContent = current.name;
     $("aiModelId").textContent = current.name === current.id ? "" : current.id;
     $("aiModelBadge").hidden = !current.recommended;
-    $("aiModelSource").textContent = fill(SOURCES[route() === "codex" ? "codex" : provider()], CARDS[provider()][0]);
+    $("aiModelSource").textContent = route() === "chatgpt" && helper?.chatgpt?.modelsUnavailable ? T.modelsUnavailable
+      : fill(SOURCES[route() === "codex" ? "codex" : provider()], CARDS[provider()][0]);
     $("aiModelButton").setAttribute("aria-expanded", String(menu.open));
     $("aiModelMenu").hidden = !menu.open;
     if (!menu.open) return;
@@ -479,7 +489,11 @@ export function createAISetup({ $, onStatus }) {
   }
   return {
     show,
-    draft() { keep(); return draft; },
+    draft() {
+      keep();
+      const auto = kind() === "plan" && !draft.models[provider()] && autoModels[route()];
+      return auto ? { ...draft, models: { ...draft.models, [provider()]: auto } } : draft;
+    },
     // Other settings sections keep their values in the same draft (transcription).
     update(changes) { keep(); draft = { ...draft, ...changes }; },
     validate() {

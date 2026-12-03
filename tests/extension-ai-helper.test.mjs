@@ -187,7 +187,7 @@ test("a ChatGPT sign-out says whether OpenAI confirmed it, and a slow model list
   await writeFile(join(folder, "chatgpt.json"), JSON.stringify({ hostId: "h", clientId: "oaiapp_1", accessToken: "a", refreshToken: "r", expiresAt: Date.now() + 3600_000 }), { mode: 0o600 });
   const stalled = async (url, init) => String(url).endsWith("/models") ? new Promise(() => {}) : fakeOpenAI([], { revokeStatus: 503 })(url, init);
   const chatgpt = createChatGPT({ folder, fetcher: stalled, statusTimeout: 50 });
-  assert.deepEqual(await chatgpt.status(), { signedIn: true, models: [] });
+  assert.deepEqual(await chatgpt.status(), { signedIn: true, models: [], modelsUnavailable: true });
   assert.deepEqual(await chatgpt.signOut(), { signedIn: false, revoked: false });
   assert.deepEqual(await chatgpt.status(), { signedIn: false }, "signed out on this computer either way");
 });

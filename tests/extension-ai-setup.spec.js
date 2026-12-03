@@ -346,10 +346,10 @@ test("signing in with ChatGPT asks to update a helper that is too old, keeps key
   await page.keyboard.press("Enter");
   await expect(page.locator("#aiChatgptSignIn")).toHaveAttribute("aria-disabled", "true");
   await expect(page.locator("#aiChatgptSignIn")).toBeFocused();
-  await expect(page.locator("#aiStatus")).toHaveText("Warte auf deine Anmeldung…");
+  await expect(page.locator("#aiSetupDialog #aiSetupStatus")).toHaveText("Warte auf deine Anmeldung…", { message: "announced inside the open dialog" });
   await page.evaluate(() => window.finishSignIn({ ok: false, code: "not_eligible", message: "x" }));
   await expect(step(page, "signin")).toContainText("Du brauchst Plus oder Pro.");
-  await expect(page.locator("#aiStatus")).toHaveText(/Du brauchst Plus oder Pro\./);
+  await expect(page.locator("#aiSetupStatus")).toHaveText(/Du brauchst Plus oder Pro\./);
   await expect(page.locator("#aiChatgptSignIn")).toHaveAttribute("aria-disabled", "false");
   await expect(page.locator("#aiChatgptSignIn")).toBeFocused();
 
@@ -357,13 +357,27 @@ test("signing in with ChatGPT asks to update a helper that is too old, keeps key
   await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }] }; });
   await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
   await expect(page.locator("#aiModel")).toHaveValue("gpt-6.2-luna");
+  // The Codex CLI offers other models: the automatic choice does not carry over.
+  await page.evaluate(() => { window.helperReplies.status.codex = { found: true, version: "0.172.0", signedIn: true, models: [{ id: "gpt-6.2-astra", name: "GPT-6.2-Astra", images: true }] }; });
+  await page.locator("#aiChatgptVia").click();
+  await expect(page.locator("#aiModel")).toHaveValue("gpt-6.2-astra", SELF_CHECK);
+  await page.locator("#aiChatgptVia").click();
+  await expect(page.locator("#aiModel")).toHaveValue("gpt-6.2-luna", SELF_CHECK);
+  // Models that cannot be loaded are not passed off as checked.
+  await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }], modelsUnavailable: true }; window.dispatchEvent(new Event("focus")); });
+  await expect(page.locator("#aiModelSource")).toContainText("nicht geladen werden", SELF_CHECK);
+  await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }] }; window.dispatchEvent(new Event("focus")); });
+  await expect(page.locator("#aiModelSource")).toHaveText("Aus deinem ChatGPT-Abo.", SELF_CHECK);
+  await page.locator("#aiSetupClose").click();
+  await page.locator("#saveButton").click();
+  await expect.poll(async () => (await stored(page))?.models?.chatgpt).toBe("gpt-6.2-luna");
 
   await page.evaluate(() => { window.helperReplies["chatgpt.signOut"] = { ok: false, code: "failed", message: "x" }; });
   await page.locator("#aiChatgptSignOut").click();
-  await expect(page.locator("#aiStatus")).toHaveText("Die Abmeldung hat nicht geklappt. Versuche es erneut.");
+  await expect(page.locator("#aiSetupStatus")).toHaveText("Die Abmeldung hat nicht geklappt. Versuche es erneut.");
   await page.evaluate(() => { window.helperReplies["chatgpt.signOut"] = { ok: true, signedIn: false, revoked: false }; window.helperReplies.status.chatgpt = { signedIn: false }; });
   await page.locator("#aiChatgptSignOut").click();
-  await expect(page.locator("#aiStatus")).toContainText("OpenAI hat das nicht bestätigt.");
+  await expect(page.locator("#aiSetupStatus")).toContainText("OpenAI hat das nicht bestätigt.");
   await expect(step(page, "signin")).toHaveAttribute("data-state", "current");
 });
 
@@ -515,7 +529,7 @@ test("the helper panel explains why a plan needs it and copies each command and 
   await expect(step(page, "helper").locator("button.step-copy")).toHaveText("Kopiert");
   await expect(step(page, "helper")).toContainText("Warte auf den Helfer…");
   await prompt.click();
-  await expect(page.locator("#aiStatus")).toHaveText("Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
+  await expect(page.locator("#aiSetupStatus")).toHaveText("Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
   const [command, chatgptPrompt] = await page.evaluate(() => window.copied);
   expect(command).toBe(await step(page, "helper").locator("code").textContent());
   expect(chatgptPrompt).toContain(command);
