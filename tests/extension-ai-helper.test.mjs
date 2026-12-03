@@ -359,7 +359,7 @@ test("the installer registers only the OwnScreen extension in Chrome-family brow
 });
 
 test("the helper process answers a status request over stdio and exits when the browser closes it", { skip: process.platform === "win32" }, async () => {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../helper/ownscreen-helper.mjs", import.meta.url))], { env: { ...process.env, PATH: "/usr/bin:/bin", XDG_DATA_HOME: await temp(), HOME: await temp() } });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../helper/ownscreen-helper.mjs", import.meta.url))], { env: { ...process.env, PATH: "/usr/bin:/bin", OWNSCREEN_NO_DEFAULT_PATH: "1", XDG_DATA_HOME: await temp(), HOME: await temp() } });
   const replies = [];
   child.stdout.on("data", messageReader(message => replies.push(message)));
   child.stdin.end(encodeMessage({ type: "status" }));
@@ -414,25 +414,30 @@ test("get.sh stops with a clear message when Node.js is missing", { skip: proces
   assert.match(result.output, /nodejs\.org/);
 });
 
-test("the setup prompt guides a non-technical user through the steps for their plan, computer and language", async () => {
-  const { helperInstallCommand, helperSetupPrompt } = await import("../chrome-extension/ai-helper.js");
-  assert.equal(helperInstallCommand("mac"), "curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | sh");
-  assert.equal(helperInstallCommand("win"), "irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex");
-  // An unpacked copy without the manifest key has its own ID, which the helper must allow too.
-  assert.equal(helperInstallCommand("mac", "ndmbcajobcjkchmnjnncojfpiokcijfk"), helperInstallCommand("mac"));
-  assert.equal(helperInstallCommand("mac", "ocbnmakpfpdmllidmedlfecdfcnpmpfn"), "curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | OWNSCREEN_EXTENSION_ID=ocbnmakpfpdmllidmedlfecdfcnpmpfn sh");
-  assert.equal(helperInstallCommand("win", "ocbnmakpfpdmllidmedlfecdfcnpmpfn"), "$env:OWNSCREEN_EXTENSION_ID='ocbnmakpfpdmllidmedlfecdfcnpmpfn'; irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex");
-  assert.equal(helperInstallCommand("mac", "ownscreen@sternberg-consulting.com; rm -rf"), helperInstallCommand("mac"), "only Chrome extension IDs go into the command");
+test("the setup prompt guides a non-technical user through the native installer for their plan, computer and language", async () => {
+  const { helperDownload, helperSetupPrompt } = await import("../chrome-extension/ai-helper.js");
+  assert.deepEqual(helperDownload("mac"), {
+    file: "OwnScreen-Helper-macOS.pkg",
+    url: "https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/OwnScreen-Helper-macOS.pkg",
+  });
+  assert.deepEqual(helperDownload("win"), {
+    file: "OwnScreen-Helper-Windows-x64.exe",
+    url: "https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/OwnScreen-Helper-Windows-x64.exe",
+  });
+  assert.deepEqual(helperDownload("linux"), {
+    file: "ownscreen-helper_amd64.deb",
+    url: "https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/ownscreen-helper_amd64.deb",
+  });
   const labels = { section: "KI-Assistent" };
   const claude = helperSetupPrompt({ route: "claude", os: "mac", browser: "Chrome", language: "de", labels });
   assert.match(claude, /Reply in German/);
   assert.match(claude, /macOS/);
   assert.match(claude, /Chrome/);
   assert.match(claude, /Claude Code/);
-  assert.ok(claude.includes(helperInstallCommand("mac")));
+  assert.ok(claude.includes(helperDownload("mac").url));
+  assert.doesNotMatch(claude, /get\.sh|get\.ps1/);
   assert.ok(claude.includes("curl -fsSL https://claude.ai/install.sh | bash"));
   assert.ok(claude.includes("`claude auth login`"));
-  assert.ok(claude.indexOf("`claude auth login`") < claude.indexOf(helperInstallCommand("mac")), "the CLI is set up before the helper, so the helper finds it");
   assert.match(claude, /KI-Assistent/);
   assert.match(claude, /turns? green by itself/);
   assert.doesNotMatch(claude, /Gemini|Codex/);
@@ -440,18 +445,30 @@ test("the setup prompt guides a non-technical user through the steps for their p
   assert.match(chatgpt, /Reply in French/);
   assert.match(chatgpt, /PowerShell/);
   assert.match(chatgpt, /ChatGPT \(Plus or Pro\)/);
-  assert.ok(chatgpt.includes(helperInstallCommand("win")));
+  assert.ok(chatgpt.includes(helperDownload("win").url));
   assert.ok(chatgpt.includes("`npm install -g @openai/codex`"));
   assert.ok(chatgpt.includes("`codex login`"));
   assert.doesNotMatch(chatgpt, /Claude Code|Gemini CLI/);
   const signIn = helperSetupPrompt({ route: "chatgpt", os: "mac", browser: "Chrome", language: "de", labels: { ...labels, signIn: "Mit ChatGPT fortfahren" } });
   assert.match(signIn, /ChatGPT \(Plus or Pro\)/);
-  assert.ok(signIn.includes(helperInstallCommand("mac")));
+  assert.ok(signIn.includes(helperDownload("mac").url));
   assert.match(signIn, /Mit ChatGPT fortfahren/, "the user signs in with the button in OwnScreen");
-  assert.doesNotMatch(signIn, /codex|npm install/i, "no CLI to install or sign in to");
+  assert.doesNotMatch(signIn, /codex|npm install|curl|get\.sh/i, "no CLI or terminal curl command");
   const linux = helperSetupPrompt({ route: "claude", os: "linux", browser: "Firefox", language: "xx", labels });
   assert.match(linux, /Reply in English[\s\S]*Claude Code/);
   assert.ok(helperSetupPrompt({ route: "claude", os: "win", browser: "Chrome", language: "de", labels }).includes("irm https://claude.ai/install.ps1 | iex"), "npm's claude.cmd cannot be started by the helper, so Windows uses the native installer");
+});
+
+test("augmentedPath adds common CLI folders without duplicating existing entries, and systemManifestFolders covers macOS and Linux", async () => {
+  const { augmentedPath, systemManifestFolders } = await import("../helper/paths.mjs");
+  const macPath = augmentedPath("/usr/bin:/bin", "darwin", {}, "/Users/alice");
+  assert.ok(macPath.includes("/Users/alice/.local/bin"));
+  assert.ok(macPath.includes("/opt/homebrew/bin"));
+  assert.equal(macPath.split(":").filter(item => item === "/usr/bin").length, 1);
+  const winPath = augmentedPath("C:\\Windows\\System32", "win32", { LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local", APPDATA: "C:\\Users\\alice\\AppData\\Roaming" }, "C:\\Users\\alice");
+  assert.ok(winPath.includes("C:\\Users\\alice\\AppData\\Local\\Programs\\claude"));
+  assert.ok(systemManifestFolders("darwin").some(entry => entry.folder === "/Library/Google/Chrome/NativeMessagingHosts"));
+  assert.ok(systemManifestFolders("linux").some(entry => entry.folder === "/etc/opt/chrome/native-messaging-hosts"));
 });
 
 test("on Linux the installer follows XDG_CONFIG_HOME, where Chrome keeps its profile", () => {

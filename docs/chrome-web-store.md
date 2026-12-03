@@ -17,6 +17,7 @@ OwnScreen is free to download. Google requires the publisher to register, enable
 | `downloads`, `clipboardWrite` | Save files or copy edited screenshots on request. |
 | `contextMenus` | Provide user-invoked capture actions in the context menu. |
 | `identity` | Sign in to the user's own OneDrive or Google Drive when they connect it, to save recordings and create share links there. |
+| `nativeMessaging` *(optional)* | Requested only when the user explicitly chooses to connect their own ChatGPT or Claude subscription in AI settings and clicks Allow. Communicates exclusively with the user-installed, open-source OwnScreen Helper native binary (`com.sternberg_consulting.ownscreen`) to handle local OAuth sign-in or invoke the user's local Claude Code / Codex CLI. No code is downloaded or executed by the extension. |
 | Host access to `http://*/*` and `https://*/*` | Show the frameless recording control bar inside the page the user is viewing, draw the countdown there, keep the bar out of the recorded tab, and — only after the user switches on meeting detection — notice a starting Google Meet, Teams or Zoom call and ask whether to record it. The same access lets an AI request the user runs reach the provider they selected. OwnScreen reads no page content. |
 
 ## Listing description

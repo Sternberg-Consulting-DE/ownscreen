@@ -2,7 +2,7 @@
 // a setup checklist that checks itself, like a desktop app would. Texts are
 // German; the page's translation layer translates them (see i18n.js).
 import { AI_PROVIDERS, aiEndpoint, helperRoute, usesHelper } from "./ai-providers.js";
-import { HELPER_GUIDE, PLAN_CLIS, helperInstallCommand, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
+import { HELPER_GUIDE, PLAN_CLIS, helperApiReady, helperDownload, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
 import { MODEL_TEXTS, ModelListError, loadModels } from "./ai-models.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
 import { translateText } from "./i18n.js";
@@ -25,6 +25,7 @@ const SOURCES = {
   ollama: "Die in Ollama auf diesem Computer geladenen Modelle.",
 };
 const POLL = 3000, POLL_READY = 10000;
+const RESUME_KEY = "ownscreen.aiSetup.resume";
 // The helper gives its CLI version check and its sign-in/model checks up to 15 seconds each.
 const HELPER_CHECK_TIMEOUT = 35_000;
 const T = {
@@ -38,12 +39,12 @@ const T = {
   planChatGPT: "ChatGPT-Abo", subChatGPT: "Melde dich mit deinem ChatGPT-Konto an. Dein Abo zahlt die Anfragen.",
   readyChatGPT: "Bereit. Der Assistent nutzt dein ChatGPT-Abo. Unter „App-Limits“ in ChatGPT legst du fest, wie viel davon OwnScreen nutzen darf.",
   privacyChatGPT: "Deine Anmeldung bleibt im OwnScreen-Helfer auf diesem Computer, nie im Browser.",
-  helperTextChatGPT: "Ein kleines Open-Source-Programm, das dich für OwnScreen bei ChatGPT anmeldet. Füge das im Terminal ein:",
+  helperTextChatGPT: "Ein kleines Open-Source-Programm, das dich für OwnScreen bei ChatGPT anmeldet. Herunterladen und ausführen – OwnScreen erkennt den Helfer automatisch.",
   chatgptSignIn: "Mit ChatGPT fortfahren", chatgptSignInText: "Öffnet ChatGPT in deinem Browser. Melde dich an und erlaube OwnScreen, dein Abo zu nutzen.",
   chatgptSignOut: "Von ChatGPT abmelden", useCodex: "Stattdessen die Codex CLI nutzen", useSignIn: "Stattdessen mit ChatGPT anmelden",
   signinCancelled: "Die Anmeldung wurde abgebrochen.", notEligible: "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen. Du brauchst Plus oder Pro.",
   signinFailed: "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
-  helperOutdated: "OwnScreen-Helfer aktualisieren", helperOutdatedText: "Dein OwnScreen-Helfer ist zu alt für die Anmeldung mit ChatGPT. Füge das im Terminal ein, um ihn zu aktualisieren:",
+  helperOutdated: "OwnScreen-Helfer aktualisieren", helperOutdatedText: "Dein OwnScreen-Helfer ist zu alt für die Anmeldung mit ChatGPT. Lade den aktuellen Installer herunter und führe ihn aus – OwnScreen erkennt ihn automatisch.",
   signedOut: "Von ChatGPT abgemeldet.", signedOutLocal: "Auf diesem Computer abgemeldet. OpenAI hat das nicht bestätigt. Entferne OwnScreen bei Bedarf in ChatGPT unter „App-Limits“.",
   signOutFailed: "Die Abmeldung hat nicht geklappt. Versuche es erneut.",
   modelsTitle: "Modelle deines ChatGPT-Kontos laden",
@@ -53,8 +54,9 @@ const T = {
   readyCodex: "Bereit. Der Assistent nutzt dein ChatGPT-Abo, das zählt zu dessen Kontingent.", readyClaude: "Bereit. Der Assistent nutzt dein Claude-Abo, das zählt zu dessen Kontingent.", readyOllama: "Bereit. Der Assistent läuft mit Ollama auf diesem Computer.",
   privacyPlan: "Deine Anmeldung bleibt in {0} auf diesem Computer. OwnScreen sieht sie nie.", privacyOllama: "Nichts wird ins Internet gesendet.",
   allowTitle: "OwnScreen-Helfer erlauben", allowDone: "Helfer erlaubt", allowText: "Chrome fragt einmal, ob OwnScreen mit einem Programm auf diesem Computer sprechen darf.", allow: "Erlauben",
-  helperTitle: "OwnScreen-Helfer installieren", helperDone: "OwnScreen-Helfer", helperText: "Ein kleines Open-Source-Programm, das {0} für OwnScreen startet. Füge das im Terminal ein:",
-  helperBroken: "Der OwnScreen-Helfer antwortet nicht", helperBrokenText: "Führe den Befehl im Terminal aus. Wenn das Terminal die Installation bestätigt hat, warte hier. OwnScreen prüft automatisch weiter.", helperWait: "Warte auf den Helfer…",
+  helperTitle: "OwnScreen-Helfer installieren", helperDone: "OwnScreen-Helfer", helperText: "Ein kleines Open-Source-Programm, das {0} für OwnScreen startet. Herunterladen und ausführen – OwnScreen erkennt den Helfer automatisch.",
+  helperDownload: "OwnScreen-Helfer herunterladen",
+  helperBroken: "Der OwnScreen-Helfer antwortet nicht", helperBrokenText: "Lade den OwnScreen-Helfer herunter und führe ihn aus. Wenn die Installation fertig ist, warte hier. OwnScreen prüft automatisch weiter.", helperWait: "Warte auf den Helfer…",
   cliTitle: "{0} installieren", cliText: "OwnScreen nutzt dein eigenes {0}, wie jede andere App auf deinem Computer. Füge das im Terminal ein:",
   signinTitle: "Bei {0} anmelden", signinDone: "Bei {0} angemeldet", signinText: "Öffnet deinen Browser. Melde dich mit deinem Konto für {0} an.", signinWait: "Warte auf deine Anmeldung…",
   ollamaTitle: "Ollama installieren und öffnen", ollamaDone: "Ollama läuft", ollamaText: "Lade Ollama von ollama.com und öffne es. OwnScreen findet es unter der Adresse unten.", ollamaDownload: "Ollama herunterladen",
@@ -76,7 +78,17 @@ const icon = name => { const node = element("span", { className: "i" }); node.da
 
 export function createAISetup({ $, onStatus }) {
   let draft = normalizeAISettings();
-  let helper = null, ollama = null, copied = null, keyState = null;
+  let helper = null, ollama = null, copied = null, downloaded = false, keyState = null;
+  let resumed = (() => {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(RESUME_KEY);
+      if (!raw) return null;
+      globalThis.sessionStorage.removeItem(RESUME_KEY);
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch { return null; }
+  })();
+  const reloadedForHelper = Boolean(resumed?.reloaded);
   const models = {};
   const menu = { open: false, filter: "all", query: "" };
   let os = null;
@@ -102,11 +114,12 @@ export function createAISetup({ $, onStatus }) {
     })))));
   function choose(id) {
     if (id === provider()) return;
+    resumed = null;
     keep();
     draft = { ...draft, provider: id };
     announce("");
     openWhenChecked = kind() !== "api";
-    keyState = null; copied = null; closeMenu();
+    keyState = null; copied = null; downloaded = false; closeMenu();
     show(draft, { keepDraft: true });
   }
   // The visible inputs hold the current provider's key and Ollama address.
@@ -128,7 +141,7 @@ export function createAISetup({ $, onStatus }) {
     dialog.showModal();
     render();
   }
-  dialog.addEventListener("close", () => { home.after($("aiSetup")); render(); });
+  dialog.addEventListener("close", () => { resumed = null; home.after($("aiSetup")); render(); });
   $("aiSetupOpen").addEventListener("click", openSetup);
   $("aiSetupClose").addEventListener("click", () => dialog.close());
 
@@ -226,6 +239,7 @@ export function createAISetup({ $, onStatus }) {
     // A focus or visibility check can finish before a check that was already running.
     if (checkId < latestHelperResult) return;
     latestHelperResult = checkId;
+    if (result?.error === "reload" && !reloadedForHelper) { reloadForHelperApi(); return; }
     helper = result;
     const snapshot = JSON.stringify(helper);
     if (snapshot === helperSeen) return;
@@ -277,7 +291,8 @@ export function createAISetup({ $, onStatus }) {
     const outdated = signIn && installed === "done" && !status;
     const helperState = outdated ? "current" : installed;
     const helperStep = { id: "helper", state: helperState, title: outdated ? T.helperOutdated : installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
-      text: outdated ? T.helperOutdatedText : installed === "error" ? T.helperBrokenText : signIn ? T.helperTextChatGPT : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait };
+      text: outdated ? T.helperOutdatedText : installed === "error" ? T.helperBrokenText : signIn ? T.helperTextChatGPT : fill(T.helperText, cli.name),
+      link: os ? [T.helperDownload, helperDownload(os).url] : null, wait: T.helperWait };
     const allowStep = { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] };
     // Signing in with ChatGPT needs no CLI: the helper opens ChatGPT's sign-in page.
     if (signIn) {
@@ -326,14 +341,31 @@ export function createAISetup({ $, onStatus }) {
   });
   $("aiChatgptVia").addEventListener("click", () => {
     // Each way offers its own models, so a model chosen for one does not carry over.
+    resumed = null;
     const { chatgpt: _, ...models } = draft.models;
     draft = { ...draft, models, chatgptVia: draft.chatgptVia === "codex" ? "signin" : "codex" };
     announce("");
-    signInError = ""; copied = null; closeMenu();
+    signInError = ""; copied = null; downloaded = false; closeMenu();
     show(draft, { keepDraft: true });
   });
+  let reloadingForHelper = false;
+  function reloadForHelperApi() {
+    if (reloadingForHelper) return;
+    reloadingForHelper = true;
+    try {
+      globalThis.sessionStorage?.setItem(RESUME_KEY, JSON.stringify({
+        provider: provider(), chatgptVia: draft.chatgptVia, open: dialog.open, reloaded: true,
+      }));
+    } catch { /* ignore storage errors */ }
+    globalThis.location?.reload?.();
+  }
   async function allowHelper() {
-    if (await requestHelperPermission().catch(() => false)) await refreshHelper();
+    if (!await requestHelperPermission().catch(() => false)) return;
+    // Chrome exposes chrome.runtime.sendNativeMessage only in fresh extension
+    // contexts after an optional nativeMessaging grant, so reload once while
+    // keeping the chosen plan and open setup dialog.
+    if (!helperApiReady()) { reloadForHelperApi(); return; }
+    await refreshHelper();
   }
   async function copyStep(item) {
     try { await navigator.clipboard.writeText(item.command); copied = item.id; render(); }
@@ -457,8 +489,12 @@ export function createAISetup({ $, onStatus }) {
           button.addEventListener("click", item.button[1]);
           body.append(button);
         }
-        if (item.link) body.append(element("a", { className: "step-action", href: item.link[1], target: "_blank", rel: "noopener", textContent: item.link[0] }));
-        if (copied === item.id || (item.button?.[1] === signInChatGPT && signingIn)) body.append(element("span", { className: "step-waiting", textContent: item.wait }));
+        if (item.link) {
+          const link = element("a", { className: "step-action", href: item.link[1], target: "_blank", rel: "noopener", textContent: item.link[0] });
+          if (item.id === "helper") link.addEventListener("click", () => { downloaded = true; render(); });
+          body.append(link);
+        }
+        if (copied === item.id || (item.id === "helper" && downloaded) || (item.button?.[1] === signInChatGPT && signingIn)) body.append(element("span", { className: "step-waiting", textContent: item.wait }));
       }
       const li = element("li", {}, marker, body);
       li.dataset.step = item.id;
@@ -489,7 +525,14 @@ export function createAISetup({ $, onStatus }) {
 
   // Shows saved (or draft) settings and checks the chosen setup at once.
   function show(settings, { keepDraft = false } = {}) {
-    if (!keepDraft) draft = normalizeAISettings(settings);
+    if (!keepDraft) {
+      draft = normalizeAISettings(settings);
+      if (resumed) {
+        if (Object.hasOwn(AI_PROVIDERS, resumed.provider)) draft = { ...draft, provider: resumed.provider };
+        if (resumed.chatgptVia === "codex" || resumed.chatgptVia === "signin") draft = { ...draft, chatgptVia: resumed.chatgptVia };
+        if (resumed.open && !dialog.open) openSetup();
+      }
+    }
     $("aiKey").value = draft.keys[provider()] || "";
     $("aiBaseUrl").value = draft.baseUrl;
     $("aiBaseUrl").setCustomValidity("");

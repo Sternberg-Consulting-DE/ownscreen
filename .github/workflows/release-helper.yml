@@ -1,0 +1,187 @@
+name: Release OwnScreen Helper
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach helper assets to (optional, e.g. v0.1.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-arm64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: helper-macos-arm64
+          path: artifacts/helper/ownscreen-helper-arm64
+
+  macos-x64:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-x64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: helper-macos-x64
+          path: artifacts/helper/ownscreen-helper-x64
+
+  package-macos:
+    needs: [macos-arm64, macos-x64]
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: helper-macos-arm64
+          path: artifacts/helper
+      - uses: actions/download-artifact@v6
+        with:
+          name: helper-macos-x64
+          path: artifacts/helper
+      - run: chmod +x artifacts/helper/ownscreen-helper-arm64 artifacts/helper/ownscreen-helper-x64 tools/build-helper-macos-pkg.sh
+      - name: Import Apple signing certificates (optional)
+        if: ${{ secrets.APPLE_CERT_APPLICATION_P12 != '' && secrets.APPLE_CERT_INSTALLER_P12 != '' }}
+        env:
+          APPLE_CERT_APPLICATION_P12: ${{ secrets.APPLE_CERT_APPLICATION_P12 }}
+          APPLE_CERT_APPLICATION_PASSWORD: ${{ secrets.APPLE_CERT_APPLICATION_PASSWORD }}
+          APPLE_CERT_INSTALLER_P12: ${{ secrets.APPLE_CERT_INSTALLER_P12 }}
+          APPLE_CERT_INSTALLER_PASSWORD: ${{ secrets.APPLE_CERT_INSTALLER_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+        run: |
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          printf '%s' "$APPLE_CERT_APPLICATION_P12" | base64 --decode > app.p12
+          printf '%s' "$APPLE_CERT_INSTALLER_P12" | base64 --decode > installer.p12
+          security import app.p12 -k build.keychain -P "$APPLE_CERT_APPLICATION_PASSWORD" -T /usr/bin/codesign
+          security import installer.p12 -k build.keychain -P "$APPLE_CERT_INSTALLER_PASSWORD" -T /usr/bin/productsign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          rm -f app.p12 installer.p12
+      - name: Build universal macOS .pkg
+        env:
+          APPLE_APP_IDENTITY: ${{ secrets.APPLE_APP_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        run: |
+          VERSION=$(node -e 'import("./helper/host.mjs").then(m => console.log(m.HELPER_VERSION))')
+          ./tools/build-helper-macos-pkg.sh \
+            --arm64 artifacts/helper/ownscreen-helper-arm64 \
+            --x64 artifacts/helper/ownscreen-helper-x64 \
+            --version "$VERSION" \
+            --out artifacts/helper/OwnScreen-Helper-macOS.pkg
+      - name: Notarize macOS .pkg (optional)
+        if: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_INSTALLER_IDENTITY != '' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          xcrun notarytool submit artifacts/helper/OwnScreen-Helper-macOS.pkg \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" \
+            --wait
+          xcrun stapler staple artifacts/helper/OwnScreen-Helper-macOS.pkg
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-macos
+          path: artifacts/helper/OwnScreen-Helper-macOS.pkg
+
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper.exe
+      - name: Build Windows installer (.exe)
+        shell: pwsh
+        run: |
+          $version = (node -e "import('./helper/host.mjs').then(m => console.log(m.HELPER_VERSION))").Trim()
+          iscc "/DHelperVersion=$version" "/DHelperBinary=$PWD\artifacts\helper\ownscreen-helper.exe" "/DOutputDir=$PWD\artifacts\helper" tools\helper-installer-windows.iss
+      - name: Sign Windows installer (optional)
+        if: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' && secrets.WINDOWS_CERT_PASSWORD != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          & $signtool sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 artifacts\helper\OwnScreen-Helper-Windows-x64.exe
+          Remove-Item -Force cert.pfx
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-windows
+          path: artifacts/helper/OwnScreen-Helper-Windows-x64.exe
+
+  package-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper
+      - name: Build Linux .deb and .tar.gz
+        run: |
+          chmod +x tools/build-helper-linux.sh
+          VERSION=$(node -e 'import("./helper/host.mjs").then(m => console.log(m.HELPER_VERSION))')
+          ./tools/build-helper-linux.sh --binary artifacts/helper/ownscreen-helper --version "$VERSION" --out-dir artifacts/helper
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-linux
+          path: |
+            artifacts/helper/ownscreen-helper_amd64.deb
+            artifacts/helper/OwnScreen-Helper-Linux-x64.tar.gz
+
+  publish:
+    needs: [package-macos, package-windows, package-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum OwnScreen-Helper-macOS.pkg OwnScreen-Helper-Windows-x64.exe ownscreen-helper_amd64.deb OwnScreen-Helper-Linux-x64.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Upload assets to GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "OwnScreen $TAG" --generate-notes
+          fi

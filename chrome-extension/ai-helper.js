@@ -12,10 +12,16 @@ export class HelperError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
+// Chrome exposes sendNativeMessage only in fresh extension contexts after an
+// optional nativeMessaging grant, not in pages that were already open.
+export function helperApiReady() {
+  return typeof globalThis.chrome?.runtime?.sendNativeMessage === "function";
+}
+
 // Must run directly from a click, before any other await.
 export function requestHelperPermission() {
   const permissions = globalThis.chrome?.permissions;
-  return permissions?.request ? permissions.request(permission) : Promise.resolve(Boolean(globalThis.chrome?.runtime?.sendNativeMessage));
+  return permissions?.request ? permissions.request(permission) : Promise.resolve(helperApiReady());
 }
 
 export async function helperRequest(message) {
@@ -23,24 +29,31 @@ export async function helperRequest(message) {
   if (!chrome?.runtime?.id) throw new HelperError("unavailable", "The helper works only in the OwnScreen extension.");
   if (chrome.permissions?.contains && !await chrome.permissions.contains(permission))
     throw new HelperError("permission", "Allow OwnScreen to use the helper on this computer.");
+  if (typeof chrome.runtime.sendNativeMessage !== "function")
+    throw new HelperError("reload", "Reload this tab to finish enabling the OwnScreen helper.");
   let reply;
   try { reply = await chrome.runtime.sendNativeMessage(HELPER_HOST, message); }
   catch (error) {
     // Chrome: "Specified native messaging host not found." Firefox: "No such native application …".
     // A helper registered for another extension ID: "Access to the specified native messaging host is forbidden."
     if (/not found|no such native application|forbidden/i.test(error?.message || "")) throw new HelperError("missing", "The OwnScreen helper is not installed on this computer.");
+    console.warn("OwnScreen helper error:", error);
     throw new HelperError("failed", "The OwnScreen helper did not start or stopped unexpectedly.");
   }
   if (!reply?.ok) throw new HelperError(reply?.code || "failed", reply?.message || "The helper could not complete the request.");
   return reply;
 }
 
-// One command installs the helper: get.sh on macOS and Linux, get.ps1 on Windows.
-export const HELPER_SOURCE = "https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper";
-export function helperInstallCommand(os, extensionId) {
-  const id = /^[a-p]{32}$/.test(extensionId || "") && extensionId !== CHROME_EXTENSION_ID ? extensionId : "";
-  return os === "win" ? `${id ? `$env:OWNSCREEN_EXTENSION_ID='${id}'; ` : ""}irm ${HELPER_SOURCE}/get.ps1 | iex`
-    : `curl -fsSL ${HELPER_SOURCE}/get.sh | ${id ? `OWNSCREEN_EXTENSION_ID=${id} ` : ""}sh`;
+// Native standalone installers published on GitHub Releases (no Node.js required).
+export const HELPER_RELEASES = "https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download";
+const HELPER_ASSETS = Object.freeze({
+  mac: "OwnScreen-Helper-macOS.pkg",
+  win: "OwnScreen-Helper-Windows-x64.exe",
+  linux: "ownscreen-helper_amd64.deb",
+});
+export function helperDownload(os) {
+  const file = HELPER_ASSETS[os] || HELPER_ASSETS.linux;
+  return { file, url: `${HELPER_RELEASES}/${file}` };
 }
 
 const SYSTEMS = {
@@ -62,15 +75,14 @@ export const PLAN_CLIS = Object.freeze({
 
 // A prompt the user pastes into ChatGPT, Claude or Gemini, which then walks them
 // through the setup. `labels` are the settings page's button texts in the user's language.
-export function helperSetupPrompt({ route, os, browser, language, labels, extensionId }) {
+export function helperSetupPrompt({ route, os, browser, language, labels }) {
   const system = SYSTEMS[os] || SYSTEMS.linux, signIn = route === "chatgpt", cli = PLAN_CLIS[route] || PLAN_CLIS.codex;
-  const command = helperInstallCommand(os, extensionId);
+  const download = helperDownload(os);
   const steps = [
-    `Open ${system.terminal} (${system.open}). Check Node.js with \`node --version\`. It must be version 22 or later. If it is missing or older, help me install the LTS version from https://nodejs.org, then open a new ${system.terminal} window.`,
+    `Download and run the OwnScreen helper installer for ${system.name} (${download.file}):\n   ${download.url}`,
     ...signIn ? [] : [
-      `Install ${cli.name} (${cli.url}): paste \`${cli.install(os)}\` into ${system.terminal} and press Enter.`,
+      `Open ${system.terminal} (${system.open}) and install ${cli.name} (${cli.url}): paste \`${cli.install(os)}\` and press Enter.`,
       `Sign in once: run \`${cli.login}\` in ${system.terminal} and sign in with my ${cli.plan} account in the browser window that opens.`],
-    `Install the OwnScreen helper: paste this command into ${system.terminal} and press Enter. It should end with “The OwnScreen helper is installed.”\n   ${command}`,
     `Go back to the OwnScreen settings, section “${labels.section}”. Each finished step there turns green by itself within a few seconds.`,
     ...signIn ? [`Click “${labels.signIn}” there and sign in with my ${cli.plan} account in the browser window that opens.`] : [],
   ];
@@ -81,6 +93,6 @@ export function helperSetupPrompt({ route, os, browser, language, labels, extens
     `Background: OwnScreen is a screen recorder for the browser. I want its AI assistant to use my ${cli.plan} subscription instead of an API key. OwnScreen ${how}. What it does and what it stores: ${HELPER_GUIDE}`,
     `My computer: ${system.name}. My browser: ${browser}.`,
     "Steps:\n" + steps.map((step, index) => `${index + 1}. ${step}`).join("\n"),
-    `If a step fails, ask me to copy the exact message from ${system.terminal} and explain what it means. Avoid commands that need administrator rights (sudo) unless there is no other way.`,
+    `If a step fails, ask me to copy the exact message and explain what it means.`,
   ].join("\n\n");
 }
