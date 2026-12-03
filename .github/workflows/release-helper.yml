@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   macos-arm64:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -47,7 +47,7 @@ jobs:
 
   package-macos:
     needs: [macos-arm64, macos-x64]
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       APPLE_CERT_APPLICATION_P12: ${{ secrets.APPLE_CERT_APPLICATION_P12 }}
       APPLE_CERT_INSTALLER_P12: ${{ secrets.APPLE_CERT_INSTALLER_P12 }}
