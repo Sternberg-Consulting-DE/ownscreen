@@ -1,7 +1,7 @@
 import { ExtensionStore } from "./capture-core.js";
 
-// Twice the widest library card (about 480×270), so it stays sharp on HiDPI screens.
-const MAX_WIDTH = 960, MAX_HEIGHT = 540;
+// Twice the widest library card (about 580×326), so it stays sharp on HiDPI screens.
+const MAX_WIDTH = 1280, MAX_HEIGHT = 720;
 // Raised when previews get bigger, so older, smaller ones are made again.
 const THUMBNAIL_VERSION = 2;
 // A video's first frame sits at its start; reading only the head keeps long
@@ -54,6 +54,7 @@ export async function createRecordingThumbnail(recording, store = ExtensionStore
   if (bytes.byteLength !== end) throw new Error("Recording data is missing");
   const blob = new Blob([bytes], { type: recording.mimeType || (image ? "image/png" : "video/webm") });
   const thumbnail = image ? await imageThumbnail(blob) : await videoThumbnail(blob);
-  await store.update(recording.id, { thumbnail, thumbnailVersion: THUMBNAIL_VERSION });
-  return thumbnail;
+  const saved = { thumbnail, thumbnailVersion: THUMBNAIL_VERSION };
+  await store.update(recording.id, saved);
+  return saved;
 }

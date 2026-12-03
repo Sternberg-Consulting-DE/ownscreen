@@ -467,13 +467,19 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   function fillThumbnails() {
     for (const recording of libraryRecordings) {
       if (!needsThumbnail(recording) || recording.status === "recording" || thumbnailsTried.has(recording.id)) continue;
-      thumbnailsTried.add(recording.id);
+      const { id } = recording;
+      thumbnailsTried.add(id);
+      // A refresh replaces the records while the queue waits, so each step
+      // looks up the current one by ID and gives the result to that one.
+      const current = () => libraryRecordings.find(item => item.id === id);
       thumbnailQueue = thumbnailQueue.then(async () => {
-        if (!libraryRecordings.includes(recording)) return;
-        const thumbnail = await createRecordingThumbnail(recording).catch(() => "");
-        if (!thumbnail) return;
-        recording.thumbnail = thumbnail;
-        const thumb = document.querySelector(`.recording-item[data-id="${CSS.escape(recording.id)}"] .thumb`);
+        const before = current();
+        if (!before || !needsThumbnail(before)) return;
+        const saved = await createRecordingThumbnail(before).catch(() => null);
+        if (!saved) return;
+        Object.assign(current() || {}, saved);
+        const { thumbnail } = saved;
+        const thumb = document.querySelector(`.recording-item[data-id="${CSS.escape(id)}"] .thumb`);
         const shown = thumb?.querySelector(".thumb-image");
         if (shown) shown.src = thumbnail;
         else thumb?.prepend(thumbnailImage(thumbnail));
