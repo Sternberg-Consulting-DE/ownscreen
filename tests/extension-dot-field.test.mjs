@@ -20,3 +20,8 @@ test("a dot never jumps past the mouse", () => {
   const dot = pullDot(100, 100, 103, 100);
   assert.ok(dot.x < 103);
 });
+
+test("the mouse reaches dots a good way off", () => {
+  assert.ok(RADIUS >= 240);
+  assert.ok(pullDot(100, 100, 320, 100).t > 0);
+});
