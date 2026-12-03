@@ -816,9 +816,11 @@ async function meetingMessage(message, sender) {
   await rememberTarget(sender.tab, { normalWindowId: sender.tab.windowId, captureReturnTabId: sender.tab.id });
   // The forced source sound must not replace the saved tab-region choice.
   return startFromPopup({ ...stored, source: "tab", audioOnly: message.audioOnly === true, microphone: true, systemAudio: true, tabRegionAudio: tabRegionAudioOf(stored),
-    regionCapture: false, camera: false, name: `Besprechung ${new Date().toLocaleDateString("de-DE")}` });
+    regionCapture: false, camera: false, name: `Besprechung ${new Date().toLocaleDateString("de-DE")}` }, { savedAudioOnly: stored.audioOnly === true });
 }
-async function startFromPopup(input = {}) {
+// savedAudioOnly: the "Nur Ton" choice to keep saved when this start's own
+// choice must not carry over to later recordings (the meeting question).
+async function startFromPopup(input = {}, { savedAudioOnly } = {}) {
   let echoCancellation = false;
   if (queuedPopupStart || operation || openingMenu || openingBar) throw new Error("Eine Aufnahme wird bereits vorbereitet.");
   queuedPopupStart = true; beginStep();
@@ -868,7 +870,7 @@ async function startFromPopup(input = {}) {
           await pageCall(tab.id, "watchRegion");
         }
         await closeFloatingBar();
-        await chrome.storage.local.set({ captureSettings: options });
+        await chrome.storage.local.set({ captureSettings: savedAudioOnly === undefined ? options : { ...options, audioOnly: savedAudioOnly } });
         await publish({ status: 'selecting', engineContext: 'controls', captureSetup: false, pendingCaptureOptions: null,
           settings: options, sourceMode: options.source, sourceReady: false, recordingId: null,
           hostOnly: true, controlsHidden: true, popupHidden: true, error: '', notice: '',

@@ -1755,6 +1755,15 @@ test("a meeting recording keeps a tab-region sound saved as off before the updat
   await run.settled();
   assert.equal(run.savedSettings().tabRegionAudio, false);
 });
+test("a sound-only meeting recording does not make later recordings sound-only", async () => {
+  const run = await background();
+  run.enableMeetings(); run.saveSettings({ source: "screen", audioOnly: false });
+  const meeting = { id: ID, url: "https://meet.google.com/abc-defg-hij", tab: { id: 1, windowId: 5, title: "Meet" }, frameId: 0 };
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meeting);
+  await run.settled();
+  assert.equal(run.state().settings.audioOnly, true, "The meeting itself records sound only");
+  assert.equal(run.savedSettings().audioOnly, false, "The saved choice for the next recording keeps its picture");
+});
 test("the opt-out is offered when only the source sound is missing", async () => {
   const run = await background();
   run.setSourceAudio(false); run.answerAudioWarning("continue");
