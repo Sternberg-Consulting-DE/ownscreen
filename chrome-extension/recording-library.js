@@ -3,7 +3,7 @@
 import { APP_ORIGIN } from "./app-config.js";
 import { browserStorageEstimate, browserStorageWarning, ExtensionStore, isFinishedVideo } from "./capture-core.js";
 import { confirmingClick } from "./confirm-button.js";
-import { createRecordingThumbnail, isImageRecording } from "./recording-thumbnail.js";
+import { createRecordingThumbnail, isImageRecording, needsThumbnail } from "./recording-thumbnail.js";
 import { createCloudShare } from "./cloud-share.js";
 import { createLibraryOrganizer } from "./library-organize.js";
 import { createLibraryFilter } from "./library-filter.js";
@@ -459,19 +459,24 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     image.src = src;
     return image;
   }
-  // Older recordings have no preview yet. One at a time keeps a long list from
-  // reading many recordings at once; a recording that cannot be read keeps its icon.
+  // Older recordings have no preview yet, or a smaller one from an earlier version.
+  // One at a time keeps a long list from reading many recordings at once;
+  // a recording that cannot be read keeps its icon or its old preview.
   const thumbnailsTried = new Set();
   let thumbnailQueue = Promise.resolve();
   function fillThumbnails() {
     for (const recording of libraryRecordings) {
-      if (recording.thumbnail || recording.status === "recording" || thumbnailsTried.has(recording.id)) continue;
+      if (!needsThumbnail(recording) || recording.status === "recording" || thumbnailsTried.has(recording.id)) continue;
       thumbnailsTried.add(recording.id);
       thumbnailQueue = thumbnailQueue.then(async () => {
         if (!libraryRecordings.includes(recording)) return;
-        recording.thumbnail = await createRecordingThumbnail(recording).catch(() => "");
-        const thumb = recording.thumbnail && document.querySelector(`.recording-item[data-id="${CSS.escape(recording.id)}"] .thumb`);
-        if (thumb && !thumb.querySelector(".thumb-image")) thumb.prepend(thumbnailImage(recording.thumbnail));
+        const thumbnail = await createRecordingThumbnail(recording).catch(() => "");
+        if (!thumbnail) return;
+        recording.thumbnail = thumbnail;
+        const thumb = document.querySelector(`.recording-item[data-id="${CSS.escape(recording.id)}"] .thumb`);
+        const shown = thumb?.querySelector(".thumb-image");
+        if (shown) shown.src = thumbnail;
+        else thumb?.prepend(thumbnailImage(thumbnail));
       });
     }
   }
