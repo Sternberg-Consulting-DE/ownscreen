@@ -382,6 +382,23 @@ test("window and screen recordings also count down inside the visible page, neve
       ["COUNTDOWN_TAB_SHOW", "COUNTDOWN_TAB_HIDE", "RECORDING_STARTED"]);
   }
 });
+test("audio-only recordings count down in the visible page too", async () => {
+  const run = await background();
+  run.useCountdown();
+  await run.start({ source: "screen", audioOnly: true, systemAudio: true, countdown: 4, controlBar: false });
+  assert.deepEqual(run.events.filter(event => event.startsWith("COUNTDOWN_TAB") || event === "RECORDING_STARTED"),
+    ["COUNTDOWN_TAB_SHOW", "COUNTDOWN_TAB_HIDE", "RECORDING_STARTED"]);
+});
+test("audio only on a meeting tab without Chrome's dialog still counts down", async () => {
+  const run = await background();
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
+  run.useCountdown();
+  run.openPopup(); await run.api("INIT_POPUP", {}, run.popupSender);
+  await run.start({ source: "screen", audioOnly: true, systemAudio: true, countdown: 4, controlBar: false });
+  assert.equal(run.events.includes("PICKER"), false);
+  assert.deepEqual(run.events.filter(event => event.startsWith("COUNTDOWN_TAB") || event === "RECORDING_STARTED"),
+    ["COUNTDOWN_TAB_SHOW", "COUNTDOWN_TAB_HIDE", "RECORDING_STARTED"]);
+});
 test("a page that accepts no script counts down on the toolbar symbol", async () => {
   const run = await background();
   run.useCountdown({ blockedTab: true });

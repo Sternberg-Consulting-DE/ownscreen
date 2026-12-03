@@ -158,6 +158,18 @@ test("ending sharing hides the visible countdown and keeps the capture stopped",
   assert.equal(engine.saved.size, 0);
 });
 
+test("an audio-only recording shows the countdown before it starts", async () => {
+  const engine = captureEngine({ countdownUi(message) {
+    if (message.type === "COUNTDOWN_SHOW") return { ok: true, until: Date.now() + 10 };
+    if (message.type === "COUNTDOWN_HIDE") return { ok: true };
+  } });
+  await engine.prepare({ countdown: 3, audioOnly: true, systemAudio: true });
+  // The fixture source has no sound, so the start stops after the countdown.
+  await engine.begin().catch(() => {});
+  const types = engine.notifications.map(message => message.type).filter(type => type.startsWith("COUNTDOWN_"));
+  assert.deepEqual(types, ["COUNTDOWN_SHOW", "COUNTDOWN_HIDE"]);
+});
+
 test("a disabled countdown makes no countdown window requests", async () => {
   const engine = captureEngine({ countdownUi() {} });
   await engine.prepare({ countdown: 0 });
