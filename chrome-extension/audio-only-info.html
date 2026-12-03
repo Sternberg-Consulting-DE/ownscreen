@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de" data-theme-preference="system">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OwnScreen · Nur Ton</title>
+  <link rel="icon" type="image/png" href="icons/recorder-32.png">
+  <link rel="stylesheet" href="audio-warning.css"><script type="module" src="audio-only-info.js"></script>
+</head>
+<body data-tone="info">
+  <main role="dialog" aria-labelledby="infoTitle" aria-describedby="infoText">
+    <div class="mark" aria-hidden="true"><img src="icons/volume-2.svg" alt=""></div>
+    <h1 id="infoTitle">Warum Chrome gleich nach dem Teilen fragt</h1>
+    <p id="infoText">Den Ton der anderen Teilnehmer gibt Chrome nur frei, wenn du ihn im nächsten Dialog teilst. Ohne diesen Schritt wäre nur dein Mikrofon zu hören. Ein Bild wird nicht gespeichert.</p>
+    <ol id="infoSteps">
+      <li>Wähle im Chrome-Dialog den Tab mit der Besprechung.</li>
+      <li>Lass „Tab-Audio ebenfalls teilen“ eingeschaltet und klicke auf „Teilen“.</li>
+    </ol>
+    <p id="infoTip" class="reason">Ohne diesen Dialog: Klicke auf dem Besprechungs-Tab in der Symbolleiste auf das OwnScreen-Symbol und starte dort „Nur Ton“.</p>
+    <p id="infoError" class="error" role="alert" hidden></p>
+    <label class="dont-show"><input id="dontShowAgain" type="checkbox"><span>Nicht mehr anzeigen</span></label>
+    <button id="continueButton" class="primary" type="button">Weiter</button>
+    <button id="cancelButton" class="quiet" type="button">Abbrechen</button>
+  </main>
+</body>
+</html>

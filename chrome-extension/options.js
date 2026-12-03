@@ -202,6 +202,15 @@ $("meetingDetection").addEventListener("change", async event => {
     status(box.checked ? "Besprechungen werden erkannt. Lade bereits geöffnete Besprechungsseiten neu." : "Besprechungen werden nicht mehr erkannt.");
   } catch (error) { box.checked = !box.checked; status(error.message, true); }
 });
+// The explanation before Chrome's share dialog; "Nicht mehr anzeigen" there switches it off.
+chrome.storage.local.get("audioOnlyInfo").then(saved => { $("audioOnlyInfo").checked = saved.audioOnlyInfo !== false; });
+$("audioOnlyInfo").addEventListener("input", event => event.stopPropagation());
+$("audioOnlyInfo").addEventListener("change", async event => {
+  event.stopPropagation();
+  const box = $("audioOnlyInfo");
+  try { await chrome.storage.local.set({ audioOnlyInfo: box.checked }); }
+  catch (error) { box.checked = !box.checked; status(error.message, true); }
+});
 // Saved at once and outside the form, so a form save never carries an old value.
 $("sourceAudioWarning").addEventListener("input", event => event.stopPropagation());
 $("sourceAudioWarning").addEventListener("change", async event => {

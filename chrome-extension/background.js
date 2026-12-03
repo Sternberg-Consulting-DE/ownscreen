@@ -32,6 +32,7 @@ const popupSessions = new Map(), readyControls = new Set();
 const POPUP_URL = chrome.runtime.getURL("popup.html");
 const BAR_URL = chrome.runtime.getURL("floatingbar.html");
 const AUDIO_WARNING_URL = chrome.runtime.getURL("audio-warning.html");
+const AUDIO_ONLY_INFO_URL = chrome.runtime.getURL("audio-only-info.html");
 const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barWindowId", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId", LINK_HOLDERS_KEY]).then(values => {
   state = values.captureState || state;
   controlsWindowId = values.controlsWindowId;
@@ -812,15 +813,76 @@ async function meetingMessage(message, sender) {
     await updateMeetingDetection();
     return {};
   }
+  // A click in the page cannot open the meeting's sound without Chrome's share
+  // dialog. For audio only, a window first explains why the dialog comes.
+  if (message.audioOnly === true && (await chrome.storage.local.get("audioOnlyInfo")).audioOnlyInfo !== false) return showAudioOnlyInfo(sender.tab);
+  return startMeetingRecording(sender.tab, message.audioOnly === true);
+}
+// Checked before the target or a preference changes, so a meeting click never
+// touches a recording that is already running.
+function startBusy() {
+  return Boolean(queuedPopupStart || operation || openingMenu || openingBar || ["selecting", "preparing", "recording", "paused", "stopping"].includes(state.status));
+}
+const BUSY_TEXT = "Beende zuerst die laufende Aufnahme.";
+async function startMeetingRecording(tab, audioOnly) {
+  if (startBusy()) throw new Error(BUSY_TEXT);
   const stored = (await chrome.storage.local.get("captureSettings")).captureSettings || {};
-  await rememberTarget(sender.tab, { normalWindowId: sender.tab.windowId, captureReturnTabId: sender.tab.id });
+  await rememberTarget(tab, { normalWindowId: tab.windowId, captureReturnTabId: tab.id });
   // The forced source sound must not replace the saved tab-region choice.
-  return startFromPopup({ ...stored, source: "tab", audioOnly: message.audioOnly === true, microphone: true, systemAudio: true, tabRegionAudio: tabRegionAudioOf(stored),
+  return startFromPopup({ ...stored, source: "tab", audioOnly, microphone: true, systemAudio: true, tabRegionAudio: tabRegionAudioOf(stored),
     regionCapture: false, camera: false, name: `Besprechung ${new Date().toLocaleDateString("de-DE")}` }, { savedAudioOnly: stored.audioOnly === true });
 }
-// savedAudioOnly: the "Nur Ton" choice to keep saved when this start's own
-// choice must not carry over to later recordings (the meeting question).
-async function startFromPopup(input = {}, { savedAudioOnly } = {}) {
+// Clicks in two meeting tabs at once must not both create a window.
+let showingAudioOnlyInfo = Promise.resolve();
+function showAudioOnlyInfo(tab) {
+  const shown = showingAudioOnlyInfo.then(() => openAudioOnlyInfo(tab));
+  showingAudioOnlyInfo = shown.catch(() => {});
+  return shown;
+}
+// Kept in the session store, so a worker restarted while the user reads still
+// knows the meeting tab the answer belongs to.
+async function openAudioOnlyInfo(tab) {
+  // One question at a time: a second click shows the open window again.
+  const { audioOnlyInfo: open } = await chrome.storage.session.get("audioOnlyInfo");
+  if (open && await chrome.windows.update(open.windowId, { focused: true }).then(() => true, () => false)) return {};
+  const token = crypto.randomUUID();
+  const window = await chrome.windows.create({ url: `${AUDIO_ONLY_INFO_URL}?token=${token}`, type: "popup", width: 460, height: 560, focused: true });
+  await chrome.storage.session.set({ audioOnlyInfo: { token, tabId: tab.id, windowId: window.id } });
+  return {};
+}
+async function answerAudioOnlyInfo(message, sender) {
+  const { audioOnlyInfo: pending } = await chrome.storage.session.get("audioOnlyInfo");
+  if (sender.url?.split("?")[0] !== AUDIO_ONLY_INFO_URL || (sender.frameId ?? 0) !== 0 || !pending || pending.token !== message.token)
+    throw new Error("Invalid audio-only answer");
+  // The window stays open and says why, so it can still be used afterwards.
+  let tab;
+  if (message.choice === "continue") {
+    if (startBusy()) throw new Error(BUSY_TEXT);
+    tab = await chrome.tabs.get(pending.tabId).catch(() => null);
+    if (!tab || !isMeetingUrl(tab.url) || !(await meetingDetectionEnabled())) throw new Error("Die Besprechung ist nicht mehr geöffnet.");
+  }
+  await chrome.storage.session.remove(["audioOnlyInfo"]);
+  await chrome.windows.remove(pending.windowId).catch(() => {});
+  // Cancel never switches the explanation off.
+  if (!tab) return {};
+  if (message.dontShowAgain === true) await chrome.storage.local.set({ audioOnlyInfo: false });
+  return startMeetingRecording(tab, true);
+}
+// Opened from the icon or a shortcut, Chrome lets OwnScreen take the sound of
+// the meeting tab directly. Anywhere else, or when Chrome refuses, the user
+// chooses in Chrome's dialog as before.
+async function meetingTabStream(options) {
+  if (!options.audioOnly || !Number.isInteger(state.targetTabId) || !isMeetingUrl(state.targetUrl)) return null;
+  try {
+    const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: state.targetTabId, consumerTabId: controlsTabId });
+    return { streamId, tabStream: true, canRequestAudioTrack: true };
+  } catch { return null; }
+}
+// invoked: started from the icon or a shortcut, which lets Chrome hand over a
+// meeting tab without its dialog. savedAudioOnly: the "Nur Ton" choice to keep
+// saved when this start's own choice must not carry over to later recordings
+// (the meeting question).
+async function startFromPopup(input = {}, { invoked = false, savedAudioOnly } = {}) {
   let echoCancellation = false;
   if (queuedPopupStart || operation || openingMenu || openingBar) throw new Error("Eine Aufnahme wird bereits vorbereitet.");
   queuedPopupStart = true; beginStep();
@@ -877,14 +939,28 @@ async function startFromPopup(input = {}, { savedAudioOnly } = {}) {
           controlBarEnabled: options.controlBar !== false, regionTabId, regionInvalid: false, choosingRegion: false });
         await hidePopupSurfaces();
         await ensureCaptureHost({ hidden: true });
+        // Only the first try: choosing again after missing sound opens Chrome's dialog.
+        let direct = invoked && chrome.tabCapture ? await meetingTabStream(options) : null;
         for (;;) {
           const selected = options.source === 'camera' ? { cameraOnly: true }
+            : direct ? direct
             : tabRegion ? { streamId: await chrome.tabCapture.getMediaStreamId({ targetTabId: state.regionTabId, consumerTabId: controlsTabId }), tabStream: true, canRequestAudioTrack: options.systemAudio }
             : await pickCaptureSource(options);
+          const directTry = selected === direct;
+          direct = null;
           if (selected.setup) return;
           if (selected.cancelled) { await abandonStart(); return; }
           await publish({ workerHeldStart: true });
-          if (!selected.prepared) await engine('PREPARE', { options, ...selected });
+          if (!selected.prepared) {
+            try { await engine('PREPARE', { options, ...selected }); }
+            catch (error) {
+              // The meeting tab could not be opened directly: the user chooses in Chrome's dialog.
+              if (!directTry) throw error;
+              await engine("STOP").catch(() => {});
+              await publish({ status: 'selecting', sourceMode: options.source, sourceReady: false, error: '', notice: '' });
+              continue;
+            }
+          }
           const next = await confirmSourceAudio(options);
           if (next === "ready") break;
           if (next === "cancel") { await abandonStart(); return; }
@@ -1790,6 +1866,7 @@ async function handle(message, sender) {
         audioWarning.resolve(choice);
       }
       return {};
+    case "AUDIO_ONLY_INFO_CHOICE": return answerAudioOnlyInfo(message, sender);
     case "UPDATE_MEETING_DETECTION": await updateMeetingDetection(); return {};
     case "INIT_FLOATING_BAR":
       if (!floating) throw new Error("Invalid control bar sender");
@@ -1846,7 +1923,7 @@ async function handle(message, sender) {
           (sender.tab && sender.tab.id !== controlsTabId) || (sender.frameId ?? 0) !== 0) throw new Error("Invalid capture host heartbeat");
       return {};
     case "GET_STATE": return { state: await syncState() };
-    case "START_RECORDING": return startFromPopup(message.options);
+    case "START_RECORDING": return startFromPopup(message.options, { invoked: true });
     case "START_PREPARED_RECORDING":
       if (sender.url !== chrome.runtime.getURL('controls.html') || sender.tab?.id !== controlsTabId || (sender.frameId ?? 0) !== 0)
         throw new Error('Invalid capture controller instance');
@@ -2016,7 +2093,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
       const target = await rememberTarget(candidate);
       if (!target) return; // A newer menu or shortcut has taken over.
       const settings = (await chrome.storage.local.get("captureSettings")).captureSettings || {};
-      if (command === "start-recording") await startFromPopup(normalizeOptions({ ...settings, source: settings.source || "screen" }));
+      if (command === "start-recording") await startFromPopup(normalizeOptions({ ...settings, source: settings.source || "screen" }), { invoked: true });
       else await screenshot({ mode: command.slice("capture-".length), saveDestination: screenshotSaveDestination(settings) }, target);
       return;
     }
@@ -2066,6 +2143,8 @@ chrome.tabs.onUpdated?.addListener((tabId, change, tab) => ready.then(() => { if
 ready.then(() => recoverOrphanedWarning({ fresh: true })).catch(() => {});
 chrome.windows.onRemoved.addListener(async id => {
   if (id === audioWarning?.windowId) audioWarning.resolve("cancel");
+  const { audioOnlyInfo: info } = await chrome.storage.session.get("audioOnlyInfo").catch(() => ({}));
+  if (id === info?.windowId) await chrome.storage.session.remove(["audioOnlyInfo"]);
   if (id === barWindowId) {
     barWindowId = barTabId = undefined;
     await chrome.storage.session.remove(["barWindowId", "barTabId"]);

@@ -247,7 +247,7 @@ body[data-status=paused] .recpanel,body[data-status=selecting] .recpanel,body[da
 /* Popup surface: the height follows the content (controls.js), capped by Chrome at 600 px. */
 html[data-surface=popup],html[data-surface=popup] body{width:320px;min-width:320px;height:var(--popup-height,560px);max-height:600px;overflow:hidden}
 html[data-surface=popup] .controller{width:320px;height:min(var(--popup-height,560px),100vh);max-height:600px}
-html[data-surface=popup] .source-hint{display:none}
+html[data-surface=popup] .source-hint:not(.popup-visible){display:none}
 html.measuring,html.measuring body,html.measuring .controller{height:auto!important;max-height:none!important}
 body.capture-hidden{visibility:hidden}
 
