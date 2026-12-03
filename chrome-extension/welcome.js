@@ -34,7 +34,7 @@ function go(step) {
   // when the step is left, so camera and microphone turn off.
   const frame = $("permissionFrame");
   if (current === 1 && !frame.getAttribute("src")) frame.src = "media-permission.html?kinds=microphone,camera&embedded";
-  if (current !== 1 && frame.getAttribute("src")) frame.removeAttribute("src");
+  if (current !== 1 && frame.getAttribute("src")) { frame.removeAttribute("src"); dots?.release(frame); }
   if (current === 2) refreshCloud().catch(() => {});
   if (current === 1 || current === 0) checkPinned().catch(() => {});
 }
