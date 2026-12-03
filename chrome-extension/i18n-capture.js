@@ -769,6 +769,7 @@ export default [
   ["Bereich als Screenshot", "Screenshot of an area", "Capture d’une zone", "Captura de un área"],
   ["Sichtbaren Bereich aufnehmen", "Capture the visible area", "Capturer la zone visible", "Capturar el área visible"],
   ["Tastenkürzel ändern", "Change shortcuts", "Modifier les raccourcis", "Cambiar atajos"],
+  ["Nicht festgelegt", "Not set", "Non défini", "Sin asignar"],
   ["Aufnahme läuft …", "Recording …", "Enregistrement en cours …", "Grabando …"],
   ["Zum Beenden klicke in der Steuerleiste auf „Stopp“ oder oben rechts auf das OwnScreen-Symbol. Danach öffnet sich der Editor mit deiner Aufnahme.", "To finish, click “Stop” in the control bar or the OwnScreen icon at the top right. The editor then opens with your recording.", "Pour terminer, cliquez sur « Arrêter » dans la barre de contrôle ou sur l’icône OwnScreen en haut à droite. L’éditeur s’ouvre ensuite avec votre enregistrement.", "Para terminar, haz clic en «Detener» en la barra de control o en el icono de OwnScreen arriba a la derecha. Después se abre el editor con tu grabación."],
   ["Oder drücke", "Or press", "Ou appuyez sur", "O pulsa"],

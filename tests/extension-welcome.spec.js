@@ -205,7 +205,7 @@ test("step 3 can pick a folder on this computer for new videos", async ({ page, 
   await expect(page.locator("#folderNote")).toHaveText("„Aufnahmen“");
 });
 
-test("the shortcuts are the ones Chrome reports, and unset ones are left out", async ({ page, browserName }) => {
+test("the shortcuts are the ones Chrome reports, and unset ones read „Nicht festgelegt“", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
   await welcomePage(page, { commands: [
     { name: "start-recording", shortcut: "⌥⇧R" }, { name: "stop-recording", shortcut: "⇧⌘8" },
@@ -214,12 +214,12 @@ test("the shortcuts are the ones Chrome reports, and unset ones are left out", a
   const rows = page.locator(".shortcuts dl > div");
   await expect(rows.nth(1).locator("kbd")).toHaveText(["⇧", "⌘", "8"]);
   await expect(rows.nth(2).locator("kbd")).toHaveText(["Alt", "Shift", "S"]);
-  await expect(rows.nth(3)).toBeHidden();
+  await expect(rows.nth(3).locator("dd")).toHaveText("Nicht festgelegt");
   await expect(page.locator("#recordingView kbd")).toHaveText(["⇧", "⌘", "8"]);
-  // Cleared in Chrome's shortcut settings: coming back hides it without a reload.
+  // Cleared in Chrome's shortcut settings: coming back marks it unset without a reload.
   await page.evaluate(() => { const all = chrome.commands.getAll; chrome.commands.getAll = async () => (await all()).map(command => command.name === "stop-recording" ? { ...command, shortcut: "" } : command); });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(rows.nth(1)).toBeHidden();
+  await expect(rows.nth(1).locator("dd")).toHaveText("Nicht festgelegt");
   await expect(page.locator("#recordingView p:has(kbd)")).toBeHidden();
 });
 
