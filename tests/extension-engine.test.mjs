@@ -45,7 +45,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
   const savedImages = [];
   const pageScripts = [];
   let barExists = Number.isInteger(stored.barWindowId), barCreations = 0, allowBarHide = true, barCreated, barRemoved;
-  let meetingTabs = [], popupDocuments = [], holdPopup = false, importFailure = false, activeTab = { id: 1, windowId: 5, url: "https://fixture.test/", title: "Fixture" };
+  let meetingTabs = [], goneTabs = new Set(), tabStreamFails = false, audioOnlyInfo, infoAnswers = [], infoUrls = [], tabCaptureFails = false, popupDocuments = [], holdPopup = false, importFailure = false, activeTab = { id: 1, windowId: 5, url: "https://fixture.test/", title: "Fixture" };
   const media = { id: "video", name: "Fixture", kind: "video", status: "finished", mimeType: "video/webm", bytes: 5, width: 640, height: 360, durationMs: 2000 };
   const chrome = {
     runtime: { id: ID, getURL: path => EXT + path, getContexts: async filter => filter?.contextTypes?.includes("POPUP") ? popupDocuments : filter?.contextTypes?.includes("TAB") ? editorTabs : helperExists ? [{ contextType: "OFFSCREEN_DOCUMENT" }] : [],
@@ -73,6 +73,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
           events.push("PREPARE");
           engineState = { ...engineState, status: "preparing", sourceMode: message.options.source, settings: message.options };
         }
+        if (message.type === "PREPARE" && message.tabStream && tabStreamFails) return { ok: false, error: "Could not start tab capture" };
         if (message.type === "PREPARE") {
           if (message.options.source === "camera") assert.equal(message.cameraOnly, true);
           else assert.equal(message.streamId, message.tabStream ? "tab-stream" : "desktop-token");
@@ -112,7 +113,8 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
         return { ok: true, state: { ...engineState } };
       } },
     storage: { session: { get: async () => session, set: async value => { Object.assign(session, value); events.push("STORE"); }, remove: async keys => { for (const key of keys) delete session[key]; } },
-      local: { get: async () => ({ captureSettings: settings, meetingDetection }), set: async value => {
+      local: { get: async () => ({ captureSettings: settings, meetingDetection, audioOnlyInfo }), set: async value => {
+        if ("audioOnlyInfo" in value) audioOnlyInfo = value.audioOnlyInfo;
         if (optOutWriteFails && value.captureSettings?.sourceAudioWarning === false) throw new Error("Storage unavailable");
         if (value.captureSettings) settings = value.captureSettings;
         if ("meetingDetection" in value) meetingDetection = value.meetingDetection;
@@ -123,6 +125,13 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     offscreen: { createDocument: async () => {} },
     windows: { get: async id => { if ((id === 2 && !controlsExist) || (id === 6 && !barExists)) throw new Error("Window missing"); return { id, ...(id === 6 && stored.barMinimized ? { state: "minimized" } : {}) }; }, update: async (id, settings) => { if (id === 2 && !controlsExist) throw new Error("Window missing"); events.push(id === 6 ? settings.state === "minimized" ? "BAR_MINIMIZE" : "BAR_SHOW" : id === 2 ? settings.state === "minimized" ? "MINIMIZE" : "SHOW" : "NORMAL_FOCUS"); },
       create: async options => {
+        if (options.url.startsWith(EXT + "audio-only-info.html?")) {
+          events.push("AUDIO_ONLY_INFO");
+          const url = new URL(options.url), { choice, dontShowAgain = false } = infoAnswers.shift() || {};
+          infoUrls.push(url);
+          if (choice) setTimeout(() => api("AUDIO_ONLY_INFO_CHOICE", { token: url.searchParams.get("token"), choice, dontShowAgain }, { id: ID, url: url.href, tab: { id: 16, windowId: 15 }, frameId: 0 }), 0);
+          return { id: 15, tabs: [{ id: 16 }] };
+        }
         if (options.url.startsWith(EXT + "audio-warning.html?")) {
           events.push("AUDIO_WARNING");
           const url = new URL(options.url), answer = audioChoices.shift();
@@ -139,6 +148,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       remove: async id => { if (id === 2) { controlsExist = false; hostTabExists = false; events.push("LEGACY_CLOSE"); await removedWindow(2); } if (id === 6) { events.push("BAR_CLOSE"); if (barRemoved) await barRemoved; barExists = false; await removedWindow(6); } if (id === 10) events.push("COUNTDOWN_POPUP_HIDE"); }, getAll: async () => [{ id: 5, type: "normal" }], getLastFocused: async () => ({ id: 5, type: "normal" }),
       onFocusChanged: { addListener(listener) { focusChanged = listener; } }, onRemoved: { addListener(listener) { removedWindow = listener; } } },
     tabs: { get: async id => {
+      if (goneTabs.has(id)) throw new Error("Tab missing");
       if (id === 8 && handoffTabGone) throw new Error("Tab missing");
       if (id === 3) { if (!hostTabExists) throw new Error("Tab missing"); return { id: 3, windowId: hostTabWindow, active: hostTabActive }; }
       return { ...activeTab, active: !hostTabActive };
@@ -182,7 +192,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       setTimeout(() => Promise.resolve(pickerWait).then(() => callback(cancelSelection ? "" : "desktop-token", { canRequestAudioTrack: sources.includes("audio") })), 0);
       return 12;
     }, cancelChooseDesktopMedia: () => {} },
-    tabCapture: { getMediaStreamId: async request => { events.push("TAB_TOKEN"); tabCaptureRequest = request; return "tab-stream"; } },
+    tabCapture: { getMediaStreamId: async request => { events.push("TAB_TOKEN"); tabCaptureRequest = request; if (tabCaptureFails) throw new Error("Extension has not been invoked for the current page"); return "tab-stream"; } },
     scripting: { executeScript: async params => {
       if (typeof params.args?.[0] === "string" && params.args[0].startsWith(EXT + "floatingbar.html#tab=")) {
         if (!embedAllowed) throw new Error("The fixture page does not allow the bar");
@@ -290,7 +300,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     cancelSelection: (value = true) => { cancelSelection = value; }, resetController: () => { engineState = { status: "idle", elapsedMs: 0, startedAt: 0 }; }, removeControls: () => removedWindow(2),
     popupSender: { id: ID, url: EXT + "popup.html", documentId: "popup-document", frameId: 0 },
     openPopup: () => { popupDocuments = [{ contextType: "POPUP", documentId: "popup-document" }]; },
-    holdPopup: () => { holdPopup = true; }, openMeetingTab: tab => { meetingTabs.push(tab); }, closePopup: () => { popupDocuments = []; }, setActiveTab: tab => { activeTab = tab; }, blockPageScripts: () => { pageScriptsBlocked = true; }, pageScripts, denyCapture: () => { captureDenied = true; }, failCapture: message => { captureError = message; }, navigateDuringCapture: url => { navigateDuringCapture = url; }, switchTabDuringCapture: id => { switchTabDuringCapture = id; }, replaceDocumentDuringCapture: () => { replaceDocumentDuringCapture = true; }, savedImages, shortcut: (command, tab) => shortcutCommand(command, tab), holdTargetProbe: (tabId, wait) => { heldProbe = { tabId, wait }; },
+    holdPopup: () => { holdPopup = true; }, openMeetingTab: tab => { meetingTabs.push(tab); }, answerAudioOnlyInfo: (...answers) => { infoAnswers = answers; }, infoUrls: () => infoUrls, audioOnlyInfo: () => audioOnlyInfo, failTabCapture: () => { tabCaptureFails = true; }, skipAudioOnlyInfo: () => { audioOnlyInfo = false; }, failTabStream: () => { tabStreamFails = true; }, closeTab: id => { goneTabs.add(id); }, closeWindow: id => removedWindow(id), closePopup: () => { popupDocuments = []; }, setActiveTab: tab => { activeTab = tab; }, blockPageScripts: () => { pageScriptsBlocked = true; }, pageScripts, denyCapture: () => { captureDenied = true; }, failCapture: message => { captureError = message; }, navigateDuringCapture: url => { navigateDuringCapture = url; }, switchTabDuringCapture: id => { switchTabDuringCapture = id; }, replaceDocumentDuringCapture: () => { replaceDocumentDuringCapture = true; }, savedImages, shortcut: (command, tab) => shortcutCommand(command, tab), holdTargetProbe: (tabId, wait) => { heldProbe = { tabId, wait }; },
     barCreations: () => barCreations, savedSettings: () => settings, holdBarCreation: value => { barCreated = value; }, setBarHide: value => { allowBarHide = value; }, removeBar: () => { barExists = false; return removedWindow(6); },
     holdBarRemoval: value => { barRemoved = value; },
     setImportFailure: value => { importFailure = value; }, closeHandoffTab: () => { handoffTabGone = true; },
@@ -1425,6 +1435,16 @@ async function offscreen(globals = {}) {
     .replace(/^import[^\n]+\n/gm, "") + "\nglobalThis.engineTest={freshFrames,pause,sourceCrop,setAutoStop,setVideo:v=>sourceVideo=v,setSource:v=>source=v,setProcessor:c=>globalThis.MediaStreamTrackProcessor=c,setRecorder:r=>recorder=r,setState:s=>state=s,getState:()=>state};";
   vm.runInContext(source, context); return context.engineTest;
 }
+test("audio only waits for no picture frames, which a still meeting page never sends, but fails on an ended source", async () => {
+  const engine = await offscreen();
+  engine.setState({ status: "preparing", settings: { audioOnly: true } });
+  engine.setVideo({ requestVideoFrameCallback: () => 1, cancelVideoFrameCallback() {} });
+  const track = { readyState: "live" };
+  engine.setSource({ getVideoTracks: () => [track], getAudioTracks: () => [{ readyState: "live" }] });
+  await engine.freshFrames(3);
+  track.readyState = "ended";
+  await assert.rejects(engine.freshFrames(3), /ended/);
+});
 test("fresh-frame barrier requires three new capture frames before it resolves", async () => {
   const engine = await offscreen(); let callback, resolved = false;
   engine.setVideo({ requestVideoFrameCallback: next => { callback = next; return 1; }, cancelVideoFrameCallback() {} });
@@ -1757,7 +1777,7 @@ test("a meeting recording keeps a tab-region sound saved as off before the updat
 });
 test("a sound-only meeting recording does not make later recordings sound-only", async () => {
   const run = await background();
-  run.enableMeetings(); run.saveSettings({ source: "screen", audioOnly: false });
+  run.enableMeetings(); run.saveSettings({ source: "screen", audioOnly: false }); run.skipAudioOnlyInfo();
   const meeting = { id: ID, url: "https://meet.google.com/abc-defg-hij", tab: { id: 1, windowId: 5, title: "Meet" }, frameId: 0 };
   await run.api("START_MEETING_RECORDING", { audioOnly: true }, meeting);
   await run.settled();
@@ -1832,6 +1852,142 @@ test("meeting pages may not start a recording after detection was switched off",
 
 // The question lives in the page. The worker may have restarted since it was
 // shown, so it never relies on remembering where it asked.
+const meetMeeting = { id: ID, url: "https://meet.google.com/abc-defg-hij", tab: { id: 1, windowId: 5, title: "Meet" }, frameId: 0 };
+test("audio only from the icon on a meeting tab takes the tab's sound without Chrome's share dialog", async () => {
+  const run = await background();
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
+  run.openPopup(); await run.api("INIT_POPUP", {}, run.popupSender);
+  await run.start({ source: "screen", audioOnly: true, systemAudio: true, controlBar: false });
+  assert.equal(run.state().status, "recording");
+  assert.equal(run.events.includes("PICKER"), false);
+  assert.deepEqual({ ...run.tabCaptureRequest() }, { targetTabId: 1, consumerTabId: 3 });
+  const prepared = run.mediaRequests.find(message => message.type === "PREPARE");
+  assert.equal(prepared.tabStream, true);
+  assert.equal(prepared.canRequestAudioTrack, true);
+  assert.equal(prepared.options.audioOnly, true);
+});
+test("audio only from the icon on another page still lets the user choose in Chrome's dialog", async () => {
+  const run = await background();
+  run.openPopup(); await run.api("INIT_POPUP", {}, run.popupSender);
+  await run.start({ source: "screen", audioOnly: true, systemAudio: true, controlBar: false });
+  assert.ok(run.events.includes("PICKER"));
+  assert.equal(run.events.includes("TAB_TOKEN"), false);
+});
+test("audio only falls back to Chrome's dialog when Chrome refuses the meeting tab", async () => {
+  const run = await background();
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
+  run.failTabCapture();
+  run.openPopup(); await run.api("INIT_POPUP", {}, run.popupSender);
+  await run.start({ source: "screen", audioOnly: true, systemAudio: true, controlBar: false });
+  assert.ok(run.events.includes("TAB_TOKEN"));
+  assert.ok(run.events.indexOf("TAB_TOKEN") < run.events.indexOf("PICKER"));
+  assert.equal(run.state().status, "recording");
+});
+test("audio only falls back to Chrome's dialog when the meeting tab's stream cannot be opened", async () => {
+  const run = await background();
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
+  run.failTabStream();
+  run.openPopup(); await run.api("INIT_POPUP", {}, run.popupSender);
+  await run.start({ source: "screen", audioOnly: true, systemAudio: true, controlBar: false });
+  assert.ok(run.events.indexOf("TAB_TOKEN") < run.events.indexOf("PICKER"));
+  assert.equal(run.state().status, "recording");
+});
+test("a second audio-only click shows the open explanation again instead of a second window", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, { ...meetMeeting, tab: { id: 9, windowId: 5, title: "Meet 2" } });
+  assert.equal(run.events.filter(event => event === "AUDIO_ONLY_INFO").length, 1);
+  assert.ok(run.events.includes("NORMAL_FOCUS"));
+  // Closed with its own close button: the question is gone and the next click asks again.
+  await run.closeWindow(15);
+  assert.equal(run.session.audioOnlyInfo, undefined);
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  assert.equal(run.events.filter(event => event === "AUDIO_ONLY_INFO").length, 2);
+});
+test("two audio-only clicks at the same moment open one explanation window", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await Promise.all([run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting),
+    run.api("START_MEETING_RECORDING", { audioOnly: true }, { ...meetMeeting, tab: { id: 9, windowId: 5, title: "Meet 2" } })]);
+  assert.equal(run.events.filter(event => event === "AUDIO_ONLY_INFO").length, 1);
+});
+test("continuing after the meeting tab was closed says so and saves no opt-out", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  run.closeTab(1);
+  const url = run.infoUrls()[0];
+  await assert.rejects(run.api("AUDIO_ONLY_INFO_CHOICE", { token: url.searchParams.get("token"), choice: "continue", dontShowAgain: true }, { id: ID, url: url.href, tab: { id: 16, windowId: 15 }, frameId: 0 }), /nicht mehr geöffnet/);
+  assert.notEqual(run.audioOnlyInfo(), false);
+  assert.ok(run.session.audioOnlyInfo, "the window can still be cancelled");
+  assert.equal(run.events.includes("PICKER"), false);
+});
+test("continuing an old explanation during a recording changes nothing and keeps the window", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  await run.start({ source: "screen", controlBar: false });
+  const before = { target: run.state().targetTabId, id: run.state().recordingId };
+  const url = run.infoUrls()[0];
+  await assert.rejects(run.api("AUDIO_ONLY_INFO_CHOICE", { token: url.searchParams.get("token"), choice: "continue", dontShowAgain: true }, { id: ID, url: url.href, tab: { id: 16, windowId: 15 }, frameId: 0 }), /laufende Aufnahme/);
+  assert.notEqual(run.audioOnlyInfo(), false);
+  assert.deepEqual({ target: run.state().targetTabId, id: run.state().recordingId }, before);
+  assert.ok(run.session.audioOnlyInfo, "the window can still be answered after the recording");
+});
+test("audio only from the meeting notice first explains Chrome's share dialog", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  assert.ok(run.events.includes("AUDIO_ONLY_INFO"));
+  assert.equal(run.events.includes("PICKER"), false, "nothing starts before the user read it");
+  assert.equal(run.state().status, "idle");
+});
+test("continuing the explanation opens Chrome's dialog; \"don't show again\" skips it next time", async () => {
+  const run = await background();
+  run.enableMeetings();
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
+  run.answerAudioOnlyInfo({ choice: "continue", dontShowAgain: true });
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  const until = Date.now() + 3000;
+  while (!run.events.includes("PICKER") && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 5));
+  await run.settled();
+  assert.equal(run.state().status, "recording");
+  assert.equal(run.state().settings.audioOnly, true);
+  assert.equal(run.audioOnlyInfo(), false);
+  assert.notEqual(run.savedSettings().audioOnly, true, "the next recording keeps its picture");
+  await run.api("STOP_RECORDING"); await run.settled();
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  await run.settled();
+  assert.equal(run.events.filter(event => event === "AUDIO_ONLY_INFO").length, 1);
+});
+test("cancelling the explanation starts nothing and keeps it, even with \"don't show again\" ticked", async () => {
+  const run = await background();
+  run.enableMeetings();
+  run.answerAudioOnlyInfo({ choice: "cancel", dontShowAgain: true });
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(run.events.includes("PICKER"), false);
+  assert.notEqual(run.audioOnlyInfo(), false);
+  assert.equal(run.state().status, "idle");
+});
+test("an answer with a wrong token or from another page starts nothing", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await run.api("START_MEETING_RECORDING", { audioOnly: true }, meetMeeting);
+  const url = run.infoUrls()[0];
+  await assert.rejects(run.api("AUDIO_ONLY_INFO_CHOICE", { token: "wrong", choice: "continue" }, { id: ID, url: url.href, tab: { id: 16 }, frameId: 0 }), /Invalid/);
+  await assert.rejects(run.api("AUDIO_ONLY_INFO_CHOICE", { token: url.searchParams.get("token"), choice: "continue" }, { ...meetMeeting }), /Only recorder extension pages/);
+  assert.equal(run.events.includes("PICKER"), false);
+});
+test("screen and audio from the meeting notice needs no explanation", async () => {
+  const run = await background();
+  run.enableMeetings();
+  await run.api("START_MEETING_RECORDING", { audioOnly: false }, meetMeeting);
+  await run.settled();
+  assert.equal(run.events.includes("AUDIO_ONLY_INFO"), false);
+  assert.ok(run.events.includes("PICKER"));
+});
 test("an open meeting question closes once a recording starts another way", async () => {
   const run = await background();
   run.enableMeetings(); run.openMeetingTab({ id: 9, url: "https://meet.google.com/abc-defg-hij" });
@@ -2268,6 +2424,8 @@ test("a video opened in the editor or handed off while its copy is checked is ke
 async function meetingRun(audioOnly) {
   const run = await background();
   run.enableMeetings(); run.allowEmbeddedBar(); run.useDisplayPicker(); run.saveSettings({ source: "tab" });
+  // The explanation before Chrome's dialog was switched off earlier.
+  run.skipAudioOnlyInfo();
   run.setActiveTab({ id: 1, windowId: 5, url: "https://meet.google.com/abc-defg-hij", title: "Meet" });
   const meeting = { id: ID, url: "https://meet.google.com/abc-defg-hij", tab: { id: 1, windowId: 5, title: "Meet" }, frameId: 0 };
   await run.api("START_MEETING_RECORDING", { audioOnly }, meeting);

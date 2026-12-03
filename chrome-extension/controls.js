@@ -1,5 +1,5 @@
 import { captureAudioState, fillMicrophoneDevices } from "./audio-controls.js";
-import { CLOUD_DESTINATIONS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, sentByBackground, hideMissingFeatures, normalizeRegion, screenshotSaveDestination, supportedRecordingFormats, tabRegionAudioOf } from "./capture-core.js";
+import { CLOUD_DESTINATIONS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, sentByBackground, hideMissingFeatures, isMeetingUrl, normalizeRegion, screenshotSaveDestination, supportedRecordingFormats, tabRegionAudioOf } from "./capture-core.js";
 import { getRecordingFolder } from "./recording-folder.js";
 import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
@@ -256,12 +256,14 @@ function updateSummary() {
     ? `${settings.audioOnly ? "Nur Ton" : sourceNames[settings.source]} · Mikrofon ${microphoneStatus}${settings.camera ? " · Kamera an" : ""}`
     : "Keine Quelle ausgewählt";
   $("sourceHint").textContent = settings.audioOnly
-    ? "Für Besprechungen: Wähle im nächsten Schritt den ganzen Bildschirm (Teams- oder Zoom-App) oder den Tab der Besprechung und teile dort den Ton."
+    ? chrome.tabCapture && isMeetingUrl(current.targetUrl) ? "Der Ton dieses Besprechungs-Tabs wird direkt aufgenommen, ohne Chrome-Dialog." : "Für Besprechungen: Wähle im nächsten Schritt den ganzen Bildschirm (Teams- oder Zoom-App) oder den Tab der Besprechung und teile dort den Ton."
     : settings.source
     ? settings.source === "camera" ? "Deine Kamera wird als Video aufgenommen."
       : `Wähle im nächsten Schritt ${settings.source === "window" ? "das konkrete Fenster" : settings.source === "tab" ? "den konkreten Tab" : "den konkreten Bildschirm"}.`
     : "";
   $("sourceHint").hidden = !settings.source;
+  // The menu shows only this hint: it says whether Chrome's dialog comes.
+  $("sourceHint").classList.toggle("popup-visible", settings.audioOnly);
   $("systemAudioChip").dataset.tip = settings.source === "tab"
     ? settings.regionCapture ? "Ton des ausgewählten Tabs" : "Ton des Tabs. Aktiviere im Chrome-Freigabedialog das Teilen von Tab-Audio."
     : settings.source === "screen" ? "Was du hörst, zum Beispiel die anderen in einer Besprechung. Aktiviere im Chrome-Freigabedialog das Teilen von Systemaudio."

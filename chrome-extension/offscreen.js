@@ -242,6 +242,12 @@ async function freshFrames(count = 3, signal) {
   // Offscreen documents need not composite a visible <video>. Consume fresh
   // frames directly when Chrome exposes its track processor in this context.
   const sourceTrack = source?.getVideoTracks()[0];
+  // Audio only saves no picture, and a still meeting tab sends no new frames.
+  // Only a source that is still shared counts there.
+  if (state.settings?.audioOnly) {
+    if (sourceTrack?.readyState === "ended") throw new Error("The selected capture source ended before recording could start");
+    return;
+  }
   if (sourceTrack && typeof globalThis.MediaStreamTrackProcessor === "function") {
     const clone = sourceTrack.clone();
     let reader, timer;

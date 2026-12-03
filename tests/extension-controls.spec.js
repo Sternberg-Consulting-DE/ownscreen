@@ -340,6 +340,53 @@ test("with the microphone off, the missing-sound message calls the video silent"
   await expect(page.locator("#dontShowAgain")).toBeHidden();
 });
 
+test("the audio-only explanation says why Chrome's dialog comes and sends one answer with its opt-out", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null });
+  await page.goto("/extension-ui/audio-only-info.html?token=t");
+  await expect(page.locator("#infoTitle")).toHaveText("Warum Chrome gleich nach dem Teilen fragt");
+  await expect(page.locator("#infoSteps li")).toHaveCount(2);
+  await expect(page.locator("#infoTip")).toContainText("OwnScreen-Symbol");
+  await expect(page.locator("#continueButton")).toBeFocused();
+  await page.locator("#dontShowAgain").check();
+  await page.locator("#continueButton").click();
+  const answers = await page.evaluate(() => window.__extensionMessages.filter(message => message.type === "AUDIO_ONLY_INFO_CHOICE"));
+  expect(answers).toEqual([expect.objectContaining({ token: "t", choice: "continue", dontShowAgain: true })]);
+  await expect(page.locator("#cancelButton")).toBeDisabled();
+});
+
+test("audio only on a meeting tab promises no Chrome dialog; elsewhere it still explains the dialog", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null, targetUrl: "https://meet.google.com/abc-defg-hij" });
+  await page.locator('input[name="source"][value="audio"]').check();
+  await expect(page.locator("#sourceHint")).toHaveText("Der Ton dieses Besprechungs-Tabs wird direkt aufgenommen, ohne Chrome-Dialog.");
+  await expect(page.locator("#sourceHint")).toBeVisible();
+  await page.evaluate(() => window.__setExtensionState({ status: "idle", recordingId: null, targetUrl: "https://example.test/" }));
+  await page.locator('input[name="source"][value="screen"]').check();
+  await page.locator('input[name="source"][value="audio"]').check();
+  await expect(page.locator("#sourceHint")).toContainText("Für Besprechungen");
+  await expect(page.locator("#sourceHint")).toBeVisible();
+  // Other sources keep the slim menu without the hint.
+  await page.locator('input[name="source"][value="screen"]').check();
+  await expect(page.locator("#sourceHint")).toBeHidden();
+});
+
+test("a refused audio-only answer is shown in the window, which stays usable", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null });
+  await page.goto("/extension-ui/audio-only-info.html?token=t");
+  await page.evaluate(() => { chrome.runtime.sendMessage = async () => ({ ok: false, error: "Beende zuerst die laufende Aufnahme." }); });
+  await page.locator("#continueButton").click();
+  await expect(page.getByRole("alert")).toHaveText("Beende zuerst die laufende Aufnahme.");
+  await expect(page.locator("#continueButton")).toBeEnabled();
+});
+
+test("the options page switches the audio-only explanation back on", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fixtureExtra", JSON.stringify({ audioOnlyInfo: false })));
+  await popup(page, {}, { options: true });
+  await expect(page.locator("#audioOnlyInfo")).not.toBeChecked();
+  await page.locator("#audioOnlyInfo").check();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("fixtureExtra")).audioOnlyInfo)).toBe(true);
+  await expect(page.locator("#saveStatus")).not.toHaveText("Noch nicht gespeichert.");
+});
+
 test("the options page saves the missing-sound switch at once, outside the form", async ({ page }) => {
   await popup(page, {}, { options: true });
   await page.locator("#sourceAudioWarning").uncheck();

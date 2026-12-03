@@ -12,3 +12,11 @@ button:focus-visible{outline:2px solid #548fff;outline-offset:2px}
 .primary{margin-top:auto;background:#257a54;color:#fff}.danger{background:transparent;color:var(--danger);border-color:var(--line)}.quiet{background:transparent;color:var(--muted);font-weight:500}
 .reason{color:var(--muted)}
 .dont-show{display:flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer}.dont-show input{width:16px;height:16px;margin:0;accent-color:var(--danger)}
+/* The audio-only explanation: same window, calm instead of alarming. */
+/* OwnScreen blue, as in the menu and settings (controls.css --accent). */
+body[data-tone=info]{--bg:#f6f8fc;--danger:#2a62f0;--line:#2a62f038}
+:root[data-theme=dark] body[data-tone=info]{--bg:#16181d;--danger:#8fb0ff;--line:#8fb0ff55}
+body[data-tone=info] .mark,body[data-tone=info] .primary{background:#2a62f0}
+:root[data-theme=dark] body[data-tone=info] :is(.mark,.primary){background:#3d6beb}
+body[data-tone=info] .mark:after{display:none}
+.error{color:#c92f48;font-weight:600}:root[data-theme=dark] .error{color:#ff6b81}
