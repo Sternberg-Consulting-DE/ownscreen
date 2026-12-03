@@ -596,6 +596,18 @@ test('the always visible Speichern button saves the edited video in the library'
   await expect(save).toHaveText('Gespeichert');
 });
 
+test('a saved text overlay moved into the list stays saved', async ({ page }) => {
+  await editor(page, { video: true });
+  await expect.poll(() => page.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);
+  await page.locator('.video-tool[data-video-tool=text]').click();
+  await page.locator('#videoCaptionText').fill('Hallo');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('#saveVideoButton')).toHaveText('Gespeichert', { timeout: 20000 });
+  await page.locator('#addVideoCaption').click();
+  await expect(page.locator('#videoCaptionList')).toContainText('Hallo');
+  await expect(page.locator('#saveVideoButton')).toHaveText('Gespeichert');
+});
+
 test('while saving, "Abbrechen" beside Speichern stays usable', async ({ page }) => {
   await editor(page, { video: true });
   await expect.poll(() => page.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);

@@ -67,7 +67,7 @@ export function mountVideoEditor(options) {
   const captions = [], shapes = [];
   // edit: what the preview shows; saveEdit: what Speichern keeps (the Untertitel tab previews subtitles that are not burned in).
   // savedCopy and savedKey: the last copy saved and editKey() of its edit; `edited` is that copy while the edit still matches it.
-  let chapters = [], pendingAIShape = false, activeTool = 'trim', edit, saveEdit, settingsError, musicFile, abort, edited, savedCopy, savedKey, exporting = false, uploading = false;
+  let chapters = [], pendingAIShape = false, activeTool = 'trim', edit, saveEdit, settingsError, musicFile, abort, edited, savedCopy, savedKey, musicVersion = 0, exporting = false, uploading = false;
   let demo, demoFrame, videoFrame, tracking, trackedDraft, disposed = false;
   const caption = () => ({ text: $('videoCaptionText').value, start: $('videoCaptionStart').value, end: $('videoCaptionEnd').value,
     style: styleValues($, 'videoCaption') });
@@ -163,9 +163,10 @@ export function mountVideoEditor(options) {
     const time = demo ? demo.start + (performance.now() - demo.at) / 1000 : editedTime(video.currentTime, edit.plan);
     if (time !== null) drawVideoOverlays(context, edit, time, video, area);
   }
-  // Everything that makes the saved copy differ. The transcript itself does not: the plan holds its effect.
-  const editKey = value => value && JSON.stringify({ ...value, audio: { ...value.audio, speech: undefined }, chapters,
-    music: musicFile ? [musicFile.name, musicFile.size, musicFile.lastModified] : null });
+  // Everything that makes the saved copy differ. The transcript does not (the plan holds its effect), nor does
+  // the text field's draft apart from the caption list it joins. Each chosen music file counts as new.
+  const editKey = value => value && JSON.stringify({ ...value, caption: undefined, audio: { ...value.audio, speech: undefined }, chapters,
+    music: musicFile ? musicVersion : null });
   function updateEdit() {
     try { edit = buildEdit(true); saveEdit = activeTool === 'subs' ? buildEdit(false) : edit; settingsError = null; }
     catch (error) { edit = saveEdit = undefined; settingsError = error; }
@@ -174,7 +175,7 @@ export function mountVideoEditor(options) {
     const matches = Boolean(savedCopy) && editKey(saveEdit) === savedKey;
     if (!exporting && edited && !matches) {
       edited = undefined; $('videoExportResult').hidden = true; status('Speichere erneut, um die Änderungen zu übernehmen.');
-    } else if (!exporting && !edited && matches) { edited = savedCopy; $('videoExportResult').hidden = false; status(''); }
+    } else if (!exporting && !edited && matches) { edited = savedCopy; $('videoExportResult').hidden = false; }
     drawPreview(); drawTracks(); renderChanges(); renderSave();
   }
   function changed({ retainTracking = false } = {}) {
@@ -303,7 +304,7 @@ export function mountVideoEditor(options) {
       renderList('videoShapeList', shapes, item => `${shapeNames[item.type]} · ${item.start}–${item.end} s`); changed();
     } catch (error) { status(error.message); }
   };
-  $('videoMusic').onchange = () => { musicFile = $('videoMusic').files[0]; };
+  $('videoMusic').onchange = () => { musicFile = $('videoMusic').files[0]; musicVersion++; };
   $('removeVideoMusic').onclick = () => { musicFile = undefined; $('videoMusic').value = ''; changed(); };
   controls.addEventListener('input', event => {
     if (event.target.type !== 'file' && event.target.closest('.video-pane:not(#video-pane-ai, #video-pane-transcript)')) changed();
@@ -382,7 +383,7 @@ export function mountVideoEditor(options) {
       const start = editedTime(chapter.start, snapshot.plan);
       return start === null ? [] : [{ ...chapter, start }];
     }) };
-    const snapshotKey = editKey(saveEdit);
+    const snapshotKey = editKey(saveEdit), music = musicFile;
     video.pause(); abort = new AbortController(); lock(true);
     $('videoSaveProgress').value = 0; status('Speichern läuft. Lass den Tab geöffnet.');
     try {
@@ -392,7 +393,7 @@ export function mountVideoEditor(options) {
           sourceId: recording.id, saveDestination: 'local', status: 'exporting',
           videoEdit: { ...editMetadata, audio, ...(renderedSubtitles ? { subtitles: { burnedIn: true } } : {}) } });
         try {
-          const metadata = await exportVideoEdit({ objectUrl, edit: snapshot, recordId: copy.id, signal: abort.signal, musicFile, onProgress: value => {
+          const metadata = await exportVideoEdit({ objectUrl, edit: snapshot, recordId: copy.id, signal: abort.signal, musicFile: music, onProgress: value => {
             const percent = `${Math.round(value * 100)} %`;
             $('videoSaveProgress').value = value; $('saveVideoButton').lastElementChild.textContent = `Speichert … ${percent}`;
             status(`Speichern · ${percent}`);
@@ -414,6 +415,8 @@ export function mountVideoEditor(options) {
       edited = undefined;
       status(error.name === 'AbortError' ? 'Speichern abgebrochen. Das Original bleibt verfügbar.' : `Speichern fehlgeschlagen: ${error.message}`);
     } finally { lock(false); }
+    // After a cancel or failure the edit may again match the last saved copy.
+    updateEdit();
     return edited;
   }
   $('saveVideoButton').onclick = () => save();
