@@ -1,4 +1,5 @@
-import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, finalizeWebm, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
+import { openPlaybackFile } from "./playback-file.js";
+import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
 import { createSpeakerTracks } from "./speaker-tracks.js";
 
 const controlsFrame = typeof location !== "undefined" && location.href === chrome.runtime.getURL("controls.html");
@@ -11,7 +12,25 @@ let source, microphone, camera, sourceVideo, cameraVideo, audioContext, canvas, 
 let regionPreview, captureRegionDimensions;
 let recorder, preparingCapture, stopPromise, signalRecorderStopped, stopTimer, pickerRequest, autoStopTimer, levelTimer;
 let writes = Promise.resolve(), storageError;
-const urls = recordingUrlCache();
+const playbackFiles = new Map();
+const urls = recordingUrlCache({
+  async create({ blob, cleanup }) {
+    try {
+      const url = URL.createObjectURL(blob);
+      if (cleanup) playbackFiles.set(url, cleanup);
+      return url;
+    } catch (error) {
+      await cleanup?.();
+      throw error;
+    }
+  },
+  async revoke(url) {
+    URL.revokeObjectURL(url);
+    const cleanup = playbackFiles.get(url);
+    playbackFiles.delete(url);
+    await cleanup?.();
+  },
+});
 const notify = () => chrome.runtime.sendMessage({ target: "background", type: controlsFrame ? "CONTROL_CAPTURE_STATE" : "OFFSCREEN_STATE",
   ...(controlsFrame ? { controllerTabId: controlsFrameTabId } : {}), state: publicState() }).catch(() => {});
 function change(patch) { state = { ...state, ...patch }; notify(); return state; }
@@ -947,7 +966,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "GET_RECORDING": {
         const item = await ExtensionStore.get(message.id);
         if (!item) throw new Error("Recording not found");
-        return { recording: messageRecording(item), objectUrl: await urls.get(item.id, async () => finalizeWebm(await ExtensionStore.blob(item.id), item.durationMs)) };
+        return { recording: messageRecording(item), objectUrl: await urls.get(item.id, () => openPlaybackFile(item)) };
       }
       case "REVOKE_URLS":
         await urls.revoke(message.ids);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Video playback and downloads use a temporary browser file where supported, so opening large recordings reads them from storage in batches.
+
 - Video editor: edited copies are written to browser storage during export, reducing memory use for long videos.
 
 - The ChatGPT plan now signs in with ChatGPT: the setup has three steps (allow the helper, install the helper, "Mit ChatGPT fortfahren"), with no Codex CLI to install and no `codex login`. OwnScreen then shows up as its own app under "App limits" in ChatGPT's usage settings, where you set how much of your plan it may use. The models are those of your account. "Von ChatGPT abmelden" signs out. "Stattdessen die Codex CLI nutzen" keeps the previous way through the Codex CLI; "Stattdessen mit ChatGPT anmelden" switches back. The ChatGPT card reads "Plus oder Pro". Helper 3.0.0 (run the install command again).
