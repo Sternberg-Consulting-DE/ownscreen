@@ -1,7 +1,7 @@
 // The AI assistant section of the settings: provider cards, the model list and
 // a setup checklist that checks itself, like a desktop app would. Texts are
 // German; the page's translation layer translates them (see i18n.js).
-import { AI_PROVIDERS, aiEndpoint, helperRoute, usesHelper } from "./ai-providers.js";
+import { AI_PROVIDERS, AI_SUBSCRIPTIONS_ENABLED, aiEndpoint, helperRoute, usesHelper } from "./ai-providers.js";
 import { HELPER_GUIDE, PLAN_CLIS, helperApiReady, helperDownload, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
 import { MODEL_TEXTS, ModelListError, loadModels } from "./ai-models.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
@@ -78,7 +78,8 @@ const element = (tag, props = {}, ...children) => {
 const icon = name => { const node = element("span", { className: "i" }); node.dataset.icon = name; node.setAttribute("aria-hidden", "true"); return node; };
 
 export function createAISetup({ $, onStatus }) {
-  let draft = normalizeAISettings();
+  const subscriptionPaused = id => !AI_SUBSCRIPTIONS_ENABLED && usesHelper(id);
+  let draft = normalizeAISettings(AI_SUBSCRIPTIONS_ENABLED ? undefined : { provider: "openai" });
   let helper = null, ollama = null, copied = null, downloaded = false, keyState = null;
   let resumed = (() => {
     try {
@@ -105,16 +106,28 @@ export function createAISetup({ $, onStatus }) {
 
   // --- Provider cards --------------------------------------------------------
   $("aiProvider").replaceChildren(...GROUPS.map(([label, ids]) => element("div", { className: "provider-group" },
-    element("span", { textContent: label }),
+    element("span", { textContent: subscriptionPaused(ids[0]) ? "Abonnements" : label }),
     element("div", { className: "provider-cards" }, ...ids.map(id => {
-      const button = element("button", { type: "button" }, element("strong", { textContent: CARDS[id][0] }), element("small", { textContent: CARDS[id][1] }));
+      const paused = subscriptionPaused(id);
+      const title = element("strong", {},
+        usesHelper(id) ? icon(id === "chatgpt" ? "message-square" : "sparkles") : null,
+        element("span", { textContent: CARDS[id][0] }));
+      const button = element("button", { type: "button", disabled: paused }, title,
+        paused ? element("span", { className: "ai-tag", textContent: "Entwicklung bei Bedarf" })
+          : element("small", { textContent: CARDS[id][1] }));
+      if (paused) {
+        button.setAttribute("aria-disabled", "true");
+        button.setAttribute("aria-describedby", "aiSubscriptionNote");
+      }
       button.dataset.provider = id;
       button.setAttribute("role", "radio");
       button.addEventListener("click", () => choose(id));
       return button;
-    })))));
+    })),
+    subscriptionPaused(ids[0]) ? element("p", { id: "aiSubscriptionNote", className: "ai-subscription-note",
+      textContent: "Die Abo-Anbindung ist vorerst nicht verfügbar. Die Integration ist aufwendig und verursacht laufende Kosten für die Bereitstellung." }) : null)));
   function choose(id) {
-    if (id === provider()) return;
+    if (id === provider() || subscriptionPaused(id)) return;
     resumed = null;
     keep();
     draft = { ...draft, provider: id };
@@ -534,7 +547,8 @@ export function createAISetup({ $, onStatus }) {
   function show(settings, { keepDraft = false } = {}) {
     if (!keepDraft) {
       draft = normalizeAISettings(settings);
-      if (resumed) {
+      if (subscriptionPaused(draft.provider)) draft = { ...draft, provider: "openai" };
+      if (resumed && !subscriptionPaused(resumed.provider)) {
         if (Object.hasOwn(AI_PROVIDERS, resumed.provider)) draft = { ...draft, provider: resumed.provider };
         if (resumed.chatgptVia === "codex" || resumed.chatgptVia === "signin") draft = { ...draft, chatgptVia: resumed.chatgptVia };
         if (resumed.open && !dialog.open) openSetup();

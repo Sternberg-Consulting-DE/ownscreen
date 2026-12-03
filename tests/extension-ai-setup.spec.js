@@ -2,13 +2,22 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 const extension = new URL("../chrome-extension/", import.meta.url);
-async function openOptions(page, settings = {}) {
+async function serveOptions(page, subscriptionsEnabled) {
   await page.route("**/ai-setup-options/**", async route => {
     const name = new URL(route.request().url()).pathname.slice("/ai-setup-options/".length);
     const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png", svg: "image/svg+xml" }[name.split(".").pop()];
     if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
-    await route.fulfill({ contentType: type, body: await readFile(new URL(name, extension)) });
+    let body = await readFile(new URL(name, extension));
+    // Keep exercising the subscription setup while the release flag is off.
+    if (subscriptionsEnabled && name === "ai-providers.js") {
+      body = body.toString().replace(/AI_SUBSCRIPTIONS_ENABLED = (?:true|false);/, "AI_SUBSCRIPTIONS_ENABLED = true;");
+    }
+    await route.fulfill({ contentType: type, body });
   });
+}
+
+async function openOptions(page, settings = {}, { subscriptionsEnabled = true } = {}) {
+  await serveOptions(page, subscriptionsEnabled);
   await page.addInitScript(initial => {
     if (!localStorage.getItem("settings")) localStorage.setItem("settings", JSON.stringify(initial));
     // A fake OwnScreen helper: window.helperInstalled and window.helperReplies steer it.
@@ -47,6 +56,30 @@ const step = (page, id) => page.locator(`#aiSteps li[data-step="${id}"]`);
 const status = (page, update) => page.evaluate(update => { Object.assign(window.helperReplies.status, update); }, update);
 // The checklist checks again by itself every few seconds.
 const SELF_CHECK = { timeout: 8000 };
+
+test("paused subscription cards retain their icons and never start the helper for a saved subscription", async ({ page }) => {
+  await openOptions(page, { aiSettings: { provider: "claude-code" } }, { subscriptionsEnabled: false });
+  const subscriptions = page.locator('#aiProvider [data-provider]:disabled');
+  await expect(subscriptions).toHaveCount(2);
+  for (const id of ["chatgpt", "claude-code"]) {
+    const card = page.locator(`#aiProvider [data-provider="${id}"]`);
+    await expect(card).toBeDisabled();
+    await expect(card).toHaveAttribute("aria-checked", "false");
+    await expect(card).toContainText("Entwicklung bei Bedarf");
+    await expect(card.locator("[data-icon]")).toBeVisible();
+  }
+  await expect(page.locator("#aiSubscriptionNote")).toContainText("laufende Kosten");
+  await expect(page.locator('#aiProvider [data-provider="openai"]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator('#aiProvider [data-provider="anthropic"]')).toBeEnabled();
+  await expect(page.locator('#aiProvider [data-provider="ollama"]')).toBeEnabled();
+  await expect(page.locator("#aiSetupDialog")).toBeHidden();
+  await expect(await stored(page)).toMatchObject({ provider: "claude-code" });
+  expect(await page.evaluate(async () => {
+    const { loadAISettings } = await import("/ai-setup-options/ai-settings.js");
+    return (await loadAISettings()).configured;
+  })).toBe(false);
+  expect(await page.evaluate(() => window.helperMessages)).toEqual([]);
+});
 
 test("the settings page offers the providers as cards in three groups and sets up an API key with a model from the provider's list", async ({ page }) => {
   await page.route("https://generativelanguage.googleapis.com/**", async route => {
@@ -554,12 +587,7 @@ test("the helper panel explains why a plan needs it, links the native installer 
 });
 
 test("allowing the optional nativeMessaging permission reloads the page when Chrome withholds sendNativeMessage in the current context", async ({ page }) => {
-  await page.route("**/ai-setup-options/**", async route => {
-    const name = new URL(route.request().url()).pathname.slice("/ai-setup-options/".length);
-    const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png", svg: "image/svg+xml" }[name.split(".").pop()];
-    if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
-    await route.fulfill({ contentType: type, body: await readFile(new URL(name, extension)) });
-  });
+  await serveOptions(page, true);
   await page.addInitScript(() => {
     if (!localStorage.getItem("settings")) localStorage.setItem("settings", JSON.stringify({ captureSettings: { saveDestination: "local" } }));
     const granted = () => localStorage.getItem("nativeGranted") === "1";

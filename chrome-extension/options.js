@@ -85,7 +85,7 @@ async function api(type, values = {}) {
 function setBusy(value) {
   busy = value;
   for (const control of form.querySelectorAll("button, input, select")) {
-    control.disabled = value || (control.dataset.action === "connect" && control.closest(".cloud-provider")?.dataset.connection === "unconfigured");
+    control.disabled = value || control.matches("#aiProvider [aria-disabled=true]") || (control.dataset.action === "connect" && control.closest(".cloud-provider")?.dataset.connection === "unconfigured");
   }
   $("saveButton").textContent = value ? "Speichern…" : "Speichern";
 }
