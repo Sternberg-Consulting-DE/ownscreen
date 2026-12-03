@@ -179,21 +179,30 @@ $("shortcutsButton").addEventListener("click", () => api("OPEN_SHORTCUTS").catch
 // Firefox cannot open its shortcut page for an extension.
 $("shortcutsButton").hidden = firefox;
 // The real shortcuts: macOS shows ⇧⌘8, and the user may have changed them.
-// A command without a shortcut drops its row.
+// A command without a shortcut (Chrome skips keys another extension holds) reads "Nicht festgelegt".
 function shortcutKeys(shortcut = "") {
   return shortcut.includes("+") ? shortcut.split("+") : [...shortcut];
+}
+function unsetShortcut() {
+  const note = document.createElement("span");
+  note.className = "muted";
+  note.textContent = "Nicht festgelegt";
+  return note;
 }
 async function showShortcuts() {
   const commands = new Map((await chrome.commands?.getAll?.() || []).map(command => [command.name, command.shortcut]));
   if (!commands.size) return;
   for (const slot of document.querySelectorAll("[data-command]")) {
     const shortcut = commands.get(slot.dataset.command);
-    (slot.closest("dl > div") || slot.closest("p")).hidden = !shortcut;
-    if (shortcut) slot.replaceChildren(...shortcutKeys(shortcut).flatMap((key, index) => {
+    // The "Oder drücke …" hint has nothing to say without a shortcut.
+    const hint = slot.closest("p");
+    if (hint) hint.hidden = !shortcut;
+    if (hint && !shortcut) continue;
+    slot.replaceChildren(...(shortcut ? shortcutKeys(shortcut).flatMap((key, index) => {
       const kbd = document.createElement("kbd");
       kbd.textContent = key;
       return index ? [" ", kbd] : [kbd];
-    }));
+    }) : [unsetShortcut()]));
   }
 }
 

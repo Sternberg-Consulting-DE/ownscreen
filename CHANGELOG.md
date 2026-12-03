@@ -6,6 +6,8 @@
 - Online storage folder chooser: the "Übergeordneter Ordner" button is now a small outlined icon button with a back arrow instead of a large grey "↑" block. It is faded at the top folder and shows a tooltip.
 - Video editor: the editor fills the page instead of sitting in a framed box. The title row above it is gone: the recording's title (with the rename pencil), date and "…" menu now sit directly under the player, and the "Exportieren" button there was removed; export stays in the editor's sidebar.
 
+- Welcome page: the shortcuts card lists all four shortcuts again; one Chrome has not assigned (for example because another extension holds the keys) reads "Nicht festgelegt" instead of disappearing.
+
 - Transcription and the editor waveform decode audio in two-minute windows instead of loading a whole recording into memory.
 
 - Video playback and downloads use a temporary browser file where supported, so opening large recordings reads them from storage in batches.
