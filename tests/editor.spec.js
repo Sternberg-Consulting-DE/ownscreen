@@ -624,8 +624,13 @@ test('the header has the app bar with the extension pages and a title row with d
   expect(title.y).toBeGreaterThan(video.y + video.height);
   expect(Math.abs(title.x - video.x)).toBeLessThan(2);
   expect(Math.abs(date.y - title.y)).toBeLessThan(title.height);
-  // The "…" menu opens, runs its item and closes again.
+  // The "…" menu opens fully on screen, runs its item and closes again.
   await page.getByLabel('Weitere Aktionen').click();
+  for (const name of ['Bild öffnen', 'Tastenkürzel']) {
+    const item = page.locator('.more-list').getByRole('button', { name }), box = await item.boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual(900);
+    expect(await item.evaluate(element => { const r = element.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === element; })).toBe(true);
+  }
   await page.getByRole('button', { name: 'Tastenkürzel' }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_SHORTCUTS'))).toBe(true);
   await expect(page.getByRole('button', { name: 'Tastenkürzel' })).toBeHidden();
