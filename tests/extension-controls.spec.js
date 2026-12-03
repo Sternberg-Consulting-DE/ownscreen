@@ -1328,12 +1328,12 @@ test("the storage meter stays visible when the used share of Chrome's quota is t
 });
 
 // Seeds the real browser store, as the recorder does, and lists what it saved.
-async function seedLibrary(page, kind) {
-  await page.evaluate(async kind => {
+async function seedLibrary(page, kind, extra = {}) {
+  await page.evaluate(async ({ kind, extra }) => {
     const { ExtensionStore } = await import("/extension-ui/capture-core.js");
-    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 200 });
+    const canvas = Object.assign(document.createElement("canvas"), { width: 1920, height: 1080 });
     const context = canvas.getContext("2d");
-    const paint = () => { context.fillStyle = "#e0282e"; context.fillRect(0, 0, 320, 200); };
+    const paint = () => { context.fillStyle = "#e0282e"; context.fillRect(0, 0, 1920, 1080); };
     paint();
     let blob;
     if (kind === "image") blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
@@ -1349,8 +1349,8 @@ async function seedLibrary(page, kind) {
       blob = new Blob(parts, { type: "video/webm" });
     }
     const record = await ExtensionStore.putBlob({ name: kind === "image" ? "Rotes Bild" : "Rotes Video", kind, durationMs: kind === "image" ? 0 : 600 }, blob);
-    window.__libraryRecordings = [record];
-  }, kind);
+    window.__libraryRecordings = [Object.keys(extra).length ? await ExtensionStore.update(record.id, extra) : record];
+  }, { kind, extra });
 }
 for (const kind of ["video", "image"]) {
   test(`a browser ${kind} gets a preview picture that is saved with the recording`, async ({ page }) => {
@@ -1374,8 +1374,20 @@ for (const kind of ["video", "image"]) {
     const saved = await page.evaluate(async id => (await (await import("/extension-ui/capture-core.js")).ExtensionStore.get(id)).thumbnail,
       await page.evaluate(() => window.__libraryRecordings[0].id));
     expect(saved).toMatch(/^data:image\/(jpeg|webp|png);base64,/);
+    // Sharp enough for a wide card on a HiDPI screen.
+    expect(await preview.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(960);
   });
 }
+
+test("a blurry preview from an older version is made again at full size", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null });
+  // 1×1 GIF standing in for the old 128×80 preview, saved without a version.
+  await seedLibrary(page, "image", { thumbnail: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" });
+  await page.getByRole("button", { name: "Browser-Aufnahmen anzeigen" }).click();
+  const preview = page.locator(".recording-row .thumb img");
+  await expect.poll(() => preview.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(960);
+  await expect(page.locator(".recording-row .thumb img")).toHaveCount(1);
+});
 
 test("a browser video plays right in the list from its preview", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
