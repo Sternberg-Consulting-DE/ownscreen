@@ -9,7 +9,9 @@ import { translateText } from "./i18n.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "./recording-countdown.js";
 import { showClipboardNotice } from "./screenshot-clipboard.js";
 import { HELPER_IDLE_ALARM, holdLink, LINK_HOLDERS_KEY, linkHolder, pruneLinkHolders, releaseLink } from "./recording-links.js";
+import { installGlobalErrorLogging, recordDiagnostic } from "./error-log.js";
 import "./media-permission-opener.js";
+installGlobalErrorLogging("background");
 const WELCOME_PAGE = "welcome.html";
 
 const EXTENSION_ORIGIN = chrome.runtime.getURL("");
@@ -412,6 +414,7 @@ async function closeMeetingPrompts() {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => globalThis.__ownscreenMeetingPrompt?.close() }).catch(() => {});
 }
 async function publish(patch) {
+  if (patch?.error) void recordDiagnostic({ source: "background", level: "error", message: patch.error });
   const started = state.status !== "recording" && state.status !== "paused" && patch.status === "recording";
   // A new recording shows its bar again, even if the last one had it hidden.
   state = { ...state, ...patch, ...(started ? { barHidden: false } : {}) };

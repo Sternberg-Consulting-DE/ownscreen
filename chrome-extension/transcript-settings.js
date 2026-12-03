@@ -1,5 +1,6 @@
 import { TRANSCRIPTION_PROVIDERS, transcriptionModel } from "./ai-transcribe.js";
 import { deleteWhisperModels, downloadWhisper, whisperInstalled, whisperPlan, whisperSupport } from "./transcriber.js";
+import { recordDiagnostic } from "./error-log.js";
 
 // The "Transkription" section of the settings page. Its values live in the AI
 // draft of options.js (aiDraft.transcription) and are saved with "Speichern".
@@ -79,7 +80,11 @@ export function initTranscriptSettings({ get, set }) {
       await downloadWhisper(current, { signal: busy.signal, onProgress: value => { $("whisperProgress").value = value; } });
       busy = null;
       status("Das Modell ist heruntergeladen und bereit.");
-    } catch { busy = null; status("Das Modell konnte nicht heruntergeladen werden. Prüfe die Verbindung und den freien Speicherplatz."); }
+    } catch (error) {
+      busy = null;
+      void recordDiagnostic({ source: "whisper", level: "error", code: error?.name || "DownloadError", message: error?.message || "Whisper model download failed" });
+      status("Das Modell konnte nicht heruntergeladen werden. Prüfe die Verbindung und den freien Speicherplatz.");
+    }
     $("whisperProgress").hidden = true;
     void showLocal();
   });

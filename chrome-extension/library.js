@@ -5,6 +5,8 @@ import { configuredCloudProviders } from "./cloud-share.js";
 import { getRecordingFolder } from "./recording-folder.js";
 import { sentByBackground } from "./capture-core.js";
 import { createRecordingLibrary, showIcons } from "./recording-library.js";
+import { installGlobalErrorLogging } from "./error-log.js";
+installGlobalErrorLogging("library");
 
 const $ = id => document.getElementById(id);
 async function api(type, values = {}) {
