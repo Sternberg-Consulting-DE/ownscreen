@@ -23,7 +23,7 @@ export function mountVideoEditor(options) {
   const $ = id => controls.querySelector('#' + id), status = message => { $('videoEditStatus').textContent = message; };
   $('videoPlayerSlot').append(player);
   const size = video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null;
-  const trimmer = createTrimmer({ video, duration, objectUrl, onChange: () => changed() });
+  const trimmer = createTrimmer({ video, duration, recording, objectUrl, onChange: () => changed() });
   $('videoTrimmerSlot').append(trimmer.element);
   const playButton = trimmer.toolbar.querySelector('#previewVideoEditButton');
   const playback = document.createElement('div'); playback.className = 'video-playback';

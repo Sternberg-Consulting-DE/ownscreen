@@ -1,3 +1,4 @@
+import { audioWindows } from "./audio-windows.js";
 // The timeline of the video editor: thumbnails, waveform, trim handles, and
 // parts that are cut out or muted. Times are seconds of the original video.
 import { inRanges, keptSegments, mergeRanges, nextKeptTime, segmentsLength } from './video-timeline.js';
@@ -10,10 +11,9 @@ const MODES = {
   cut: { hint: 'Wähle den Teil, den du entfernen willst, und klicke auf „Abschnitt entfernen“.', apply: 'Abschnitt entfernen', list: 'cuts', name: 'Schnitt' },
   mute: { hint: 'Wähle den Teil ohne Ton und klicke auf „Ton stummschalten“.', apply: 'Ton stummschalten', list: 'mutes', name: 'Stummschaltung' },
 };
-// Long or large videos skip the waveform: decoding them would need too much memory.
-const WAVE_MAX_SECONDS = 1800, WAVE_MAX_BYTES = 400 * 1024 * 1024, WAVE_RATE = 8000;
+const WAVE_RATE = 8000;
 
-export function createTrimmer({ video, duration, objectUrl, onChange }) {
+export function createTrimmer({ video, duration, recording, objectUrl, onChange }) {
   const root = document.createElement('div'); root.className = 'trimmer';
   root.innerHTML = `
     <div class="trimmer-bar">
@@ -138,14 +138,20 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
     } catch { /* No thumbnails: the strip stays dark. */ }
     finally { source.removeAttribute('src'); source.load(); }
   }
+  const waveform = new AbortController();
   async function loadWaveform() {
-    if (duration > WAVE_MAX_SECONDS) return;
     try {
-      const blob = await (await fetch(objectUrl)).blob(); if (blob.size > WAVE_MAX_BYTES || disposed) return;
-      const audio = await new OfflineAudioContext(1, 1, WAVE_RATE).decodeAudioData(await blob.arrayBuffer());
-      const data = audio.getChannelData(0), buckets = 600, size = Math.max(1, Math.floor(data.length / buckets)), levels = new Float32Array(buckets);
+      if (!(recording?.bytes > 0)) return;
+      const levels = new Float32Array(600);
       let loudest = 0;
-      for (let bucket = 0; bucket < buckets; bucket++) { let peak = 0; for (let index = bucket * size, end = Math.min(data.length, index + size); index < end; index++) peak = Math.max(peak, Math.abs(data[index])); levels[bucket] = peak; loudest = Math.max(loudest, peak); }
+      for await (const { samples, offset } of audioWindows(recording, { sampleRate: WAVE_RATE, signal: waveform.signal })) {
+        for (let index = 0; index < samples.length; index++) {
+          const bucket = Math.min(levels.length - 1, Math.floor((offset + index / WAVE_RATE) * levels.length / duration));
+          const peak = Math.abs(samples[index]);
+          levels[bucket] = Math.max(levels[bucket], peak);
+          loudest = Math.max(loudest, peak);
+        }
+      }
       peaks = loudest > 0 ? levels.map(level => Math.sqrt(level / loudest)) : levels; drawWave();
     } catch { /* No audio track or not decodable: a flat line stays. */ }
   }
@@ -244,6 +250,7 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
   const rulerResize = new ResizeObserver(drawRuler); rulerResize.observe(ruler);
 
   render(); void loadThumbnails(); void loadWaveform();
+  window.addEventListener("pagehide", () => waveform.abort(), { once: true, signal: waveform.signal });
   return {
     element: root, toolbar,
     addCut(part) {
@@ -260,6 +267,7 @@ export function createTrimmer({ video, duration, objectUrl, onChange }) {
     async preview() { const [first] = keptSegments(value.start, value.end, value.cuts); if (!first) return; video.currentTime = first.start; previewing = true; await video.play(); },
     setDisabled(disabled) { for (const element of [...root.querySelectorAll('button,input'), ...toolbar.querySelectorAll('button,input')]) element.disabled = disabled; track.inert = disabled; if (!disabled) render(); },
     dispose() {
+      waveform.abort();
       disposed = true; resize.disconnect(); rulerResize.disconnect(); clearInterval(ticker); restoreMute();
       video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); video.removeEventListener('seeked', follow); video.removeEventListener('timeupdate', renderPlayhead);
     },

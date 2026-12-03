@@ -62,13 +62,13 @@ async function openAIClip(settings, wav, { language, speakers }, signal, fetcher
 
 // Transcribes one audio track (16 kHz mono samples) in clips of at most `clip` seconds.
 // `ranges` are [start, end] sample ranges; `speakers` asks for Speaker 1, 2 … labels.
-export async function transcribeCloud(config, samples, ranges, { language = "auto", speakers = false, signal, onProgress, fetcher = fetch } = {}) {
+export async function transcribeCloud(config, samples, ranges, { language = "auto", speakers = false, signal, onProgress, fetcher = fetch, known = new Map() } = {}) {
   const { provider } = config;
   const model = transcriptionModel(provider, config.model);
   if (!model) throw new Error("Choose a valid transcription model for this provider.");
   if (!config.key?.trim()) throw new Error("Enter your own API key for the selected provider.");
   const settings = { provider, model, key: config.key.trim(), endpoint: transcriptionEndpoint(provider), browser: true, reasoning: config.reasoning };
-  const segments = [], known = new Map();
+  const segments = [];
   for (const [index, [start, end]] of ranges.entries()) {
     signal?.throwIfAborted();
     const clip = samples.subarray(start, end), offset = start / SAMPLE_RATE;

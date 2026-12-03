@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Transcription and the editor waveform decode audio in two-minute windows instead of loading a whole recording into memory.
+
 - Video playback and downloads use a temporary browser file where supported, so opening large recordings reads them from storage in batches.
 
 - Video editor: edited copies are written to browser storage during export, reducing memory use for long videos.
