@@ -38,12 +38,12 @@ export const ExtensionStore = {
       return () => request.result;
     });
   },
-  async list() {
+  async list({ includeExports = false } = {}) {
     const values = await transaction(["recordings"], "readonly", tx => {
       const request = tx.objectStore("recordings").getAll();
       return () => request.result;
     });
-    return values.filter(item => item.bytes > 0).sort((a, b) => b.createdAt - a.createdAt);
+    return values.filter(item => item.status === "exporting" ? includeExports : item.bytes > 0).sort((a, b) => b.createdAt - a.createdAt);
   },
   async begin(metadata = {}) {
     const record = { durationMs: 0, ...metadata, id: crypto.randomUUID(), bytes: 0, nextSeq: 0,

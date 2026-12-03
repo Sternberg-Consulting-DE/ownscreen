@@ -1613,7 +1613,15 @@ async function screenshot(options = {}, target = state) {
 }
 function deviceScaleLimit(metrics) { return Math.max(1, Number(metrics.dpr) || 1) ** 2; }
 async function listRecordings() {
-  const recordings = await ExtensionStore.list();
+  const cleaned = await globalThis.navigator?.locks?.request("ownscreen-video-exports", { ifAvailable: true }, async lock => {
+    if (!lock) return;
+    const records = await ExtensionStore.list({ includeExports: true });
+    for (const item of records) {
+      if (item.status === "exporting") await ExtensionStore.remove(item.id).catch(() => {});
+    }
+    return records.filter(item => item.status !== "exporting");
+  });
+  const recordings = cleaned ?? await ExtensionStore.list();
   for (const item of recordings) {
     const isActive = state.recordingId === item.id && ["recording", "paused", "stopping"].includes(state.status);
     if (item.status !== "recording" || isActive) continue;

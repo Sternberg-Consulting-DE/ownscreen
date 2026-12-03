@@ -1,4 +1,4 @@
-import { ExtensionStore, safeFilename, supportedRecordingFormats } from './capture-core.js';
+import { ExtensionStore, finalizeWebm, safeFilename, supportedRecordingFormats } from './capture-core.js';
 import { cloudErrorText } from './cloud-share.js';
 import { containBox } from './video-crop.js';
 import { editedTime, playbackPart } from './video-audio.js';
@@ -354,14 +354,21 @@ export function mountVideoEditor(options) {
     video.pause(); abort = new AbortController(); lock(true);
     $('videoExportProgress').value = 0; status('Export läuft. Lass den Tab geöffnet.');
     try {
-      const result = await exportVideoEdit({ objectUrl, edit: snapshot, signal: abort.signal, musicFile, onProgress: value => {
-        $('videoExportProgress').value = value; status(`Export · ${Math.round(value * 100)} %`);
-      } });
-      abort.signal.throwIfAborted();
-      const { blob, ...metadata } = result;
-      const { subtitles: renderedSubtitles, audio, ...editMetadata } = snapshot;
-      edited = await ExtensionStore.putBlob({ name: `${recording.name || 'Video'} – bearbeitet`, kind: 'video',
-        ...metadata, mimeType: blob.type, sourceId: recording.id, saveDestination: 'local', videoEdit: { ...editMetadata, audio, ...(renderedSubtitles ? { subtitles: { burnedIn: true } } : {}) } }, blob);
+      edited = await navigator.locks.request('ownscreen-video-exports', { mode: 'shared', signal: abort.signal }, async () => {
+        const { subtitles: renderedSubtitles, audio, ...editMetadata } = snapshot;
+        const copy = await ExtensionStore.begin({ name: `${recording.name || 'Video'} – bearbeitet`, kind: 'video',
+          sourceId: recording.id, saveDestination: 'local', status: 'exporting',
+          videoEdit: { ...editMetadata, audio, ...(renderedSubtitles ? { subtitles: { burnedIn: true } } : {}) } });
+        try {
+          const metadata = await exportVideoEdit({ objectUrl, edit: snapshot, recordId: copy.id, signal: abort.signal, musicFile, onProgress: value => {
+            $('videoExportProgress').value = value; status(`Export · ${Math.round(value * 100)} %`);
+          } });
+          return await ExtensionStore.update(copy.id, { ...metadata, status: 'finished' });
+        } catch (error) {
+          await ExtensionStore.remove(copy.id).catch(() => {});
+          throw error;
+        }
+      });
       if (exportedRevision !== revision) {
         edited = undefined; $('videoExportResult').hidden = true;
         status('Kopie gespeichert. Exportiere erneut, um die neueren Änderungen zu übernehmen.');
@@ -375,7 +382,7 @@ export function mountVideoEditor(options) {
   $('cancelVideoExportButton').onclick = () => abort?.abort();
   $('downloadEditedVideoButton').onclick = async () => {
     if (!edited) return;
-    try { await downloadBlob(await ExtensionStore.blob(edited.id), safeFilename(edited)); }
+    try { await downloadBlob(await finalizeWebm(await ExtensionStore.blob(edited.id), edited.durationMs), safeFilename(edited)); }
     catch (error) { status(error.message); }
   };
   $('shareEditedVideoButton').onclick = async () => {

@@ -125,7 +125,7 @@ function activeCue(subs, time) {
 // LOOKAHEAD: how early part ends and mute edges are scheduled. EDGE: tolerance
 // for a frame time that lands on the end of a kept part.
 const LOOKAHEAD = .06, EDGE = .001;
-export async function exportVideoEdit({ objectUrl, edit, signal, musicFile, onProgress = () => {} }) {
+export async function exportVideoEdit({ objectUrl, edit, recordId, signal, musicFile, onProgress = () => {} }) {
   if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Dieser Browser unterstützt den lokalen Videoexport nicht. Öffne das Video im Screen Recorder.');
   if (signal?.aborted) throw new DOMException('Export abgebrochen', 'AbortError');
   const video = document.createElement('video'); video.playsInline = true; video.preload = 'auto'; video.src = objectUrl;
@@ -134,7 +134,7 @@ export async function exportVideoEdit({ objectUrl, edit, signal, musicFile, onPr
   const silentSource = audio.createConstantSource(), silentGain = audio.createGain(); silentGain.gain.value = 0;
   silentSource.connect(silentGain); silentGain.connect(destination); silentSource.start();
   let stream, recorder, frameHandle, poll, timeout, finished = false, abortHandler;
-  const chunks = [];
+  let writes = Promise.resolve(), bytes = 0;
   const audioStart = audio.resume();
   try {
     if (video.readyState < 2) await waitFor(video, 'loadeddata');
@@ -172,7 +172,12 @@ export async function exportVideoEdit({ objectUrl, edit, signal, musicFile, onPr
         if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle);
         if (recorder.state !== 'inactive') recorder.stop(); else error ? reject(error) : resolve();
       };
-      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.ondataavailable = ({ data }) => {
+        if (!data.size || failure) return;
+        bytes += data.size;
+        writes = writes.then(() => ExtensionStore.append(recordId, data));
+        writes.catch(finish);
+      };
       recorder.onerror = event => finish(event.error || new Error('Der Videoexport wurde vom Browser beendet.'));
       recorder.onstop = () => failure ? reject(failure) : resolve();
       abortHandler = () => finish(new DOMException('Export abgebrochen', 'AbortError'));
@@ -229,19 +234,25 @@ export async function exportVideoEdit({ objectUrl, edit, signal, musicFile, onPr
       const hold = () => { if (recorder.state === 'recording') recorder.pause(); audioMix.stopMusic(); clearEdges(); };
       const run = () => { if (!finished && !jumping && recorder.state === 'paused') recorder.resume(); };
       video.addEventListener('waiting', hold); video.addEventListener('playing', run);
-      recorder.start(); recorder.pause(); paint(); frameHandle = video.requestVideoFrameCallback(draw);
+      recorder.start(1000); recorder.pause(); paint(); frameHandle = video.requestVideoFrameCallback(draw);
       video.play().catch(finish);
       video.addEventListener('ended', () => { if (!jumping) finish(); });
       poll = setInterval(watch, 10);
       timeout = setTimeout(() => finish(new Error('Der Export wurde unterbrochen. Das Original ist weiterhin verfügbar.')), Math.max(30000, edit.duration * 2000 + 10000));
       if (signal?.aborted) abortHandler();
     });
-    await result; onProgress(1);
-    const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
-    if (!blob.size) throw new Error('Der Browser hat keine Videodaten erzeugt. Das Original ist weiterhin verfügbar.');
-    const durationMs = Math.round(edit.duration * 1000), finalized = await finalizeWebm(blob, durationMs);
-    return { blob: finalized, mimeType: finalized.type, width: output.width, height: output.height, durationMs };
+    await result;
+    await writes;
+    signal?.throwIfAborted();
+    if (!bytes) throw new Error('Der Browser hat keine Videodaten erzeugt. Das Original ist weiterhin verfügbar.');
+    onProgress(1);
+    return { mimeType: recorder.mimeType || mimeType, width: output.width, height: output.height, durationMs: Math.round(edit.duration * 1000) };
   } finally {
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.ondataavailable = null;
+      recorder.stop();
+    }
+    await writes.catch(() => {});
     finished = true; clearInterval(poll); clearTimeout(timeout); if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle);
     signal?.removeEventListener('abort', abortHandler); video.pause(); video.removeAttribute('src'); video.load(); video.remove();
     for (const track of stream?.getTracks() || []) track.stop(); silentSource.stop(); silentSource.disconnect(); silentGain.disconnect(); await audio.close().catch(() => {});
