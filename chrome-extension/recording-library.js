@@ -243,7 +243,8 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const row = element("div", "recording-row");
     const open = element("button", "recording-open");
     open.type = "button";
-    open.onclick = () => action(() => api("OPEN_EDITOR", { id: recording.id }));
+    const openEditor = () => api("OPEN_EDITOR", { id: recording.id });
+    open.onclick = () => action(openEditor);
     const thumb = element("span", "thumb");
     if (recording.thumbnail) thumb.append(thumbnailImage(recording.thumbnail));
     thumb.append(icon(image ? "image" : "video", "i18"), element("span", "sr-only", image ? "Screenshot" : "Video"));
@@ -262,7 +263,19 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     open.append(thumb, text);
     const actions = element("div", "recording-actions");
     if (cards) {
-      actions.append(iconButton("pen", "Umbenennen", () => startRename(recording, item)));
+      // On the cards the pen sits right after the title; a button may not hold
+      // another button, so the text leaves the open button and opens the editor itself.
+      const line = element("span", "recording-title-line");
+      const pen = iconButton("pen", "Umbenennen", () => startRename(recording, item));
+      pen.classList.add("title-rename");
+      line.append(title, pen);
+      text.prepend(line);
+      text.onclick = event => { if (!event.target.closest("button,input,a")) open.click(); };
+      // Named by the title element itself, so a user's title is never translated.
+      title.id = `recording-title-${recording.id}`;
+      open.setAttribute("aria-labelledby", title.id);
+      row.append(open, text);
+      actions.append(iconButton("scissors", "Bearbeiten", openEditor));
       // F2 renames the card that has focus, as in a file manager.
       item.addEventListener("keydown", event => {
         if (event.key === "F2" && !event.target.closest("input,textarea,select")) { event.preventDefault(); startRename(recording, item); }
@@ -307,7 +320,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       message("Aufnahme gelöscht.");
     }));
     actions.append(remove);
-    row.append(open);
+    if (!cards) row.append(open);
     if (isFinishedVideo(recording)) row.append(playButton(recording, item));
     row.append(actions);
     return row;
@@ -320,8 +333,10 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const field = element("input", "rename-field");
     Object.assign(field, { type: "text", value: recording.name || recording.displayName || "", maxLength: 200, spellcheck: false });
     field.setAttribute("aria-label", "Name der Aufnahme");
+    // The field spans the whole title line, also for a short title, and covers the pen beside it.
     const rowBox = row.getBoundingClientRect(), box = title.getBoundingClientRect();
-    Object.assign(field.style, { top: `${box.top - rowBox.top + (box.height - 28) / 2}px`, left: `${box.left - rowBox.left - 7}px`, width: `${box.width + 14}px` });
+    const area = (title.closest(".recording-title-line") || title).getBoundingClientRect();
+    Object.assign(field.style, { top: `${box.top - rowBox.top + (box.height - 28) / 2}px`, left: `${box.left - rowBox.left - 7}px`, width: `${area.right - box.left + 14}px` });
     title.style.visibility = "hidden";
     row.append(field);
     field.focus();
