@@ -68,13 +68,19 @@ const panels = {
     <div class="video-ai-presets">${button('videoAICuts', 'Füllwörter und Pausen finden')}${button('videoAIPrivate', 'Vertrauliches finden')}${button('videoAIChapters', 'Kapitel erstellen')}${button('videoAITitle', 'Titel und Beschreibung')}${button('videoAISummary', 'Zusammenfassung und Aufgaben')}</div>
     <p id="videoAIStatus" class="status" role="status"></p><div id="videoAIResult"></div><div id="videoAIProposalList"></div>`,
   export: `<div id="videoChangeList"></div>${select('videoExportFormat', 'Format', [['auto', 'Automatisch']])}
-    ${button('exportVideoButton', 'Bearbeitete Kopie exportieren', true)}
-    ${button('cancelVideoExportButton', 'Export abbrechen')}<progress id="videoExportProgress" max="1" value="0" hidden aria-label="Videoexport-Fortschritt"></progress>
-    <div id="videoExportResult" class="video-export-result" hidden>${button('downloadEditedVideoButton', 'Kopie herunterladen')}${button('videoSaveOneDrive', 'In OneDrive')}${button('videoSaveGoogleDrive', 'In Google Drive')}${button('analyzeEditedVideoButton', 'KI für diese Kopie')}${button('shareEditedVideoButton', 'Kopie online speichern &amp; teilen')}</div>`
+    ${button('downloadVideoButton', 'Als Datei herunterladen', true)}
+    <div id="videoExportResult" class="video-export-result" hidden>${button('videoSaveOneDrive', 'In OneDrive')}${button('videoSaveGoogleDrive', 'In Google Drive')}${button('analyzeEditedVideoButton', 'KI für diese Kopie')}${button('shareEditedVideoButton', 'Kopie online speichern &amp; teilen')}</div>`
 };
+// Exportieren opens from the "…" menu, so the sidebar lists only the editing tools.
+const menuTools = new Set(['export']);
+
+// Always in view next to the "…" menu: saves the edited video as a new recording in the library.
+export const saveBarMarkup = () => `<progress id="videoSaveProgress" max="1" value="0" hidden aria-label="Fortschritt beim Speichern"></progress>
+  ${button('cancelVideoSaveButton', 'Abbrechen')}
+  <button id="saveVideoButton" type="button" class="button primary"><span class="ico ico-save" aria-hidden="true"></span><span>Speichern</span></button>`;
 
 export function editorMarkup() {
-  return `<nav class="video-tool-nav" aria-label="Video-Werkzeuge">${tools.map(([id, label, icon]) =>
+  return `<nav class="video-tool-nav" aria-label="Video-Werkzeuge">${tools.filter(([id]) => !menuTools.has(id)).map(([id, label, icon]) =>
     `<button class="video-tool" type="button" data-video-tool="${id}" aria-controls="video-pane-${id}" aria-pressed="false"><span class="ico ico-${icon}" aria-hidden="true"></span>${label}</button>`).join('')}</nav>
     <div class="video-tool-panel">${tools.map(([id, label]) => `<section hidden class="video-pane" id="video-pane-${id}" aria-labelledby="video-title-${id}">
     <h2 id="video-title-${id}">${label}</h2>${panels[id]}</section>`).join('')}

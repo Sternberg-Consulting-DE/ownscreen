@@ -550,10 +550,56 @@ test('a video already saved to Google Drive and the folder names the online plac
   await expect(page.locator('.result-heading p')).toHaveText('Video in Google Drive gespeichert.');
 });
 
+async function openExport(page) {
+  await page.locator('#moreMenu summary').click();
+  await page.locator('#moreExportButton').click();
+  await expect(page.locator('#video-pane-export')).toBeVisible();
+}
+
 async function openOriginalActions(page) {
-  await page.locator('.video-tool[data-video-tool=export]').click();
+  await openExport(page);
   await page.locator('#video-pane-export summary').filter({ hasText: 'Originalaufnahme' }).click();
 }
+
+// Saving keeps the edited video as a new recording in the library; the original stays.
+test('the always visible Speichern button saves the edited video in the library', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page, { video: true });
+  await expect.poll(() => page.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);
+  const save = page.locator('#saveVideoButton');
+  for (const tool of ['trim', 'crop', 'text', 'ai']) {
+    await page.locator(`.video-tool[data-video-tool=${tool}]`).click();
+    await expect(save).toBeInViewport();
+  }
+  // Nothing changed yet: there is nothing new to keep.
+  await expect(save).toBeDisabled();
+  await page.locator('.video-tool[data-video-tool=trim]').click();
+  await page.locator('#videoTrimEnd').fill('0.2'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  await expect(save).toBeEnabled();
+  await expect(save).toHaveText('Speichern');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('#videoEditStatus')).toHaveText('In „Meine Aufnahmen“ gespeichert. Das Original bleibt erhalten.', { timeout: 20000 });
+  await expect(save).toHaveText('Gespeichert');
+  await expect(save).toBeDisabled();
+  const records = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return ExtensionStore.list(); });
+  // The editor opened the recording "fixture-image"; the copy points back to it.
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({ sourceId: 'fixture-image', kind: 'video', status: 'finished', name: 'Video fixture – bearbeitet' });
+  // A further change can be saved again.
+  await page.locator('#videoTrimEnd').fill('0.25'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  await expect(save).toBeEnabled();
+});
+
+test('Exportieren is in the "…" menu, not in the tool sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page, { video: true });
+  await expect(page.locator('.video-tool-nav')).toBeVisible();
+  await expect(page.locator('.video-tool-nav')).not.toContainText('Exportieren');
+  await openExport(page);
+  await expect(page.locator('#video-pane-export')).toContainText('Als Datei herunterladen');
+  await page.locator('.video-tool[data-video-tool=trim]').click();
+  await expect(page.locator('#video-pane-export')).toBeHidden();
+});
 
 test('a video opens with the selected tool beside the player and the original actions in Export', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1400, height: 900 });
@@ -611,7 +657,7 @@ test('the header has the app bar with the extension pages and a title row with d
   // The editor fills the page: no title row above it and no export shortcut there;
   // the title and date sit directly under the player, aligned with its left edge.
   await expect(page.locator('.title-bar')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Exportieren', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toHaveCount(1);
   const [title, video, date] = await Promise.all(['#recordingTitle', '#recordedVideo', '#recordingDate'].map(selector => page.locator(selector).boundingBox()));
   expect(title.y).toBeGreaterThan(video.y + video.height);
   expect(Math.abs(title.x - video.x)).toBeLessThan(2);
@@ -623,7 +669,7 @@ test('the header has the app bar with the extension pages and a title row with d
   await page.setViewportSize({ width: 1400, height: 900 });
   // The "…" menu opens fully on screen, runs its item and closes again.
   await page.getByLabel('Weitere Aktionen').click();
-  for (const name of ['Bild öffnen', 'Tastenkürzel']) {
+  for (const name of ['Exportieren', 'Bild öffnen', 'Tastenkürzel']) {
     const item = page.locator('.more-list').getByRole('button', { name }), box = await item.boundingBox();
     expect(box.y + box.height).toBeLessThanOrEqual(900);
     expect(await item.evaluate(element => { const r = element.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === element; })).toBe(true);
@@ -955,3 +1001,6 @@ test('a recording without the other side is not transcribed on its own when only
   await page.waitForTimeout(500);
   expect(requests).toBe(0);
 });
+
+
+

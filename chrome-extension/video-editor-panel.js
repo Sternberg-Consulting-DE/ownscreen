@@ -3,7 +3,7 @@ import { cloudErrorText } from './cloud-share.js';
 import { containBox } from './video-crop.js';
 import { editedTime, playbackPart } from './video-audio.js';
 import { clock } from './video-trimmer.js';
-import { editorMarkup, styleSelect, styleValues, tools } from './video-editor-ui.js';
+import { editorMarkup, saveBarMarkup, styleSelect, styleValues, tools } from './video-editor-ui.js';
 import { initVideoSubtitles } from './video-subtitles.js';
 import { trackBlur } from './video-motion.js';
 import { initVideoAI } from './video-editor-ai.js';
@@ -11,7 +11,7 @@ import { initVideoAI } from './video-editor-ai.js';
 const shapeNames = { rectangle: 'Rahmen', arrow: 'Pfeil', redact: 'Schwärzung', blur: 'Unschärfe' };
 
 export function mountVideoEditor(options) {
-  const { video, recording, duration, objectUrl, openCloud, openAI, uploadCopy, copyProviders, getTranscriptPanel, normalizeVideoEdit,
+  const { video, recording, duration, objectUrl, openCloud, openAI, uploadCopy, copyProviders, getTranscriptPanel, downloadOriginal, normalizeVideoEdit,
     outputSize, drawVideoOverlays, exportVideoEdit, createTrimmer, createCropper } = options;
   const host = document.getElementById('videoMain'), player = video.parentElement;
   const nativeControls = video.controls; video.controls = false;
@@ -20,7 +20,8 @@ export function mountVideoEditor(options) {
   overlay.id = 'videoOverlayCanvas'; overlay.setAttribute('aria-label', 'Vorschau der Video-Bearbeitung'); stage.append(overlay);
   const controls = document.createElement('div'); controls.className = 'video-edit-controls video-editor-layout'; controls.innerHTML = editorMarkup();
   host.append(controls);
-  const $ = id => controls.querySelector('#' + id), status = message => { $('videoEditStatus').textContent = message; };
+  const saveBar = document.createElement('div'); saveBar.className = 'video-save-bar'; saveBar.innerHTML = saveBarMarkup();
+  const $ = id => controls.querySelector('#' + id) || saveBar.querySelector('#' + id), status = message => { $('videoEditStatus').textContent = message; };
   $('videoPlayerSlot').append(player);
   const size = video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null;
   const trimmer = createTrimmer({ video, duration, recording, objectUrl, onChange: () => changed() });
@@ -57,7 +58,7 @@ export function mountVideoEditor(options) {
   } else controls.querySelector('[data-video-tool=crop]').hidden = true;
   for (const format of supportedRecordingFormats()) $('videoExportFormat').append(new Option(format.toUpperCase(), format));
   $('shareEditedVideoButton').hidden = !openCloud;
-  $('cancelVideoExportButton').hidden = true;
+  $('cancelVideoSaveButton').hidden = true;
   $('videoCaptionSize').value = '32'; $('videoSubsSize').value = '32';
   for (const prefix of ['videoCaption', 'videoShape']) {
     $(prefix + 'End').value = duration.toFixed(2);
@@ -99,7 +100,7 @@ export function mountVideoEditor(options) {
   const subs = initVideoSubtitles({ $, getTranscriptPanel, recording, stage, download, getEdit, onChange: changed });
   const ai = initVideoAI({ $, recording, getTranscript: () => getTranscriptPanel()?.transcript,
     openTranscript: () => switchTool('transcript'), video, onCut: item => trimmer.addCut(item),
-    onChapters: items => { chapters = items; drawTracks(); }, onRedact: item => {
+    onChapters: items => { chapters = items; changed({ retainTracking: true }); }, onRedact: item => {
       const { plan } = getEdit();
       const covered = plan.filter(part => part.start < item.end && part.end > item.start);
       if (!covered.length) throw new Error('Dieser Bereich liegt außerhalb des Ausschnitts.');
@@ -164,13 +165,13 @@ export function mountVideoEditor(options) {
     try { edit = buildEdit(); settingsError = null; }
     catch (error) { edit = undefined; settingsError = error; }
     $('videoClipDuration').textContent = settingsError?.message || '';
-    drawPreview(); drawTracks(); renderChanges();
+    drawPreview(); drawTracks(); renderChanges(); renderSave();
   }
   function changed({ retainTracking = false } = {}) {
     revision++;
     if (!retainTracking) { tracking?.abort(); trackedDraft = undefined; }
     updateEdit();
-    if (edited) { edited = undefined; $('videoExportResult').hidden = true; status('Exportiere erneut, um die Änderungen zu übernehmen.'); }
+    if (edited) { edited = undefined; $('videoExportResult').hidden = true; status('Speichere erneut, um die Änderungen zu übernehmen.'); }
     else if (settingsError) status(settingsError.message);
   }
   function switchTool(tool) {
@@ -178,28 +179,40 @@ export function mountVideoEditor(options) {
     activeTool = tool;
     for (const [id] of tools) {
       $('video-pane-' + id).hidden = tool !== id;
-      controls.querySelector(`[data-video-tool="${id}"]`).setAttribute('aria-pressed', String(tool === id));
+      controls.querySelector(`[data-video-tool="${id}"]`)?.setAttribute('aria-pressed', String(tool === id));
     }
     if (cropper) cropper.element.open = tool === 'crop';
     trimmer.setEditable(tool === 'trim');
     demo = null; cancelAnimationFrame(demoFrame);
     status(''); updateEdit();
   }
-  function renderChanges() {
-    if (activeTool !== 'export') return;
-    const list = $('videoChangeList');
-    list.replaceChildren();
-    if (!edit) return;
-    const items = [
+  // The edits that differ from the original, each with the tool that made it.
+  function changes() {
+    if (!edit) return [];
+    return [
       ['trim', edit.sourceLength < duration || edit.mutes.length || edit.transitions.in || edit.transitions.out || edit.transitions.cuts, `Kürzen · ${clock(edit.sourceLength)}`],
       ['crop', edit.crop || edit.scale !== 'source', 'Zuschnitt'],
       ['audio', musicFile || edit.audio.speed !== 1 || edit.audio.volume !== 1 || edit.audio.noise || edit.audio.normalize, 'Ton'],
       ['text', edit.captions.length, `Text · ${edit.captions.length}`],
       ['subs', edit.subtitles?.cues.length, 'Untertitel'],
-      ['mark', edit.shapes.length, `Markierungen · ${edit.shapes.length}`]
-    ];
-    for (const [tool, show, text] of items) {
-      if (!show) continue;
+      ['mark', edit.shapes.length, `Markierungen · ${edit.shapes.length}`],
+      ['ai', chapters.length, `Kapitel · ${chapters.length}`]
+    ].filter(([, show]) => show);
+  }
+  // Invalid settings count as a change: saving then names the problem.
+  const unsaved = () => !edited && (Boolean(settingsError) || changes().length > 0);
+  function renderSave() {
+    const button = $('saveVideoButton'), label = button.lastElementChild;
+    if (exporting) return;
+    label.textContent = edited ? 'Gespeichert' : 'Speichern';
+    button.disabled = uploading || !unsaved();
+    button.title = edited ? 'In „Meine Aufnahmen“ gespeichert' : button.disabled ? 'Noch keine Änderungen' : 'Als neue Aufnahme in „Meine Aufnahmen“ speichern (Strg+S)';
+  }
+  function renderChanges() {
+    if (activeTool !== 'export') return;
+    const list = $('videoChangeList');
+    list.replaceChildren();
+    for (const [tool, , text] of changes()) {
       const entry = Object.assign(document.createElement('button'), { className: 'button secondary', type: 'button', textContent: text });
       entry.onclick = () => switchTool(tool); list.append(entry);
     }
@@ -324,7 +337,7 @@ export function mountVideoEditor(options) {
   function lockActions(locked) {
     controls.querySelector('.video-tool-nav').inert = locked;
     controls.querySelector('.video-editor-main').inert = locked;
-    for (const id of ['videoExportFormat', 'exportVideoButton', 'videoExportResult', 'videoChangeList']) {
+    for (const id of ['videoExportFormat', 'downloadVideoButton', 'saveVideoButton', 'videoExportResult', 'videoChangeList']) {
       const element = $(id);
       if (element instanceof HTMLSelectElement || element.tagName === 'BUTTON') element.disabled = locked;
       else element.inert = locked;
@@ -334,16 +347,21 @@ export function mountVideoEditor(options) {
   }
   function lock(locked) {
     exporting = locked; lockActions(locked);
-    $('cancelVideoExportButton').hidden = !locked;
-    $('videoExportProgress').hidden = !locked;
+    $('cancelVideoSaveButton').hidden = !locked;
+    $('videoSaveProgress').hidden = !locked;
+    if (locked) $('saveVideoButton').lastElementChild.textContent = 'Speichert …';
+    renderSave();
   }
-  $('exportVideoButton').onclick = async () => {
+  // Renders the edit into a new recording in the library; the original stays unchanged.
+  // Resolves to the saved copy, or to nothing when saving did not finish.
+  async function save() {
     if (exporting || uploading || subs.isRunning()) { if (subs.isRunning()) status('Warte, bis die Untertitel fertig sind.'); return; }
+    if (edited) return edited;
     let snapshot;
     try { snapshot = getEdit(); } catch (error) { status(error.message); return; }
     if (tracking) { status('Warte, bis die Bewegungsverfolgung fertig ist.'); return; }
     if (pendingAIShape || trackedDraft) {
-      status('Füge die vorbereitete Markierung unter „Markieren“ hinzu, bevor du exportierst.');
+      status('Füge die vorbereitete Markierung unter „Markieren“ hinzu, bevor du speicherst.');
       return;
     }
     if (chapters.length) snapshot = { ...snapshot, chapters: chapters.flatMap(chapter => {
@@ -352,7 +370,7 @@ export function mountVideoEditor(options) {
     }) };
     const exportedRevision = revision;
     video.pause(); abort = new AbortController(); lock(true);
-    $('videoExportProgress').value = 0; status('Export läuft. Lass den Tab geöffnet.');
+    $('videoSaveProgress').value = 0; status('Speichern läuft. Lass den Tab geöffnet.');
     try {
       edited = await navigator.locks.request('ownscreen-video-exports', { mode: 'shared', signal: abort.signal }, async () => {
         const { subtitles: renderedSubtitles, audio, ...editMetadata } = snapshot;
@@ -361,7 +379,9 @@ export function mountVideoEditor(options) {
           videoEdit: { ...editMetadata, audio, ...(renderedSubtitles ? { subtitles: { burnedIn: true } } : {}) } });
         try {
           const metadata = await exportVideoEdit({ objectUrl, edit: snapshot, recordId: copy.id, signal: abort.signal, musicFile, onProgress: value => {
-            $('videoExportProgress').value = value; status(`Export · ${Math.round(value * 100)} %`);
+            const percent = `${Math.round(value * 100)} %`;
+            $('videoSaveProgress').value = value; $('saveVideoButton').lastElementChild.textContent = `Speichert … ${percent}`;
+            status(`Speichern · ${percent}`);
           } });
           return await ExtensionStore.update(copy.id, { ...metadata, status: 'finished' });
         } catch (error) {
@@ -371,18 +391,25 @@ export function mountVideoEditor(options) {
       });
       if (exportedRevision !== revision) {
         edited = undefined; $('videoExportResult').hidden = true;
-        status('Kopie gespeichert. Exportiere erneut, um die neueren Änderungen zu übernehmen.');
+        status('Gespeichert. Speichere erneut, um die neueren Änderungen zu übernehmen.');
       } else {
-        $('videoExportResult').hidden = false; status('Bearbeitete Kopie gespeichert.');
+        $('videoExportResult').hidden = false; status('In „Meine Aufnahmen“ gespeichert. Das Original bleibt erhalten.');
       }
     } catch (error) {
-      status(error.name === 'AbortError' ? 'Export abgebrochen.' : `Export fehlgeschlagen: ${error.message}`);
+      edited = undefined;
+      status(error.name === 'AbortError' ? 'Speichern abgebrochen. Das Original bleibt verfügbar.' : `Speichern fehlgeschlagen: ${error.message}`);
     } finally { lock(false); }
-  };
-  $('cancelVideoExportButton').onclick = () => abort?.abort();
-  $('downloadEditedVideoButton').onclick = async () => {
-    if (!edited) return;
-    try { await downloadBlob(await finalizeWebm(await ExtensionStore.blob(edited.id), edited.durationMs), safeFilename(edited)); }
+    return edited;
+  }
+  $('saveVideoButton').onclick = () => save();
+  $('cancelVideoSaveButton').onclick = () => abort?.abort();
+  // Exporting downloads the edited video; unsaved edits are saved to the library first.
+  // Without any edit it is the original's download.
+  $('downloadVideoButton').onclick = async () => {
+    if (!unsaved() && !edited) { downloadOriginal?.(); return; }
+    const copy = await save();
+    if (!copy) return;
+    try { await downloadBlob(await finalizeWebm(await ExtensionStore.blob(copy.id), copy.durationMs), safeFilename(copy)); }
     catch (error) { status(error.message); }
   };
   $('shareEditedVideoButton').onclick = async () => {
@@ -400,20 +427,20 @@ export function mountVideoEditor(options) {
       uploading = true; lockActions(true); status(`Kopie wird in ${name} gespeichert …`);
       try { await uploadCopy(edited.id, provider); status(`Kopie in ${name} gespeichert.`); }
       catch (error) { status(cloudErrorText(error, name)); }
-      finally { uploading = false; lockActions(false); }
+      finally { uploading = false; lockActions(false); renderSave(); }
     };
   }
-  const beforeUnload = event => { if (exporting) { event.preventDefault(); event.returnValue = ''; } };
+  const beforeUnload = event => { if (exporting || (!disposed && unsaved())) { event.preventDefault(); event.returnValue = ''; } };
   const onPageHide = () => { abort?.abort(); tracking?.abort(); ai.dispose(); subs.dispose(); };
   window.addEventListener('beforeunload', beforeUnload); window.addEventListener('pagehide', onPageHide);
   switchTool('trim');
   return {
-    show: switchTool, transcriptHost: $('videoTranscriptSlot'),
+    show: switchTool, save, saveBar, transcriptHost: $('videoTranscriptSlot'),
     transcriptChanged: subs.transcriptChanged,
     dispose() {
       disposed = true; onPageHide(); video.pause();
       layout.disconnect(); cancelAnimationFrame(demoFrame); if (videoFrame !== undefined) video.cancelVideoFrameCallback?.(videoFrame);
-      trimmer.dispose(); cropper?.dispose(); video.controls = nativeControls; stage.replaceWith(video); controls.before(player); controls.remove();
+      trimmer.dispose(); cropper?.dispose(); video.controls = nativeControls; stage.replaceWith(video); controls.before(player); controls.remove(); saveBar.remove();
       for (const [event, handler] of events) video.removeEventListener(event, handler);
       window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('pagehide', onPageHide);
     }
