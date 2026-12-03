@@ -563,6 +563,29 @@ test('the pen button renames a recording in its card and the search finds the ne
   await expect.poll(() => cardIds(page)).toEqual(['v1']);
 });
 
+test('the card opens the editor from its Bearbeiten button and renames from the pen right after the title', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const card = page.locator('.recording-item[data-id="v1"]');
+  const actions = card.locator('.recording-actions');
+  // The action bar has no pen any more; its edit button opens the editor.
+  await expect(actions.getByRole('button', { name: 'Umbenennen' })).toHaveCount(0);
+  await actions.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect.poll(() => page.evaluate(() => window.__messages.filter(message => message.type === 'OPEN_EDITOR').map(message => message.id))).toEqual(['v1']);
+  // The pen sits directly after the title, on its line.
+  const pen = card.locator('.recording-title-line').getByRole('button', { name: 'Umbenennen' });
+  const [title, penBox] = await Promise.all([card.locator('.recording-title').boundingBox(), pen.boundingBox()]);
+  expect(penBox.x - (title.x + title.width)).toBeGreaterThanOrEqual(0);
+  expect(penBox.x - (title.x + title.width)).toBeLessThan(12);
+  expect(Math.abs((penBox.y + penBox.height / 2) - (title.y + title.height / 2))).toBeLessThan(4);
+  await pen.click();
+  await expect(card.getByRole('textbox', { name: 'Name der Aufnahme' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  // Clicking the title text still opens the editor, as before.
+  await card.locator('.recording-title').click();
+  await expect.poll(() => page.evaluate(() => window.__messages.filter(message => message.type === 'OPEN_EDITOR').length)).toBe(2);
+});
+
 test('F2 on a card starts renaming; Escape cancels, an empty or unchanged name sends nothing, clicking away saves', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await libraryPage(page, filterRecordings);
@@ -1084,3 +1107,4 @@ test('collection sharing checks organization access before saving anything onlin
   });
   await expect(dialog).toHaveCount(0);
 });
+

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Meine Aufnahmen: on each card the pen in the button row is replaced by "Bearbeiten" (scissors icon), which opens the recording in the editor. Renaming moved to a small pen directly after the title; F2 still renames. Clicking the title or the text under the preview still opens the editor. The list view keeps the same layout.
 - "Meine Aufnahmen" and the editor: the light/dark switch (three icons) is gone from the top bar. The color mode is chosen only in the settings under "Menü und Darstellung → Darstellung", as before.
 - Library: recording previews are sharp again. They are now made at up to 1280×720 instead of 128×80, so they fill the larger cards without blur. Existing blurry previews are replaced automatically the next time the library opens.
 - Audio only (Chrome): started from the OwnScreen icon or the start shortcut on a Google Meet, Teams or Zoom tab, audio only now records that tab's sound directly, without Chrome's share dialog; the menu says so. On other pages, or if Chrome refuses the tab, the share dialog opens as before. "Audio only" in the meeting notice first opens a small window in OwnScreen blue explaining why Chrome asks to share (pick the meeting tab, keep "Also share tab audio" on) and how to skip the dialog via the icon, with "Weiter", "Abbrechen" and "Nicht mehr anzeigen". A new switch in the settings under "Besprechungen" turns the explanation back on.

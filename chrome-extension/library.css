@@ -41,6 +41,12 @@
 .recording-text{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px 4px}
 .rename-field{position:absolute;z-index:2;height:28px;padding:0 6px;border:1px solid var(--accent);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:15px;font-weight:600;outline:0;box-shadow:0 0 0 3px var(--accent-soft)}
 .recording-title{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The card's text opens the editor like its preview; the pen right after the title renames. */
+.recording-row>.recording-text{cursor:pointer}
+.recording-title-line{display:flex;align-items:center;gap:2px;min-width:0}
+.recording-title-line .recording-title{min-width:0}
+.ib.title-rename{width:26px;height:26px;border-radius:7px}
+.title-rename .i18{width:15px;height:15px}
 .recording-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .recording-meta>span:not(.location-pill)+span:not(.location-pill)::before{content:"·";margin-right:6px}
 .location-pill{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:99px;font-size:11px;font-weight:600;line-height:18px}
@@ -57,7 +63,8 @@
 .as-list .recording-day{margin:14px 0 0}
 .as-list .recording-item{flex-direction:row;border-radius:10px;--thumb-width:144px}
 .as-list .recording-row{flex:1;min-width:0;flex-direction:row;align-items:flex-start}
-.as-list .recording-open{flex:1;min-width:0;flex-direction:row;align-items:flex-start}
+.as-list .recording-open{flex:0 0 auto;width:auto;flex-direction:row;align-items:flex-start}
+.as-list .recording-row>.recording-text{flex:1}
 .as-list .thumb,.as-list .thumb-play:not([aria-expanded=true]),.as-list .recording-player{width:var(--thumb-width);flex:0 0 var(--thumb-width)}
 .as-list .recording-text{padding:10px 14px}
 .as-list .recording-actions{flex:0 0 auto;align-self:center;margin:0;padding:0 10px}
@@ -66,7 +73,6 @@
 .as-list .player-fullscreen{left:calc(var(--thumb-width) - 66px);right:auto;top:6px;width:28px;height:28px}
 @container (max-width:720px){
   .as-list .recording-row{flex-wrap:wrap}
-  .as-list .recording-open{flex-basis:100%}
   .as-list .recording-actions{width:100%;justify-content:flex-end;align-self:auto;padding:0 6px 6px}
 }
 @container (max-width:480px){

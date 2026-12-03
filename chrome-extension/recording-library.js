@@ -243,7 +243,8 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const row = element("div", "recording-row");
     const open = element("button", "recording-open");
     open.type = "button";
-    open.onclick = () => action(() => api("OPEN_EDITOR", { id: recording.id }));
+    const openEditor = () => api("OPEN_EDITOR", { id: recording.id });
+    open.onclick = () => action(openEditor);
     const thumb = element("span", "thumb");
     if (recording.thumbnail) thumb.append(thumbnailImage(recording.thumbnail));
     thumb.append(icon(image ? "image" : "video", "i18"), element("span", "sr-only", image ? "Screenshot" : "Video"));
@@ -262,7 +263,17 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     open.append(thumb, text);
     const actions = element("div", "recording-actions");
     if (cards) {
-      actions.append(iconButton("pen", "Umbenennen", () => startRename(recording, item)));
+      // On the cards the pen sits right after the title; a button may not hold
+      // another button, so the text leaves the open button and opens the editor itself.
+      const line = element("span", "recording-title-line");
+      const pen = iconButton("pen", "Umbenennen", () => startRename(recording, item));
+      pen.classList.add("title-rename");
+      line.append(title, pen);
+      text.prepend(line);
+      text.onclick = event => { if (!event.target.closest("button,input,a")) open.click(); };
+      open.setAttribute("aria-label", title.textContent);
+      row.append(open, text);
+      actions.append(iconButton("scissors", "Bearbeiten", openEditor));
       // F2 renames the card that has focus, as in a file manager.
       item.addEventListener("keydown", event => {
         if (event.key === "F2" && !event.target.closest("input,textarea,select")) { event.preventDefault(); startRename(recording, item); }
@@ -307,7 +318,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       message("Aufnahme gelöscht.");
     }));
     actions.append(remove);
-    row.append(open);
+    if (!cards) row.append(open);
     if (isFinishedVideo(recording)) row.append(playButton(recording, item));
     row.append(actions);
     return row;
