@@ -366,11 +366,18 @@ test("signing in with ChatGPT asks to update a helper that is too old, keeps key
   // Models that cannot be loaded are not passed off as checked.
   await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }], modelsUnavailable: true }; window.dispatchEvent(new Event("focus")); });
   await expect(page.locator("#aiModelSource")).toContainText("nicht geladen werden", SELF_CHECK);
+  await expect(page.locator("#aiSetupProgress")).not.toHaveText("Bereit");
+  await expect(step(page, "models")).toHaveAttribute("data-state", "current");
   await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }] }; window.dispatchEvent(new Event("focus")); });
   await expect(page.locator("#aiModelSource")).toHaveText("Aus deinem ChatGPT-Abo.", SELF_CHECK);
   await page.locator("#aiSetupClose").click();
   await page.locator("#saveButton").click();
   await expect.poll(async () => (await stored(page))?.models?.chatgpt).toBe("gpt-6.2-luna");
+  // A saved model of one way does not carry over to the other.
+  await page.locator("#aiChatgptVia").click();
+  await expect(page.locator("#aiModel")).toHaveValue("gpt-6.2-astra", SELF_CHECK);
+  await page.locator("#aiChatgptVia").click();
+  await expect(page.locator("#aiModel")).toHaveValue("gpt-6.2-luna", SELF_CHECK);
 
   await page.evaluate(() => { window.helperReplies["chatgpt.signOut"] = { ok: false, code: "failed", message: "x" }; });
   await page.locator("#aiChatgptSignOut").click();
@@ -379,6 +386,8 @@ test("signing in with ChatGPT asks to update a helper that is too old, keeps key
   await page.locator("#aiChatgptSignOut").click();
   await expect(page.locator("#aiSetupStatus")).toContainText("OpenAI hat das nicht bestätigt.");
   await expect(step(page, "signin")).toHaveAttribute("data-state", "current");
+  await pick(page, "claude-code");
+  await expect(page.locator("#aiSetupStatus")).toBeEmpty({ message: "a ChatGPT message does not carry over to Claude" });
 });
 
 test("the assistant sends a ChatGPT plan request to the helper's sign-in route, or to the Codex CLI when chosen", async ({ page }) => {

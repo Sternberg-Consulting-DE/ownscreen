@@ -46,6 +46,7 @@ const T = {
   helperOutdated: "OwnScreen-Helfer aktualisieren", helperOutdatedText: "Dein OwnScreen-Helfer ist zu alt für die Anmeldung mit ChatGPT. Füge das im Terminal ein, um ihn zu aktualisieren:",
   signedOut: "Von ChatGPT abgemeldet.", signedOutLocal: "Auf diesem Computer abgemeldet. OpenAI hat das nicht bestätigt. Entferne OwnScreen bei Bedarf in ChatGPT unter „App-Limits“.",
   signOutFailed: "Die Abmeldung hat nicht geklappt. Versuche es erneut.",
+  modelsTitle: "Modelle deines ChatGPT-Kontos laden",
   modelsUnavailable: "Die Modelle deines ChatGPT-Kontos konnten gerade nicht geladen werden. OwnScreen versucht es weiter. Bis dahin ist das Modell nicht geprüft.",
   planCodex: "ChatGPT-Abo über die Codex CLI", planClaude: "Claude-Abo über Claude Code", planOllama: "Ollama auf diesem Computer",
   subCodex: "Nutzt die Codex CLI, bei der du schon angemeldet bist.", subClaude: "Nutzt das Claude Code, bei dem du schon angemeldet bist.", subOllama: "Kostenlos und privat: Aufnahmen verlassen diesen Computer nicht.",
@@ -103,6 +104,7 @@ export function createAISetup({ $, onStatus }) {
     if (id === provider()) return;
     keep();
     draft = { ...draft, provider: id };
+    announce("");
     openWhenChecked = kind() !== "api";
     keyState = null; copied = null; closeMenu();
     show(draft, { keepDraft: true });
@@ -278,9 +280,15 @@ export function createAISetup({ $, onStatus }) {
       text: outdated ? T.helperOutdatedText : installed === "error" ? T.helperBrokenText : signIn ? T.helperTextChatGPT : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait };
     const allowStep = { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] };
     // Signing in with ChatGPT needs no CLI: the helper opens ChatGPT's sign-in page.
-    if (signIn) return [allowStep, helperStep,
-      { id: "signin", state: helperState !== "done" ? "todo" : status.signedIn ? "done" : "current", title: fill(T.signinTitle, account), done: fill(T.signinDone, account),
-        text: signInError || T.chatgptSignInText, button: [T.chatgptSignIn, signInChatGPT], wait: T.signinWait }];
+    if (signIn) {
+      const signedIn = helperState !== "done" ? "todo" : status.signedIn ? "done" : "current";
+      const list = [allowStep, helperStep,
+        { id: "signin", state: signedIn, title: fill(T.signinTitle, account), done: fill(T.signinDone, account),
+          text: signInError || T.chatgptSignInText, button: [T.chatgptSignIn, signInChatGPT], wait: T.signinWait }];
+      // Signed in, but the account's models did not load: not ready until they do.
+      if (signedIn === "done" && status.modelsUnavailable) list.push({ id: "models", state: "current", title: T.modelsTitle, text: T.modelsUnavailable });
+      return list;
+    }
     const signedIn = found !== "done" ? "todo" : status.signedIn ? "done" : "current";
     return [
       allowStep, helperStep,
@@ -317,7 +325,10 @@ export function createAISetup({ $, onStatus }) {
     await refreshHelper();
   });
   $("aiChatgptVia").addEventListener("click", () => {
-    draft = { ...draft, chatgptVia: draft.chatgptVia === "codex" ? "signin" : "codex" };
+    // Each way offers its own models, so a model chosen for one does not carry over.
+    const { chatgpt: _, ...models } = draft.models;
+    draft = { ...draft, models, chatgptVia: draft.chatgptVia === "codex" ? "signin" : "codex" };
+    announce("");
     signInError = ""; copied = null; closeMenu();
     show(draft, { keepDraft: true });
   });
