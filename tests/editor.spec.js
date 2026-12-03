@@ -624,6 +624,11 @@ test('the header has the app bar with the extension pages and a title row with d
   expect(title.y).toBeGreaterThan(video.y + video.height);
   expect(Math.abs(title.x - video.x)).toBeLessThan(2);
   expect(Math.abs(date.y - title.y)).toBeLessThan(title.height);
+  // On a large screen the title row is in view without scrolling.
+  await page.setViewportSize({ width: 2000, height: 1000 });
+  const more = await page.getByLabel('Weitere Aktionen').boundingBox();
+  expect(more.y + more.height).toBeLessThanOrEqual(1000);
+  await page.setViewportSize({ width: 1400, height: 900 });
   // The "…" menu opens fully on screen, runs its item and closes again.
   await page.getByLabel('Weitere Aktionen').click();
   for (const name of ['Bild öffnen', 'Tastenkürzel']) {
