@@ -3,7 +3,7 @@ import { cloudErrorText } from './cloud-share.js';
 import { containBox } from './video-crop.js';
 import { editedTime, playbackPart } from './video-audio.js';
 import { clock } from './video-trimmer.js';
-import { button, editorMarkup, styleSelect, styleValues, tools } from './video-editor-ui.js';
+import { editorMarkup, styleSelect, styleValues, tools } from './video-editor-ui.js';
 import { initVideoSubtitles } from './video-subtitles.js';
 import { trackBlur } from './video-motion.js';
 import { initVideoAI } from './video-editor-ai.js';
@@ -403,9 +403,6 @@ export function mountVideoEditor(options) {
       finally { uploading = false; lockActions(false); }
     };
   }
-  const exportShortcut = document.createElement('div'); exportShortcut.innerHTML = button('videoGoToExport', 'Exportieren', true);
-  const shortcut = exportShortcut.firstElementChild; shortcut.onclick = () => { switchTool('export'); $('exportVideoButton').focus(); };
-  document.querySelector('.title-bar .export-actions')?.prepend(shortcut);
   const beforeUnload = event => { if (exporting) { event.preventDefault(); event.returnValue = ''; } };
   const onPageHide = () => { abort?.abort(); tracking?.abort(); ai.dispose(); subs.dispose(); };
   window.addEventListener('beforeunload', beforeUnload); window.addEventListener('pagehide', onPageHide);
@@ -416,7 +413,7 @@ export function mountVideoEditor(options) {
     dispose() {
       disposed = true; onPageHide(); video.pause();
       layout.disconnect(); cancelAnimationFrame(demoFrame); if (videoFrame !== undefined) video.cancelVideoFrameCallback?.(videoFrame);
-      trimmer.dispose(); cropper?.dispose(); video.controls = nativeControls; shortcut.remove(); stage.replaceWith(video); controls.before(player); controls.remove();
+      trimmer.dispose(); cropper?.dispose(); video.controls = nativeControls; stage.replaceWith(video); controls.before(player); controls.remove();
       for (const [event, handler] of events) video.removeEventListener(event, handler);
       window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('pagehide', onPageHide);
     }

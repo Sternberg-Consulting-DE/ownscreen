@@ -4,6 +4,7 @@
 
 - Welcome and permission pages: the dots now react to the mouse in a wider circle (240 instead of 150 px), and in step 2 ("Mikrofon und Kamera") they also follow the mouse over the permission panel.
 - Online storage folder chooser: the "Übergeordneter Ordner" button is now a small outlined icon button with a back arrow instead of a large grey "↑" block. It is faded at the top folder and shows a tooltip.
+- Video editor: the editor fills the page instead of sitting in a framed box. The title row above it is gone: the recording's title (with the rename pencil), date and "…" menu now sit directly under the player, and the "Exportieren" button there was removed; export stays in the editor's sidebar.
 
 - Transcription and the editor waveform decode audio in two-minute windows instead of loading a whole recording into memory.
 
