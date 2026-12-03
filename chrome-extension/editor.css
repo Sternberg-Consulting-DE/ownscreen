@@ -221,8 +221,8 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 /* Video crop: the panel in the editor and the frame over the video. */
 .ico-link{--icon:url(icons/link.svg)}
 .crop-fields{padding:0 12px 14px;display:flex;flex-direction:column;gap:14px;line-height:1.4}
-.crop-ratios{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.crop-ratio{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font-size:12px;font-weight:600}
+.crop-ratios{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+.crop-ratio{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:34px;padding:0 8px;white-space:nowrap;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font-size:12px;font-weight:600}
 .crop-ratio:hover:not(:disabled){background:var(--panel-2)}
 .crop-ratio[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .crop-ratio-icon{display:inline-block;box-sizing:border-box;border:1.5px solid currentColor;border-radius:2px;flex:0 0 auto}
@@ -252,7 +252,7 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 /* Corners sit inside the frame, so they stay whole at the edge of the video. */
 .crop-corner[data-corner=nw]{left:0;top:0;cursor:nwse-resize}.crop-corner[data-corner=ne]{right:0;top:0;cursor:nesw-resize}
 .crop-corner[data-corner=sw]{left:0;bottom:0;cursor:nesw-resize}.crop-corner[data-corner=se]{right:0;bottom:0;cursor:nwse-resize}
-@media(max-width:600px){.crop-ratios{grid-template-columns:repeat(3,minmax(0,1fr))}.crop-actions .button{flex:1}}
+@media(max-width:600px){.crop-actions .button{flex:1}}
 
 /* Video editing workspace */
 .video-result.workspace.has-video-editor{display:block;max-width:1500px}
@@ -284,6 +284,8 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-editor-layout .crop-grid{gap:6px}
 .video-editor-layout .crop-field input[type=number]{padding:0 2px}
 .video-editor-layout .crop-actions,.video-editor-layout .crop-ratios{gap:5px}
+.video-editor-layout .crop-ratios{grid-template-columns:repeat(3,minmax(0,1fr))}
+.video-editor-layout .crop-ratio{gap:6px;padding:0 6px}
 .video-editor-layout .crop-output{flex-wrap:wrap}
 .video-editor-layout .video-transcript{margin:0;padding:0;border:0;background:transparent}
 .video-editor-layout .video-transcript [data-empty],.video-editor-layout .video-transcript h2{display:none}

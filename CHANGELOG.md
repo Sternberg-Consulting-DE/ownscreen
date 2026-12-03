@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Meeting question: a "Nur Ton" recording started there no longer turns the next recording into a sound-only one. The shortcut and the menu keep the source chosen before, with the full control bar that folds and unfolds.
+- Video editor, crop tool: the aspect-ratio buttons (Frei, 16:9, 9:16, 1:1, 4:3, 4:5) sit in two rows of three in the sidebar instead of one squeezed row, so labels no longer overlap their icons or spill out of the buttons.
 - OwnScreen helper: replaced the terminal install command (`curl | sh` / `irm | iex`) in the extension settings with a direct download button for native standalone installers (macOS `.pkg`, Windows `.exe`, Linux `.deb` / `.tar.gz`, no Node.js required) built automatically on GitHub Releases. The settings page also reloads once automatically after granting optional `nativeMessaging` permission so Chrome exposes `chrome.runtime.sendNativeMessage` immediately.
 - Welcome and permission pages: the dots now react to the mouse in a wider circle (240 instead of 150 px), and in step 2 ("Mikrofon und Kamera") they also follow the mouse over the permission panel.
 - Online storage folder chooser: the "Übergeordneter Ordner" button is now a small outlined icon button with a back arrow instead of a large grey "↑" block. It is faded at the top folder and shows a tooltip.
