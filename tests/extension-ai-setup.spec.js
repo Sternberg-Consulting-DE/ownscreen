@@ -233,7 +233,8 @@ test("plans run through the OwnScreen helper: a full-screen checklist that turns
   await page.locator("#aiHelperConnect").click();
   await expect(step(page, "permission")).toHaveAttribute("data-state", "done");
   await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
-  await expect(step(page, "helper").locator("code")).toHaveText(/^(curl -fsSL https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.sh \| sh|irm https:\/\/raw\.githubusercontent\.com\/Sternberg-Consulting-DE\/ownscreen\/main\/helper\/get\.ps1 \| iex)$/);
+  await expect(step(page, "helper").locator("code")).toHaveCount(0);
+  await expect(step(page, "helper").locator("a.step-action")).toHaveAttribute("href", /^https:\/\/github\.com\/Sternberg-Consulting-DE\/ownscreen\/releases\/latest\/download\/(OwnScreen-Helper-macOS\.pkg|OwnScreen-Helper-Windows-x64\.exe|ownscreen-helper_amd64\.deb)$/);
 
   await page.evaluate(() => { window.helperInstalled = true; });
   await expect(step(page, "helper")).toHaveAttribute("data-state", "done", SELF_CHECK);
@@ -333,7 +334,7 @@ test("signing in with ChatGPT asks to update a helper that is too old, keeps key
   await page.locator("#aiSetupOpen").click();
   await expect(step(page, "helper")).toHaveAttribute("data-state", "current", SELF_CHECK);
   await expect(step(page, "helper")).toContainText("OwnScreen-Helfer aktualisieren");
-  await expect(step(page, "helper").locator("code")).toHaveText(/get\.(sh \| sh|ps1 \| iex)$/);
+  await expect(step(page, "helper").locator("a.step-action")).toHaveAttribute("href", /releases\/latest\/download\/(OwnScreen-Helper-macOS\.pkg|OwnScreen-Helper-Windows-x64\.exe|ownscreen-helper_amd64\.deb)$/);
   await expect(step(page, "signin")).toHaveAttribute("data-state", "todo");
 
   await page.evaluate(() => {
@@ -417,7 +418,7 @@ test("the assistant sends a ChatGPT plan request to the helper's sign-in route, 
   expect(await runOnce()).toBe("codex");
 });
 
-test("when the helper does not respond, the setup keeps the command visible and explains when to wait", async ({ page }) => {
+test("when the helper does not respond, the setup keeps the download button visible and explains when to wait", async ({ page }) => {
   await openOptions(page);
   await page.addInitScript(() => { window.nativePermission = true; window.helperInstalled = true; window.helperReplies.status = { ok: false, code: "failed" }; });
   await page.reload();
@@ -425,16 +426,15 @@ test("when the helper does not respond, the setup keeps the command visible and 
   await page.locator("#aiSetupOpen").click();
   await expect(step(page, "helper")).toContainText("Der OwnScreen-Helfer antwortet nicht");
   await expect(step(page, "helper")).toContainText("OwnScreen prüft automatisch weiter.");
-  await expect(step(page, "helper").locator("code")).toBeVisible();
+  await expect(step(page, "helper").locator("a.step-action")).toBeVisible();
 });
 
-test("returning from Terminal keeps a successful helper check when an earlier check fails late", async ({ page }) => {
+test("returning from the installer keeps a successful helper check when an earlier check fails late", async ({ page }) => {
   await openOptions(page);
   await page.locator("#aiSetupOpen").click();
   await page.locator("#aiHelperConnect").click();
   await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
   await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } });
     const send = window.chrome.runtime.sendNativeMessage;
     window.chrome.runtime.sendNativeMessage = (host, message) => {
       if (window.finishOldHelperCheck) return send(host, message);
@@ -443,7 +443,7 @@ test("returning from Terminal keeps a successful helper check when an earlier ch
       });
     };
   });
-  await step(page, "helper").getByRole("button", { name: "Kopieren" }).click();
+  await step(page, "helper").locator("a.step-action").evaluate(link => { link.addEventListener("click", event => event.preventDefault()); link.click(); });
   await expect(step(page, "helper")).toContainText("Warte auf den Helfer");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => page.evaluate(() => Boolean(window.finishOldHelperCheck))).toBe(true);
@@ -483,7 +483,7 @@ test("the setup keeps polling when Chrome does not answer a helper check", async
   await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit", { timeout: 700 });
 });
 
-test("a helper that does not allow this copy of OwnScreen shows the install command with this copy's ID", async ({ page }) => {
+test("a helper that does not allow this copy of OwnScreen shows the installer download step", async ({ page }) => {
   await openOptions(page);
   await page.addInitScript(() => {
     window.nativePermission = true;
@@ -492,7 +492,8 @@ test("a helper that does not allow this copy of OwnScreen shows the install comm
   });
   await page.reload();
   await expect(step(page, "helper")).toHaveAttribute("data-state", "current");
-  await expect(step(page, "helper").locator("code")).toHaveText(/OWNSCREEN_EXTENSION_ID='?ocbnmakpfpdmllidmedlfecdfcnpmpfn/);
+  await expect(step(page, "helper").locator("a.step-action")).toHaveAttribute("href", /releases\/latest\/download\//);
+  await expect(step(page, "helper").locator("code")).toHaveCount(0);
 });
 
 test("the assistant sends a plan request to the helper instead of a provider API", async ({ page }) => {
@@ -520,7 +521,7 @@ test("the assistant sends a plan request to the helper instead of a provider API
   await expect(dialog.locator("[data-status]")).toContainText("Melde dich zuerst an");
 });
 
-test("the helper panel explains why a plan needs it and copies each command and a setup prompt for an AI assistant", async ({ page }) => {
+test("the helper panel explains why a plan needs it, links the native installer and copies a setup prompt for an AI assistant", async ({ page }) => {
   await openOptions(page, { captureDeskLanguage: "de" });
   await page.evaluate(() => {
     window.copied = [];
@@ -534,21 +535,73 @@ test("the helper panel explains why a plan needs it and copies each command and 
   await expect(prompt).toBeVisible();
 
   await page.locator("#aiHelperConnect").click();
-  await step(page, "helper").locator("button.step-copy").click();
-  await expect(step(page, "helper").locator("button.step-copy")).toHaveText("Kopiert");
+  const downloadHref = await step(page, "helper").locator("a.step-action").getAttribute("href");
+  expect(downloadHref).toMatch(/^https:\/\/github\.com\/Sternberg-Consulting-DE\/ownscreen\/releases\/latest\/download\//);
+  await step(page, "helper").locator("a.step-action").evaluate(link => { link.addEventListener("click", event => event.preventDefault()); link.click(); });
   await expect(step(page, "helper")).toContainText("Warte auf den Helfer…");
   await prompt.click();
   await expect(page.locator("#aiSetupStatus")).toHaveText("Anleitung kopiert. Füge sie in ChatGPT, Claude oder Gemini ein.");
-  const [command, chatgptPrompt] = await page.evaluate(() => window.copied);
-  expect(command).toBe(await step(page, "helper").locator("code").textContent());
-  expect(chatgptPrompt).toContain(command);
+  const [chatgptPrompt] = await page.evaluate(() => window.copied);
+  expect(chatgptPrompt).toContain(downloadHref);
   expect(chatgptPrompt).toContain("Reply in German");
   expect(chatgptPrompt).toContain("Mit ChatGPT fortfahren");
   expect(chatgptPrompt).not.toContain("codex login");
+  expect(chatgptPrompt).not.toContain("get.sh");
 
   await page.evaluate(() => { window.helperInstalled = true; window.helperReplies.status.chatgpt = { signedIn: true, models: [] }; });
   await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
   await expect(prompt).toBeHidden();
+});
+
+test("allowing the optional nativeMessaging permission reloads the page when Chrome withholds sendNativeMessage in the current context", async ({ page }) => {
+  await page.route("**/ai-setup-options/**", async route => {
+    const name = new URL(route.request().url()).pathname.slice("/ai-setup-options/".length);
+    const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png", svg: "image/svg+xml" }[name.split(".").pop()];
+    if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
+    await route.fulfill({ contentType: type, body: await readFile(new URL(name, extension)) });
+  });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("settings")) localStorage.setItem("settings", JSON.stringify({ captureSettings: { saveDestination: "local" } }));
+    const granted = () => localStorage.getItem("nativeGranted") === "1";
+    const runtime = { id: "test-extension", sendMessage: async () => ({ ok: false }) };
+    if (granted()) {
+      runtime.sendNativeMessage = async (_host, message) => {
+        if (message.type === "status") {
+          return { ok: true, version: "3.0.0", chatgpt: { signedIn: false }, codex: { found: false }, claude: { found: true, version: "2.1.330", signedIn: true } };
+        }
+        return { ok: false, code: "failed" };
+      };
+    }
+    window.chrome = {
+      runtime,
+      permissions: {
+        contains: async () => granted(),
+        request: async ({ permissions = [] }) => {
+          if (permissions.includes("nativeMessaging")) localStorage.setItem("nativeGranted", "1");
+          return true;
+        },
+      },
+      storage: { local: {
+        get: async key => {
+          const all = JSON.parse(localStorage.getItem("settings"));
+          return typeof key === "string" ? { [key]: all[key] } : all;
+        },
+        set: async update => localStorage.setItem("settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("settings")), ...update })),
+      } },
+    };
+  });
+  await page.goto("/ai-setup-options/options.html");
+  await expect(page.locator("#saveButton")).toBeEnabled();
+  await pick(page, "claude-code");
+  await expect(page.locator("#aiSetupDialog")).toBeVisible();
+  await expect(step(page, "permission")).toHaveAttribute("data-state", "current");
+
+  await Promise.all([page.waitForNavigation(), page.locator("#aiHelperConnect").click()]);
+  await expect(page.locator("#aiSetupDialog")).toBeVisible();
+  await expect(page.locator('#aiProvider [data-provider="claude-code"]')).toHaveAttribute("aria-checked", "true");
+  await expect(step(page, "permission")).toHaveAttribute("data-state", "done");
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "done");
+  await expect(page.locator("#aiSetupReady")).toBeVisible();
 });
 
 test("the transcription settings choose local Whisper with its requirements or a cloud provider with the saved key", async ({ page }) => {

@@ -18,34 +18,41 @@ With an API key, or with Ollama on this computer, you don't need the helper.
 
 ## Install
 
-The settings under **KI-Assistent / AI assistant** show these steps as a checklist. Each step turns green by itself within a few seconds, and each command has a copy button.
+The settings under **KI-Assistent / AI assistant** show these steps as a checklist. Each step turns green by itself within a few seconds.
 
-1. Install [Node.js](https://nodejs.org) 22 or later.
-2. ChatGPT: nothing to install. After step 3, click **Continue with ChatGPT** in the settings.
-   Claude, or ChatGPT with the Codex CLI: install the CLI and sign in once:
-   - ChatGPT with the Codex CLI: `npm install -g @openai/codex`, then `codex login`.
-   - Claude: `curl -fsSL https://claude.ai/install.sh | bash` (Windows: `irm https://claude.ai/install.ps1 | iex`), then `claude auth login`.
-3. Paste one command into a terminal and press Enter:
+### Native installers (recommended, no Node.js required)
 
-   - macOS and Linux (Terminal):
+Download and run the installer for your system from [GitHub Releases](https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest):
 
-     ```sh
-     curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | sh
-     ```
+- **macOS (Apple Silicon & Intel):** [`OwnScreen-Helper-macOS.pkg`](https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/OwnScreen-Helper-macOS.pkg)
+  Installs the standalone binary to `/Library/Application Support/OwnScreen/ownscreen-helper` and registers native messaging manifests for Chrome, Chromium, Edge, Brave and Firefox.
+- **Windows (x64):** [`OwnScreen-Helper-Windows-x64.exe`](https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/OwnScreen-Helper-Windows-x64.exe)
+  Per-user installer (no administrator rights required). Installs `ownscreen-helper.exe` into `%LOCALAPPDATA%\OwnScreen` and registers the `HKCU` native messaging keys for Chrome, Chromium, Edge, Brave and Firefox.
+- **Linux (Debian/Ubuntu):** [`ownscreen-helper_amd64.deb`](https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/ownscreen-helper_amd64.deb)
+  Installs `/usr/lib/ownscreen/ownscreen-helper` and registers the system native messaging manifests. For other Linux distributions, download [`OwnScreen-Helper-Linux-x64.tar.gz`](https://github.com/Sternberg-Consulting-DE/ownscreen/releases/latest/download/OwnScreen-Helper-Linux-x64.tar.gz) and run `./install.sh`.
 
-   - Windows (PowerShell):
+After installing:
+- **ChatGPT:** click **Continue with ChatGPT** in the OwnScreen settings.
+- **Claude, or ChatGPT with the Codex CLI:** install the CLI and sign in once (`claude auth login` or `codex login`). The helper searches common CLI install paths automatically.
 
-     ```powershell
-     irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex
-     ```
+Not sure how? Click **Copy instructions for ChatGPT, Claude or Gemini** in the settings and paste them into an AI assistant.
 
-   It downloads this folder to a temporary place and runs `node install.mjs`. You can also download the folder yourself and run `node install.mjs` in it.
+### Uninstall
 
-Not sure how? Click **Copy instructions for ChatGPT, Claude or Gemini** in the settings and paste them into an AI assistant. It walks you through these steps for your computer.
+- **macOS:** run `/Library/Application Support/OwnScreen/uninstall.sh` (with `sudo` if installed system-wide).
+- **Windows:** remove **OwnScreen Helper** from **Settings → Apps → Installed apps**.
+- **Linux:** `sudo apt remove ownscreen-helper` (or run `./uninstall.sh` from the `.tar.gz` archive).
 
-Run the install command again after you install a CLI, so the helper finds it. It records your terminal's `PATH`, because browsers start helpers with a minimal one.
+Your ChatGPT sign-in file (`chatgpt.json` in your user data folder) stays private to your account until you sign out in OwnScreen or delete it.
 
-To remove it: `node install.mjs --uninstall`, or `curl -fsSL …/get.sh | sh -s -- --uninstall` on macOS and Linux.
+### From source / terminal (for developers)
+
+If you already have Node.js 22+ and want to install directly from the repository:
+
+- macOS and Linux: `curl -fsSL https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.sh | sh`
+- Windows (PowerShell): `irm https://raw.githubusercontent.com/Sternberg-Consulting-DE/ownscreen/main/helper/get.ps1 | iex`
+- Unpacked extension with a different extension ID: run `ownscreen-helper --register --extension-id <id>` (or `node install.mjs --extension-id <id>`).
+- Uninstall script install: `node install.mjs --uninstall` (or `... | sh -s -- --uninstall`).
 
 ## What it does with your data
 
