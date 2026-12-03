@@ -274,6 +274,7 @@ function closeVideoEditor() {
   $('recordingDate').before(...['downloadButton', 'aiAssistantButton', 'openRecorderButton', 'deleteRecordingButton'].map($));
   document.querySelector('.video-meta')?.remove();
   videoEditor?.dispose(); videoEditor = null;
+  $('moreExportButton').hidden = true;
   $('videoResult').classList.remove('has-video-editor');
 }
 $('videoEditTile').onclick = () => {
@@ -390,6 +391,7 @@ $('downloadTextButton').onclick = async () => { try { await downloadBlob(new Blo
 $('openControlsButton').onclick = () => api('SHOW_CONTROLS').catch(error => status(error.message, true));
 // The app bar opens the extension's pages; the "…" menu holds the less used ones.
 wireAppBar({ api, status });
+$('moreExportButton').onclick = () => videoEditor?.openExport();
 $('moreImageButton').onclick = () => api('OPEN_IMAGE_WORKSPACE').catch(error => status(error.message, true));
 $('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => status(error.message, true));
 // Firefox has no shortcuts page an extension may open.
@@ -424,6 +426,12 @@ document.addEventListener('keydown', event => {
   event.preventDefault(); event.stopImmediatePropagation();
   const end = Number.isFinite(video.duration) ? video.duration : Infinity;
   video.currentTime = Math.min(end, Math.max(0, video.currentTime + step));
+}, true);
+// Ctrl+S saves an edited video, also while a field has focus: it never types anything.
+document.addEventListener('keydown', event => {
+  if (!videoEditor || !(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's') return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  void videoEditor.save();
 }, true);
 document.addEventListener('keydown', event => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
@@ -463,6 +471,7 @@ try {
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
         openCloud: APP_ORIGIN ? id => api('OPEN_RECORDER', { id }) : null,
         getTranscriptPanel: () => transcriptPanel,
+        downloadOriginal: () => $('downloadButton').click(),
         copyProviders: (await configuredCloudProviders().catch(() => [])).map(provider => provider.id),
         uploadCopy: async (id, provider) => {
           const state = await connectCloudProvider(api, provider);
@@ -488,7 +497,8 @@ try {
         // The editor fills the page: the title, date and "…" menu sit directly under the player.
         const meta = document.createElement('div'); meta.className = 'video-meta';
         const details = document.createElement('div'); details.className = 'video-meta-actions';
-        details.append($('recordingDate'), $('moreMenu'));
+        $('moreExportButton').hidden = false;
+        details.append($('recordingDate'), videoEditor.saveBar, $('moreMenu'));
         meta.append(document.querySelector('.recording-heading'), details);
         $('videoResult').querySelector('.video-editor-main').append(meta);
       }
