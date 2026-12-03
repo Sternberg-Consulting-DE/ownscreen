@@ -48,6 +48,13 @@ jobs:
   package-macos:
     needs: [macos-arm64, macos-x64]
     runs-on: macos-14
+    env:
+      APPLE_CERT_APPLICATION_P12: ${{ secrets.APPLE_CERT_APPLICATION_P12 }}
+      APPLE_CERT_INSTALLER_P12: ${{ secrets.APPLE_CERT_INSTALLER_P12 }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v6
@@ -60,7 +67,7 @@ jobs:
           path: artifacts/helper
       - run: chmod +x artifacts/helper/ownscreen-helper-arm64 artifacts/helper/ownscreen-helper-x64 tools/build-helper-macos-pkg.sh
       - name: Import Apple signing certificates (optional)
-        if: ${{ secrets.APPLE_CERT_APPLICATION_P12 != '' && secrets.APPLE_CERT_INSTALLER_P12 != '' }}
+        if: ${{ env.APPLE_CERT_APPLICATION_P12 != '' && env.APPLE_CERT_INSTALLER_P12 != '' }}
         env:
           APPLE_CERT_APPLICATION_P12: ${{ secrets.APPLE_CERT_APPLICATION_P12 }}
           APPLE_CERT_APPLICATION_PASSWORD: ${{ secrets.APPLE_CERT_APPLICATION_PASSWORD }}
@@ -89,7 +96,7 @@ jobs:
             --version "$VERSION" \
             --out artifacts/helper/OwnScreen-Helper-macOS.pkg
       - name: Notarize macOS .pkg (optional)
-        if: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_INSTALLER_IDENTITY != '' }}
+        if: ${{ env.APPLE_ID != '' && env.APPLE_TEAM_ID != '' && env.APPLE_APP_PASSWORD != '' && env.APPLE_INSTALLER_IDENTITY != '' }}
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -108,6 +115,9 @@ jobs:
 
   package-windows:
     runs-on: windows-latest
+    env:
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -122,7 +132,7 @@ jobs:
           $version = (node -e "import('./helper/host.mjs').then(m => console.log(m.HELPER_VERSION))").Trim()
           iscc "/DHelperVersion=$version" "/DHelperBinary=$PWD\artifacts\helper\ownscreen-helper.exe" "/DOutputDir=$PWD\artifacts\helper" tools\helper-installer-windows.iss
       - name: Sign Windows installer (optional)
-        if: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' && secrets.WINDOWS_CERT_PASSWORD != '' }}
+        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' && env.WINDOWS_CERT_PASSWORD != '' }}
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
