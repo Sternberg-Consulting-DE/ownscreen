@@ -3,7 +3,7 @@ import { helperRequest } from "./ai-helper.js";
 // Plans the user already pays for run through the OwnScreen helper on this
 // computer (`helper`: its route). The others call the provider's API directly.
 export const AI_PROVIDERS = Object.freeze({
-  chatgpt: Object.freeze({ label: "ChatGPT plan", model: "gpt-6.2-sol", helper: "codex" }),
+  chatgpt: Object.freeze({ label: "ChatGPT plan", model: "gpt-6.2-sol", helper: "chatgpt" }),
   "claude-code": Object.freeze({ label: "Claude plan", model: "sonnet", helper: "claude" }),
   openai: Object.freeze({ label: "OpenAI", model: "gpt-4.1-mini", url: "https://api.openai.com/v1", path: "/chat/completions", keyUrl: "https://platform.openai.com/api-keys" }),
   anthropic: Object.freeze({ label: "Anthropic", model: "claude-haiku-5-5", url: "https://api.anthropic.com/v1", path: "/messages", keyUrl: "https://console.anthropic.com/settings/keys" }),
@@ -44,6 +44,9 @@ export function aiModel(provider, requested) {
 const thinkingOff = value => value?.effort === "none" ? { effort: "none" } : value?.enabled === false ? { enabled: false } : undefined;
 
 export const usesHelper = provider => Boolean(AI_PROVIDERS[provider]?.helper);
+// The helper route a plan runs on: the ChatGPT plan signs in with ChatGPT in the
+// helper, or uses the Codex CLI when the user chose it (`chatgptVia`).
+export const helperRoute = (provider, settings) => provider === "chatgpt" && settings?.chatgptVia === "codex" ? "codex" : AI_PROVIDERS[provider]?.helper;
 // A web page cannot reach the helper (native messaging), so it offers only API providers.
 export const availableProviders = native => Object.keys(AI_PROVIDERS).filter(id => native || !usesHelper(id));
 
@@ -185,7 +188,7 @@ export function parseModelJSON(answer) {
 
 // The helper cannot be stopped mid-request; cancelling stops waiting for it.
 async function helperAnswer(settings, text, image, signal) {
-  const request = settings.helper({ type: "run", route: AI_PROVIDERS[settings.provider].helper, model: settings.model, system: systemPrompt, text, image });
+  const request = settings.helper({ type: "run", route: settings.route, model: settings.model, system: systemPrompt, text, image });
   const aborted = new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
   return (await Promise.race([request, aborted])).text;
 }
@@ -251,7 +254,7 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   const request = { action, language, signal, question, allowVideoEdits: action === "ask" && options.allowVideoEdits === true };
   // A translated transcript is about as long as the transcript itself.
   const long = action === "translate" && source.text.length > 8000;
-  const settings = { provider, endpoint, model, key, helper, maxTokens: long ? Math.min(32000, Math.ceil(source.text.length / 2)) : 5000,
+  const settings = { provider, endpoint, model, key, helper, route: helper ? helperRoute(provider, config) : undefined, maxTokens: long ? Math.min(32000, Math.ceil(source.text.length / 2)) : 5000,
     timeout: helper ? 200000 : long ? 300000 : 90000, browser: true,
     reasoning: provider === "openrouter" ? thinkingOff(config.reasoning) : undefined };
   const raw = await requestAICompletion(source, request, settings, fetcher);

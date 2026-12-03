@@ -25,7 +25,7 @@ export function normalizeAISettings(value) {
     const key = id !== "ollama" && !AI_PROVIDERS[id].helper && typeof input.keys?.[id] === "string" ? input.keys[id].trim().slice(0, keyLimit) : "";
     if (key) keys[id] = key;
   }
-  return { provider, models, keys, baseUrl: input.baseUrl ? ollamaAddress(input.baseUrl) : AI_PROVIDERS.ollama.url,
+  return { provider, models, keys, chatgptVia: input.chatgptVia === "codex" ? "codex" : "signin", baseUrl: input.baseUrl ? ollamaAddress(input.baseUrl) : AI_PROVIDERS.ollama.url,
     transcription: normalizeTranscription(input.transcription) };
 }
 
@@ -61,7 +61,7 @@ export function transcriptionSetup(settings) {
 }
 
 export function aiSetupFor(settings, provider) {
-  return { provider, model: settings.models[provider] || AI_PROVIDERS[provider].model, key: settings.keys[provider] || "", baseUrl: settings.baseUrl };
+  return { provider, model: settings.models[provider] || AI_PROVIDERS[provider].model, key: settings.keys[provider] || "", baseUrl: settings.baseUrl, chatgptVia: settings.chatgptVia };
 }
 
 // `configured`: the settings were saved at least once. Until then the assistant

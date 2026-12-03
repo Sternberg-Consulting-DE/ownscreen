@@ -14,6 +14,10 @@ export class HelperError extends Error {
 
 const RUN_TIMEOUT = 180_000;
 const MODEL = /^[a-z0-9][a-z0-9._:/-]{0,159}$/i;
+// A plan's model list, as the Codex CLI and OpenAI's /models list it: only models marked "list".
+export const planModels = list => (Array.isArray(list) ? list : []).filter(model => model?.visibility === "list" && typeof model.slug === "string" && MODEL.test(model.slug))
+  .slice(0, 40).map(model => ({ id: model.slug, name: String(model.display_name || model.slug).slice(0, 80),
+    description: String(model.description || "").slice(0, 200), images: Array.isArray(model.input_modalities) && model.input_modalities.includes("image") }));
 const lines = text => text.split("\n").map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
 
 export const CLI_ROUTES = {
@@ -47,11 +51,7 @@ export const CLI_ROUTES = {
     async models(options) {
       const { code, stdout } = await runProcess("codex", ["debug", "models"], { ...options, timeout: 15_000 });
       if (code !== 0) return [];
-      try {
-        return JSON.parse(stdout).models.filter(model => model.visibility === "list" && typeof model.slug === "string" && MODEL.test(model.slug))
-          .slice(0, 40).map(model => ({ id: model.slug, name: String(model.display_name || model.slug).slice(0, 80),
-            description: String(model.description || "").slice(0, 200), images: Array.isArray(model.input_modalities) && model.input_modalities.includes("image") }));
-      } catch { return []; }
+      try { return planModels(JSON.parse(stdout).models); } catch { return []; }
     },
     signedIn: { args: ["login", "status"], check: ({ code }) => code === 0 },
   },

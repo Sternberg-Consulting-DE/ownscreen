@@ -1,7 +1,7 @@
 // The AI assistant section of the settings: provider cards, the model list and
 // a setup checklist that checks itself, like a desktop app would. Texts are
 // German; the page's translation layer translates them (see i18n.js).
-import { AI_PROVIDERS, aiEndpoint, usesHelper } from "./ai-providers.js";
+import { AI_PROVIDERS, aiEndpoint, helperRoute, usesHelper } from "./ai-providers.js";
 import { HELPER_GUIDE, PLAN_CLIS, helperInstallCommand, helperRequest, helperSetupPrompt, requestHelperPermission } from "./ai-helper.js";
 import { MODEL_TEXTS, ModelListError, loadModels } from "./ai-models.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
@@ -13,12 +13,12 @@ const GROUPS = [
   ["Kostenlos auf diesem Computer", ["ollama"]],
 ];
 const CARDS = Object.fromEntries(Object.entries({
-  chatgpt: "Plus oder Pro · Codex CLI", "claude-code": "Pro oder Max · Claude Code", openai: "API-Schlüssel", anthropic: "API-Schlüssel",
+  chatgpt: "Plus oder Pro", "claude-code": "Pro oder Max · Claude Code", openai: "API-Schlüssel", anthropic: "API-Schlüssel",
   gemini: "API-Schlüssel", openrouter: "API-Schlüssel · viele Modelle", ollama: "Kostenlos · auf diesem Computer",
 }).map(([id, sub]) => [id, [AI_PROVIDERS[id].label, sub]]));
 const KEY_LINKS = { openai: "https://platform.openai.com/api-keys", anthropic: "https://console.anthropic.com/settings/keys", gemini: "https://aistudio.google.com/apikey", openrouter: "https://openrouter.ai/keys" };
 const SOURCES = {
-  chatgpt: "Aus der Codex CLI auf diesem Computer.",
+  chatgpt: "Aus deinem ChatGPT-Abo.", codex: "Aus der Codex CLI auf diesem Computer.",
   "claude-code": "Claude Code nutzt immer das neueste Modell jeder Familie.",
   openai: "Mit deinem Schlüssel von {0} geladen.", anthropic: "Mit deinem Schlüssel von {0} geladen.", gemini: "Mit deinem Schlüssel von {0} geladen.",
   openrouter: "Live von OpenRouter geladen, mit aktuellen Preisen pro 1 Mio. Tokens (Eingabe / Ausgabe). Empfehlungen von OwnScreen.",
@@ -35,6 +35,14 @@ const T = {
   keyOffline: "Keine Verbindung zu {0}. Prüfe deine Internetverbindung.", keyChecking: "Schlüssel wird geprüft…", keyFailed: "Die Modelle von {0} konnten nicht geladen werden.",
   keyNote: "Der Schlüssel bleibt in diesem Chrome-Profil und geht nur an {0}. {0} berechnet jede Anfrage.",
   keyNoteOpenRouter: "Der Schlüssel bleibt in diesem Chrome-Profil. OpenRouter leitet deine Anfrage an den Anbieter des Modells weiter und berechnet jede Anfrage.",
+  planChatGPT: "ChatGPT-Abo", subChatGPT: "Melde dich mit deinem ChatGPT-Konto an. Dein Abo zahlt die Anfragen.",
+  readyChatGPT: "Bereit. Der Assistent nutzt dein ChatGPT-Abo. Unter „App-Limits“ in ChatGPT legst du fest, wie viel davon OwnScreen nutzen darf.",
+  privacyChatGPT: "Deine Anmeldung bleibt im OwnScreen-Helfer auf diesem Computer, nie im Browser.",
+  helperTextChatGPT: "Ein kleines Open-Source-Programm, das dich für OwnScreen bei ChatGPT anmeldet. Füge das im Terminal ein:",
+  chatgptSignIn: "Mit ChatGPT fortfahren", chatgptSignInText: "Öffnet ChatGPT in deinem Browser. Melde dich an und erlaube OwnScreen, dein Abo zu nutzen.",
+  chatgptSignOut: "Von ChatGPT abmelden", useCodex: "Stattdessen die Codex CLI nutzen", useSignIn: "Stattdessen mit ChatGPT anmelden",
+  signinCancelled: "Die Anmeldung wurde abgebrochen.", notEligible: "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen. Du brauchst Plus oder Pro.",
+  signinFailed: "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
   planCodex: "ChatGPT-Abo über die Codex CLI", planClaude: "Claude-Abo über Claude Code", planOllama: "Ollama auf diesem Computer",
   subCodex: "Nutzt die Codex CLI, bei der du schon angemeldet bist.", subClaude: "Nutzt das Claude Code, bei dem du schon angemeldet bist.", subOllama: "Kostenlos und privat: Aufnahmen verlassen diesen Computer nicht.",
   readyCodex: "Bereit. Der Assistent nutzt dein ChatGPT-Abo, das zählt zu dessen Kontingent.", readyClaude: "Bereit. Der Assistent nutzt dein Claude-Abo, das zählt zu dessen Kontingent.", readyOllama: "Bereit. Der Assistent läuft mit Ollama auf diesem Computer.",
@@ -70,7 +78,7 @@ export function createAISetup({ $, onStatus }) {
   const ready = (globalThis.chrome?.runtime?.getPlatformInfo?.() || Promise.reject()).then(info => info.os, () => null)
     .then(value => { os = value || (/Win/.test(navigator.platform) ? "win" : /Mac/.test(navigator.platform) ? "mac" : "linux"); render(); });
   const provider = () => draft.provider;
-  const route = () => AI_PROVIDERS[provider()].helper;
+  const route = () => helperRoute(provider(), draft);
   const kind = () => usesHelper(provider()) ? "plan" : provider() === "ollama" ? "ollama" : "api";
   const selectedModel = () => draft.models[provider()] || AI_PROVIDERS[provider()].model;
 
@@ -142,7 +150,7 @@ export function createAISetup({ $, onStatus }) {
   document.addEventListener("click", event => { if (menu.open && !event.target.closest(".ai-model-field")) { closeMenu(); renderModel(); } });
 
   async function refreshModels() {
-    const id = provider(), setup = { provider: id, key: draft.keys[id] || $("aiKey").value.trim(), baseUrl: draft.baseUrl };
+    const id = provider(), setup = { provider: id, key: draft.keys[id] || $("aiKey").value.trim(), baseUrl: draft.baseUrl, chatgptVia: draft.chatgptVia };
     if (id === "ollama") { models[id] = ollama?.models || []; return; }
     if (kind() === "api" && id !== "openrouter" && !setup.key) { models[id] = []; keyState = null; return; }
     if (kind() === "api") keyState = { state: "", text: id === "openrouter" ? "" : T.keyChecking };
@@ -252,16 +260,44 @@ export function createAISetup({ $, onStatus }) {
     const permission = pending ? "todo" : error === "permission" ? "current" : "done";
     const installed = pending || error === "permission" ? "todo" : error === "missing" ? "current" : error ? "error" : "done";
     const found = installed !== "done" ? "todo" : status?.found ? "done" : "current";
+    const signIn = route() === "chatgpt", account = route() === "claude" ? "Claude" : "ChatGPT";
+    const helperStep = { id: "helper", state: installed, title: installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
+      text: installed === "error" ? T.helperBrokenText : signIn ? T.helperTextChatGPT : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait };
+    const allowStep = { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] };
+    // Signing in with ChatGPT needs no CLI: the helper opens ChatGPT's sign-in page.
+    if (signIn) return [allowStep, helperStep,
+      { id: "signin", state: installed !== "done" ? "todo" : status?.signedIn ? "done" : "current", title: fill(T.signinTitle, account), done: fill(T.signinDone, account),
+        text: signInError || T.chatgptSignInText, button: [T.chatgptSignIn, signInChatGPT], wait: T.signinWait }];
     const signedIn = found !== "done" ? "todo" : status.signedIn ? "done" : "current";
-    const account = route() === "codex" ? "ChatGPT" : "Claude";
     return [
-      { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] },
-      { id: "helper", state: installed, title: installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
-        text: installed === "error" ? T.helperBrokenText : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait },
+      allowStep, helperStep,
       { id: "cli", state: found, title: fill(T.cliTitle, cli.name), done: cli.name, detail: status?.version || "", text: fill(T.cliText, cli.name), command: os ? cli.install(os) : "", wait: fill(T.wait, cli.name) },
       { id: "signin", state: signedIn, title: fill(T.signinTitle, account), done: fill(T.signinDone, account), text: fill(T.signinText, cli.plan), command: cli.login, wait: T.signinWait },
     ];
   }
+  // The helper waits until the user finished signing in, in the browser tab it opened.
+  let signingIn = false, signInError = "";
+  const SIGN_IN_ERRORS = { signin_cancelled: T.signinCancelled, not_eligible: T.notEligible };
+  async function signInChatGPT() {
+    if (signingIn) return;
+    signingIn = true; signInError = ""; render();
+    try { await helperRequest({ type: "chatgpt.signIn" }); }
+    catch (error) { signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; }
+    signingIn = false;
+    helperSeen = "";
+    await refreshHelper();
+    render();
+  }
+  $("aiChatgptSignOut").addEventListener("click", async () => {
+    try { await helperRequest({ type: "chatgpt.signOut" }); } catch { /* the next check shows the state */ }
+    helperSeen = "";
+    await refreshHelper();
+  });
+  $("aiChatgptVia").addEventListener("click", () => {
+    draft = { ...draft, chatgptVia: draft.chatgptVia === "codex" ? "signin" : "codex" };
+    signInError = ""; copied = null; closeMenu();
+    show(draft, { keepDraft: true });
+  });
   async function allowHelper() {
     if (await requestHelperPermission().catch(() => false)) await refreshHelper();
   }
@@ -273,7 +309,7 @@ export function createAISetup({ $, onStatus }) {
   const browserName = () => /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Microsoft Edge" : navigator.brave ? "Brave" : "Chrome";
   $("aiHelperCopyPrompt").addEventListener("click", async () => {
     await ready;
-    const prompt = helperSetupPrompt({ route: route(), os, browser: browserName(), language: document.documentElement.lang, labels: { section: translateText("KI-Assistent") }, extensionId: globalThis.chrome?.runtime?.id });
+    const prompt = helperSetupPrompt({ route: route(), os, browser: browserName(), language: document.documentElement.lang, labels: { section: translateText("KI-Assistent"), signIn: translateText(T.chatgptSignIn) }, extensionId: globalThis.chrome?.runtime?.id });
     try { await navigator.clipboard.writeText(prompt); onStatus(T.promptCopied); }
     catch { onStatus(T.copyFailed, true); }
   });
@@ -303,7 +339,7 @@ export function createAISetup({ $, onStatus }) {
     $("aiModelName").textContent = current.name;
     $("aiModelId").textContent = current.name === current.id ? "" : current.id;
     $("aiModelBadge").hidden = !current.recommended;
-    $("aiModelSource").textContent = fill(SOURCES[provider()], CARDS[provider()][0]);
+    $("aiModelSource").textContent = fill(SOURCES[route() === "codex" ? "codex" : provider()], CARDS[provider()][0]);
     $("aiModelButton").setAttribute("aria-expanded", String(menu.open));
     $("aiModelMenu").hidden = !menu.open;
     if (!menu.open) return;
@@ -349,7 +385,7 @@ export function createAISetup({ $, onStatus }) {
     const setupKind = kind();
     $("aiSetup").hidden = setupKind === "api";
     if (setupKind === "api") return;
-    const plan = setupKind === "plan", codex = route() === "codex";
+    const plan = setupKind === "plan";
     const list = steps(), done = list.every(item => item.state === "done");
     const checked = plan ? Boolean(helper) : Boolean(ollama);
     if (openWhenChecked && checked) { if (done) openWhenChecked = false; else return openSetup(); }
@@ -358,8 +394,9 @@ export function createAISetup({ $, onStatus }) {
     $("aiSetupClose").hidden = !dialog.open;
     $("aiSetupClose").textContent = done ? T.finish : T.close;
     const currentIndex = list.findIndex(item => item.state !== "done");
-    $("aiSetupTitle").textContent = plan ? (codex ? T.planCodex : T.planClaude) : T.planOllama;
-    $("aiSetupSub").textContent = plan ? (codex ? T.subCodex : T.subClaude) : T.subOllama;
+    const texts = { chatgpt: [T.planChatGPT, T.subChatGPT, T.readyChatGPT], codex: [T.planCodex, T.subCodex, T.readyCodex], claude: [T.planClaude, T.subClaude, T.readyClaude] }[route()] || [T.planOllama, T.subOllama, T.readyOllama];
+    $("aiSetupTitle").textContent = texts[0];
+    $("aiSetupSub").textContent = texts[1];
     $("aiSetupProgress").textContent = (plan ? !helper : !ollama) ? T.checking : done ? T.ready : fill(T.step, currentIndex + 1, list.length);
     $("aiSetupProgress").dataset.ready = String(done);
     $("aiHelperWhy").hidden = !plan || done;
@@ -384,7 +421,7 @@ export function createAISetup({ $, onStatus }) {
           body.append(button);
         }
         if (item.link) body.append(element("a", { className: "step-action", href: item.link[1], target: "_blank", rel: "noopener", textContent: item.link[0] }));
-        if (copied === item.id) body.append(element("span", { className: "step-waiting", textContent: item.wait }));
+        if (copied === item.id || (item.button?.[1] === signInChatGPT && signingIn)) body.append(element("span", { className: "step-waiting", textContent: item.wait }));
       }
       const li = element("li", {}, marker, body);
       li.dataset.step = item.id;
@@ -392,12 +429,15 @@ export function createAISetup({ $, onStatus }) {
       return li;
     }));
     $("aiSetupReady").hidden = !done;
-    $("aiSetupReadyText").textContent = plan ? (codex ? T.readyCodex : T.readyClaude) : T.readyOllama;
+    $("aiSetupReadyText").textContent = plan ? texts[2] : T.readyOllama;
     $("aiUsage").hidden = !plan;
     if (plan) $("aiUsage").href = PLAN_CLIS[route()].usage;
     $("aiSelfCheck").hidden = done;
     $("aiPrivacy").hidden = !done;
-    $("aiPrivacy").textContent = plan ? fill(T.privacyPlan, PLAN_CLIS[route()].name) : T.privacyOllama;
+    $("aiPrivacy").textContent = route() === "chatgpt" ? T.privacyChatGPT : plan ? fill(T.privacyPlan, PLAN_CLIS[route()].name) : T.privacyOllama;
+    $("aiChatgptVia").hidden = provider() !== "chatgpt";
+    $("aiChatgptVia").textContent = route() === "codex" ? T.useSignIn : T.useCodex;
+    $("aiChatgptSignOut").hidden = route() !== "chatgpt" || !helper?.chatgpt?.signedIn;
     $("aiHelperCopyPrompt").hidden = !plan || done;
     $("aiHelperGuide").hidden = !plan;
   }

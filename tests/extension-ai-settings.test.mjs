@@ -24,17 +24,20 @@ test("saved AI settings keep one key per provider and drop anything unsafe", () 
     provider: "gemini",
     models: { gemini: "gemini-custom" },
     keys: { openai: "sk-openai", gemini: "g-key" },
+    chatgptVia: "signin",
     baseUrl: "http://127.0.0.1:11500",
     transcription: { engine: "local", localModel: "base", language: "auto", cloudProvider: "openrouter", cloudModels: {}, auto: "off", autoScope: "meetings" },
   });
   assert.equal(normalizeAISettings({ provider: "evil" }).provider, "chatgpt");
+  assert.equal(normalizeAISettings({ chatgptVia: "codex" }).chatgptVia, "codex", "the Codex CLI stays a choice for the ChatGPT plan");
+  assert.equal(normalizeAISettings({ chatgptVia: "evil" }).chatgptVia, "signin");
   assert.equal(normalizeAISettings({ baseUrl: "https://remote.example.test" }).baseUrl, AI_PROVIDERS.ollama.url);
 });
 
 test("the assistant setup for a provider uses its saved key and model or the defaults", () => {
   const settings = normalizeAISettings({ provider: "anthropic", models: { anthropic: "claude-custom" }, keys: { anthropic: "a-key" } });
-  assert.deepEqual(aiSetupFor(settings, "anthropic"), { provider: "anthropic", model: "claude-custom", key: "a-key", baseUrl: AI_PROVIDERS.ollama.url });
-  assert.deepEqual(aiSetupFor(settings, "openai"), { provider: "openai", model: AI_PROVIDERS.openai.model, key: "", baseUrl: AI_PROVIDERS.ollama.url });
+  assert.deepEqual(aiSetupFor(settings, "anthropic"), { provider: "anthropic", model: "claude-custom", key: "a-key", baseUrl: AI_PROVIDERS.ollama.url, chatgptVia: "signin" });
+  assert.deepEqual(aiSetupFor(settings, "openai"), { provider: "openai", model: AI_PROVIDERS.openai.model, key: "", baseUrl: AI_PROVIDERS.ollama.url, chatgptVia: "signin" });
 });
 
 test("AI settings are stored only in local extension storage and load safely without it", async () => {

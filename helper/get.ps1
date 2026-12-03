@@ -17,7 +17,7 @@ if ($major -lt 22) {
 $folder = Join-Path ([IO.Path]::GetTempPath()) ("ownscreen-helper-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $folder | Out-Null
 try {
-  foreach ($file in @("install.mjs", "ownscreen-helper.mjs", "host.mjs", "cli-routes.mjs", "paths.mjs")) {
+  foreach ($file in @("install.mjs", "ownscreen-helper.mjs", "host.mjs", "chatgpt.mjs", "cli-routes.mjs", "paths.mjs")) {
     Invoke-WebRequest -UseBasicParsing -Uri "$base/$file" -OutFile (Join-Path $folder $file)
   }
   node (Join-Path $folder "install.mjs")

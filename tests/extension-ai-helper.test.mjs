@@ -7,6 +7,7 @@ import test from "node:test";
 import { spawn } from "node:child_process";
 import { createHandler, encodeMessage, messageReader } from "../helper/host.mjs";
 import { runCli } from "../helper/cli-routes.mjs";
+import { createChatGPT } from "../helper/chatgpt.mjs";
 import { hostManifest, manifestFolders } from "../helper/paths.mjs";
 
 const temp = () => mkdtemp(join(tmpdir(), "ownscreen-helper-test-"));
@@ -62,6 +63,145 @@ test("a signed-out Claude Code asks the user to sign in, and a missing one is re
   process.env.PATH = await temp();
   try { await assert.rejects(runCli("claude", { system: "S", text: "T" }), { code: "not_found" }); }
   finally { process.env.PATH = previous; }
+});
+
+function fakeOpenAI(calls) {
+  return async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/oauth/token")) {
+      const form = new URLSearchParams(init.body);
+      return Response.json({ access_token: "access-" + form.get("grant_type"), refresh_token: "refresh-" + calls.length, expires_in: 3600,
+        scope: "openid offline_access resource.invoke chatgpt.tokens.use.direct" });
+    }
+    if (String(url).endsWith("/models")) return Response.json({ models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" }, { slug: "hidden", display_name: "Hidden", visibility: "hide" }] });
+    if (String(url).endsWith("/responses")) {
+      const events = [{ type: "response.output_text.delta", delta: '{"summary":' }, { type: "response.output_text.delta", delta: '"Hi"}' }, { type: "response.completed" }];
+      return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
+    }
+    return Response.json({});
+  };
+}
+
+test("Sign in with ChatGPT uses PKCE on a 127.0.0.1 callback, keeps tokens in a private file and streams plan answers", { skip: process.platform === "win32" }, async () => {
+  const folder = await temp();
+  const calls = [];
+  let authorizeUrl;
+  let now = 1_000_000;
+  const chatgpt = createChatGPT({ folder, fetcher: fakeOpenAI(calls), now: () => now, openUrl: async url => {
+    authorizeUrl = new URL(url);
+    const callback = new URL(authorizeUrl.searchParams.get("redirect_uri"));
+    callback.search = new URLSearchParams({ code: "the-code", state: authorizeUrl.searchParams.get("state"), client_id: "oaiapp_123" });
+    setTimeout(() => fetch(callback), 10);
+  } });
+  assert.deepEqual(await chatgpt.status(), { signedIn: false });
+  assert.deepEqual(await chatgpt.signIn(), { signedIn: true });
+  const query = authorizeUrl.searchParams;
+  assert.equal(authorizeUrl.origin + authorizeUrl.pathname, "https://auth.openai.com/api/accounts/authorize");
+  assert.equal(query.get("client_id"), "dynamic_agent_client");
+  assert.equal(query.get("agent_name_hint"), "OwnScreen");
+  assert.equal(query.get("code_challenge_method"), "S256");
+  assert.match(query.get("redirect_uri"), /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/);
+  assert.match(query.get("ext_agent_host_id"), /^urn:uuid:/);
+  assert.ok(query.get("scope").split(" ").includes("chatgpt.tokens.use.direct"));
+  const exchange = new URLSearchParams(calls.find(call => call.url.endsWith("/oauth/token")).init.body);
+  assert.equal(exchange.get("client_id"), "oaiapp_123");
+  assert.equal(exchange.get("code"), "the-code");
+  assert.ok(exchange.get("code_verifier"));
+  const file = join(folder, "chatgpt.json");
+  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(await readFile(file, "utf8")).clientId, "oaiapp_123");
+
+  assert.deepEqual(await chatgpt.status(), { signedIn: true, models: [{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol", description: "", images: false }] },
+    "the same model shape as the Codex CLI's list");
+  const text = await chatgpt.run({ system: "SYSTEM", text: "USER", model: "gpt-6.2-sol", image: { mime: "image/png", data: "AA==" } });
+  assert.equal(text, '{"summary":"Hi"}');
+  const body = JSON.parse(calls.findLast(call => call.url.endsWith("/responses")).init.body);
+  assert.equal(body.instructions, "SYSTEM");
+  assert.equal(body.store, false);
+  assert.equal(body.stream, true);
+  assert.equal(body.max_output_tokens, undefined);
+  assert.equal(body.input[0].content[1].image_url, "data:image/png;base64,AA==");
+
+  now += 2 * 3600_000;
+  await chatgpt.run({ system: "S", text: "T", model: "gpt-6.2-sol" });
+  const refresh = new URLSearchParams(calls.filter(call => call.url.endsWith("/oauth/token")).at(-1).init.body);
+  assert.equal(refresh.get("grant_type"), "refresh_token");
+  assert.equal(refresh.get("client_id"), "oaiapp_123");
+
+  assert.deepEqual(await chatgpt.signOut(), { signedIn: false });
+  const left = JSON.parse(await readFile(file, "utf8"));
+  assert.equal(left.refreshToken, undefined);
+  assert.equal(left.clientId, "oaiapp_123");
+
+  // Signing in again reuses OwnScreen's registration for this account, so ChatGPT keeps one "OwnScreen" entry under App limits.
+  const hostId = query.get("ext_agent_host_id");
+  assert.deepEqual(await chatgpt.signIn(), { signedIn: true });
+  assert.equal(authorizeUrl.searchParams.get("client_id"), "oaiapp_123");
+  assert.equal(authorizeUrl.searchParams.get("agent_name_hint"), null, "the name is sent only on the first registration");
+  assert.equal(authorizeUrl.searchParams.get("ext_agent_host_id"), hostId, "the host ID stays the same across sign-ins");
+});
+
+test("helper processes started side by side refresh the ChatGPT token once, and a sign-out is never undone by a refresh", { skip: process.platform === "win32" }, async () => {
+  const folder = await temp();
+  const file = join(folder, "chatgpt.json");
+  let refreshes = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetcher = async (url, init = {}) => {
+    if (String(url).endsWith("/oauth/token")) {
+      refreshes += 1;
+      await gate;
+      return Response.json({ access_token: "fresh", refresh_token: "rotated-" + refreshes, expires_in: 3600 });
+    }
+    if (String(url).includes("openid-configuration")) return Response.json({ revocation_endpoint: "https://auth.openai.com/oauth/revoke" });
+    if (String(url).endsWith("/models")) return Response.json({ models: [] });
+    return Response.json({});
+  };
+  const expired = { hostId: "h", clientId: "oaiapp_1", accessToken: "old", refreshToken: "first", expiresAt: 0 };
+  await writeFile(file, JSON.stringify(expired), { mode: 0o600 });
+  // Chrome starts a new helper process for every message: two instances share only the file.
+  const one = createChatGPT({ folder, fetcher }), two = createChatGPT({ folder, fetcher });
+  const both = Promise.all([one.status(), two.status()]);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  release();
+  await both;
+  assert.equal(refreshes, 1, "the second process waits and uses the rotated token");
+  assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, "rotated-1");
+
+  await writeFile(file, JSON.stringify({ ...expired, refreshToken: "rotated-1" }), { mode: 0o600 });
+  let releaseSecond;
+  const second = new Promise(resolve => { releaseSecond = resolve; });
+  const slow = async (url, init) => String(url).endsWith("/oauth/token") ? (await second, fetcher(url, init)) : fetcher(url, init);
+  const refreshing = createChatGPT({ folder, fetcher: slow }).status();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const signingOut = createChatGPT({ folder, fetcher }).signOut();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  releaseSecond();
+  await Promise.all([refreshing, signingOut]);
+  assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, undefined, "signed out stays signed out");
+});
+
+test("a lock left by a crashed helper is taken over by exactly one waiting process", { skip: process.platform === "win32" }, async () => {
+  const folder = await temp();
+  const file = join(folder, "chatgpt.json");
+  const dead = spawn(process.execPath, ["-e", ""]);
+  await new Promise(resolve => dead.on("close", resolve));
+  await writeFile(file + ".lock", `${dead.pid}:crashed`);
+  await writeFile(file, JSON.stringify({ hostId: "h", clientId: "oaiapp_1", accessToken: "old", refreshToken: "first", expiresAt: 0 }), { mode: 0o600 });
+  let refreshes = 0;
+  const fetcher = async url => {
+    if (String(url).endsWith("/oauth/token")) { refreshes += 1; await new Promise(resolve => setTimeout(resolve, 50)); return Response.json({ access_token: "fresh", refresh_token: "rotated", expires_in: 3600 }); }
+    return Response.json({ models: [] });
+  };
+  for (let round = 0; round < 20; round += 1) {
+    await writeFile(file + ".lock", `${dead.pid}:crashed`);
+    await writeFile(file, JSON.stringify({ hostId: "h", clientId: "oaiapp_1", accessToken: "old", refreshToken: "first", expiresAt: 0 }), { mode: 0o600 });
+    refreshes = 0;
+    await Promise.all([1, 2, 3, 4, 5].map(() => createChatGPT({ folder, fetcher }).status()));
+    assert.equal(refreshes, 1, `round ${round}`);
+  }
+  await assert.rejects(stat(file + ".lock"), { code: "ENOENT" }, "the lock is released afterwards");
+  const { readdir } = await import("node:fs/promises");
+  assert.deepEqual((await readdir(folder)).sort(), ["chatgpt.json"], "no owner records are left behind");
 });
 
 test("the Codex CLI runs read-only, without shell, apps, plugins or user config, in an empty folder, and returns its answer", { skip: process.platform === "win32" }, async () => {
@@ -137,19 +277,22 @@ else if (args === "auth status") { console.log(JSON.stringify({ loggedIn: ${sign
   finally { process.env.PATH = previous; }
 });
 
-test("plan requests go to the matching CLI, and unknown requests come back as clear helper errors", async () => {
+test("plan requests go to Sign in with ChatGPT or the matching CLI, and unknown requests come back as clear helper errors", async () => {
   const folder = await temp();
   const handle = createHandler({ folder,
+    chatgpt: { run: async input => `chatgpt:${input.text}`, status: async () => ({ signedIn: false }), signIn: async () => ({ signedIn: true }), signOut: async () => ({ signedIn: false }) },
     cli: { runCli: async (route, input) => `${route}:${input.text}`, cliStatus: async route => ({ found: route === "claude", version: "1.0.0" }) } });
   assert.deepEqual(await handle({ type: "run", route: "claude", system: "S", text: "T" }), { ok: true, text: "claude:T" });
-  assert.deepEqual(await handle({ type: "run", route: "codex", system: "S", text: "T" }), { ok: true, text: "codex:T" });
+  assert.deepEqual(await handle({ type: "run", route: "codex", system: "S", text: "T" }), { ok: true, text: "codex:T" }, "the Codex CLI stays available");
+  assert.deepEqual(await handle({ type: "run", route: "chatgpt", system: "S", text: "T" }), { ok: true, text: "chatgpt:T" });
+  assert.deepEqual(await handle({ type: "chatgpt.signIn" }), { ok: true, signedIn: true });
+  assert.deepEqual(await handle({ type: "chatgpt.signOut" }), { ok: true, signedIn: false });
   assert.equal((await handle({ type: "run", route: "evil", system: "S", text: "T" })).ok, false);
-  assert.equal((await handle({ type: "chatgpt.signIn" })).code, "failed", "the helper no longer signs in to ChatGPT itself");
   assert.equal((await handle({ type: "unknown" })).code, "failed");
   const status = await handle({ type: "status" });
   assert.equal(status.claude.found, true);
   assert.equal(status.codex.found, false);
-  assert.equal(status.chatgpt, undefined);
+  assert.deepEqual(status.chatgpt, { signedIn: false });
 });
 
 test("the installer registers only the OwnScreen extension in Chrome-family browsers and Firefox", async () => {
@@ -172,6 +315,7 @@ test("the helper process answers a status request over stdio and exits when the 
   const code = await new Promise(resolve => child.on("close", resolve));
   assert.equal(code, 0);
   assert.equal(replies[0].ok, true);
+  assert.deepEqual(replies[0].chatgpt, { signedIn: false });
   assert.deepEqual(replies[0].codex, { found: false });
   assert.deepEqual(replies[0].claude, { found: false });
 });
@@ -249,6 +393,11 @@ test("the setup prompt guides a non-technical user through the steps for their p
   assert.ok(chatgpt.includes("`npm install -g @openai/codex`"));
   assert.ok(chatgpt.includes("`codex login`"));
   assert.doesNotMatch(chatgpt, /Claude Code|Gemini CLI/);
+  const signIn = helperSetupPrompt({ route: "chatgpt", os: "mac", browser: "Chrome", language: "de", labels: { ...labels, signIn: "Mit ChatGPT fortfahren" } });
+  assert.match(signIn, /ChatGPT \(Plus or Pro\)/);
+  assert.ok(signIn.includes(helperInstallCommand("mac")));
+  assert.match(signIn, /Mit ChatGPT fortfahren/, "the user signs in with the button in OwnScreen");
+  assert.doesNotMatch(signIn, /codex|npm install/i, "no CLI to install or sign in to");
   const linux = helperSetupPrompt({ route: "claude", os: "linux", browser: "Firefox", language: "xx", labels });
   assert.match(linux, /Reply in English[\s\S]*Claude Code/);
   assert.ok(helperSetupPrompt({ route: "claude", os: "win", browser: "Chrome", language: "de", labels }).includes("irm https://claude.ai/install.ps1 | iex"), "npm's claude.cmd cannot be started by the helper, so Windows uses the native installer");

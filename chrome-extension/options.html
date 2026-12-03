@@ -102,8 +102,8 @@
             <p id="aiKeyNote" class="ai-note"></p>
           </div>
           <section id="aiSetup" class="ai-panel wide" aria-labelledby="aiSetupTitle" hidden>
-            <div class="ai-setup-head"><span class="i" data-icon="hard-drive" aria-hidden="true"></span><div><h3 id="aiSetupTitle"></h3><p id="aiSetupSub"></p></div><span id="aiSetupProgress" class="ai-progress"></span><button id="aiSetupOpen" type="button" class="step-action" hidden>Einrichten</button><button id="aiSetupClose" type="button" hidden></button></div>
-            <p id="aiHelperWhy" hidden>ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen. Der OwnScreen-Helfer ist ein kleines Programm auf deinem Computer und startet für OwnScreen deine eigene Codex CLI oder dein Claude Code. Deine Anmeldung bleibt dort, OwnScreen sieht sie nie. Mit einem API-Schlüssel brauchst du keinen Helfer.</p>
+            <div class="ai-setup-head"><span class="i" data-icon="hard-drive" aria-hidden="true"></span><div><h3 id="aiSetupTitle"></h3><p id="aiSetupSub"></p><button id="aiChatgptVia" type="button" class="ai-link" hidden>Stattdessen die Codex CLI nutzen</button></div><span id="aiSetupProgress" class="ai-progress"></span><button id="aiSetupOpen" type="button" class="step-action" hidden>Einrichten</button><button id="aiSetupClose" type="button" hidden></button></div>
+            <p id="aiHelperWhy" hidden>Der OwnScreen-Helfer ist ein kleines Programm auf deinem Computer. Für ChatGPT meldet er dich bei ChatGPT an, für Claude startet er dein eigenes Claude Code. Deine Anmeldung bleibt auf diesem Computer, OwnScreen im Browser sieht sie nie. Mit einem API-Schlüssel brauchst du keinen Helfer.</p>
             <ol id="aiSteps" class="ai-steps"></ol>
             <label class="field" id="aiBaseUrlField" hidden><span>Ollama-Adresse</span><input id="aiBaseUrl" type="url" maxlength="100" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"></label>
             <p id="aiSetupReady" class="ai-ready" hidden><span class="i" data-icon="check" aria-hidden="true"></span><span id="aiSetupReadyText"></span><a id="aiUsage" target="_blank" rel="noopener" hidden>Nutzung</a></p>
@@ -112,6 +112,7 @@
               <span id="aiPrivacy" hidden></span>
               <button id="aiHelperCopyPrompt" type="button" hidden>Hängst du fest? Anleitung für ChatGPT, Claude oder Gemini kopieren</button>
               <a id="aiHelperGuide" target="_blank" rel="noopener" hidden>Was der Helfer macht und speichert</a>
+              <button id="aiChatgptSignOut" type="button" hidden>Von ChatGPT abmelden</button>
             </div>
           </section>
           <dialog id="aiSetupDialog" class="ai-setup-dialog" aria-labelledby="aiSetupTitle"></dialog>

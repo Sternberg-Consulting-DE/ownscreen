@@ -64,8 +64,11 @@ test("Ollama lists the downloaded models and suggests recommended ones to downlo
   await assert.rejects(loadModels({ provider: "ollama", baseUrl: "http://127.0.0.1:11434" }, { fetcher: fetcher({ "http://127.0.0.1:11434/api/tags": new Response("", { status: 403 }) }) }), { code: "origin" });
 });
 
-test("plans list the models of their CLI: the Codex catalog from the helper, Claude Code's model families", async () => {
-  const codex = await loadModels({ provider: "chatgpt" }, { helperStatus: { codex: { found: true, models: [
+test("plans list the models of their route: ChatGPT's or the Codex CLI's catalog from the helper, Claude Code's model families", async () => {
+  const signedIn = await loadModels({ provider: "chatgpt" }, { helperStatus: { chatgpt: { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }] },
+    codex: { found: true, models: [{ id: "codex-only", name: "Codex only" }] } } });
+  assert.deepEqual(signedIn.map(model => model.id), ["gpt-6.2-luna"], "Sign in with ChatGPT lists the models of the signed-in account");
+  const codex = await loadModels({ provider: "chatgpt", chatgptVia: "codex" }, { helperStatus: { codex: { found: true, models: [
     { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", description: "Most capable", images: true }, { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast", images: true }] } } });
   // Plan models change too often for a recommendation: the CLI's own order, none marked.
   assert.deepEqual(codex.map(model => [model.id, model.recommended]), [["gpt-6.2-astra", false], ["gpt-6.2-sol", false]]);

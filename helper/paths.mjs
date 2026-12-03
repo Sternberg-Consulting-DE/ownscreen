@@ -5,7 +5,7 @@ export const HOST_NAME = "com.sternberg_consulting.ownscreen";
 export const CHROME_EXTENSION_ID = "ndmbcajobcjkchmnjnncojfpiokcijfk";
 export const FIREFOX_EXTENSION_ID = "ownscreen@sternberg-consulting.com";
 // The files install.mjs copies. get.sh and get.ps1 download these plus install.mjs.
-export const HELPER_FILES = ["ownscreen-helper.mjs", "host.mjs", "cli-routes.mjs", "paths.mjs"];
+export const HELPER_FILES = ["ownscreen-helper.mjs", "host.mjs", "chatgpt.mjs", "cli-routes.mjs", "paths.mjs"];
 
 export function dataFolder(platform = process.platform, env = process.env, home = homedir()) {
   if (platform === "darwin") return join(home, "Library", "Application Support", "OwnScreen");

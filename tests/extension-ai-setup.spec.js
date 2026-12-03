@@ -32,7 +32,8 @@ async function openOptions(page, settings = {}) {
       set: async update => localStorage.setItem("settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("settings")), ...update })),
     } } };
     window.helperReplies = {
-      status: { ok: true, version: "2.0.0",
+      status: { ok: true, version: "3.0.0",
+        chatgpt: { signedIn: false },
         codex: { found: false },
         claude: { found: true, version: "2.1.323", signedIn: true } },
     };
@@ -214,6 +215,7 @@ test("every text of the AI setup is translated into all interface languages", as
 
 test("plans run through the OwnScreen helper: a full-screen checklist that turns green by itself, step by step", async ({ page }) => {
   await openOptions(page);
+  await page.locator("#aiChatgptVia").click();
   await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo über die Codex CLI");
   await expect(page.locator("#aiSetupProgress")).toHaveText("Schritt 1 von 4");
   // In the page, an unfinished setup shows only its progress and a button.
@@ -235,7 +237,7 @@ test("plans run through the OwnScreen helper: a full-screen checklist that turns
 
   await page.evaluate(() => { window.helperInstalled = true; });
   await expect(step(page, "helper")).toHaveAttribute("data-state", "done", SELF_CHECK);
-  await expect(step(page, "helper")).toContainText("v2.0.0");
+  await expect(step(page, "helper")).toContainText("v3.0.0");
   await expect(step(page, "cli")).toHaveAttribute("data-state", "current");
   await expect(step(page, "cli").locator("code")).toHaveText("npm install -g @openai/codex");
 
@@ -277,6 +279,77 @@ test("plans run through the OwnScreen helper: a full-screen checklist that turns
   await expect(page.locator("#aiKey")).toBeVisible();
 });
 
+test("the ChatGPT plan signs in with ChatGPT through the helper in three steps, and can use the Codex CLI instead", async ({ page }) => {
+  await openOptions(page);
+  await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo");
+  await expect(page.locator("#aiSetupProgress")).toHaveText("Schritt 1 von 3");
+  await page.locator("#aiSetupOpen").click();
+  await page.locator("#aiHelperConnect").click();
+  await page.evaluate(() => { window.helperInstalled = true; });
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "done", SELF_CHECK);
+  await expect(step(page, "cli")).toHaveCount(0, { message: "no CLI to install" });
+  const signIn = step(page, "signin");
+  await expect(signIn).toHaveAttribute("data-state", "current");
+  await expect(signIn.locator("code")).toHaveCount(0, { message: "no terminal command" });
+
+  await page.evaluate(() => { window.helperReplies["chatgpt.signIn"] = { ok: true, signedIn: true }; });
+  await signIn.getByRole("button", { name: "Mit ChatGPT fortfahren" }).click();
+  expect(await page.evaluate(() => window.helperMessages.some(item => item.message.type === "chatgpt.signIn"))).toBe(true);
+  await status(page, { chatgpt: { signedIn: true, models: [
+    { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", description: "", images: true }, { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "", images: true }] } });
+  await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
+  await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit");
+  await expect(page.locator("#aiSetupReady")).toContainText("OwnScreen");
+  await expect(page.locator("#aiSetupReady a")).toHaveAttribute("href", "https://chatgpt.com/settings/usage");
+  await page.locator("#aiSetupClose").click();
+  await page.locator("#aiModelButton").click();
+  await expect(page.locator("#aiModelMenu [role=option]")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await page.locator("#saveButton").click();
+  expect((await stored(page)).chatgptVia).toBe("signin");
+
+  await page.evaluate(() => { window.helperReplies["chatgpt.signOut"] = { ok: true, signedIn: false }; window.helperReplies.status.chatgpt = { signedIn: false }; });
+  await page.locator("#aiChatgptSignOut").click();
+  await expect(step(page, "signin")).toHaveAttribute("data-state", "current");
+  expect(await page.evaluate(() => window.helperMessages.some(item => item.message.type === "chatgpt.signOut"))).toBe(true);
+  await expect(page.locator("#aiChatgptSignOut")).toBeHidden();
+
+  await page.locator("#aiChatgptVia").click();
+  await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo über die Codex CLI");
+  await expect(page.locator("#aiSetupProgress")).toHaveText(/von 4$/);
+  await page.locator("#saveButton").click();
+  expect((await stored(page)).chatgptVia).toBe("codex");
+  await page.locator("#aiChatgptVia").click();
+  await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo");
+});
+
+test("the assistant sends a ChatGPT plan request to the helper's sign-in route, or to the Codex CLI when chosen", async ({ page }) => {
+  await page.route("https://**", route => route.abort());
+  await openOptions(page, { aiSettings: { provider: "chatgpt", keys: {}, models: {} } });
+  const runOnce = async () => {
+    await page.evaluate(() => {
+      window.helperInstalled = true;
+      window.nativePermission = true;
+      window.helperReplies.run = { ok: true, text: JSON.stringify({ summary: "Answer from ChatGPT" }) };
+    });
+    await page.locator("#assistantButton").click();
+    const dialog = page.locator("dialog.cd-assistant");
+    await dialog.locator("[name='source']").fill("Kurzer Text.");
+    await dialog.locator("[data-run]").click();
+    await expect(dialog.locator("[data-result]")).toContainText("Answer from ChatGPT");
+    await page.keyboard.press("Escape");
+    return page.evaluate(() => window.helperMessages.findLast(item => item.message.type === "run").message.route);
+  };
+  expect(await runOnce()).toBe("chatgpt");
+  await page.evaluate(() => {
+    const all = JSON.parse(localStorage.getItem("settings"));
+    all.aiSettings.chatgptVia = "codex";
+    localStorage.setItem("settings", JSON.stringify(all));
+  });
+  await page.reload();
+  expect(await runOnce()).toBe("codex");
+});
+
 test("when the helper does not respond, the setup keeps the command visible and explains when to wait", async ({ page }) => {
   await openOptions(page);
   await page.addInitScript(() => { window.nativePermission = true; window.helperInstalled = true; window.helperReplies.status = { ok: false, code: "failed" }; });
@@ -310,7 +383,7 @@ test("returning from Terminal keeps a successful helper check when an earlier ch
 
   await page.evaluate(() => {
     window.helperInstalled = true;
-    Object.assign(window.helperReplies.status, { codex: { found: true, signedIn: true } });
+    Object.assign(window.helperReplies.status, { chatgpt: { signedIn: true, models: [] } });
     window.dispatchEvent(new Event("focus"));
   });
   await expect(page.locator("#aiSetupReady")).toBeVisible();
@@ -337,7 +410,7 @@ test("the setup keeps polling when Chrome does not answer a helper check", async
 
   await page.evaluate(() => {
     window.helperInstalled = true;
-    Object.assign(window.helperReplies.status, { codex: { found: true, signedIn: true } });
+    Object.assign(window.helperReplies.status, { chatgpt: { signedIn: true, models: [] } });
   });
   await page.clock.runFor(39000);
   await expect(page.locator("#aiSetupProgress")).toHaveText("Bereit", { timeout: 700 });
@@ -388,7 +461,7 @@ test("the helper panel explains why a plan needs it and copies each command and 
   });
   await page.locator("#aiSetupOpen").click();
   const panel = page.locator("#aiSetup");
-  await expect(panel).toContainText("ChatGPT und Claude lassen ihr Abo nicht direkt in fremden Apps nutzen.");
+  await expect(panel).toContainText("Für ChatGPT meldet er dich bei ChatGPT an, für Claude startet er dein eigenes Claude Code.");
   await expect(panel).toContainText("Prüft sich alle paar Sekunden selbst.");
   const prompt = page.locator("#aiHelperCopyPrompt");
   await expect(prompt).toBeVisible();
@@ -403,9 +476,10 @@ test("the helper panel explains why a plan needs it and copies each command and 
   expect(command).toBe(await step(page, "helper").locator("code").textContent());
   expect(chatgptPrompt).toContain(command);
   expect(chatgptPrompt).toContain("Reply in German");
-  expect(chatgptPrompt).toContain("codex login");
+  expect(chatgptPrompt).toContain("Mit ChatGPT fortfahren");
+  expect(chatgptPrompt).not.toContain("codex login");
 
-  await page.evaluate(() => { window.helperInstalled = true; window.helperReplies.status.codex = { found: true, version: "0.172.0", signedIn: true, models: [] }; });
+  await page.evaluate(() => { window.helperInstalled = true; window.helperReplies.status.chatgpt = { signedIn: true, models: [] }; });
   await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
   await expect(prompt).toBeHidden();
 });

@@ -68,7 +68,7 @@ h2>.i{color:var(--accent)}h3>.i,nav .i{color:var(--muted)}
 #aiKeyState{margin:0;font-size:12px}#aiKeyState[data-state=ok]{color:var(--ok)}#aiKeyState[data-state=error]{color:var(--error)}
 #aiKeyNote{padding-top:10px;border-top:1px solid var(--line)}
 .ai-setup-head{display:flex;align-items:center;gap:12px}.ai-setup-head>.i{width:20px;height:20px;color:var(--muted)}
-.ai-setup-head div{flex:1;min-width:0}.ai-setup-head h3{margin:0;font-size:14px}.ai-setup-head p{margin:0;color:var(--muted);font-size:12px}
+.ai-setup-head div{flex:1;min-width:0}.ai-setup-head .ai-link{min-height:24px;margin-top:2px;padding:0;border:0;background:none;color:var(--accent);font-size:12px;font-weight:550;text-decoration:underline;text-underline-offset:2px}.ai-setup-head h3{margin:0;font-size:14px}.ai-setup-head p{margin:0;color:var(--muted);font-size:12px}
 .ai-progress{padding:3px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:11px;font-weight:600;white-space:nowrap}
 .ai-progress[data-ready=true]{background:var(--ok-soft);border-color:transparent;color:var(--ok)}
 #aiHelperWhy{margin:0;color:var(--muted);font-size:12px;line-height:1.55}

@@ -1,4 +1,4 @@
-import { AI_PROVIDERS, aiEndpoint } from "./ai-providers.js";
+import { AI_PROVIDERS, aiEndpoint, helperRoute } from "./ai-providers.js";
 
 // The models each provider offers, for the model list in the settings.
 // Recommended models are OwnScreen's picks for summaries, questions and
@@ -121,7 +121,7 @@ function withRecommendations(provider, models, { always = false } = {}) {
 export async function loadModels(setup, { fetcher = fetch, helperStatus } = {}) {
   const { provider } = setup;
   if (provider === "chatgpt") {
-    const listed = withRecommendations(provider, (helperStatus?.codex?.models || []).map(item => model(item.id, item)));
+    const listed = withRecommendations(provider, (helperStatus?.[helperRoute(provider, setup)]?.models || []).map(item => model(item.id, item)));
     return listed.length ? listed : [model(AI_PROVIDERS.chatgpt.model)];
   }
   if (provider === "claude-code") return CLAUDE_FAMILIES.map(item => model(item.id, item));
