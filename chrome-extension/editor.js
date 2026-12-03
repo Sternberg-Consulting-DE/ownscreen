@@ -471,7 +471,7 @@ try {
         openAI: async id => openVideoAssistant(await ExtensionStore.get(id), false),
       });
       transcriptPanel = initTranscriptPanel({ host: videoEditor?.transcriptHost || $('videoMain'), recording, video: $('recordedVideo'),
-        getBlob: () => fetch(url).then(response => response.blob()), onChange: value => videoEditor?.transcriptChanged(value) });
+        onChange: value => videoEditor?.transcriptChanged(value) });
       if (videoEditor) {
         videoEditor.transcriptChanged(transcriptPanel.transcript);
         const originalActions = document.createElement('details');

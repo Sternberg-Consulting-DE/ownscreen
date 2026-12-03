@@ -13,7 +13,7 @@ import { resultText, resultWords } from "./assist-panel.js";
 // moment, search, copy the protocol and download TXT, SRT or VTT.
 const locale = () => document.documentElement.lang || "de";
 
-export function initTranscriptPanel({ host, recording, video, getBlob, onChange = () => {} }) {
+export function initTranscriptPanel({ host, recording, video, onChange = () => {} }) {
   const panel = document.createElement("section");
   panel.className = "video-transcript";
   panel.id = "videoTranscript";
@@ -133,11 +133,12 @@ export function initTranscriptPanel({ host, recording, video, getBlob, onChange 
     };
     show(0);
     try {
-      const blob = await getBlob();
       // The separate microphone and source tracks are read here: extension messages cannot carry Blobs.
       const stored = await ExtensionStore.get(recording.id).catch(() => null);
       const tracks = stored?.audioTracks?.me instanceof Blob && stored.audioTracks.others instanceof Blob ? stored.audioTracks : {};
-      const result = await transcribe({ video: blob, tracks }, current, {
+      const source = stored || recording;
+      if (!tracks.me && !(source.bytes > 0)) throw new Error("Die Aufnahme konnte nicht aus dem Browser-Backup gelesen werden.");
+      const result = await transcribe({ video: source, tracks }, current, {
         signal: job.signal, onProgress: show, onStage: next => { stage = next; show(0); },
       });
       job.signal.throwIfAborted();

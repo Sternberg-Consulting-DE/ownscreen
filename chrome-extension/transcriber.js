@@ -1,3 +1,4 @@
+import { audioWindows } from "./audio-windows.js";
 import { openRouterReasoning } from "./ai-models.js";
 import { transcribeCloud } from "./ai-transcribe.js";
 import { mergeSpeakerTracks, normalizeTranscript, plausibleSegments, SAMPLE_RATE, speechRanges, splitAudio } from "./transcript-core.js";
@@ -77,21 +78,6 @@ export async function downloadWhisper(plan, { onProgress, signal } = {}) {
   finally { job.close(); }
 }
 
-// Decodes the sound of a video or audio file to 16 kHz mono samples.
-export async function decodeAudio(blob) {
-  const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-  let buffer;
-  try { buffer = await context.decodeAudioData(await blob.arrayBuffer()); }
-  catch { throw new Error("The sound of this recording could not be read."); }
-  if (buffer.numberOfChannels === 1) return buffer.getChannelData(0);
-  const mono = new Float32Array(buffer.length);
-  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    const data = buffer.getChannelData(channel);
-    for (let index = 0; index < mono.length; index++) mono[index] += data[index] / buffer.numberOfChannels;
-  }
-  return mono;
-}
-
 async function localTrack(job, samples, language, progress) {
   const ranges = speechRanges(samples, { maxLength: 120 });
   const total = ranges.reduce((sum, [start, end]) => sum + end - start, 0) || 1;
@@ -134,17 +120,27 @@ export async function transcribe({ video, tracks = {} }, settings, { onProgress 
     for (const [index, [name, blob]] of sources.entries()) {
       signal?.throwIfAborted();
       onStage("decode");
-      const samples = await decodeAudio(blob);
-      onStage("transcribe");
-      const progress = value => onProgress((index + value) / sources.length);
-      progress(0);
-      if (job) results[name] = await localTrack(job, samples, language, progress);
-      else {
-        const ranges = splitAudio(samples, { target: 300 }).filter(([start, end]) => speechRanges(samples.subarray(start, end)).length);
-        const answer = await transcribeCloud(settings.cloud, samples, ranges, { language, speakers: name !== "me", signal, onProgress: progress });
-        model = answer.model;
-        results[name] = answer.segments;
+      results[name] = [];
+      const known = new Map();
+      const duration = (video?.durationMs || 0) / 1000;
+      for await (const { samples, offset, from, to } of audioWindows(blob, { sampleRate: SAMPLE_RATE, signal, overlapSeconds: 2 })) {
+        onStage("transcribe");
+        const progress = value => onProgress((index + (duration
+          ? Math.min(1, (offset + value * samples.length / SAMPLE_RATE) / duration) : 0)) / sources.length);
+        let segments;
+        if (job) segments = await localTrack(job, samples, language, progress);
+        else {
+          const ranges = splitAudio(samples, { target: 300 }).filter(([start, end]) => speechRanges(samples.subarray(start, end)).length);
+          const answer = await transcribeCloud(settings.cloud, samples, ranges, { language, speakers: name !== "me", signal, onProgress: progress, known });
+          model = answer.model;
+          segments = answer.segments;
+        }
+        for (const segment of segments) {
+          const middle = (segment.start + segment.end) / 2;
+          if (middle >= from && middle < to) results[name].push({ ...segment, start: segment.start + offset, end: segment.end + offset });
+        }
       }
+      onProgress((index + 1) / sources.length);
     }
   } finally { job?.close(); }
   const segments = results.mixed || mergeSpeakerTracks({

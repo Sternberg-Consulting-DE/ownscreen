@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Transcription and the editor waveform decode audio in two-minute windows instead of loading a whole recording into memory.
+
 - The ChatGPT plan now signs in with ChatGPT: the setup has three steps (allow the helper, install the helper, "Mit ChatGPT fortfahren"), with no Codex CLI to install and no `codex login`. OwnScreen then shows up as its own app under "App limits" in ChatGPT's usage settings, where you set how much of your plan it may use. The models are those of your account. "Von ChatGPT abmelden" signs out. "Stattdessen die Codex CLI nutzen" keeps the previous way through the Codex CLI; "Stattdessen mit ChatGPT anmelden" switches back. The ChatGPT card reads "Plus oder Pro". Helper 3.0.0 (run the install command again).
 - Lower memory use: the extension's hidden helper page no longer keeps every opened recording in memory until the browser restarts. A recording is let go once no editor tab, "Meine Aufnahmen" player or download uses it (closing the player releases it at once), and the helper page closes itself after about a minute with nothing in use. It opens again by itself for the next recording, screenshot or video.
 - Video editor: separate sidebar tools for trimming, cropping, audio, text, subtitles, marks, transcripts, AI and export. The player and timeline stay in view, with tracks for text, subtitles, marks and chapter suggestions. Export shows the current edits, downloads or uploads the copy, and groups the original recording's actions separately.

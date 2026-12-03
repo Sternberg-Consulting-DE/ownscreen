@@ -23,7 +23,7 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
       const source = await readFile(new URL(name, extension), 'utf8');
       return route.fulfill({ contentType: 'application/javascript', body: source.replace(/GOOGLE_REVIEW_URL = "[^"]*"/, `GOOGLE_REVIEW_URL = ${JSON.stringify(googleReview)}`) });
     }
-    const contentType = name.endsWith('.js') ? 'application/javascript' : name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream';
+    const contentType = /\.m?js$/.test(name) ? 'application/javascript' : name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream';
     await route.fulfill({ contentType, body: await readFile(new URL(name, extension)) });
   });
   // starPrompt: saved prompt state before this page's first load, such as { finished: 9 }.
@@ -75,14 +75,18 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
             if (video) {
               const fixture = document.createElement('canvas'); fixture.width = 320; fixture.height = 180;
               const context = fixture.getContext('2d'); context.fillStyle = '#16a56c'; context.fillRect(0, 0, 320, 180);
-              // recording.withAudio: a one-second tone as WAV, so the transcript has something to hear.
+              // recording.withAudio: a tone as WAV, so the transcript has something to hear.
               if (recording.withAudio) {
-                const samples = 16000, wav = new DataView(new ArrayBuffer(44 + samples * 2)), text = (at, value) => [...value].forEach((char, index) => wav.setUint8(at + index, char.charCodeAt(0)));
+                const durationMs = (recording.audioSeconds || 1) * 1000;
+                const samples = durationMs * 16, wav = new DataView(new ArrayBuffer(44 + samples * 2)), text = (at, value) => [...value].forEach((char, index) => wav.setUint8(at + index, char.charCodeAt(0)));
                 text(0, 'RIFF'); wav.setUint32(4, 36 + samples * 2, true); text(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
                 wav.setUint32(24, 16000, true); wav.setUint32(28, 32000, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); text(36, 'data'); wav.setUint32(40, samples * 2, true);
                 for (let index = 0; index < samples; index++) wav.setInt16(44 + index * 2, Math.sin(index / 5) * 10000, true);
-                window.__fixtureVideoURL = URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' }));
-                return { ok: true, recording: { id: message.id, name: 'Video fixture', kind: 'video', mimeType: 'audio/wav', durationMs: 1000, ...recording }, objectUrl: window.__fixtureVideoURL };
+                const blob = new Blob([wav.buffer], { type: 'audio/wav' });
+                const { ExtensionStore } = await import('/extension-ui/capture-core.js');
+                const stored = await ExtensionStore.putBlob({ name: 'Video fixture', kind: 'video', durationMs, ...recording }, blob);
+                window.__fixtureVideoURL = URL.createObjectURL(blob);
+                return { ok: true, recording: stored, objectUrl: window.__fixtureVideoURL };
               }
               const stream = fixture.captureStream(20), recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm' }), chunks = [];
               recorder.ondataavailable = event => chunks.push(event.data);
@@ -838,6 +842,32 @@ test('generating subtitles in another source language keeps the original transcr
   await expect(page.locator('#videoSubsLinesEdit textarea')).toHaveValue('Nouvelle piste.');
   await page.locator('[data-video-tool=transcript]').click();
   await expect(page.locator('#videoTranscript li')).toContainText('Original transcript.');
+});
+
+test('a long transcript keeps timestamps across audio windows', async ({ page }) => {
+  let requests = 0;
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', route => {
+    const segment = ++requests === 1
+      ? { start: 0.1, end: 0.7, text: 'Der erste Abschnitt.' }
+      : { start: 1.2, end: 1.8, text: 'Der nächste Abschnitt.' };
+    return route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ segments: [segment] }) } }] } });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('editorTestStore', JSON.stringify({
+      aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {}, transcription: { engine: 'cloud', cloudProvider: 'openrouter' } },
+    }));
+  });
+  await editor(page, { video: true, recording: { withAudio: true, audioSeconds: 122 } });
+  await page.locator('[data-video-tool=transcript]').click();
+  const panel = page.locator('#videoTranscript');
+  await panel.getByRole('button', { name: 'Transkript erstellen' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Transkript erstellt und bei der Aufnahme gespeichert.');
+  expect(requests).toBe(2);
+  const segments = panel.locator('li');
+  await expect(segments).toHaveCount(2);
+  await expect(segments.first()).toContainText('00:00');
+  await expect(segments.last()).toContainText('01:59');
 });
 
 test('the AI assistant of a video makes the transcript first, works on it and keeps the summary', async ({ page }) => {
