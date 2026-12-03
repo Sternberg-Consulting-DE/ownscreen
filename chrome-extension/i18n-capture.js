@@ -577,6 +577,7 @@ export default [
   ["Neue Sammlung", "New collection", "Nouvelle collection", "Nueva colección"],
   ["Name der Sammlung", "Collection name", "Nom de la collection", "Nombre de la colección"],
   ["Umbenennen", "Rename", "Renommer", "Cambiar nombre"],
+  ["Bearbeiten", "Edit", "Modifier", "Editar"],
   ["Sammlung löschen", "Delete collection", "Supprimer la collection", "Eliminar colección"],
   ["Sammlung gelöscht. Die Aufnahmen sind weiter da.", "Collection deleted. Its recordings are still here.", "Collection supprimée. Ses enregistrements sont toujours là.", "Colección eliminada. Sus grabaciones siguen aquí."],
   ["Auswählen", "Select", "Sélectionner", "Seleccionar"],

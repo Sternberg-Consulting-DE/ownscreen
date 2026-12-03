@@ -271,7 +271,9 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       line.append(title, pen);
       text.prepend(line);
       text.onclick = event => { if (!event.target.closest("button,input,a")) open.click(); };
-      open.setAttribute("aria-label", title.textContent);
+      // Named by the title element itself, so a user's title is never translated.
+      title.id = `recording-title-${recording.id}`;
+      open.setAttribute("aria-labelledby", title.id);
       row.append(open, text);
       actions.append(iconButton("scissors", "Bearbeiten", openEditor));
       // F2 renames the card that has focus, as in a file manager.
@@ -331,8 +333,10 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const field = element("input", "rename-field");
     Object.assign(field, { type: "text", value: recording.name || recording.displayName || "", maxLength: 200, spellcheck: false });
     field.setAttribute("aria-label", "Name der Aufnahme");
+    // The field spans the whole title line, also for a short title, and covers the pen beside it.
     const rowBox = row.getBoundingClientRect(), box = title.getBoundingClientRect();
-    Object.assign(field.style, { top: `${box.top - rowBox.top + (box.height - 28) / 2}px`, left: `${box.left - rowBox.left - 7}px`, width: `${box.width + 14}px` });
+    const area = (title.closest(".recording-title-line") || title).getBoundingClientRect();
+    Object.assign(field.style, { top: `${box.top - rowBox.top + (box.height - 28) / 2}px`, left: `${box.left - rowBox.left - 7}px`, width: `${area.right - box.left + 14}px` });
     title.style.visibility = "hidden";
     row.append(field);
     field.focus();

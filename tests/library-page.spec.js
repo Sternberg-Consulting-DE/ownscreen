@@ -578,8 +578,14 @@ test('the card opens the editor from its Bearbeiten button and renames from the 
   expect(penBox.x - (title.x + title.width)).toBeGreaterThanOrEqual(0);
   expect(penBox.x - (title.x + title.width)).toBeLessThan(12);
   expect(Math.abs((penBox.y + penBox.height / 2) - (title.y + title.height / 2))).toBeLessThan(4);
+  // The preview button is named by the title itself.
+  await expect(card.getByRole('button', { name: 'Kundendemo', exact: true })).toHaveClass(/recording-open/);
   await pen.click();
-  await expect(card.getByRole('textbox', { name: 'Name der Aufnahme' })).toBeFocused();
+  const field = card.getByRole('textbox', { name: 'Name der Aufnahme' });
+  await expect(field).toBeFocused();
+  // A short title still gets a field across the whole title line.
+  const [fieldBox, lineBox] = await Promise.all([field.boundingBox(), card.locator('.recording-title-line').boundingBox()]);
+  expect(fieldBox.width).toBeGreaterThan(lineBox.width);
   await page.keyboard.press('Escape');
   // Clicking the title text still opens the editor, as before.
   await card.locator('.recording-title').click();
