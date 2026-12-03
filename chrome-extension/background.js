@@ -473,7 +473,7 @@ async function engine(type, extra = {}) {
     return response;
   } finally { engineCalls--; }
 }
-// The helper page keeps every opened recording in memory. A recording no page
+// The helper page owns the links for opened recordings. A recording no page
 // or download uses any more is let go, and an idle helper page is closed.
 // Changes to the holders run one at a time. A recording being opened is held
 // from the start, so a release or a clean-up never revokes a link that a page is
