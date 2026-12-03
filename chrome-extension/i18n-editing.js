@@ -186,7 +186,6 @@ export default [
   ["Noch nicht gespeichert.","Unsaved changes.","Modifications non enregistrées.","Cambios sin guardar."],
   ["Darstellung gespeichert.","Appearance saved.","Apparence enregistrée.","Apariencia guardada."],
   ["Die Darstellung konnte nicht gespeichert werden.","Could not save appearance.","Impossible d’enregistrer l’apparence.","No se pudo guardar la apariencia."],
-  ["Die Darstellung konnte nicht gespeichert werden. Versuche es erneut.","Could not save appearance. Try again.","Impossible d’enregistrer l’apparence. Réessayez.","No se pudo guardar la apariencia. Inténtalo de nuevo."],
   ["Der gespeicherte Aufnahmeordner konnte nicht geladen werden.","Could not load the saved recording folder.","Impossible de charger le dossier d’enregistrement enregistré.","No se pudo cargar la carpeta de grabaciones guardada."],
   ["Die Einstellungen konnten nicht geladen werden.","Could not load settings.","Impossible de charger les paramètres.","No se pudieron cargar los ajustes."],
   ["Die Erweiterung antwortet nicht.","The extension is not responding.","L’extension ne répond pas.","La extensión no responde."],

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Meine Aufnahmen" and the editor: the light/dark switch (three icons) is gone from the top bar. The color mode is chosen only in the settings under "Menü und Darstellung → Darstellung", as before.
 - Audio only (Chrome): started from the OwnScreen icon or the start shortcut on a Google Meet, Teams or Zoom tab, audio only now records that tab's sound directly, without Chrome's share dialog; the menu says so. On other pages, or if Chrome refuses the tab, the share dialog opens as before. "Audio only" in the meeting notice first opens a small window in OwnScreen blue explaining why Chrome asks to share (pick the meeting tab, keep "Also share tab audio" on) and how to skip the dialog via the icon, with "Weiter", "Abbrechen" and "Nicht mehr anzeigen". A new switch in the settings under "Besprechungen" turns the explanation back on.
 - Meeting question: a "Nur Ton" recording started there no longer turns the next recording into a sound-only one. The shortcut and the menu keep the source chosen before, with the full control bar that folds and unfolds.
 - Video editor, crop tool: the aspect-ratio buttons (Frei, 16:9, 9:16, 1:1, 4:3, 4:5) sit in two rows of three in the sidebar instead of one squeezed row, so labels no longer overlap their icons or spill out of the buttons.
