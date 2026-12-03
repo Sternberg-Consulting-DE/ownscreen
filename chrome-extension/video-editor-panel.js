@@ -65,7 +65,9 @@ export function mountVideoEditor(options) {
     $(prefix + 'Start').max = $(prefix + 'End').max = duration * 4 / 3;
   }
   const captions = [], shapes = [];
-  let revision = 0, chapters = [], pendingAIShape = false, activeTool = 'trim', edit, settingsError, musicFile, abort, edited, exporting = false, uploading = false;
+  // edit: what the preview shows; saveEdit: what Speichern keeps (the Untertitel tab previews subtitles that are not burned in).
+  // savedCopy and savedKey: the last copy saved and editKey() of its edit; `edited` is that copy while the edit still matches it.
+  let chapters = [], pendingAIShape = false, activeTool = 'trim', edit, saveEdit, settingsError, musicFile, abort, edited, savedCopy, savedKey, exporting = false, uploading = false;
   let demo, demoFrame, videoFrame, tracking, trackedDraft, disposed = false;
   const caption = () => ({ text: $('videoCaptionText').value, start: $('videoCaptionStart').value, end: $('videoCaptionEnd').value,
     style: styleValues($, 'videoCaption') });
@@ -76,10 +78,10 @@ export function mountVideoEditor(options) {
     if (settingsError) throw settingsError;
     return edit;
   };
-  function buildEdit() {
+  function buildEdit(preview) {
     const subtitles = subs.values();
     return normalizeVideoEdit({ ...trimmer.value(), crop: cropper?.value(), scale: cropper?.scale(),
-      format: $('videoExportFormat').value, caption: caption(), captions, subtitles: { ...subtitles, burn: subtitles.burn || activeTool === 'subs' },
+      format: $('videoExportFormat').value, caption: caption(), captions, subtitles: { ...subtitles, burn: subtitles.burn || (preview && activeTool === 'subs') },
       shapes: [...shapes, ...($('videoShapeType').value !== 'none' ? [shape()] : [])],
       fade: { in: $('videoFadeIn').checked, out: $('videoFadeOut').checked, cuts: $('videoFadeCuts').checked, duration: $('videoFadeDuration').value },
       audio: { speech: getTranscriptPanel()?.transcript?.segments, volume: Number($('videoVolume').value) / 100,
@@ -161,18 +163,24 @@ export function mountVideoEditor(options) {
     const time = demo ? demo.start + (performance.now() - demo.at) / 1000 : editedTime(video.currentTime, edit.plan);
     if (time !== null) drawVideoOverlays(context, edit, time, video, area);
   }
+  // Everything that makes the saved copy differ. The transcript itself does not: the plan holds its effect.
+  const editKey = value => value && JSON.stringify({ ...value, audio: { ...value.audio, speech: undefined }, chapters,
+    music: musicFile ? [musicFile.name, musicFile.size, musicFile.lastModified] : null });
   function updateEdit() {
-    try { edit = buildEdit(); settingsError = null; }
-    catch (error) { edit = undefined; settingsError = error; }
+    try { edit = buildEdit(true); saveEdit = activeTool === 'subs' ? buildEdit(false) : edit; settingsError = null; }
+    catch (error) { edit = saveEdit = undefined; settingsError = error; }
     $('videoClipDuration').textContent = settingsError?.message || '';
+    // An edit back to what was saved keeps the copy; any other one needs a new save.
+    const matches = Boolean(savedCopy) && editKey(saveEdit) === savedKey;
+    if (!exporting && edited && !matches) {
+      edited = undefined; $('videoExportResult').hidden = true; status('Speichere erneut, um die Änderungen zu übernehmen.');
+    } else if (!exporting && !edited && matches) { edited = savedCopy; $('videoExportResult').hidden = false; status(''); }
     drawPreview(); drawTracks(); renderChanges(); renderSave();
   }
   function changed({ retainTracking = false } = {}) {
-    revision++;
     if (!retainTracking) { tracking?.abort(); trackedDraft = undefined; }
     updateEdit();
-    if (edited) { edited = undefined; $('videoExportResult').hidden = true; status('Speichere erneut, um die Änderungen zu übernehmen.'); }
-    else if (settingsError) status(settingsError.message);
+    if (settingsError) status(settingsError.message);
   }
   function switchTool(tool) {
     if (exporting || uploading) return;
@@ -188,6 +196,7 @@ export function mountVideoEditor(options) {
   }
   // The edits that differ from the original, each with the tool that made it.
   function changes() {
+    const edit = saveEdit;
     if (!edit) return [];
     return [
       ['trim', edit.sourceLength < duration || edit.mutes.length || edit.transitions.in || edit.transitions.out || edit.transitions.cuts, `Kürzen · ${clock(edit.sourceLength)}`],
@@ -336,7 +345,8 @@ export function mountVideoEditor(options) {
   const layout = new ResizeObserver(drawPreview); layout.observe(video);
   function lockActions(locked) {
     controls.querySelector('.video-tool-nav').inert = locked;
-    controls.querySelector('.video-editor-main').inert = locked;
+    // The player and timeline only: the save bar under them keeps "Abbrechen" usable.
+    for (const id of ['videoPlayerSlot', 'videoTrimmerSlot']) $(id).inert = locked;
     for (const id of ['videoExportFormat', 'downloadVideoButton', 'saveVideoButton', 'videoExportResult', 'videoChangeList']) {
       const element = $(id);
       if (element instanceof HTMLSelectElement || element.tagName === 'BUTTON') element.disabled = locked;
@@ -356,9 +366,13 @@ export function mountVideoEditor(options) {
   // Resolves to the saved copy, or to nothing when saving did not finish.
   async function save() {
     if (exporting || uploading || subs.isRunning()) { if (subs.isRunning()) status('Warte, bis die Untertitel fertig sind.'); return; }
+    // A field still being typed in (Strg+S) counts: its value commits on "change".
+    const active = document.activeElement;
+    if (controls.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) active.dispatchEvent(new Event('change', { bubbles: true }));
     if (edited) return edited;
+    if (!unsaved()) return;
     let snapshot;
-    try { snapshot = getEdit(); } catch (error) { status(error.message); return; }
+    try { getEdit(); snapshot = saveEdit; } catch (error) { status(error.message); return; }
     if (tracking) { status('Warte, bis die Bewegungsverfolgung fertig ist.'); return; }
     if (pendingAIShape || trackedDraft) {
       status('Füge die vorbereitete Markierung unter „Markieren“ hinzu, bevor du speicherst.');
@@ -368,7 +382,7 @@ export function mountVideoEditor(options) {
       const start = editedTime(chapter.start, snapshot.plan);
       return start === null ? [] : [{ ...chapter, start }];
     }) };
-    const exportedRevision = revision;
+    const snapshotKey = editKey(saveEdit);
     video.pause(); abort = new AbortController(); lock(true);
     $('videoSaveProgress').value = 0; status('Speichern läuft. Lass den Tab geöffnet.');
     try {
@@ -389,7 +403,8 @@ export function mountVideoEditor(options) {
           throw error;
         }
       });
-      if (exportedRevision !== revision) {
+      savedCopy = edited; savedKey = snapshotKey;
+      if (editKey(saveEdit) !== snapshotKey) {
         edited = undefined; $('videoExportResult').hidden = true;
         status('Gespeichert. Speichere erneut, um die neueren Änderungen zu übernehmen.');
       } else {
@@ -435,7 +450,13 @@ export function mountVideoEditor(options) {
   window.addEventListener('beforeunload', beforeUnload); window.addEventListener('pagehide', onPageHide);
   switchTool('trim');
   return {
-    show: switchTool, save, saveBar, transcriptHost: $('videoTranscriptSlot'),
+    show: switchTool, save, saveBar,
+    // From the "…" menu: the pane opens with focus on its first control, so the keyboard continues there.
+    openExport() {
+      switchTool('export');
+      $('video-pane-export').querySelector('button:not(:disabled):not([hidden])')?.focus();
+    },
+    transcriptHost: $('videoTranscriptSlot'),
     transcriptChanged: subs.transcriptChanged,
     dispose() {
       disposed = true; onPageHide(); video.pause();

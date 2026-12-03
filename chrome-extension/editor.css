@@ -357,12 +357,12 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-meta-actions{display:flex;align-items:center;gap:7px}
 .video-meta .recording-date{padding-right:0;border-right:0}
 .video-meta .more-list{right:0;top:auto;bottom:calc(100% + 6px)}
-/* Speichern stays in view: beside the "…" menu under the player, and floating in the corner on narrow screens. */
+/* Speichern stays in view: beside the "…" menu under the player, and in a bar along the bottom edge on narrow screens. */
 .ico-save{--icon:url(icons/save.svg)}
 .video-save-bar{display:flex;align-items:center;gap:7px}
 .video-save-bar .button{white-space:nowrap}
 .video-save-bar progress{width:90px;height:8px;accent-color:var(--accent)}
-@media(max-width:920px){.video-save-bar{position:fixed;right:16px;bottom:16px;z-index:20;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 6px 24px rgba(0,0,0,.18)}.editor-body:has(.has-video-editor){padding-bottom:72px}}
+@media(max-width:920px){.video-save-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line);background:var(--panel);box-shadow:0 -4px 18px rgba(0,0,0,.12)}.video-save-bar progress{flex:1;width:auto;min-width:0}.editor-body:has(.has-video-editor){padding-bottom:72px}}
 /* Room under the player for its controls, timeline and the title row, so the title shows on load. */
 .has-video-editor .recorded-player video{max-height:max(240px,calc(100vh - 330px))}
 @media(max-width:920px){.video-editor-layout.video-edit-controls{min-height:0}}

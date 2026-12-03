@@ -577,6 +577,9 @@ test('the always visible Speichern button saves the edited video in the library'
   await page.locator('#videoTrimEnd').fill('0.2'); await page.locator('#videoTrimEnd').dispatchEvent('change');
   await expect(save).toBeEnabled();
   await expect(save).toHaveText('Speichern');
+  await page.locator('#videoTrimEnd').fill('0.18');
+  // Strg+S while the field still has focus saves the value just typed.
+  await expect(page.locator('#videoTrimEnd')).toBeFocused();
   await page.keyboard.press('ControlOrMeta+s');
   await expect(page.locator('#videoEditStatus')).toHaveText('In „Meine Aufnahmen“ gespeichert. Das Original bleibt erhalten.', { timeout: 20000 });
   await expect(save).toHaveText('Gespeichert');
@@ -585,9 +588,28 @@ test('the always visible Speichern button saves the edited video in the library'
   // The editor opened the recording "fixture-image"; the copy points back to it.
   expect(records).toHaveLength(1);
   expect(records[0]).toMatchObject({ sourceId: 'fixture-image', kind: 'video', status: 'finished', name: 'Video fixture – bearbeitet' });
-  // A further change can be saved again.
+  expect(records[0].videoEdit.end).toBeCloseTo(.18, 2);
+  // A further change can be saved again; undoing it is the saved state once more.
   await page.locator('#videoTrimEnd').fill('0.25'); await page.locator('#videoTrimEnd').dispatchEvent('change');
   await expect(save).toBeEnabled();
+  await page.locator('#videoTrimEnd').fill('0.18'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  await expect(save).toHaveText('Gespeichert');
+});
+
+test('while saving, "Abbrechen" beside Speichern stays usable', async ({ page }) => {
+  await editor(page, { video: true });
+  await expect.poll(() => page.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);
+  await page.locator('#videoTrimEnd').fill('0.2'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  // Checked in the same task as the click: saving locks at once and may finish soon after.
+  const cancel = await page.evaluate(() => {
+    document.getElementById('saveVideoButton').click();
+    const button = document.getElementById('cancelVideoSaveButton');
+    const usable = !button.hidden && !button.closest('[inert]');
+    button.click();
+    return usable;
+  });
+  expect(cancel).toBe(true);
+  await expect(page.locator('#videoEditStatus')).toHaveText(/abgebrochen|gespeichert/);
 });
 
 test('Exportieren is in the "…" menu, not in the tool sidebar', async ({ page }) => {
@@ -595,8 +617,13 @@ test('Exportieren is in the "…" menu, not in the tool sidebar', async ({ page 
   await editor(page, { video: true });
   await expect(page.locator('.video-tool-nav')).toBeVisible();
   await expect(page.locator('.video-tool-nav')).not.toContainText('Exportieren');
-  await openExport(page);
+  await page.locator('#moreMenu summary').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#moreExportButton').focus();
+  await page.keyboard.press('Enter');
   await expect(page.locator('#video-pane-export')).toContainText('Als Datei herunterladen');
+  // The keyboard continues in the pane that opened.
+  expect(await page.evaluate(() => document.getElementById('video-pane-export').contains(document.activeElement))).toBe(true);
   await page.locator('.video-tool[data-video-tool=trim]').click();
   await expect(page.locator('#video-pane-export')).toBeHidden();
 });
@@ -1001,6 +1028,7 @@ test('a recording without the other side is not transcribed on its own when only
   await page.waitForTimeout(500);
   expect(requests).toBe(0);
 });
+
 
 
 

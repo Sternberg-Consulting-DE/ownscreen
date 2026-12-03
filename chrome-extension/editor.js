@@ -391,7 +391,7 @@ $('downloadTextButton').onclick = async () => { try { await downloadBlob(new Blo
 $('openControlsButton').onclick = () => api('SHOW_CONTROLS').catch(error => status(error.message, true));
 // The app bar opens the extension's pages; the "…" menu holds the less used ones.
 wireAppBar({ api, status });
-$('moreExportButton').onclick = () => videoEditor?.show('export');
+$('moreExportButton').onclick = () => videoEditor?.openExport();
 $('moreImageButton').onclick = () => api('OPEN_IMAGE_WORKSPACE').catch(error => status(error.message, true));
 $('moreShortcutsButton').onclick = () => api('OPEN_SHORTCUTS').catch(error => status(error.message, true));
 // Firefox has no shortcuts page an extension may open.
@@ -431,7 +431,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keydown', event => {
   if (!videoEditor || !(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's') return;
   event.preventDefault(); event.stopImmediatePropagation();
-  if (!document.getElementById('saveVideoButton')?.disabled) videoEditor.save();
+  void videoEditor.save();
 }, true);
 document.addEventListener('keydown', event => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
