@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { spawn } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { createHandler, encodeMessage, messageReader } from "../helper/host.mjs";
 import { runCli } from "../helper/cli-routes.mjs";
 import { createChatGPT } from "../helper/chatgpt.mjs";
@@ -65,13 +66,26 @@ test("a signed-out Claude Code asks the user to sign in, and a missing one is re
   finally { process.env.PATH = previous; }
 });
 
-function fakeOpenAI(calls) {
+// OpenAI's signing key for ID tokens, as its JWKS publishes it.
+const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwt = (claims, key = signingKey.privateKey) => {
+  const head = Buffer.from(JSON.stringify({ alg: "RS256", kid: "k1", typ: "JWT" })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  return `${head}.${body}.${sign("RSA-SHA256", Buffer.from(`${head}.${body}`), key).toString("base64url")}`;
+};
+// `sign-in` holds the nonce of the current sign-in; `idToken` may replace the ID token OpenAI returns.
+function fakeOpenAI(calls, signIn = {}) {
   return async (url, init = {}) => {
     calls.push({ url: String(url), init });
+    if (String(url).endsWith("/.well-known/openid-configuration")) return Response.json({ issuer: "https://auth.openai.com", jwks_uri: "https://auth.openai.com/.well-known/jwks.json", revocation_endpoint: "https://auth.openai.com/oauth/revoke" });
+    if (String(url).endsWith("/jwks.json")) return Response.json({ keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" }] });
+    if (String(url).endsWith("/oauth/revoke")) return new Response(null, { status: signIn.revokeStatus || 200 });
     if (String(url).endsWith("/oauth/token")) {
       const form = new URLSearchParams(init.body);
+      if (signIn.tokenStatus) return Response.json({ error: "invalid_grant" }, { status: signIn.tokenStatus });
+      const claims = { iss: "https://auth.openai.com", aud: form.get("client_id"), sub: "user-1", nonce: signIn.nonce, exp: Math.floor(Date.now() / 1000) + 3600 };
       return Response.json({ access_token: "access-" + form.get("grant_type"), refresh_token: "refresh-" + calls.length, expires_in: 3600,
-        scope: "openid offline_access resource.invoke chatgpt.tokens.use.direct" });
+        id_token: signIn.idToken ? signIn.idToken(claims) : jwt(claims), scope: "openid offline_access resource.invoke chatgpt.tokens.use.direct" });
     }
     if (String(url).endsWith("/models")) return Response.json({ models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" }, { slug: "hidden", display_name: "Hidden", visibility: "hide" }] });
     if (String(url).endsWith("/responses")) {
@@ -87,14 +101,18 @@ test("Sign in with ChatGPT uses PKCE on a 127.0.0.1 callback, keeps tokens in a 
   const calls = [];
   let authorizeUrl;
   let now = 1_000_000;
-  const chatgpt = createChatGPT({ folder, fetcher: fakeOpenAI(calls), now: () => now, openUrl: async url => {
+  const signIn = {};
+  let page;
+  const chatgpt = createChatGPT({ folder, fetcher: fakeOpenAI(calls, signIn), now: () => now, openUrl: async url => {
     authorizeUrl = new URL(url);
+    signIn.nonce = authorizeUrl.searchParams.get("nonce");
     const callback = new URL(authorizeUrl.searchParams.get("redirect_uri"));
     callback.search = new URLSearchParams({ code: "the-code", state: authorizeUrl.searchParams.get("state"), client_id: "oaiapp_123" });
-    setTimeout(() => fetch(callback), 10);
+    setTimeout(() => { page = fetch(callback).then(response => response.text()); }, 10);
   } });
   assert.deepEqual(await chatgpt.status(), { signedIn: false });
-  assert.deepEqual(await chatgpt.signIn(), { signedIn: true });
+  assert.deepEqual(await chatgpt.signIn({ language: "de" }), { signedIn: true });
+  assert.match(await page, /lang="de"[\s\S]*Angemeldet\./, "the browser tab says so in the settings' language, once the sign-in is complete");
   const query = authorizeUrl.searchParams;
   assert.equal(authorizeUrl.origin + authorizeUrl.pathname, "https://auth.openai.com/api/accounts/authorize");
   assert.equal(query.get("client_id"), "dynamic_agent_client");
@@ -128,7 +146,7 @@ test("Sign in with ChatGPT uses PKCE on a 127.0.0.1 callback, keeps tokens in a 
   assert.equal(refresh.get("grant_type"), "refresh_token");
   assert.equal(refresh.get("client_id"), "oaiapp_123");
 
-  assert.deepEqual(await chatgpt.signOut(), { signedIn: false });
+  assert.deepEqual(await chatgpt.signOut(), { signedIn: false, revoked: true });
   const left = JSON.parse(await readFile(file, "utf8"));
   assert.equal(left.refreshToken, undefined);
   assert.equal(left.clientId, "oaiapp_123");
@@ -139,6 +157,39 @@ test("Sign in with ChatGPT uses PKCE on a 127.0.0.1 callback, keeps tokens in a 
   assert.equal(authorizeUrl.searchParams.get("client_id"), "oaiapp_123");
   assert.equal(authorizeUrl.searchParams.get("agent_name_hint"), null, "the name is sent only on the first registration");
   assert.equal(authorizeUrl.searchParams.get("ext_agent_host_id"), hostId, "the host ID stays the same across sign-ins");
+});
+
+test("Sign in with ChatGPT saves nothing unless OpenAI's ID token proves the sign-in, and the browser tab says so", { skip: process.platform === "win32" }, async () => {
+  const attempt = async (signIn, message, code = "failed") => {
+    const folder = await temp();
+    let page;
+    const chatgpt = createChatGPT({ folder, fetcher: fakeOpenAI([], signIn), openUrl: async url => {
+      const authorize = new URL(url);
+      signIn.nonce = authorize.searchParams.get("nonce");
+      const callback = new URL(authorize.searchParams.get("redirect_uri"));
+      callback.search = new URLSearchParams({ code: "c", state: authorize.searchParams.get("state"), client_id: "oaiapp_9" });
+      setTimeout(() => { page = fetch(callback).then(response => response.text()); }, 10);
+    } });
+    await assert.rejects(chatgpt.signIn({ language: "en" }), { code }, message);
+    assert.match(await page, /not completed/, message);
+    assert.deepEqual(await chatgpt.status(), { signedIn: false }, message);
+  };
+  await attempt({ idToken: () => undefined }, "no ID token");
+  await attempt({ idToken: claims => jwt({ ...claims, nonce: "another" }) }, "the nonce of another sign-in");
+  await attempt({ idToken: claims => jwt({ ...claims, aud: "oaiapp_other" }) }, "another app's token");
+  await attempt({ idToken: claims => jwt({ ...claims, exp: 1 }) }, "an expired token");
+  await attempt({ idToken: claims => jwt(claims, generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey) }, "a token not signed by OpenAI");
+  await attempt({ tokenStatus: 400 }, "a failed code exchange", "signin_required");
+});
+
+test("a ChatGPT sign-out says whether OpenAI confirmed it, and a slow model list never holds up the helper's status", { skip: process.platform === "win32" }, async () => {
+  const folder = await temp();
+  await writeFile(join(folder, "chatgpt.json"), JSON.stringify({ hostId: "h", clientId: "oaiapp_1", accessToken: "a", refreshToken: "r", expiresAt: Date.now() + 3600_000 }), { mode: 0o600 });
+  const stalled = async (url, init) => String(url).endsWith("/models") ? new Promise(() => {}) : fakeOpenAI([], { revokeStatus: 503 })(url, init);
+  const chatgpt = createChatGPT({ folder, fetcher: stalled, statusTimeout: 50 });
+  assert.deepEqual(await chatgpt.status(), { signedIn: true, models: [] });
+  assert.deepEqual(await chatgpt.signOut(), { signedIn: false, revoked: false });
+  assert.deepEqual(await chatgpt.status(), { signedIn: false }, "signed out on this computer either way");
 });
 
 test("helper processes started side by side refresh the ChatGPT token once, and a sign-out is never undone by a refresh", { skip: process.platform === "win32" }, async () => {

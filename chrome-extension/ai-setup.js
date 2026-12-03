@@ -43,6 +43,9 @@ const T = {
   chatgptSignOut: "Von ChatGPT abmelden", useCodex: "Stattdessen die Codex CLI nutzen", useSignIn: "Stattdessen mit ChatGPT anmelden",
   signinCancelled: "Die Anmeldung wurde abgebrochen.", notEligible: "Dieses ChatGPT-Konto kann sein Abo nicht mit Apps teilen. Du brauchst Plus oder Pro.",
   signinFailed: "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
+  helperOutdated: "OwnScreen-Helfer aktualisieren", helperOutdatedText: "Dein OwnScreen-Helfer ist zu alt für die Anmeldung mit ChatGPT. Füge das im Terminal ein, um ihn zu aktualisieren:",
+  signedOut: "Von ChatGPT abgemeldet.", signedOutLocal: "Auf diesem Computer abgemeldet. OpenAI hat das nicht bestätigt. Entferne OwnScreen bei Bedarf in ChatGPT unter „App-Limits“.",
+  signOutFailed: "Die Abmeldung hat nicht geklappt. Versuche es erneut.",
   planCodex: "ChatGPT-Abo über die Codex CLI", planClaude: "Claude-Abo über Claude Code", planOllama: "Ollama auf diesem Computer",
   subCodex: "Nutzt die Codex CLI, bei der du schon angemeldet bist.", subClaude: "Nutzt das Claude Code, bei dem du schon angemeldet bist.", subOllama: "Kostenlos und privat: Aufnahmen verlassen diesen Computer nicht.",
   readyCodex: "Bereit. Der Assistent nutzt dein ChatGPT-Abo, das zählt zu dessen Kontingent.", readyClaude: "Bereit. Der Assistent nutzt dein Claude-Abo, das zählt zu dessen Kontingent.", readyOllama: "Bereit. Der Assistent läuft mit Ollama auf diesem Computer.",
@@ -157,6 +160,10 @@ export function createAISetup({ $, onStatus }) {
     renderKey();
     try {
       models[id] = await loadModels(setup, { helperStatus: helper?.error ? null : helper });
+      // A plan offers only the account's models: without a chosen model, use the first it offers.
+      const offered = models[id];
+      if (kind() === "plan" && !draft.models[id] && offered.length && !offered.some(item => item.id === selectedModel()))
+        draft = { ...draft, models: { ...draft.models, [id]: offered[0].id } };
       if (kind() === "api" && id !== "openrouter") keyState = { state: "ok", text: fill(T.keyOk, CARDS[id][0]) };
       if (id === "openrouter") keyState = setup.key ? await openRouterKey(setup.key) : null;
     } catch (error) {
@@ -261,12 +268,15 @@ export function createAISetup({ $, onStatus }) {
     const installed = pending || error === "permission" ? "todo" : error === "missing" ? "current" : error ? "error" : "done";
     const found = installed !== "done" ? "todo" : status?.found ? "done" : "current";
     const signIn = route() === "chatgpt", account = route() === "claude" ? "Claude" : "ChatGPT";
-    const helperStep = { id: "helper", state: installed, title: installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
-      text: installed === "error" ? T.helperBrokenText : signIn ? T.helperTextChatGPT : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait };
+    // A helper from before version 3 answers without `chatgpt`: it cannot sign in with ChatGPT.
+    const outdated = signIn && installed === "done" && !status;
+    const helperState = outdated ? "current" : installed;
+    const helperStep = { id: "helper", state: helperState, title: outdated ? T.helperOutdated : installed === "error" ? T.helperBroken : T.helperTitle, done: T.helperDone, detail: helper?.version ? `v${helper.version}` : "",
+      text: outdated ? T.helperOutdatedText : installed === "error" ? T.helperBrokenText : signIn ? T.helperTextChatGPT : fill(T.helperText, cli.name), command: os ? helperInstallCommand(os, globalThis.chrome?.runtime?.id) : "", wait: T.helperWait };
     const allowStep = { id: "permission", state: permission, title: T.allowTitle, done: T.allowDone, text: T.allowText, button: [T.allow, allowHelper] };
     // Signing in with ChatGPT needs no CLI: the helper opens ChatGPT's sign-in page.
     if (signIn) return [allowStep, helperStep,
-      { id: "signin", state: installed !== "done" ? "todo" : status?.signedIn ? "done" : "current", title: fill(T.signinTitle, account), done: fill(T.signinDone, account),
+      { id: "signin", state: helperState !== "done" ? "todo" : status.signedIn ? "done" : "current", title: fill(T.signinTitle, account), done: fill(T.signinDone, account),
         text: signInError || T.chatgptSignInText, button: [T.chatgptSignIn, signInChatGPT], wait: T.signinWait }];
     const signedIn = found !== "done" ? "todo" : status.signedIn ? "done" : "current";
     return [
@@ -281,15 +291,19 @@ export function createAISetup({ $, onStatus }) {
   async function signInChatGPT() {
     if (signingIn) return;
     signingIn = true; signInError = ""; render();
-    try { await helperRequest({ type: "chatgpt.signIn" }); }
-    catch (error) { signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; }
+    onStatus(T.signinWait);
+    try { await helperRequest({ type: "chatgpt.signIn", language: document.documentElement.lang.split("-")[0] }); onStatus(""); }
+    catch (error) { signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; onStatus(signInError, true); }
     signingIn = false;
     helperSeen = "";
     await refreshHelper();
     render();
   }
   $("aiChatgptSignOut").addEventListener("click", async () => {
-    try { await helperRequest({ type: "chatgpt.signOut" }); } catch { /* the next check shows the state */ }
+    try {
+      const { revoked } = await helperRequest({ type: "chatgpt.signOut" });
+      onStatus(revoked === false ? T.signedOutLocal : T.signedOut, revoked === false);
+    } catch { onStatus(T.signOutFailed, true); }
     helperSeen = "";
     await refreshHelper();
   });
@@ -401,6 +415,7 @@ export function createAISetup({ $, onStatus }) {
     $("aiSetupProgress").dataset.ready = String(done);
     $("aiHelperWhy").hidden = !plan || done;
     $("aiBaseUrlField").hidden = plan;
+    const focused = $("aiSteps").contains(document.activeElement) ? document.activeElement.id : "";
     $("aiSteps").replaceChildren(...list.map((item, index) => {
       const open = item.state === "current" || item.state === "error";
       const marker = element("span", { className: "step-marker" }, item.state === "done" ? icon("check") : item.state === "error" ? "!" : String(index + 1));
@@ -417,6 +432,7 @@ export function createAISetup({ $, onStatus }) {
         if (item.button) {
           const button = element("button", { type: "button", className: "step-action", textContent: item.button[0] });
           if (item.id === "permission") button.id = "aiHelperConnect";
+          if (item.button[1] === signInChatGPT) { button.id = "aiChatgptSignIn"; button.setAttribute("aria-disabled", String(signingIn)); }
           button.addEventListener("click", item.button[1]);
           body.append(button);
         }
@@ -428,6 +444,8 @@ export function createAISetup({ $, onStatus }) {
       li.dataset.state = item.state;
       return li;
     }));
+    // A re-rendered checklist keeps keyboard focus on the same button.
+    if (focused && !$("aiSteps").contains(document.activeElement)) document.getElementById(focused)?.focus();
     $("aiSetupReady").hidden = !done;
     $("aiSetupReadyText").textContent = plan ? texts[2] : T.readyOllama;
     $("aiUsage").hidden = !plan;

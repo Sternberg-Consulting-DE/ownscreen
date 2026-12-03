@@ -59,7 +59,7 @@ export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUr
           const [chatgptStatus, codex, claude] = await Promise.all([chatgpt.status(), cli.cliStatus("codex"), cli.cliStatus("claude")]);
           return { ok: true, version: HELPER_VERSION, chatgpt: chatgptStatus, codex, claude };
         }
-        case "chatgpt.signIn": return { ok: true, ...await chatgpt.signIn() };
+        case "chatgpt.signIn": return { ok: true, ...await chatgpt.signIn({ language: clean(message.language, 5) }) };
         case "chatgpt.signOut": return { ok: true, ...await chatgpt.signOut() };
         case "run": {
           const route = message.route;

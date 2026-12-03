@@ -323,6 +323,50 @@ test("the ChatGPT plan signs in with ChatGPT through the helper in three steps, 
   await expect(page.locator("#aiSetupTitle")).toHaveText("ChatGPT-Abo");
 });
 
+test("signing in with ChatGPT asks to update a helper that is too old, keeps keyboard focus, and explains sign-in and sign-out problems", async ({ page }) => {
+  await openOptions(page);
+  await page.evaluate(() => {
+    window.helperInstalled = true; window.nativePermission = true;
+    // Helper 2 answered without `chatgpt`.
+    window.helperReplies.status = { ok: true, version: "2.0.0", codex: { found: true, version: "0.172.0", signedIn: true, models: [] }, claude: { found: false } };
+  });
+  await page.locator("#aiSetupOpen").click();
+  await expect(step(page, "helper")).toHaveAttribute("data-state", "current", SELF_CHECK);
+  await expect(step(page, "helper")).toContainText("OwnScreen-Helfer aktualisieren");
+  await expect(step(page, "helper").locator("code")).toHaveText(/get\.(sh \| sh|ps1 \| iex)$/);
+  await expect(step(page, "signin")).toHaveAttribute("data-state", "todo");
+
+  await page.evaluate(() => {
+    window.helperReplies.status = { ok: true, version: "3.0.0", chatgpt: { signedIn: false }, codex: { found: false }, claude: { found: false } };
+    // The sign-in waits for the user in the browser until the test lets it finish.
+    window.helperReplies["chatgpt.signIn"] = new Promise(resolve => { window.finishSignIn = resolve; });
+  });
+  await expect(step(page, "signin")).toHaveAttribute("data-state", "current", SELF_CHECK);
+  await page.locator("#aiChatgptSignIn").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#aiChatgptSignIn")).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("#aiChatgptSignIn")).toBeFocused();
+  await expect(page.locator("#aiStatus")).toHaveText("Warte auf deine Anmeldung…");
+  await page.evaluate(() => window.finishSignIn({ ok: false, code: "not_eligible", message: "x" }));
+  await expect(step(page, "signin")).toContainText("Du brauchst Plus oder Pro.");
+  await expect(page.locator("#aiStatus")).toHaveText(/Du brauchst Plus oder Pro\./);
+  await expect(page.locator("#aiChatgptSignIn")).toHaveAttribute("aria-disabled", "false");
+  await expect(page.locator("#aiChatgptSignIn")).toBeFocused();
+
+  // The account offers no default model: the first model it offers is used.
+  await page.evaluate(() => { window.helperReplies.status.chatgpt = { signedIn: true, models: [{ id: "gpt-6.2-luna", name: "GPT-6.2-Luna", images: true }] }; });
+  await expect(page.locator("#aiSetupReady")).toBeVisible(SELF_CHECK);
+  await expect(page.locator("#aiModel")).toHaveValue("gpt-6.2-luna");
+
+  await page.evaluate(() => { window.helperReplies["chatgpt.signOut"] = { ok: false, code: "failed", message: "x" }; });
+  await page.locator("#aiChatgptSignOut").click();
+  await expect(page.locator("#aiStatus")).toHaveText("Die Abmeldung hat nicht geklappt. Versuche es erneut.");
+  await page.evaluate(() => { window.helperReplies["chatgpt.signOut"] = { ok: true, signedIn: false, revoked: false }; window.helperReplies.status.chatgpt = { signedIn: false }; });
+  await page.locator("#aiChatgptSignOut").click();
+  await expect(page.locator("#aiStatus")).toContainText("OpenAI hat das nicht bestätigt.");
+  await expect(step(page, "signin")).toHaveAttribute("data-state", "current");
+});
+
 test("the assistant sends a ChatGPT plan request to the helper's sign-in route, or to the Codex CLI when chosen", async ({ page }) => {
   await page.route("https://**", route => route.abort());
   await openOptions(page, { aiSettings: { provider: "chatgpt", keys: {}, models: {} } });

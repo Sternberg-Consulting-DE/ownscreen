@@ -2,7 +2,7 @@
 // written against OpenAI's documented HTTP protocol:
 // https://developers.openai.com/siwc/token-sharing-open-source
 // Tokens stay in a file only this user can read, never in the browser.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
 import { createServer } from "node:http";
 import { link, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,13 +15,26 @@ const SIGN_IN_TIMEOUT = 5 * 60_000;
 const RUN_TIMEOUT = 180_000;
 const AUTH_TIMEOUT = 20_000;
 const LOCK_WAIT = 60_000;
+// The settings check the helper every few seconds and give up after 35 seconds,
+// so the ChatGPT part of a status answers within 15, like each CLI check.
+const STATUS_TIMEOUT = 15_000;
 const MODEL = /^[a-z0-9][a-z0-9._:/-]{0,159}$/i;
 const REFRESH_FAILURES = new Set(["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"]);
 const base64url = buffer => buffer.toString("base64url");
 
-const callbackPage = text => `<!doctype html><meta charset="utf-8"><title>OwnScreen</title><body style="font:16px system-ui;margin:3em;max-width:36em">${text}</body>`;
+// The page the browser shows after OpenAI's sign-in, in the language of the OwnScreen settings.
+const CALLBACK_TEXTS = {
+  de: ["Angemeldet. Du kannst diesen Tab schließen und zu OwnScreen zurückkehren.", "Die Anmeldung wurde nicht abgeschlossen. Kehre zu OwnScreen zurück und versuche es erneut."],
+  en: ["Signed in. You can close this tab and return to OwnScreen.", "Sign-in was not completed. Return to OwnScreen and try again."],
+  fr: ["Connecté. Vous pouvez fermer cet onglet et revenir à OwnScreen.", "La connexion n’a pas abouti. Revenez à OwnScreen et réessayez."],
+  es: ["Sesión iniciada. Puedes cerrar esta pestaña y volver a OwnScreen.", "No se completó el inicio de sesión. Vuelve a OwnScreen e inténtalo de nuevo."],
+};
+const callbackPage = (language, ok) => {
+  const lang = Object.hasOwn(CALLBACK_TEXTS, language) ? language : "en";
+  return `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>OwnScreen</title><body style="font:16px system-ui;margin:3em;max-width:36em">${CALLBACK_TEXTS[lang][ok ? 0 : 1]}</body></html>`;
+};
 
-export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now }) {
+export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now, statusTimeout = STATUS_TIMEOUT }) {
   const file = join(folder, "chatgpt.json");
   const lock = file + ".lock";
 
@@ -88,51 +101,77 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
     if (!response.ok) throw Object.assign(new HelperError("signin_required", "Sign in with ChatGPT again."), { oauthError: body.error });
     return body;
   }
+  // The ID token proves which ChatGPT account signed in: its signature against
+  // OpenAI's published keys, issuer, audience (this app's client ID), expiry and
+  // the nonce of this sign-in. Returns its claims.
+  async function verifyIdToken(idToken, { clientId, nonce }) {
+    const invalid = () => new HelperError("failed", "OpenAI's sign-in could not be verified. Try again.");
+    const parts = String(idToken || "").split(".");
+    if (parts.length !== 3) throw invalid();
+    let header, claims;
+    try { [header, claims] = parts.slice(0, 2).map(part => JSON.parse(Buffer.from(part, "base64url").toString("utf8"))); }
+    catch { throw invalid(); }
+    if (header.alg !== "RS256") throw invalid();
+    const getJSON = async url => (await fetcher(url, { signal: AbortSignal.timeout(AUTH_TIMEOUT) })).json();
+    const discovery = await getJSON(AUTH + "/.well-known/openid-configuration");
+    if (typeof discovery.jwks_uri !== "string" || !discovery.jwks_uri.startsWith(AUTH + "/")) throw invalid();
+    const jwk = ((await getJSON(discovery.jwks_uri)).keys || []).find(key => key.kid === header.kid && key.kty === "RSA");
+    if (!jwk) throw invalid();
+    const signed = verify("RSA-SHA256", Buffer.from(parts[0] + "." + parts[1]), createPublicKey({ key: jwk, format: "jwk" }), Buffer.from(parts[2], "base64url"));
+    const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!signed || claims.iss !== (discovery.issuer || AUTH) || !audience.includes(clientId) || claims.nonce !== nonce
+      || !(Number(claims.exp) * 1000 > now()) || typeof claims.sub !== "string" || !claims.sub) throw invalid();
+    return claims;
+  }
   function stored(state, tokens) {
     return { ...state, accessToken: tokens.access_token, refreshToken: tokens.refresh_token || state.refreshToken,
       expiresAt: now() + Number(tokens.expires_in || 3600) * 1000 };
   }
 
-  async function signIn() {
+  async function signIn({ language = "en" } = {}) {
     const state = await load();
     state.hostId ||= "urn:uuid:" + randomUUID();
     const verifier = base64url(randomBytes(32));
-    const expected = base64url(randomBytes(24));
+    const expected = base64url(randomBytes(24)), nonce = base64url(randomBytes(24));
     const server = createServer();
     await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
     const redirectUri = `http://127.0.0.1:${server.address().port}/auth/callback`;
     const params = new URLSearchParams({
       client_id: state.clientId || "dynamic_agent_client", response_type: "code", redirect_uri: redirectUri, scope: SCOPES,
-      resource: API, state: expected, nonce: base64url(randomBytes(24)),
+      resource: API, state: expected, nonce,
       code_challenge: base64url(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", ext_agent_host_id: state.hostId,
     });
     if (!state.clientId) params.set("agent_name_hint", "OwnScreen");
+    else if (state.idToken) params.set("id_token_hint", state.idToken);
+    // The browser's callback request waits until the sign-in is complete, so its
+    // page says "Signed in" only when it really is.
+    let reply = null;
+    const answer = ok => { reply?.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8" }).end(callbackPage(language, ok)); reply = null; };
     try {
       const query = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new HelperError("timeout", "The sign-in was not completed in time.")), SIGN_IN_TIMEOUT);
         server.on("request", (request, response) => {
           const url = new URL(request.url, redirectUri);
           if (url.pathname !== "/auth/callback") { response.writeHead(404).end(); return; }
-          const query = url.searchParams;
-          const valid = query.get("state") === expected;
-          response.writeHead(valid ? 200 : 400, { "Content-Type": "text/html; charset=utf-8" });
-          response.end(callbackPage(valid && !query.get("error") ? "Signed in. You can close this tab and return to OwnScreen." : "Sign-in was not completed. Return to OwnScreen and try again."));
-          if (!valid) return;
+          if (url.searchParams.get("state") !== expected || reply) { response.writeHead(400, { "Content-Type": "text/html; charset=utf-8" }).end(callbackPage(language, false)); return; }
+          reply = response;
           clearTimeout(timer);
-          resolve(query);
+          resolve(url.searchParams);
         });
         openUrl(AUTH + "/api/accounts/authorize?" + params).catch(reject);
       });
       if (query.get("error")) throw new HelperError("signin_cancelled", "Sign-in was cancelled.");
       const clientId = query.get("client_id") || state.clientId;
-      if (!clientId || (state.clientId && clientId !== state.clientId)) throw new HelperError("failed", "OpenAI returned an unexpected app registration.");
+      if (!clientId || clientId === "dynamic_agent_client" || (state.clientId && clientId !== state.clientId)) throw new HelperError("failed", "OpenAI returned an unexpected app registration.");
       const tokens = await tokenRequest({ grant_type: "authorization_code", client_id: clientId, code: query.get("code"),
         code_verifier: verifier, redirect_uri: redirectUri, resource: API });
+      await verifyIdToken(tokens.id_token, { clientId, nonce });
       if (!String(tokens.scope || "").split(" ").includes("chatgpt.tokens.use.direct"))
         throw new HelperError("not_eligible", "This ChatGPT account cannot share its plan with apps.");
-      await locked(async () => save(stored({ ...await load(), hostId: state.hostId, clientId }, tokens)));
+      await locked(async () => save({ ...stored({ ...await load(), hostId: state.hostId, clientId }, tokens), idToken: tokens.id_token }));
+      answer(true);
       return { signedIn: true };
-    } finally { server.close(); }
+    } finally { answer(false); server.close(); }
   }
 
   const fresh = state => state.accessToken && state.expiresAt - 60_000 > now();
@@ -165,29 +204,36 @@ export function createChatGPT({ folder, fetcher = fetch, openUrl, now = Date.now
       await save({ hostId: current.hostId, clientId: current.clientId });
       return current;
     });
-    if (state.refreshToken) {
-      try {
-        const discovery = await (await fetcher(AUTH + "/.well-known/openid-configuration", { signal: AbortSignal.timeout(AUTH_TIMEOUT) })).json();
-        if (discovery.revocation_endpoint?.startsWith(AUTH + "/")) await fetcher(discovery.revocation_endpoint, {
-          method: "POST", signal: AbortSignal.timeout(AUTH_TIMEOUT), headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ token: state.refreshToken, token_type_hint: "refresh_token", client_id: state.clientId }),
-        });
-      } catch { /* Signed out on this computer even if OpenAI cannot be reached. */ }
-    }
-    return { signedIn: false };
+    // `revoked`: whether OpenAI confirmed the end of the session. The sign-out on
+    // this computer holds either way.
+    if (!state.refreshToken) return { signedIn: false, revoked: true };
+    try {
+      const discovery = await (await fetcher(AUTH + "/.well-known/openid-configuration", { signal: AbortSignal.timeout(AUTH_TIMEOUT) })).json();
+      if (!discovery.revocation_endpoint?.startsWith(AUTH + "/")) return { signedIn: false, revoked: false };
+      const response = await fetcher(discovery.revocation_endpoint, {
+        method: "POST", signal: AbortSignal.timeout(AUTH_TIMEOUT), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: state.refreshToken, token_type_hint: "refresh_token", client_id: state.clientId }),
+      });
+      return { signedIn: false, revoked: response.ok };
+    } catch { return { signedIn: false, revoked: false }; }
   }
 
   async function status() {
     const state = await load();
     if (!state.refreshToken) return { signedIn: false };
-    try {
-      const response = await fetcher(API + "/models", { headers: { Authorization: "Bearer " + await accessToken() } });
-      const body = response.ok ? await response.json() : {};
-      return { signedIn: true, models: planModels(body.models) };
-    } catch (error) {
-      if (error.code === "signin_required") return { signedIn: false };
-      return { signedIn: true, models: [] };
-    }
+    let timer;
+    const late = new Promise(resolve => { timer = setTimeout(() => resolve({ signedIn: true, models: [] }), statusTimeout); });
+    const check = (async () => {
+      try {
+        const response = await fetcher(API + "/models", { signal: AbortSignal.timeout(statusTimeout), headers: { Authorization: "Bearer " + await accessToken() } });
+        const body = response.ok ? await response.json() : {};
+        return { signedIn: true, models: planModels(body.models) };
+      } catch (error) {
+        if (error.code === "signin_required") return { signedIn: false };
+        return { signedIn: true, models: [] };
+      }
+    })();
+    try { return await Promise.race([check, late]); } finally { clearTimeout(timer); }
   }
 
   async function run({ system, text, image, model }) {
