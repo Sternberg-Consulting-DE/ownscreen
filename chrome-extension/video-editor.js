@@ -1,4 +1,4 @@
-import { finalizeWebm, recordingMimeType } from './capture-core.js';
+import { ExtensionStore, finalizeWebm, recordingMimeType } from './capture-core.js';
 import { inRanges, keptSegments, mergeRanges, segmentsLength } from './video-timeline.js';
 import { createTrimmer } from './video-trimmer.js';
 import { normalizeCrop } from './video-crop.js';
