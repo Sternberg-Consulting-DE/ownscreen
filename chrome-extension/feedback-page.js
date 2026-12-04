@@ -30,9 +30,8 @@ form.addEventListener("submit", event => {
     return;
   }
   location.href = feedbackMail({ kind: kind(), description: $("description").value, steps: kind() === "bug" ? $("steps").value : "", ...details });
-  // The address appears only after a real submit, never in the page as loaded.
-  $("mailAddress").textContent = FEEDBACK_EMAIL;
-  $("mailAddress").href = `mailto:${FEEDBACK_EMAIL}`;
-  $("sentNote").hidden = false;
 });
+// Filled in at runtime: the address is not in the page source or the repository.
+$("mailAddress").textContent = FEEDBACK_EMAIL;
+$("mailAddress").href = `mailto:${FEEDBACK_EMAIL}`;
 $("description").focus();

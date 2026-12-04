@@ -216,3 +216,19 @@
     flex: 1 1 100%;
   }
 }
+
+.bug-report-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-right: 7px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center/contain no-repeat;
+  mask: var(--icon) center/contain no-repeat;
+}
+.bug-report-icon[data-icon=mail] { --icon: url(icons/mail.svg); }
+.bug-report-icon[data-icon=download] { --icon: url(icons/download.svg); }
+.bug-report-icon[data-icon=external-link] { --icon: url(icons/external-link.svg); }
+.bug-report-icon[data-icon=copy] { --icon: url(icons/copy.svg); }
+.bug-report-icon[data-icon=eraser] { --icon: url(icons/eraser.svg); }

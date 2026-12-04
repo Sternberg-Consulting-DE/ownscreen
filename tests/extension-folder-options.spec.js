@@ -30,6 +30,15 @@ async function openOptions(page, hash = "") {
   await expect(page.locator("#saveButton")).toBeEnabled();
 }
 
+// Every action button shows a loaded icon next to its label.
+async function expectButtonIcon(button) {
+  const loaded = await button.locator("[data-icon][aria-hidden=true]").evaluate(async node => {
+    const url = getComputedStyle(node).getPropertyValue("--icon").match(/url\("?([^")]+)"?\)/)?.[1];
+    return Boolean(url) && node.getBoundingClientRect().width > 0 && (await fetch(new URL(url, location.href))).ok;
+  });
+  expect(loaded, await button.textContent()).toBe(true);
+}
+
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "The Chrome extension persists File System Access handles.");
 });
@@ -334,6 +343,9 @@ test("Fehler melden opens the bug report dialog with prefilled sanitized logs, m
     }, true);
   });
 
+  for (const name of ["E-Mail öffnen", "Log-Datei herunterladen", "Auf GitHub melden", "Bericht kopieren", "Log leeren"])
+    await expectButtonIcon(dialog.getByRole("button", { name, exact: true }));
+
   // Submitting without description asks for one.
   await dialog.getByRole("button", { name: "E-Mail öffnen" }).click();
   await expect(dialog.locator(".bug-report-status")).toContainText("Bitte beschreibe kurz");
@@ -343,7 +355,7 @@ test("Fehler melden opens the bug report dialog with prefilled sanitized logs, m
   await dialog.locator('textarea[name="steps"]').fill("1. Video öffnen\n2. Transkript erstellen");
   await dialog.getByRole("button", { name: "E-Mail öffnen" }).click();
   const mailto = await page.evaluate(() => window.__capturedMailto);
-  expect(mailto).toMatch(/^mailto:info@sternberg-consulting\.com\?/);
+  expect(mailto).toMatch(/^mailto:feedback.sternberg-consulting\.com\?/);
   const parsed = new URL(mailto);
   expect(parsed.searchParams.get("body")).toContain("Transkription bricht ab");
   expect(parsed.searchParams.get("body")).toContain("whisper/DownloadError");
@@ -372,21 +384,20 @@ test("the feedback links open a mail form that prefills a mail for bugs and idea
   await expect(page.getByRole("radio", { name: "Idee oder Wunsch" })).toBeChecked();
   await page.getByRole("radio", { name: "Etwas funktioniert nicht" }).check();
   await expect(page.getByRole("textbox", { name: "Schritte zum Nachstellen" })).toBeVisible();
-  await expect(page.locator("#mailAddress")).toHaveText(""); // no address in the page before a submit
+  await expect(page.locator("#mailAddress")).toHaveAttribute("href", /^mailto:feedback.sternberg-consulting\.com$/);
+  await expectButtonIcon(page.getByRole("button", { name: "Mail schreiben" }));
   await page.getByRole("button", { name: "Mail schreiben" }).click();
-  await expect(page.locator("#sentNote")).toBeHidden(); // the description is required
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused(); // the description is required
   await expect(page.getByRole("link", { name: "Auf GitHub melden" })).toHaveAttribute("href", /kind=Something/);
   await page.getByRole("textbox", { name: "Beschreibung" }).fill("   ");
   await page.getByRole("button", { name: "Mail schreiben" }).click();
-  await expect(page.locator("#sentNote")).toBeHidden(); // only spaces count as empty
-  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused(); // only spaces count as empty
+  expect(await page.getByRole("textbox", { name: "Beschreibung" }).evaluate(node => node.validationMessage)).toBe("Bitte beschreibe kurz, worum es geht.");
   await page.getByRole("radio", { name: "Idee oder Wunsch" }).check();
   await expect(page.getByRole("textbox", { name: "Schritte zum Nachstellen" })).toBeHidden();
   await expect(page.getByRole("link", { name: "Auf GitHub melden" })).toHaveAttribute("href", /kind=Idea/);
   await page.getByRole("textbox", { name: "Beschreibung" }).fill("Ein dunkles Symbol");
   await page.getByRole("button", { name: "Mail schreiben" }).click();
-  await expect(page.locator("#sentNote")).toBeVisible();
-  await expect(page.locator("#mailAddress")).toHaveAttribute("href", /^mailto:.+@sternberg-consulting\.com$/);
   await page.locator(".feedback-card").screenshot({ path: "test-results/feedback-form.png" });
   await page.goto("/folder-options/feedback.html?kind=bug");
   await expect(page.getByRole("radio", { name: "Etwas funktioniert nicht" })).toBeChecked();

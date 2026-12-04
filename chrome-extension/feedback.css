@@ -14,3 +14,6 @@
 .feedback-card .details{margin:0;line-height:1.45;color:var(--muted);font-size:13px}
 .feedback-card a{color:var(--accent)}
 @media(max-width:560px){.feedback-card{padding:22px 18px}}
+.feedback-card button{display:inline-flex;align-items:center;gap:8px}
+.feedback-card .icon{width:18px;height:18px;flex:0 0 auto;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+.feedback-card .icon[data-icon=mail]{--icon:url(icons/mail.svg)}

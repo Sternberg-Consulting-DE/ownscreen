@@ -36,7 +36,7 @@ export default [
   ["Wird mitgeschickt:", "Included:", "Inclus :", "Se incluye:"],
   ["Screenshots kannst du in der Mail anhängen.", "You can attach screenshots to the email.", "Vous pouvez joindre des captures d’écran à l’e-mail.", "Puedes adjuntar capturas de pantalla al correo."],
   ["Mail schreiben", "Write email", "Écrire un e-mail", "Escribir correo"],
-  ["Kein Mail-Programm geöffnet? Schreib direkt an:", "No email app opened? Write directly to:", "Aucune messagerie ouverte ? Écrivez directement à :", "¿No se abrió ninguna aplicación de correo? Escribe directamente a:"],
+  ["Lieber selbst schreiben?", "Prefer to write yourself?", "Vous préférez écrire vous-même ?", "¿Prefieres escribir tú mismo?"],
   ["Lieber öffentlich?", "Prefer public?", "Plutôt en public ?", "¿Prefieres hacerlo en público?"],
   ["Auf GitHub melden", "Report on GitHub", "Signaler sur GitHub", "Informar en GitHub"],
   ["OwnScreen: Fehler", "OwnScreen: Bug", "OwnScreen : bug", "OwnScreen: error"],
