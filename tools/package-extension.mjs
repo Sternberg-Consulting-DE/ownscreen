@@ -81,6 +81,7 @@ const required = [
   "recording-countdown.js", "recording-links.js",
   "editor.html", "editor.js", "editor.css", "editor-ocr.js", "video-editor.js",
   "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js", "error-log.js", "bug-report.css",
+  "feedback.html", "feedback-page.js", "feedback.css", "feedback.js", "setup-page.css",
   "vendor/ocr/tesseract.min.js", "vendor/ocr/worker.min.js", "vendor/ocr/eng.traineddata.gz", "vendor/ocr/deu.traineddata.gz",
   ...["lstm", "simd-lstm", "relaxedsimd-lstm"].map(variant => `vendor/ocr/tesseract-core-${variant}.wasm.js`),
   ...(!firefox ? ["echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm",

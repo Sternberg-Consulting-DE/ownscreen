@@ -303,10 +303,8 @@ test("every header link has an icon, bugs get their own link and the developer a
   }
   // Without a companion server the library button opens the extension's own page.
   await expect(nav.getByRole("button", { name: "Meine Aufnahmen", exact: true })).toBeVisible();
-  const bug = new URL(await nav.getByRole("link", { name: "Fehler melden" }).getAttribute("href"));
-  expect(bug.searchParams.get("kind")).toBe("Something doesn't work (bug)");
-  const feedback = new URL(await nav.getByRole("link", { name: "Feedback", exact: true }).getAttribute("href"));
-  expect(feedback.searchParams.has("kind")).toBe(false);
+  await expect(nav.getByRole("link", { name: "Fehler melden" })).toHaveAttribute("href", "feedback.html?kind=bug");
+  await expect(nav.getByRole("link", { name: "Feedback", exact: true })).toHaveAttribute("href", "feedback.html");
   const source = await readFile(new URL("options.js", extension), "utf8");
   expect(source).not.toContain("App-ID verwenden");
   expect(source).not.toContain("CLOUD_SET_CLIENT");
@@ -361,4 +359,36 @@ test("Fehler melden opens the bug report dialog with prefilled sanitized logs, m
   await expect(preview).toContainText("Keine gespeicherten Fehler oder Warnungen.");
   await dialog.getByRole("button", { name: "Schließen" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("the feedback links open a mail form that prefills a mail for bugs and ideas", async ({ page }) => {
+  await openOptions(page);
+  const nav = page.locator(".page-header nav");
+  // "Fehler melden" opens its dialog; a modifier click opens this form with "bug" preselected.
+  await expect(nav.getByRole("link", { name: "Fehler melden" })).toHaveAttribute("href", "feedback.html?kind=bug");
+  await nav.getByRole("link", { name: "Feedback", exact: true }).evaluate(link => { link.target = "_self"; });
+  await nav.getByRole("link", { name: "Feedback", exact: true }).click();
+  await expect(page).toHaveURL(/\/folder-options\/feedback\.html$/);
+  await expect(page.getByRole("radio", { name: "Idee oder Wunsch" })).toBeChecked();
+  await page.getByRole("radio", { name: "Etwas funktioniert nicht" }).check();
+  await expect(page.getByRole("textbox", { name: "Schritte zum Nachstellen" })).toBeVisible();
+  await expect(page.locator("#mailAddress")).toHaveText(""); // no address in the page before a submit
+  await page.getByRole("button", { name: "Mail schreiben" }).click();
+  await expect(page.locator("#sentNote")).toBeHidden(); // the description is required
+  await expect(page.getByRole("link", { name: "Auf GitHub melden" })).toHaveAttribute("href", /kind=Something/);
+  await page.getByRole("textbox", { name: "Beschreibung" }).fill("   ");
+  await page.getByRole("button", { name: "Mail schreiben" }).click();
+  await expect(page.locator("#sentNote")).toBeHidden(); // only spaces count as empty
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused();
+  await page.getByRole("radio", { name: "Idee oder Wunsch" }).check();
+  await expect(page.getByRole("textbox", { name: "Schritte zum Nachstellen" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Auf GitHub melden" })).toHaveAttribute("href", /kind=Idea/);
+  await page.getByRole("textbox", { name: "Beschreibung" }).fill("Ein dunkles Symbol");
+  await page.getByRole("button", { name: "Mail schreiben" }).click();
+  await expect(page.locator("#sentNote")).toBeVisible();
+  await expect(page.locator("#mailAddress")).toHaveAttribute("href", /^mailto:.+@sternberg-consulting\.com$/);
+  await page.locator(".feedback-card").screenshot({ path: "test-results/feedback-form.png" });
+  await page.goto("/folder-options/feedback.html?kind=bug");
+  await expect(page.getByRole("radio", { name: "Etwas funktioniert nicht" })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused();
 });

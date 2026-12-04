@@ -1,13 +1,21 @@
-// "Feedback" links open a prefilled GitHub issue form for bugs and ideas;
-// data-feedback="bug" opens the in-extension bug report dialog with prefilled
-// diagnostic logs, an email (mailto:) action, log file download, copy, and GitHub.
+// "Feedback" links open the extension's own mail form (feedback.html), which
+// hands a prefilled mail to the user's mail app. data-feedback="bug" opens the
+// in-extension bug report dialog with prefilled diagnostic logs, an email
+// (mailto:) action, log file download, copy, and GitHub; with a modifier key it
+// opens the mail form with "bug" preselected. Nothing is sent by OwnScreen
+// itself, so there is no endpoint that bots could post to.
+import { translateText } from "./i18n.js";
 import { clearDiagnostics, collectEnvironmentInfo, detectBrowserAndOS, formatDiagnosticLog, readDiagnostics } from "./error-log.js";
 import { loadAISettings } from "./ai-settings.js";
 
 export const PROJECT_URL = "https://github.com/Sternberg-Consulting-DE/ownscreen";
-export const BUG_REPORT_EMAIL = "info@sternberg-consulting.com";
+// Assembled at runtime so address harvesters scanning the public source miss it.
+export const FEEDBACK_EMAIL = ["info", "sternberg-consulting.com"].join(String.fromCharCode(64));
+export const BUG_REPORT_EMAIL = FEEDBACK_EMAIL;
 
-const KINDS = { bug: "Something doesn't work (bug)" };
+// Options of the "kind" dropdown in .github/ISSUE_TEMPLATE/feedback.yml.
+const KINDS = { bug: "Something doesn't work (bug)", idea: "Idea or feature request" };
+const SUBJECTS = { bug: "OwnScreen: Fehler", idea: "OwnScreen: Idee" };
 const MAX_MAILTO_BODY = 1500;
 const MAX_GITHUB_TEXT = 3500;
 
@@ -47,6 +55,22 @@ export function feedbackUrl({ version = "", browser = "", kind = "", description
   return url.href;
 }
 
+export function feedbackPageUrl(kind = "") {
+  return kind === "bug" ? "feedback.html?kind=bug" : "feedback.html";
+}
+
+export function feedbackMail({ kind = "idea", description = "", steps = "", version = "", browser = "" } = {}) {
+  const sections = [
+    description.trim(),
+    steps.trim() && `${translateText("Schritte zum Nachstellen")}:\n${steps.trim()}`,
+    [version && `${translateText("Version")}: OwnScreen ${version}`, browser && `${translateText("Browser")}: ${browser}`].filter(Boolean).join("\n"),
+  ].filter(Boolean);
+  // RFC 6068 wants CRLF line breaks, and %20 rather than + for spaces.
+  const body = sections.join("\n\n").replace(/\r?\n/g, "\r\n");
+  const query = new URLSearchParams({ subject: translateText(SUBJECTS[kind] || SUBJECTS.idea), body });
+  return `mailto:${FEEDBACK_EMAIL}?${query.toString().replaceAll("+", "%20")}`;
+}
+
 export function buildBugReportText({ description = "", steps = "", diagnostics = "", includeLog = true } = {}) {
   const parts = [];
   if (description.trim()) parts.push(`Fehlerbeschreibung:\n${description.trim()}`);
@@ -71,8 +95,9 @@ export function bugReportMailtoUrl({
   return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-function browserName(agent = "") {
-  return detectBrowserAndOS(agent).browser;
+export function browserName(agent = "") {
+  const { browser, os } = detectBrowserAndOS(agent);
+  return browser && os ? `${browser} (${os})` : browser;
 }
 
 function ensureDialogStyles() {
@@ -308,7 +333,7 @@ export function wireFeedbackLinks(root = document) {
   const details = { version: globalThis.chrome?.runtime?.getManifest?.().version, browser: browserName(navigator.userAgent) };
   for (const link of root.querySelectorAll("a[data-feedback]")) {
     const kind = link.dataset.feedback;
-    link.href = feedbackUrl({ ...details, kind });
+    link.href = feedbackPageUrl(kind);
     link.target = "_blank";
     link.rel = "noopener";
     if (kind === "bug" && !link.dataset.bugDialogWired) {

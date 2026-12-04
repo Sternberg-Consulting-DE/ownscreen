@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de" data-theme-preference="system">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OwnScreen · Feedback</title>
+  <link rel="icon" type="image/png" href="icons/recorder-32.png">
+  <link rel="stylesheet" href="setup-page.css"><link rel="stylesheet" href="feedback.css">
+  <script type="module" src="feedback-page.js"></script>
+</head>
+<body class="setup">
+  <header class="setup-header">
+    <img src="icons/recorder.svg" alt="" width="30" height="30">
+    <span class="brand">OwnScreen</span>
+  </header>
+  <main>
+    <form id="feedbackForm" class="setup-card feedback-card">
+      <h1>Fehler melden oder Idee vorschlagen</h1>
+      <p class="lead">„Mail schreiben“ öffnet dein Mail-Programm mit der fertigen Nachricht. Gesendet wird erst, wenn du dort auf Senden klickst.</p>
+      <fieldset>
+        <legend>Worum geht es?</legend>
+        <label class="choice"><input type="radio" name="kind" value="bug"><span>Etwas funktioniert nicht</span></label>
+        <label class="choice"><input type="radio" name="kind" value="idea" checked><span>Idee oder Wunsch</span></label>
+      </fieldset>
+      <label class="field"><span>Beschreibung</span>
+        <textarea id="description" name="description" rows="6" required placeholder="Was ist passiert, oder was soll OwnScreen können?"></textarea>
+      </label>
+      <label class="field" id="stepsField" hidden><span>Schritte zum Nachstellen</span>
+        <textarea id="steps" name="steps" rows="4" placeholder="1. Menü öffnen&#10;2. Fenster wählen&#10;3. …"></textarea>
+      </label>
+      <p class="details"><span>Wird mitgeschickt:</span> <span id="details"></span></p>
+      <p class="details">Screenshots kannst du in der Mail anhängen.</p>
+      <div class="actions">
+        <button class="primary" type="submit">Mail schreiben</button>
+      </div>
+      <p id="sentNote" class="details" role="status" hidden><span>Kein Mail-Programm geöffnet? Schreib direkt an:</span> <a id="mailAddress" href="#"></a></p>
+      <p class="details"><span>Lieber öffentlich?</span> <a id="issueLink" target="_blank" rel="noopener">Auf GitHub melden</a></p>
+    </form>
+  </main>
+</body>
+</html>
