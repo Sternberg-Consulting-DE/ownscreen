@@ -9,6 +9,8 @@ import './i18n.js';
 import { confirmingClick } from './confirm-button.js';
 import { configuredCloudProviders, connectCloudProvider, createCloudShare } from './cloud-share.js';
 import { askForStarAfterRecording } from './star-prompt.js';
+import { installGlobalErrorLogging } from './error-log.js';
+installGlobalErrorLogging('editor');
 
 const $ = id => document.getElementById(id);
 $('openRecorderButton').hidden = !APP_ORIGIN;

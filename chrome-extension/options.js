@@ -9,6 +9,8 @@ import { enableLanguagePicker } from "./i18n.js";
 import { initTranscriptSettings } from "./transcript-settings.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
+import { installGlobalErrorLogging } from "./error-log.js";
+installGlobalErrorLogging("options");
 import { cloudErrorText } from "./cloud-share.js";
 import { chooseCloudFolder, FOLDER_PICKER_PROVIDERS, renderCloudFolder } from "./cloud-folder-picker.js";
 import { CONTACTS_KEY, deleteContact, loadContacts, renameContact } from "./share-contacts.js";

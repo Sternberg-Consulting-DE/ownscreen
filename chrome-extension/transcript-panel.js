@@ -7,6 +7,7 @@ import { openRouterReasoning } from "./ai-models.js";
 import { normalizeTranscript, speakerLabel, timestamp, transcriptAISource, transcriptProtocol, transcriptSrt, transcriptVtt } from "./transcript-core.js";
 import { transcribe } from "./transcriber.js";
 import { resultText, resultWords } from "./assist-panel.js";
+import { recordDiagnostic } from "./error-log.js";
 
 // The transcript of a video below the editor: create it (Whisper on this computer
 // or the cloud provider from the settings), read it with speakers, jump to a
@@ -148,6 +149,9 @@ export function initTranscriptPanel({ host, recording, video, onChange = () => {
         : "In dieser Aufnahme wurde keine Sprache erkannt.");
       return result;
     } catch (error) {
+      if (error.name !== "AbortError") {
+        void recordDiagnostic({ source: "transcript", level: "error", code: error?.name || "TranscriptError", message: error?.message || error });
+      }
       tell(error.name === "AbortError" ? "Transkript abgebrochen." : `Transkript fehlgeschlagen: ${error.message}`);
     } finally {
       signal?.removeEventListener('abort', abort);

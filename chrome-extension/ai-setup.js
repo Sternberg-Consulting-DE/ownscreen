@@ -6,6 +6,7 @@ import { HELPER_GUIDE, PLAN_CLIS, helperApiReady, helperDownload, helperRequest,
 import { MODEL_TEXTS, ModelListError, loadModels } from "./ai-models.js";
 import { loadAISettings, normalizeAISettings, saveAISettings } from "./ai-settings.js";
 import { translateText } from "./i18n.js";
+import { recordDiagnostic } from "./error-log.js";
 
 const GROUPS = [
   ["Ein Abo nutzen, das du schon bezahlst", ["chatgpt", "claude-code"]],
@@ -187,6 +188,7 @@ export function createAISetup({ $, onStatus }) {
     } catch (error) {
       models[id] = [];
       const name = CARDS[id][0];
+      void recordDiagnostic({ source: "ai-setup", level: "warn", code: error?.code || "ModelListError", message: `${id}: ${error?.message || "model list failed"}` });
       keyState = { state: "error", text: error instanceof ModelListError && error.code === "key" ? T.keyBad : error.code === "offline" ? fill(T.keyOffline, name) : fill(T.keyFailed, name) };
     }
     if (id === provider()) render();
@@ -325,7 +327,12 @@ export function createAISetup({ $, onStatus }) {
     signingIn = true; signInError = ""; render();
     announce(T.signinWait);
     try { await helperRequest({ type: "chatgpt.signIn", language: document.documentElement.lang.split("-")[0] }); announce(""); }
-    catch (error) { signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; announce(signInError, true); }
+    catch (error) {
+      if (error.code !== "signin_cancelled") {
+        void recordDiagnostic({ source: "ai-setup", level: "error", code: error?.code || error?.name || "SignInError", message: error?.message || "ChatGPT sign-in failed" });
+      }
+      signInError = SIGN_IN_ERRORS[error.code] || T.signinFailed; announce(signInError, true);
+    }
     signingIn = false;
     helperSeen = "";
     await refreshHelper();

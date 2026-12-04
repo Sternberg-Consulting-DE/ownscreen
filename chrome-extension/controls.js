@@ -8,6 +8,8 @@ import { createRecordingLibrary, showIcons } from "./recording-library.js";
 import { cloudErrorText, configuredCloudProviders, connectCloudProvider } from "./cloud-share.js";
 import { initializeTheme, setTheme } from "./theme.js";
 import { wireFeedbackLinks } from "./feedback.js";
+import { installGlobalErrorLogging } from "./error-log.js";
+installGlobalErrorLogging("controls");
 
 const showTheme = preference => {
   for (const radio of document.querySelectorAll('input[name="uiTheme"]')) radio.checked = radio.value === preference;

@@ -311,3 +311,54 @@ test("every header link has an icon, bugs get their own link and the developer a
   expect(source).not.toContain("App-ID verwenden");
   expect(source).not.toContain("CLOUD_SET_CLIENT");
 });
+
+test("Fehler melden opens the bug report dialog with prefilled sanitized logs, mailto and log download", async ({ page }) => {
+  await openOptions(page);
+  await page.evaluate(async () => {
+    const { recordDiagnostic } = await import("/folder-options/error-log.js");
+    const fakeKey = ["sk", "proj", "1234567890abcdef"].join("-");
+    await recordDiagnostic({ source: "whisper", level: "error", code: "DownloadError", message: `Failed for ${fakeKey}` });
+  });
+  await page.locator(".page-header nav").getByRole("link", { name: "Fehler melden", exact: true }).click();
+  const dialog = page.locator("dialog.bug-report-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("summary").click();
+  const preview = dialog.locator(".bug-report-preview");
+  await expect(preview).toContainText("whisper/DownloadError");
+  await expect(preview).not.toContainText("1234567890abcdef");
+
+  // Intercept mailto click so the test verifies the exact mailto URL without launching Mail.app.
+  await page.evaluate(() => {
+    window.__capturedMailto = "";
+    document.addEventListener("click", event => {
+      const a = event.target?.closest?.("a[href^='mailto:']");
+      if (a) { event.preventDefault(); window.__capturedMailto = a.getAttribute("href"); }
+    }, true);
+  });
+
+  // Submitting without description asks for one.
+  await dialog.getByRole("button", { name: "E-Mail öffnen" }).click();
+  await expect(dialog.locator(".bug-report-status")).toContainText("Bitte beschreibe kurz");
+  expect(await page.evaluate(() => window.__capturedMailto)).toBe("");
+
+  await dialog.locator('textarea[name="description"]').fill("Transkription bricht ab");
+  await dialog.locator('textarea[name="steps"]').fill("1. Video öffnen\n2. Transkript erstellen");
+  await dialog.getByRole("button", { name: "E-Mail öffnen" }).click();
+  const mailto = await page.evaluate(() => window.__capturedMailto);
+  expect(mailto).toMatch(/^mailto:info@sternberg-consulting\.com\?/);
+  const parsed = new URL(mailto);
+  expect(parsed.searchParams.get("body")).toContain("Transkription bricht ab");
+  expect(parsed.searchParams.get("body")).toContain("whisper/DownloadError");
+
+  // Downloading the log file triggers a text download and clears cleanly on request.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Log-Datei herunterladen" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("ownscreen-diagnostics.txt");
+
+  await dialog.getByRole("button", { name: "Log leeren" }).click();
+  await expect(preview).toContainText("Keine gespeicherten Fehler oder Warnungen.");
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  await expect(dialog).toHaveCount(0);
+});

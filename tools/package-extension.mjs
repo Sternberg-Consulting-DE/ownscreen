@@ -80,7 +80,7 @@ const required = [
   "audio-warning.html", "audio-warning.js", "audio-warning.css", "audio-only-info.html", "audio-only-info.js", "meeting-probe.js", "meeting-prompt.js",
   "recording-countdown.js", "recording-links.js",
   "editor.html", "editor.js", "editor.css", "editor-ocr.js", "video-editor.js",
-  "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js",
+  "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js", "error-log.js", "bug-report.css",
   "vendor/ocr/tesseract.min.js", "vendor/ocr/worker.min.js", "vendor/ocr/eng.traineddata.gz", "vendor/ocr/deu.traineddata.gz",
   ...["lstm", "simd-lstm", "relaxedsimd-lstm"].map(variant => `vendor/ocr/tesseract-core-${variant}.wasm.js`),
   ...(!firefox ? ["echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm",
