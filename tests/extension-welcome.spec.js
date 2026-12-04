@@ -245,7 +245,7 @@ test("in the permission step the camera preview sits beside the pickers so the n
     const video = await frame.locator("#cameraPreview").boundingBox(), select = await frame.locator("#cameraSelect").boundingBox();
     return Boolean(video && select) && video.x + video.width < select.x && video.height < 200;
   }).toBe(true);
-  const done = frame.getByRole("button", { name: "Klingt gut, weiter" });
+  const done = frame.getByRole("button", { name: "Passt, weiter" });
   const box = await done.boundingBox();
   expect(box.y + box.height).toBeLessThan(720);
 });
