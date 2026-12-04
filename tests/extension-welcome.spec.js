@@ -231,3 +231,21 @@ test("without a folder picker (Firefox) step 3 leaves the local folder out", asy
   await expect(page.locator("#folderCard")).toBeHidden();
   await expect(page.getByRole("button", { name: "Mit Google anmelden" })).toBeVisible();
 });
+
+test("in the permission step the camera preview sits beside the pickers so the next button stays in view", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The recorder extension runs in Chrome.");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await welcomePage(page);
+  await page.getByRole("button", { name: "Erledigt, weiter" }).click();
+  const frame = page.frameLocator("#permissionFrame");
+  await frame.getByRole("button", { name: "Zugriff erlauben" }).click();
+  await expect(frame.locator("#cameraPreview")).toHaveJSProperty("paused", false);
+  // Wide enough: the preview sits beside the pickers and stays small.
+  await expect.poll(async () => {
+    const video = await frame.locator("#cameraPreview").boundingBox(), select = await frame.locator("#cameraSelect").boundingBox();
+    return Boolean(video && select) && video.x + video.width < select.x && video.height < 200;
+  }).toBe(true);
+  const done = frame.getByRole("button", { name: "Klingt gut, weiter" });
+  const box = await done.boundingBox();
+  expect(box.y + box.height).toBeLessThan(720);
+});
