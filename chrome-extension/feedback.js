@@ -10,7 +10,7 @@ import { loadAISettings } from "./ai-settings.js";
 
 export const PROJECT_URL = "https://github.com/Sternberg-Consulting-DE/ownscreen";
 // Assembled at runtime so address harvesters scanning the public source miss it.
-export const FEEDBACK_EMAIL = ["info", "sternberg-consulting.com"].join(String.fromCharCode(64));
+export const FEEDBACK_EMAIL = ["feedback", "sternberg-consulting.com"].join(String.fromCharCode(64));
 export const BUG_REPORT_EMAIL = FEEDBACK_EMAIL;
 
 // Options of the "kind" dropdown in .github/ISSUE_TEMPLATE/feedback.yml.
@@ -109,6 +109,15 @@ function ensureDialogStyles() {
   document.head?.append(link);
 }
 
+// Button label with a leading icon; the icon files are masks set in bug-report.css.
+function labelWithIcon(button, icon, text) {
+  const mark = document.createElement("span");
+  mark.className = "bug-report-icon";
+  mark.dataset.icon = icon;
+  mark.setAttribute("aria-hidden", "true");
+  button.replaceChildren(mark, text);
+}
+
 function downloadTextFile(filename, content) {
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -201,7 +210,7 @@ export async function openBugReportDialog({
   const clearBtn = document.createElement("button");
   clearBtn.type = "button";
   clearBtn.className = "button bug-report-clear";
-  clearBtn.textContent = TEXT.clearLog;
+  labelWithIcon(clearBtn, "eraser", TEXT.clearLog);
   logRow.append(checkLabel, clearBtn);
 
   const privacyNote = document.createElement("p");
@@ -222,22 +231,22 @@ export async function openBugReportDialog({
   const emailBtn = document.createElement("button");
   emailBtn.type = "submit";
   emailBtn.className = "button primary";
-  emailBtn.textContent = TEXT.openEmail;
+  labelWithIcon(emailBtn, "mail", TEXT.openEmail);
 
   const downloadBtn = document.createElement("button");
   downloadBtn.type = "button";
   downloadBtn.className = "button";
-  downloadBtn.textContent = TEXT.downloadLog;
+  labelWithIcon(downloadBtn, "download", TEXT.downloadLog);
 
   const githubBtn = document.createElement("button");
   githubBtn.type = "button";
   githubBtn.className = "button";
-  githubBtn.textContent = TEXT.openGithub;
+  labelWithIcon(githubBtn, "external-link", TEXT.openGithub);
 
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
   copyBtn.className = "button";
-  copyBtn.textContent = TEXT.copyReport;
+  labelWithIcon(copyBtn, "copy", TEXT.copyReport);
 
   actions.append(emailBtn, downloadBtn, githubBtn, copyBtn);
 

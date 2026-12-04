@@ -35,7 +35,7 @@ test("the bug report link preselects the bug kind in the same issue form", () =>
   assert.equal(new URL(feedbackUrl()).searchParams.has("kind"), false);
 });
 
-test("bugReportMailtoUrl targets info@sternberg-consulting.com with description, steps, and log", () => {
+test("bugReportMailtoUrl targets the feedback address with description, steps, and log", () => {
   const mailto = bugReportMailtoUrl({
     version: "0.1.0",
     description: "Whisper konnte nicht geladen werden",
@@ -45,7 +45,7 @@ test("bugReportMailtoUrl targets info@sternberg-consulting.com with description,
   });
   assert.ok(mailto.startsWith(`mailto:${BUG_REPORT_EMAIL}?`));
   const parsed = new URL(mailto);
-  assert.equal(parsed.pathname, "info@sternberg-consulting.com");
+  assert.equal(parsed.pathname, FEEDBACK_EMAIL);
   assert.equal(parsed.searchParams.get("subject"), "OwnScreen Fehlerbericht (v0.1.0)");
   const body = parsed.searchParams.get("body");
   assert.match(body, /Whisper konnte nicht geladen werden/);
@@ -126,13 +126,14 @@ test("the browser and system are named for the mail", () => {
   assert.equal(browserName(""), "");
 });
 
-test("the address is not in the source as plain text, so harvesters miss it", async () => {
-  const { readFile } = await import("node:fs/promises");
-  for (const file of ["feedback.js", "feedback-page.js", "feedback.html"]) {
-    const source = await readFile(new URL(`../chrome-extension/${file}`, import.meta.url), "utf8");
-    assert.equal(source.includes(FEEDBACK_EMAIL), false, file);
-  }
-  assert.match(FEEDBACK_EMAIL, /^[^@\s]+@sternberg-consulting\.com$/);
+test("the address is nowhere in the public repository as plain text, so harvesters miss it", async () => {
+  const { execFileSync } = await import("node:child_process");
+  // git grep exits with 1 when nothing matches.
+  let hits = "";
+  try { hits = execFileSync("git", ["grep", "-lIiF", FEEDBACK_EMAIL], { cwd: new URL("..", import.meta.url), encoding: "utf8" }).trim(); }
+  catch (error) { if (error.status !== 1) throw error; }
+  assert.equal(hits, "");
+  assert.equal(FEEDBACK_EMAIL, ["feedback", "sternberg-consulting.com"].join(String.fromCharCode(64)));
 });
 
 test("the GitHub fallback keeps the prefilled issue form", () => {
