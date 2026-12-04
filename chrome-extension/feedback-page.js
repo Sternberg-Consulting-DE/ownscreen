@@ -100,6 +100,8 @@ async function send() {
     mailButton.classList.replace("primary", "secondary");
   } finally {
     lock(false);
+    // Back to where the next step is: a new message, or the mail app as a way out.
+    (mailButton.hidden ? $("description") : mailButton).focus();
   }
 }
 

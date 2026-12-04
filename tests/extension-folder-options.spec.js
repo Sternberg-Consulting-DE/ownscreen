@@ -432,7 +432,7 @@ test("the feedback links open a form that sends feedback directly after the bot 
   await expect(sendButton).toBeDisabled();
   answer();
   await expect(page.getByRole("status")).toHaveText("Danke! Deine Nachricht ist angekommen.");
-  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused(); // ready for the next message
   expect([...received]).toEqual([expect.objectContaining({ kind: "bug", description: "Der Ton fehlt", steps: "1. Fenster\n2. Start", email: "user@example.test", website: "", token: "check-token" })]);
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toHaveValue("");
 
@@ -458,7 +458,7 @@ test("when sending fails, the form says why and offers the mail app", async ({ p
   await page.getByRole("button", { name: "Senden", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Zu viele Nachrichten in kurzer Zeit. Versuch es in einer Minute noch einmal.");
   const mail = page.getByRole("button", { name: "Mail schreiben" });
-  await expect(mail).toBeVisible();
+  await expect(mail).toBeFocused(); // the way out is next
   await expectButtonIcon(mail);
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toHaveValue("Ein dunkles Symbol");
   await page.locator(".feedback-card").screenshot({ path: "test-results/feedback-form-failed.png" });
