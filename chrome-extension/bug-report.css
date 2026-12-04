@@ -117,6 +117,8 @@
 }
 
 .bug-report-clear {
+  display: inline-flex;
+  align-items: center;
   padding: 4px 9px;
   min-height: 28px;
   font-size: 11px;

@@ -355,7 +355,7 @@ test("Fehler melden opens the bug report dialog with prefilled sanitized logs, m
   await dialog.locator('textarea[name="steps"]').fill("1. Video öffnen\n2. Transkript erstellen");
   await dialog.getByRole("button", { name: "E-Mail öffnen" }).click();
   const mailto = await page.evaluate(() => window.__capturedMailto);
-  expect(mailto).toMatch(/^mailto:feedback.sternberg-consulting\.com\?/);
+  expect(mailto).toMatch(/^mailto:feedback\x40sternberg-consulting\.com\?/);
   const parsed = new URL(mailto);
   expect(parsed.searchParams.get("body")).toContain("Transkription bricht ab");
   expect(parsed.searchParams.get("body")).toContain("whisper/DownloadError");
@@ -384,7 +384,7 @@ test("the feedback links open a mail form that prefills a mail for bugs and idea
   await expect(page.getByRole("radio", { name: "Idee oder Wunsch" })).toBeChecked();
   await page.getByRole("radio", { name: "Etwas funktioniert nicht" }).check();
   await expect(page.getByRole("textbox", { name: "Schritte zum Nachstellen" })).toBeVisible();
-  await expect(page.locator("#mailAddress")).toHaveAttribute("href", /^mailto:feedback.sternberg-consulting\.com$/);
+  await expect(page.locator("#mailAddress")).toHaveAttribute("href", /^mailto:feedback\x40sternberg-consulting\.com$/);
   await expectButtonIcon(page.getByRole("button", { name: "Mail schreiben" }));
   await page.getByRole("button", { name: "Mail schreiben" }).click();
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused(); // the description is required
