@@ -685,7 +685,7 @@ test('the header has the app bar with the extension pages and a title row with d
   await editor(page, { video: true, companion: 'https://recorder.example', recording: { createdAt: Date.UTC(2026, 10, 29, 9) } });
   const bar = page.locator('.app-bar');
   for (const name of ['Meine Aufnahmen', 'Feedback', 'Einstellungen', 'Neue Aufnahme']) await expect(bar.getByRole(name === 'Feedback' ? 'link' : 'button', { name, exact: true })).toBeVisible();
-  await expect(bar.getByRole('link', { name: 'Feedback' })).toHaveAttribute('href', /issues\/new/);
+  await expect(bar.getByRole('link', { name: 'Feedback' })).toHaveAttribute('href', 'feedback.html');
   await bar.getByRole('button', { name: 'Einstellungen' }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_OPTIONS'))).toBe(true);
   await bar.getByRole('button', { name: 'Meine Aufnahmen' }).click();

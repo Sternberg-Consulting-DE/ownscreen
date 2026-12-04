@@ -5,7 +5,11 @@ import {
   BUG_REPORT_TEXTS,
   bugReportMailtoUrl,
   buildBugReportText,
+  browserName,
+  feedbackMail,
+  feedbackPageUrl,
   feedbackUrl,
+  FEEDBACK_EMAIL,
   PROJECT_URL,
 } from "../chrome-extension/feedback.js";
 import { translateText } from "../chrome-extension/i18n.js";
@@ -86,4 +90,59 @@ test("all bug report dialog texts have English, French and Spanish translations"
       assert.notEqual(translated, text, `Missing ${lang} translation for: ${text}`);
     }
   }
+});
+
+test("feedback links open the extension's own mail form", () => {
+  assert.equal(feedbackPageUrl(), "feedback.html");
+  assert.equal(feedbackPageUrl("bug"), "feedback.html?kind=bug");
+  assert.equal(feedbackPageUrl("anything else"), "feedback.html");
+});
+
+test("the form becomes a prefilled mail to the OwnScreen address", () => {
+  const url = new URL(feedbackMail({ kind: "bug", description: "Der Ton fehlt & bricht ab", steps: "1. Fenster\n2. Start", version: "0.1.0", browser: "Chrome 131" }));
+  assert.equal(url.protocol, "mailto:");
+  assert.equal(decodeURIComponent(url.pathname), FEEDBACK_EMAIL);
+  assert.equal(url.searchParams.get("subject"), "OwnScreen: Fehler");
+  const body = url.searchParams.get("body");
+  assert.match(body, /Der Ton fehlt & bricht ab/);
+  assert.match(body, /1\. Fenster\r\n2\. Start/);
+  assert.doesNotMatch(body, /[^\r]\n/, "line breaks are CRLF as RFC 6068 asks");
+  assert.match(body, /0\.1\.0/);
+  assert.match(body, /Chrome 131/);
+  assert.equal(url.href.includes("+"), false, "spaces are %20, so mail apps don't show plus signs");
+});
+
+test("an idea has its own subject and leaves out empty details", () => {
+  const url = new URL(feedbackMail({ kind: "idea", description: "Dunkles Symbol" }));
+  assert.equal(url.searchParams.get("subject"), "OwnScreen: Idee");
+  const body = url.searchParams.get("body");
+  assert.match(body, /Dunkles Symbol/);
+  assert.doesNotMatch(body, /Schritte|Version|Browser/);
+});
+
+test("the browser and system are named for the mail", () => {
+  assert.equal(browserName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"), "Chrome 131 (macOS)");
+  assert.equal(browserName("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"), "Firefox 133 (Windows)");
+  assert.equal(browserName(""), "");
+});
+
+test("the address is not in the source as plain text, so harvesters miss it", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const file of ["feedback.js", "feedback-page.js", "feedback.html"]) {
+    const source = await readFile(new URL(`../chrome-extension/${file}`, import.meta.url), "utf8");
+    assert.equal(source.includes(FEEDBACK_EMAIL), false, file);
+  }
+  assert.match(FEEDBACK_EMAIL, /^[^@\s]+@sternberg-consulting\.com$/);
+});
+
+test("the GitHub fallback keeps the prefilled issue form", () => {
+  const url = new URL(feedbackUrl({ kind: "bug", version: "0.1.0", browser: "Chrome 131 (macOS)" }));
+  assert.equal(url.origin + url.pathname, `${PROJECT_URL}/issues/new`);
+  assert.equal(url.searchParams.get("template"), "feedback.yml");
+  assert.equal(url.searchParams.get("kind"), "Something doesn't work (bug)");
+  assert.equal(url.searchParams.get("version"), "0.1.0");
+  assert.equal(url.searchParams.get("browser"), "Chrome 131 (macOS)");
+  const idea = new URL(feedbackUrl({ kind: "idea" }));
+  assert.equal(idea.searchParams.get("kind"), "Idea or feature request");
+  assert.equal(idea.searchParams.has("version"), false);
 });

@@ -1,0 +1,16 @@
+/* The feedback form: one card on the setup backdrop. */
+.setup main{padding:40px 16px}
+.feedback-card{box-sizing:border-box;width:min(620px,100%);margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:18px}
+.feedback-card h1{margin:0;font-size:24px;line-height:1.25}
+.feedback-card fieldset{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap;gap:10px}
+.feedback-card legend{padding:0;margin-bottom:8px;font-weight:600}
+.feedback-card .choice{display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.feedback-card .choice:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.feedback-card .choice input{margin:0;accent-color:var(--accent)}
+.feedback-card .field{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.feedback-card textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-weight:400;resize:vertical}
+.feedback-card textarea:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.feedback-card .details+.details{margin-top:-12px}
+.feedback-card .details{margin:0;line-height:1.45;color:var(--muted);font-size:13px}
+.feedback-card a{color:var(--accent)}
+@media(max-width:560px){.feedback-card{padding:22px 18px}}
