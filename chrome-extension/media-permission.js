@@ -14,7 +14,7 @@ const embedded = new URLSearchParams(location.search).has("embedded") && parent 
 const tellWelcome = message => parent.postMessage({ source: "ownscreen-permission", ...message }, location.origin);
 if (embedded) {
   document.documentElement.dataset.embedded = "";
-  $("doneButton").textContent = "Klingt gut, weiter";
+  $("doneButton").textContent = "Passt, weiter";
   $("restartNote").hidden = true;
   // The content height, not scrollHeight: that never drops below the frame, so the frame could only grow.
   const main = document.querySelector("main");

@@ -773,7 +773,7 @@ export default [
   ["Erledigt, weiter", "Done, continue", "C’est fait, continuer", "Hecho, continuar"],
   ["Erweiterungen", "Extensions", "Extensions", "Extensiones"],
   ["Hier klicken", "Click here", "Cliquez ici", "Haz clic aquí"],
-  ["Klingt gut, weiter", "Sounds good, continue", "C’est bon, continuer", "Suena bien, continuar"],
+  ["Passt, weiter", "All good, continue", "C’est bon, continuer", "Todo bien, continuar"],
   ["Damit deine Stimme und dein Gesicht in die Aufnahme kommen. Die Geräte bleiben aus, bis du eine Aufnahme startest. Nichts wird an OwnScreen gesendet.", "So your voice and face make it into the recording. The devices stay off until you start a recording. Nothing is sent to OwnScreen.", "Pour que votre voix et votre visage apparaissent dans l’enregistrement. Les appareils restent éteints jusqu’au début d’un enregistrement. Rien n’est envoyé à OwnScreen.", "Para que tu voz y tu cara aparezcan en la grabación. Los dispositivos siguen apagados hasta que empiezas a grabar. No se envía nada a OwnScreen."],
   ["Mikrofon und Kamera erlauben", "Allow microphone and camera", "Autoriser le micro et la caméra", "Permitir micrófono y cámara"],
   ["Mikrofon & Kamera", "Microphone & camera", "Micro et caméra", "Micrófono y cámara"],
