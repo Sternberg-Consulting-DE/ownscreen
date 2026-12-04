@@ -19,7 +19,7 @@
 // that extension. The feedback service accepts tokens solved on this website.
 (() => {
   // Public site key of the Turnstile widget for ownscreen.sternberg-consulting.com.
-  const SITE_KEY = "";
+  const SITE_KEY = "0x4AAAAAAGftWaoy1zevkPpn";
   const values = new URLSearchParams(location.hash.slice(1));
   const parent = values.get("origin") || "";
   if (window.parent === window || !/^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/.test(parent) || !SITE_KEY) return;
