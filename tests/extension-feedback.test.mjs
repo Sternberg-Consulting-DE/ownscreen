@@ -11,6 +11,7 @@ import {
   feedbackUrl,
   FEEDBACK_EMAIL,
   PROJECT_URL,
+  sendFeedback,
 } from "../chrome-extension/feedback.js";
 import { translateText } from "../chrome-extension/i18n.js";
 
@@ -146,4 +147,23 @@ test("the GitHub fallback keeps the prefilled issue form", () => {
   const idea = new URL(feedbackUrl({ kind: "idea" }));
   assert.equal(idea.searchParams.get("kind"), "Idea or feature request");
   assert.equal(idea.searchParams.has("version"), false);
+});
+
+test("sending posts the message as JSON to the feedback service and reports its answer", async () => {
+  const calls = [];
+  const fetch = async (url, init) => { calls.push({ url, init }); return Response.json({ ok: true }); };
+  const message = { kind: "idea", description: "Dunkles Symbol", steps: "", email: "", version: "0.1.0", browser: "Chrome 131", token: "t", website: "" };
+  assert.deepEqual(await sendFeedback(message, { endpoint: "https://feedback.example.test/", fetch }), { ok: true });
+  assert.equal(calls[0].url, "https://feedback.example.test/");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.headers["content-type"], "application/json");
+  assert.deepEqual(JSON.parse(calls[0].init.body), message);
+});
+
+test("sending names the reason when the service refuses or cannot be reached", async () => {
+  const answer = (status, body) => async () => Response.json(body, { status });
+  assert.deepEqual(await sendFeedback({}, { endpoint: "https://x.test/", fetch: answer(429, { error: "rate" }) }), { ok: false, reason: "rate" });
+  assert.deepEqual(await sendFeedback({}, { endpoint: "https://x.test/", fetch: answer(403, { error: "verification" }) }), { ok: false, reason: "verification" });
+  assert.deepEqual(await sendFeedback({}, { endpoint: "https://x.test/", fetch: answer(502, {}) }), { ok: false, reason: "send" });
+  assert.deepEqual(await sendFeedback({}, { endpoint: "https://x.test/", fetch: async () => { throw new TypeError("offline"); } }), { ok: false, reason: "network" });
 });
