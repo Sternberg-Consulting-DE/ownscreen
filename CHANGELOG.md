@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recording bar: "Play" after a pause resumes the recording again. Before, when the menu window was minimized or covered, resuming waited for it in vain, showed "The controls did not hide. Recording stayed paused." and opened the menu, whose "Resume" failed the same way.
 - Welcome page, step "Mikrofon und Kamera": once access is allowed, a smaller camera preview sits beside the camera and microphone pickers, so the button below is in view without scrolling. On narrow windows the preview stays above the pickers. The button now reads "Passt, weiter" instead of "Klingt gut, weiter" (EN "All good, continue", ES "Todo bien, continuar"), since the page shows a level meter but plays no sound.
 - Feedback: "Feedback" (settings, menu, My recordings, editor) now opens a mail form in the extension instead of a GitHub issue form; "Fehler melden" keeps its bug report dialog (Ctrl/Cmd-click opens the mail form with "bug" preselected). Choose "Etwas funktioniert nicht" or "Idee oder Wunsch", describe it (bugs also get a steps field), and "Mail schreiben" opens your mail app with a prefilled mail to the OwnScreen team, including the OwnScreen version and browser. Nothing is sent until you send it there. "Auf GitHub melden" still opens the issue form.
 - AI assistant settings: the ChatGPT and Claude subscription cards are disabled and show that development depends on demand. The settings explain the integration effort and ongoing distribution costs. API providers and Ollama remain available.
