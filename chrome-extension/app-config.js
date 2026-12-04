@@ -8,3 +8,7 @@ export const CLOUD_CLIENT_IDS = { onedrive: "cfd91c66-382e-4364-a326-011f79056b9
 // Hosted page with Google's folder picker. Empty disables it; Google Drive
 // then offers only the suggested OwnScreen folder.
 export const GOOGLE_FOLDER_PICKER_URL = "https://ownscreen.sternberg-consulting.com/drive-folder.html";
+// Feedback service (feedback-worker/) and the hosted page that runs its bot
+// check. Empty disables sending from the form; it then opens the mail app.
+export const FEEDBACK_ENDPOINT = "https://ownscreen-feedback.sternberg-consulting.com/";
+export const FEEDBACK_CHECK_URL = "https://ownscreen.sternberg-consulting.com/feedback-check.html";

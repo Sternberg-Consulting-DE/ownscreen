@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Check · OwnScreen</title>
+<style>
+  :root{color-scheme:light dark}
+  html,body{margin:0;background:transparent;overflow:hidden}
+</style>
+</head>
+<body>
+<div id="check"></div>
+<script>
+// Runs Cloudflare Turnstile for the feedback form of the OwnScreen extension,
+// which may not load Cloudflare's script itself. The extension frames this
+// page and names its own origin in the URL fragment; the token goes only to
+// that extension. The feedback service accepts tokens solved on this website.
+(() => {
+  // Public site key of the Turnstile widget for ownscreen.sternberg-consulting.com.
+  const SITE_KEY = "0x4AAAAAAGftWaoy1zevkPpn";
+  const values = new URLSearchParams(location.hash.slice(1));
+  const parent = values.get("origin") || "";
+  if (window.parent === window || !/^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/.test(parent) || !SITE_KEY) return;
+  const tell = message => window.parent.postMessage({ source: "ownscreen-feedback-check", ...message }, parent);
+  const size = () => tell({ type: "size", height: Math.ceil(document.getElementById("check").getBoundingClientRect().height) });
+  window.onTurnstileLoad = () => {
+    turnstile.render("#check", {
+      sitekey: SITE_KEY,
+      action: "feedback",
+      appearance: "interaction-only",
+      theme: values.get("theme") === "dark" ? "dark" : values.get("theme") === "light" ? "light" : "auto",
+      language: values.get("lang") || "auto",
+      callback: token => tell({ type: "token", token }),
+      "expired-callback": () => tell({ type: "expired" }),
+      "error-callback": () => tell({ type: "error" }),
+      "before-interactive-callback": () => setTimeout(size, 50),
+      "after-interactive-callback": () => setTimeout(size, 50),
+    });
+    tell({ type: "ready" });
+  };
+  window.addEventListener("message", event => {
+    if (event.origin === parent && event.data?.type === "reset") turnstile.reset("#check");
+  });
+  const script = document.createElement("script");
+  script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit";
+  script.async = true;
+  document.head.append(script);
+})();
+</script>
+</body>
+</html>

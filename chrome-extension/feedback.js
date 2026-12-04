@@ -71,6 +71,19 @@ export function feedbackMail({ kind = "idea", description = "", steps = "", vers
   return `mailto:${FEEDBACK_EMAIL}?${query.toString().replaceAll("+", "%20")}`;
 }
 
+// Posts a feedback message to the feedback service (feedback-worker/), which
+// mails it to the feedback inbox. Answers { ok } or { ok: false, reason }.
+export async function sendFeedback(message, { endpoint, fetch = globalThis.fetch.bind(globalThis) }) {
+  try {
+    const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(message) });
+    if (response.ok) return { ok: true };
+    const { error } = await response.json().catch(() => ({}));
+    return { ok: false, reason: ["rate", "verification", "message"].includes(error) ? error : "send" };
+  } catch {
+    return { ok: false, reason: "network" };
+  }
+}
+
 export function buildBugReportText({ description = "", steps = "", diagnostics = "", includeLog = true } = {}) {
   const parts = [];
   if (description.trim()) parts.push(`Fehlerbeschreibung:\n${description.trim()}`);

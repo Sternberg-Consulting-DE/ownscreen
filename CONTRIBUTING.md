@@ -2,7 +2,7 @@
 
 Bug reports, ideas and pull requests are welcome.
 
-- **Bugs and ideas:** use **Feedback** in the extension menu (it opens a mail form) or [open an issue](https://github.com/Sternberg-Consulting-DE/ownscreen/issues/new?template=feedback.yml).
+- **Bugs and ideas:** use **Feedback** in the extension menu (it opens a feedback form that sends your message directly) or [open an issue](https://github.com/Sternberg-Consulting-DE/ownscreen/issues/new?template=feedback.yml).
 - **Pull requests:** keep them focused on one change and run `npm test` before you open one. See the README for how to run OwnScreen from source.
 
 ## Contributor License Agreement

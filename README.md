@@ -74,7 +74,7 @@ npm test
 
 ## Feedback and contributing
 
-Found a bug or have an idea? Use **Feedback** in the extension menu (it opens a mail form) or [open an issue](https://github.com/Sternberg-Consulting-DE/ownscreen/issues/new?template=feedback.yml). Pull requests are welcome; see [Contributing](CONTRIBUTING.md). Contributors sign the [Contributor License Agreement](CLA.md) once.
+Found a bug or have an idea? Use **Feedback** in the extension menu (it opens a feedback form that sends your message directly) or [open an issue](https://github.com/Sternberg-Consulting-DE/ownscreen/issues/new?template=feedback.yml). Pull requests are welcome; see [Contributing](CONTRIBUTING.md). Contributors sign the [Contributor License Agreement](CLA.md) once.
 
 Copyright © 2026 Jonathan Sternberg. Licensed under the GNU GPL v3 or later.
 

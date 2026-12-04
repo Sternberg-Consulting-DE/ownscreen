@@ -15,23 +15,32 @@
   <main>
     <form id="feedbackForm" class="setup-card feedback-card">
       <h1>Fehler melden oder Idee vorschlagen</h1>
-      <p class="lead">„Mail schreiben“ öffnet dein Mail-Programm mit der fertigen Nachricht. Gesendet wird erst, wenn du dort auf Senden klickst.</p>
+      <p class="lead" data-mode="send">Deine Nachricht geht direkt an das OwnScreen-Team.</p>
+      <p class="lead" data-mode="mail" hidden>„Mail schreiben“ öffnet dein Mail-Programm mit der fertigen Nachricht. Gesendet wird erst, wenn du dort auf Senden klickst.</p>
       <fieldset>
         <legend>Worum geht es?</legend>
         <label class="choice"><input type="radio" name="kind" value="bug"><span>Etwas funktioniert nicht</span></label>
         <label class="choice"><input type="radio" name="kind" value="idea" checked><span>Idee oder Wunsch</span></label>
       </fieldset>
       <label class="field"><span>Beschreibung</span>
-        <textarea id="description" name="description" rows="6" required placeholder="Was ist passiert, oder was soll OwnScreen können?"></textarea>
+        <textarea id="description" name="description" rows="6" aria-required="true" placeholder="Was ist passiert, oder was soll OwnScreen können?"></textarea>
       </label>
       <label class="field" id="stepsField" hidden><span>Schritte zum Nachstellen</span>
         <textarea id="steps" name="steps" rows="4" placeholder="1. Menü öffnen&#10;2. Fenster wählen&#10;3. …"></textarea>
       </label>
+      <label class="field" data-mode="send"><span>Deine E-Mail-Adresse (optional, für Rückfragen)</span>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="254">
+      </label>
+      <!-- Left empty by people; bots that fill every field are ignored by the feedback service. -->
+      <label class="trap" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
       <p class="details"><span>Wird mitgeschickt:</span> <span id="details"></span></p>
-      <p class="details">Screenshots kannst du in der Mail anhängen.</p>
+      <p class="details" data-mode="mail" hidden>Screenshots kannst du in der Mail anhängen.</p>
+      <iframe id="botCheck" class="bot-check" title="Sicherheitsprüfung" hidden></iframe>
       <div class="actions">
-        <button class="primary" type="submit"><span class="icon" data-icon="mail" aria-hidden="true"></span>Mail schreiben</button>
+        <button class="primary" type="submit" data-mode="send" value="send"><span class="icon" data-icon="send" aria-hidden="true"></span>Senden</button>
+        <button class="primary" type="submit" data-mode="mail" value="mail" hidden><span class="icon" data-icon="mail" aria-hidden="true"></span>Mail schreiben</button>
       </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
       <p class="details"><span>Lieber selbst schreiben?</span> <a id="mailAddress"></a></p>
       <p class="details"><span>Lieber öffentlich?</span> <a id="issueLink" target="_blank" rel="noopener">Auf GitHub melden</a></p>
     </form>

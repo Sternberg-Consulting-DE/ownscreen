@@ -1,0 +1,17 @@
+// Feedback service for the OwnScreen extension. Deploy with
+//   npx wrangler deploy --config feedback-worker/wrangler.jsonc
+// Secrets (wrangler secret put … --config feedback-worker/wrangler.jsonc):
+//   TURNSTILE_SECRET, MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET,
+//   MAIL_SENDER (mailbox the app may send as), FEEDBACK_TO (feedback inbox).
+// The addresses are secrets so they never appear in this public repository.
+{
+  "name": "ownscreen-feedback",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "ownscreen-feedback.sternberg-consulting.com", "custom_domain": true }],
+  "vars": { "TURNSTILE_HOSTNAME": "ownscreen.sternberg-consulting.com" },
+  // At most 5 messages per minute from one IP address.
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }],
+  "observability": { "enabled": false }
+}
