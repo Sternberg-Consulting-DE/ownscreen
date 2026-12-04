@@ -11,7 +11,10 @@
   "workers_dev": false,
   "routes": [{ "pattern": "ownscreen-feedback.sternberg-consulting.com", "custom_domain": true }],
   "vars": { "TURNSTILE_HOSTNAME": "ownscreen.sternberg-consulting.com" },
-  // At most 5 messages per minute from one IP address.
-  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }],
+  // At most 5 messages per minute from one IP address, and 20 per minute overall.
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "GLOBAL_LIMITER", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } }
+  ],
   "observability": { "enabled": false }
 }

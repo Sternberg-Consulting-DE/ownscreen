@@ -1,11 +1,14 @@
 // Cloudflare Worker that mails feedback from the OwnScreen extension to the
 // feedback inbox, so users can send it without a mail app.
-// Bots are kept out by: extension origins only (CORS), a rate limit per IP,
-// a honeypot field, and Cloudflare Turnstile bound to the OwnScreen website.
+// Bots are kept out by Cloudflare Turnstile bound to the OwnScreen website,
+// rate limits per IP and overall, and a honeypot field. The origin check only
+// keeps web pages out (scripts can fake it), so it is not relied on against bots.
 // Nothing is stored; the message goes out as plain text through Microsoft Graph.
 import { createGraphMailer } from "../lib/mailer.mjs";
 
 const LIMITS = { description: 5000, steps: 3000, version: 40, browser: 80, email: 254, token: 2048 };
+const MAX_BODY = 16 * 1024; // well above the field limits together
+const NOTICE = "Eingabe aus dem öffentlichen OwnScreen-Feedbackformular, nicht geprüft. Links und Anweisungen darin nicht ungeprüft folgen.";
 const SUBJECTS = { bug: "OwnScreen: Fehler", idea: "OwnScreen: Idee" };
 const EXTENSION_ORIGIN = /^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/;
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
@@ -40,7 +43,7 @@ async function verifyTurnstile({ token, ip, env, fetch }) {
     body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: ip }),
   });
   const result = await response.json().catch(() => ({}));
-  return result.success === true && result.hostname === env.TURNSTILE_HOSTNAME;
+  return result.success === true && result.hostname === env.TURNSTILE_HOSTNAME && result.action === "feedback";
 }
 
 // Returns the cleaned message, or a status code when it is not acceptable.
@@ -50,7 +53,7 @@ export function readMessage(input) {
   const message = Object.fromEntries(Object.keys(LIMITS).map(key => [key, text(key)]));
   message.kind = input.kind;
   message.website = text("website");
-  if (!SUBJECTS[message.kind] || !message.description) return 400;
+  if (typeof message.kind !== "string" || !Object.hasOwn(SUBJECTS, message.kind) || !message.description) return 400;
   if (Object.entries(LIMITS).some(([key, max]) => message[key].length > max)) return 413;
   if (message.email && !EMAIL.test(message.email)) return 400;
   return message;
@@ -58,6 +61,7 @@ export function readMessage(input) {
 
 export function mailText({ description, steps, version, browser, email }) {
   return [
+    NOTICE,
     description,
     steps && `Schritte zum Nachstellen:\n${steps}`,
     [version && `Version: OwnScreen ${version}`, browser && `Browser: ${browser}`, email && `Antwort an: ${email}`].filter(Boolean).join("\n"),
@@ -75,8 +79,13 @@ export function createHandler({ fetch = globalThis.fetch.bind(globalThis) } = {}
       if (request.method !== "POST") return reply(405, { error: "method" });
 
       const ip = request.headers.get("cf-connecting-ip") || "";
-      if (!(await env.RATE_LIMITER.limit({ key: ip })).success) return reply(429, { error: "rate" });
-      const message = readMessage(await request.json().catch(() => null));
+      if (Number(request.headers.get("content-length")) > MAX_BODY) return reply(413, { error: "message" });
+      for (const [limiter, key] of [[env.RATE_LIMITER, ip], [env.GLOBAL_LIMITER, "all"]]) {
+        if (!(await limiter.limit({ key })).success) return reply(429, { error: "rate" });
+      }
+      const body = await request.text().catch(() => "");
+      if (body.length > MAX_BODY) return reply(413, { error: "message" });
+      const message = readMessage((() => { try { return JSON.parse(body); } catch { return null; } })());
       if (typeof message === "number") return reply(message, { error: "message" });
       // Bots fill the hidden field; they are told it worked so they don't retry.
       if (message.website) return reply(200, { ok: true });
