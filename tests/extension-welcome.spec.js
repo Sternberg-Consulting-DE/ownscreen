@@ -245,6 +245,10 @@ test("in the permission step the camera preview sits beside the pickers so the n
     const video = await frame.locator("#cameraPreview").boundingBox(), select = await frame.locator("#cameraSelect").boundingBox();
     return Boolean(video && select) && video.x + video.width < select.x && video.height < 200;
   }).toBe(true);
+  // A long device name shortens the picker instead of pushing it out of the frame.
+  await frame.locator("#cameraSelect, #microphoneSelect").evaluateAll(selects => selects.forEach(select => { select.options[0].textContent = "Sehr langer Gerätename ".repeat(8); }));
+  for (const id of ["#cameraSelect", "#microphoneSelect"])
+    expect(await frame.locator(id).evaluate(select => select.getBoundingClientRect().right <= document.documentElement.clientWidth)).toBe(true);
   const done = frame.getByRole("button", { name: "Passt, weiter" });
   const box = await done.boundingBox();
   expect(box.y + box.height).toBeLessThan(720);

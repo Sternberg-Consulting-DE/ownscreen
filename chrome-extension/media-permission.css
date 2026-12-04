@@ -40,12 +40,15 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;object-fit
 /* Embedded, the state sits directly in the welcome card: no card inside the card. */
 :root[data-embedded] .state{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
 :root[data-embedded] .guide{order:1;box-shadow:none;border-radius:14px;background:var(--panel)}
-/* Embedded, a small preview sits beside the pickers, so "continue" stays in view. */
+/* Embedded, a small preview sits beside the pickers, so "continue" stays in view.
+   Only with a camera: the microphone-only view keeps its stacked layout. */
 @media(min-width:560px){
   :root[data-embedded] #liveView:not([hidden]):has(#cameraPanel:not([hidden])){display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:0 20px;align-items:start}
-  :root[data-embedded] #liveView>*{grid-column:1/-1;justify-self:stretch}
-  :root[data-embedded] #liveView>button{justify-self:start}
-  :root[data-embedded] #liveView .device:not([hidden]){display:contents}
-  :root[data-embedded] #cameraPreview{grid-column:1;grid-row:3/span 4;margin-bottom:12px}
-  :root[data-embedded] #liveView .device>:not(video){grid-column:2;margin-bottom:12px}
+  :root[data-embedded] #liveView:has(#cameraPanel:not([hidden]))>*{grid-column:1/-1;justify-self:stretch}
+  :root[data-embedded] #liveView:has(#cameraPanel:not([hidden]))>button{justify-self:start}
+  :root[data-embedded] #liveView:has(#cameraPanel:not([hidden])) .device:not([hidden]){display:contents}
+  :root[data-embedded] #liveView:has(#cameraPanel:not([hidden])) #cameraPreview{grid-column:1;grid-row:3/span 4;margin-bottom:12px}
+  /* min-width 0: a long device name shortens the picker instead of pushing it out. */
+  :root[data-embedded] #liveView:has(#cameraPanel:not([hidden])) .device>:not(video){grid-column:2;margin-bottom:12px;min-width:0}
+  :root[data-embedded] #liveView:has(#cameraPanel:not([hidden])) .device select{min-width:0;width:100%}
 }
