@@ -12,10 +12,11 @@ const env = {
   MAIL_SENDER: "sender@example.test",
   FEEDBACK_TO: "inbox@example.test",
   RATE_LIMITER: { limit: async () => ({ success: true }) },
+  GLOBAL_LIMITER: { limit: async () => ({ success: true }) },
 };
 
 // Records outgoing calls and answers Turnstile, the token endpoint and Graph.
-function fakeFetch({ turnstile = { success: true, hostname: env.TURNSTILE_HOSTNAME }, graphStatus = 202 } = {}) {
+function fakeFetch({ turnstile = { success: true, hostname: env.TURNSTILE_HOSTNAME, action: "feedback" }, graphStatus = 202 } = {}) {
   const calls = [];
   const fetch = async (url, init = {}) => {
     calls.push({ url: String(url), init });
@@ -28,9 +29,9 @@ function fakeFetch({ turnstile = { success: true, hostname: env.TURNSTILE_HOSTNA
 }
 
 const valid = { kind: "bug", description: "Der Ton fehlt", steps: "1. Fenster\n2. Start", version: "0.1.0", browser: "Chrome 131 (macOS)", email: "user@example.test", token: "turnstile-token", website: "" };
-const post = (body, { origin = EXTENSION, ip = "203.0.113.7" } = {}) => new Request("https://feedback.example.test/", {
+const post = (body, { origin = EXTENSION, ip = "203.0.113.7", headers = {} } = {}) => new Request("https://feedback.example.test/", {
   method: "POST",
-  headers: { "content-type": "application/json", origin, "cf-connecting-ip": ip },
+  headers: { "content-type": "application/json", origin, "cf-connecting-ip": ip, ...headers },
   body: typeof body === "string" ? body : JSON.stringify(body),
 });
 
@@ -50,6 +51,8 @@ test("a valid message from the extension is checked by Turnstile and mailed as p
   assert.equal(mail.replyTo[0].emailAddress.address, "user@example.test");
   assert.equal(mail.subject, "OwnScreen: Fehler");
   assert.equal(mail.body.contentType, "Text");
+  // The text comes from strangers but is sent from an own mailbox, so it says so first.
+  assert.match(mail.body.content, /^Eingabe aus dem öffentlichen OwnScreen-Feedbackformular, nicht geprüft\./);
   for (const part of ["Der Ton fehlt", "1. Fenster\n2. Start", "0.1.0", "Chrome 131 (macOS)", "user@example.test"]) assert.match(mail.body.content, new RegExp(part.replace(/[.()]/g, "\\$&")));
   assert.ok(fake.calls.find(call => call.url.includes(`/users/${encodeURIComponent(env.MAIL_SENDER)}/sendMail`)));
 });
@@ -64,7 +67,7 @@ test("an idea without reply address has its own subject and no reply-to", async 
 });
 
 test("a failed or foreign Turnstile check sends nothing", async () => {
-  for (const turnstile of [{ success: false }, { success: true, hostname: "evil.example" }]) {
+  for (const turnstile of [{ success: false }, { success: true, hostname: "evil.example", action: "feedback" }, { success: true, hostname: env.TURNSTILE_HOSTNAME, action: "login" }]) {
     const fake = fakeFetch({ turnstile });
     const response = await createHandler({ fetch: fake.fetch }).fetch(post(valid), env);
     assert.equal(response.status, 403);
@@ -93,6 +96,26 @@ test("too many messages from one address are refused before anything else", asyn
   assert.equal(fake.calls.length, 0);
 });
 
+test("a global limit stops floods from many addresses, even when each address is below its own limit", async () => {
+  const fake = fakeFetch();
+  const keys = [];
+  const flooded = { ...env, GLOBAL_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: false }; } } };
+  const response = await createHandler({ fetch: fake.fetch }).fetch(post(valid), flooded);
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), { error: "rate" });
+  assert.deepEqual(keys, ["all"]);
+  assert.equal(fake.calls.length, 0);
+});
+
+test("oversized requests are refused before their body is read", async () => {
+  const fake = fakeFetch();
+  const request = post(valid, { headers: { "content-length": String(16 * 1024 + 1) } });
+  const response = await createHandler({ fetch: fake.fetch }).fetch(request, env);
+  assert.equal(response.status, 413);
+  assert.equal(request.bodyUsed, false);
+  assert.equal(fake.calls.length, 0);
+});
+
 test("only extension pages may call it", async () => {
   const handler = createHandler({ fetch: fakeFetch().fetch });
   const preflight = origin => new Request("https://feedback.example.test/", { method: "OPTIONS", headers: { origin, "access-control-request-method": "POST" } });
@@ -115,6 +138,10 @@ test("malformed, empty or oversized messages are refused", async () => {
     ["not json", 400],
     [{ ...valid, description: "   " }, 400],
     [{ ...valid, kind: "spam" }, 400],
+    [{ ...valid, kind: "constructor" }, 400],
+    [{ ...valid, kind: "toString" }, 400],
+    [{ ...valid, kind: "__proto__" }, 400],
+    [{ ...valid, kind: ["bug"] }, 400],
     [{ ...valid, email: "no-address" }, 400],
     [{ ...valid, email: "a@b.test\r\nBcc: x@y.test" }, 400],
     [{ ...valid, description: "x".repeat(5001) }, 413],
