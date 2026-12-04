@@ -65,7 +65,7 @@ test("paused subscription cards retain their icons and never start the helper fo
     const card = page.locator(`#aiProvider [data-provider="${id}"]`);
     await expect(card).toBeDisabled();
     await expect(card).toHaveAttribute("aria-checked", "false");
-    await expect(card).toContainText("Entwicklung bei Bedarf");
+    await expect(card).toContainText("Wird bei Bedarf entwickelt");
     await expect(card.locator("[data-icon]")).toBeVisible();
   }
   await expect(page.locator("#aiSubscriptionNote")).toContainText("laufende Kosten");

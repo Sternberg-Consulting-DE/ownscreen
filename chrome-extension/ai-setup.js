@@ -113,7 +113,7 @@ export function createAISetup({ $, onStatus }) {
         usesHelper(id) ? icon(id === "chatgpt" ? "message-square" : "sparkles") : null,
         element("span", { textContent: CARDS[id][0] }));
       const button = element("button", { type: "button", disabled: paused }, title,
-        paused ? element("span", { className: "ai-tag", textContent: "Entwicklung bei Bedarf" })
+        paused ? element("span", { className: "ai-tag", textContent: "Wird bei Bedarf entwickelt" })
           : element("small", { textContent: CARDS[id][1] }));
       if (paused) {
         button.setAttribute("aria-disabled", "true");
@@ -125,7 +125,7 @@ export function createAISetup({ $, onStatus }) {
       return button;
     })),
     subscriptionPaused(ids[0]) ? element("p", { id: "aiSubscriptionNote", className: "ai-subscription-note",
-      textContent: "Die Abo-Anbindung ist vorerst nicht verfügbar. Die Integration ist aufwendig und verursacht laufende Kosten für die Bereitstellung." }) : null)));
+      textContent: "Die Abo-Anbindung ist vorerst nicht verfügbar. Die Integration bringt einige Herausforderungen mit sich und verursacht laufende Kosten für die Bereitstellung." }) : null)));
   function choose(id) {
     if (id === provider() || subscriptionPaused(id)) return;
     resumed = null;
