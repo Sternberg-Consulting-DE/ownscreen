@@ -32,7 +32,7 @@ async function popup(page, values = {}, { host = false, bar = false, options = f
     window.__permissionRequests = [];
     const cloud = structuredClone(values.cloud || {});
     window.__setCloud = providers => Object.assign(cloud, structuredClone(providers));
-    window.__extensionEvent = (message, sender) => { for (const listener of listeners) listener(message, sender, () => {}); };
+    window.__extensionEvent = (message, sender, respond = () => {}) => { for (const listener of listeners) listener(message, sender, respond); };
     window.__setExtensionState = patch => {
       state = { ...state, ...patch };
       for (const listener of listeners) listener({ type: "STATE_CHANGED", state }, { id: "a".repeat(32) }, () => {});
@@ -1659,4 +1659,19 @@ test("uploading and sharing from an open row updates its pill and actions withou
   await expect(row.locator(".location-pill")).toHaveText("Geteilt");
   await expect(item.locator(".cloud-link")).toHaveValue("https://example.test/link");
   expect(await reloads()).toBe(before);
+});
+
+test("a paused controller in a minimized window confirms hiding without waiting for frames", async ({ page }) => {
+  await popup(page, { status: "paused", sourceMode: "screen", hostOnly: true, controlsHidden: false }, { host: true });
+  // A minimized or covered window is hidden and receives no animation frames.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    window.requestAnimationFrame = () => 0;
+  });
+  const response = await page.evaluate(() => new Promise(resolve => {
+    window.__extensionEvent({ target: "controls", type: "HIDE_FOR_CAPTURE" }, { id: "a".repeat(32) }, resolve);
+    setTimeout(() => resolve("timeout"), 1000);
+  }));
+  expect(response).toEqual({ ok: true });
+  await expect(page.locator("body")).toHaveCSS("visibility", "hidden");
 });

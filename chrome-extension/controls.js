@@ -811,9 +811,10 @@ chrome.runtime.onMessage.addListener((event, sender, sendResponse) => {
     const alreadyHidden = document.body.style.visibility === "hidden" && document.body.classList.contains("capture-hidden");
     document.body.classList.add("capture-hidden");
     document.body.style.visibility = "hidden";
-    // Minimized hosts do not receive animation frames. Their UI was hidden
-    // before the chooser opened; BEGIN separately verifies fresh source frames.
-    if (!isPopup && alreadyHidden) { sendResponse({ ok: true }); return; }
+    // Minimized or covered hosts receive no animation frames and show nothing,
+    // e.g. after a pause from the bar left the window minimized. BEGIN
+    // separately verifies fresh source frames.
+    if (!isPopup && (alreadyHidden || document.hidden)) { sendResponse({ ok: true }); return; }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       sendResponse({ ok: true });
       if (isPopup) setTimeout(() => window.close(), 0);
