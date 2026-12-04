@@ -1,10 +1,10 @@
 import { initializeTheme } from "./theme.js";
-import { localizeDocument, translateText } from "./i18n.js";
+import { localizeDocument, translateText, languageReady } from "./i18n.js";
 import { feedbackMail, feedbackUrl, browserName, sendFeedback, FEEDBACK_EMAIL } from "./feedback.js";
 import { FEEDBACK_ENDPOINT, FEEDBACK_CHECK_URL } from "./app-config.js";
 
 const $ = id => document.getElementById(id);
-initializeTheme().catch(() => {});
+const themeReady = initializeTheme().catch(() => {});
 localizeDocument(document);
 
 const form = $("feedbackForm");
@@ -28,7 +28,7 @@ for (const node of form.querySelectorAll("[data-mode]")) node.hidden = node.data
 if (new URLSearchParams(location.search).get("kind") === "bug") form.elements.kind.value = "bug";
 update();
 form.addEventListener("change", update);
-// Only spaces count as empty too; the browser alone would accept them.
+// Empty or only spaces: the form shows its own (translated) message, not the browser's.
 $("description").addEventListener("input", () => $("description").setCustomValidity(""));
 $("details").textContent = [details.version && `OwnScreen ${details.version}`, details.browser].filter(Boolean).join(", ");
 
@@ -39,9 +39,12 @@ const tokenWaiters = new Set();
 const check = $("botCheck");
 const checkOrigin = direct ? new URL(FEEDBACK_CHECK_URL).origin : "";
 if (direct) {
-  const theme = document.documentElement.dataset.theme || "";
-  check.src = `${FEEDBACK_CHECK_URL}#${new URLSearchParams({ origin: location.origin, theme, lang: document.documentElement.lang })}`;
-  check.hidden = false;
+  // The check speaks the saved language and theme, so wait until both are known.
+  Promise.all([themeReady, languageReady]).then(() => {
+    const theme = document.documentElement.dataset.theme || "";
+    check.src = `${FEEDBACK_CHECK_URL}#${new URLSearchParams({ origin: location.origin, theme, lang: document.documentElement.lang })}`;
+    check.hidden = false;
+  });
   addEventListener("message", event => {
     if (event.origin !== checkOrigin || event.source !== check.contentWindow || event.data?.source !== "ownscreen-feedback-check") return;
     const { type } = event.data;
@@ -69,21 +72,25 @@ const FAILURES = {
 };
 
 async function send() {
-  const buttons = form.querySelectorAll("button");
-  for (const button of buttons) button.disabled = true;
+  // Locked while sending, so nothing typed now is lost when the form clears.
+  const controls = [...form.elements].filter(control => !control.disabled);
+  const lock = locked => { for (const control of controls) control.disabled = locked; };
+  const message = {
+    kind: kind(), description: $("description").value, steps: kind() === "bug" ? $("steps").value : "",
+    email: $("email").value.trim(), website: form.elements.website.value, ...details,
+  };
+  lock(true);
   say("Wird gesendet …");
   try {
     const current = await nextToken();
     const result = current
-      ? await sendFeedback({
-        kind: kind(), description: $("description").value, steps: kind() === "bug" ? $("steps").value : "",
-        email: $("email").value.trim(), website: form.elements.website.value, token: current, ...details,
-      }, { endpoint: FEEDBACK_ENDPOINT })
+      ? await sendFeedback({ ...message, token: current }, { endpoint: FEEDBACK_ENDPOINT })
       : { ok: false, reason: "verification" };
     renewToken();
     if (result.ok) {
       form.elements.description.value = "";
       form.elements.steps.value = "";
+      mailButton.hidden = true;
       say("Danke! Deine Nachricht ist angekommen.");
       return;
     }
@@ -92,7 +99,7 @@ async function send() {
     mailButton.hidden = false;
     mailButton.classList.replace("primary", "secondary");
   } finally {
-    for (const button of buttons) button.disabled = false;
+    lock(false);
   }
 }
 

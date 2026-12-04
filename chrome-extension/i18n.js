@@ -297,9 +297,11 @@ export async function enableLanguagePicker(select) {
   });
 }
 
+if (typeof document !== "undefined") localizeDocument();
+// Settles once the saved language is applied, for code that hands it on (e.g. to frames).
+export const languageReady = (typeof document !== "undefined" && globalThis.chrome?.storage?.local?.get(storageKey)
+  .then(values => applyLocale(values[storageKey])).catch(() => applyLocale("auto"))) || Promise.resolve();
 if (typeof document !== "undefined") {
-  localizeDocument();
-  globalThis.chrome?.storage?.local?.get(storageKey).then(values => applyLocale(values[storageKey])).catch(() => applyLocale("auto"));
   globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
     if (area === "local" && changes[storageKey]) applyLocale(changes[storageKey].newValue);
   });

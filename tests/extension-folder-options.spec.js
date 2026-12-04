@@ -374,9 +374,11 @@ test("Fehler melden opens the bug report dialog with prefilled sanitized logs, m
 });
 
 // Stands in for the hosted bot check and the feedback service, so no test
-// reaches the internet. Returns the messages the service received.
+// reaches the internet. Returns the messages the service received; its
+// `reply` can be changed between messages, and a `gate` promise holds the answer.
 async function fakeFeedbackService(page, { status = 200, body = { ok: true }, token = "check-token" } = {}) {
   const received = [];
+  received.reply = { status, body };
   await page.route("https://ownscreen.sternberg-consulting.com/feedback-check.html", route => route.fulfill({ contentType: "text/html", body: `<script>
     const origin = new URLSearchParams(location.hash.slice(1)).get("origin");
     ${token ? `parent.postMessage({ source: "ownscreen-feedback-check", type: "token", token: ${JSON.stringify(token)} }, origin);` : ""}
@@ -386,7 +388,8 @@ async function fakeFeedbackService(page, { status = 200, body = { ok: true }, to
     const headers = { "access-control-allow-origin": new URL(page.url()).origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, OPTIONS" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     received.push(JSON.parse(route.request().postData()));
-    return route.fulfill({ status, headers, contentType: "application/json", body: JSON.stringify(body) });
+    await received.gate;
+    return route.fulfill({ status: received.reply.status, headers, contentType: "application/json", body: JSON.stringify(received.reply.body) });
   });
   return received;
 }
@@ -409,6 +412,8 @@ test("the feedback links open a form that sends feedback directly after the bot 
   await expectButtonIcon(sendButton);
   await sendButton.click();
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused(); // the description is required
+  // The form's own message, so it is translated like the rest of the page.
+  expect(await page.getByRole("textbox", { name: "Beschreibung" }).evaluate(node => node.validationMessage)).toBe("Bitte beschreibe kurz, worum es geht.");
   await expect(page.getByRole("link", { name: "Auf GitHub melden" })).toHaveAttribute("href", /kind=Something/);
   await page.getByRole("textbox", { name: "Beschreibung" }).fill("   ");
   await sendButton.click();
@@ -419,9 +424,16 @@ test("the feedback links open a form that sends feedback directly after the bot 
   await page.getByRole("textbox", { name: "Beschreibung" }).fill("Der Ton fehlt");
   await page.getByRole("textbox", { name: "Schritte zum Nachstellen" }).fill("1. Fenster\n2. Start");
   await page.getByRole("textbox", { name: "Deine E-Mail-Adresse (optional, für Rückfragen)" }).fill("user@example.test");
+  let answer;
+  received.gate = new Promise(resolve => { answer = resolve; });
   await sendButton.click();
+  // Nothing can be typed while sending, so clearing the form loses nothing.
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeDisabled();
+  await expect(sendButton).toBeDisabled();
+  answer();
   await expect(page.getByRole("status")).toHaveText("Danke! Deine Nachricht ist angekommen.");
-  expect(received).toEqual([expect.objectContaining({ kind: "bug", description: "Der Ton fehlt", steps: "1. Fenster\n2. Start", email: "user@example.test", website: "", token: "check-token" })]);
+  await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeEnabled();
+  expect([...received]).toEqual([expect.objectContaining({ kind: "bug", description: "Der Ton fehlt", steps: "1. Fenster\n2. Start", email: "user@example.test", website: "", token: "check-token" })]);
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toHaveValue("");
 
   // The next message uses a fresh token, and an idea sends no steps.
@@ -439,7 +451,7 @@ test("the feedback links open a form that sends feedback directly after the bot 
 });
 
 test("when sending fails, the form says why and offers the mail app", async ({ page }) => {
-  await fakeFeedbackService(page, { status: 429, body: { error: "rate" } });
+  const received = await fakeFeedbackService(page, { status: 429, body: { error: "rate" } });
   await openOptions(page);
   await page.goto("/folder-options/feedback.html");
   await page.getByRole("textbox", { name: "Beschreibung" }).fill("Ein dunkles Symbol");
@@ -450,4 +462,18 @@ test("when sending fails, the form says why and offers the mail app", async ({ p
   await expectButtonIcon(mail);
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toHaveValue("Ein dunkles Symbol");
   await page.locator(".feedback-card").screenshot({ path: "test-results/feedback-form-failed.png" });
+  received.reply = { status: 200, body: { ok: true } };
+  await page.getByRole("button", { name: "Senden", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Danke! Deine Nachricht ist angekommen.");
+  await expect(mail).toBeHidden(); // the way out is gone once sending works
+});
+
+test("the bot check gets the saved language and theme", async ({ page }) => {
+  await fakeFeedbackService(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await openOptions(page);
+  await page.evaluate(() => localStorage.setItem("settings", JSON.stringify({ captureDeskLanguage: "fr", recorderPreferences: { theme: "dark" } })));
+  await page.goto("/folder-options/feedback.html");
+  await expect(page.locator("#botCheck")).toHaveAttribute("src", /[#&]theme=dark(&|$)/);
+  expect(new URLSearchParams(new URL(await page.locator("#botCheck").getAttribute("src")).hash.slice(1)).get("lang")).toBe("fr");
 });
