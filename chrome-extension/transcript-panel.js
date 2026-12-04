@@ -175,6 +175,8 @@ export function initTranscriptPanel({ host, recording, video, onChange = () => {
   element("redo").onclick = () => { if (window.confirm("Das Transkript neu erstellen? Das bisherige wird ersetzt.")) create(); };
   // The summary after an automatic transcript, by the assistant's provider from the settings.
   async function summarize(settings) {
+    if (!settings.configured && usesHelper(settings.provider))
+      return status("Wähle für automatische Zusammenfassungen einen verfügbaren KI-Anbieter in den Einstellungen.");
     const config = aiSetupFor(settings, settings.provider);
     if (config.provider !== "ollama" && !usesHelper(config.provider) && !config.key)
       return status("Für die automatische Zusammenfassung fehlt in den Einstellungen ein API-Schlüssel beim KI-Assistenten.");

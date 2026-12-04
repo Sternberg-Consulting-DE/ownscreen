@@ -43,6 +43,7 @@ export function aiModel(provider, requested) {
 // Only the two OpenRouter forms that turn thinking off are passed on.
 const thinkingOff = value => value?.effort === "none" ? { effort: "none" } : value?.enabled === false ? { enabled: false } : undefined;
 
+export const AI_SUBSCRIPTIONS_ENABLED = false;
 export const usesHelper = provider => Boolean(AI_PROVIDERS[provider]?.helper);
 // The helper route a plan runs on: the ChatGPT plan signs in with ChatGPT in the
 // helper, or uses the Codex CLI when the user chose it (`chatgptVia`).

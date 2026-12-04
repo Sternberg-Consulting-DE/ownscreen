@@ -41,7 +41,10 @@ h2>.i{color:var(--accent)}h3>.i,nav .i{color:var(--muted)}
 .provider-group{display:flex;flex-direction:column;gap:6px}.provider-group>span{color:var(--muted);font-size:12px}
 .provider-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .provider-cards button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:54px;padding:8px 12px;border-radius:10px;text-align:left}
-.provider-cards button strong{font-size:13px}.provider-cards button small{font-weight:400}
+.provider-cards button strong{display:flex;align-items:center;gap:6px;font-size:13px}.provider-cards button small{font-weight:400}
+.provider-cards button:disabled{background:var(--input);color:var(--muted);cursor:default;opacity:1}
+.provider-cards button .ai-tag{white-space:normal}
+.ai-subscription-note{margin:0;color:var(--muted);font-size:12px}
 .provider-cards button[aria-checked=true]{border:1.5px solid var(--accent);background:var(--accent-soft)}
 @media(max-width:720px){.provider-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ai-model-field{position:relative;max-width:560px}

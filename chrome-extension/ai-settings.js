@@ -1,4 +1,4 @@
-import { AI_PROVIDERS, aiEndpoint, aiModel } from "./ai-providers.js";
+import { AI_PROVIDERS, AI_SUBSCRIPTIONS_ENABLED, aiEndpoint, aiModel, usesHelper } from "./ai-providers.js";
 import { TRANSCRIPTION_PROVIDERS, transcriptionModel } from "./ai-transcribe.js";
 
 // The user's own AI setup from the settings page. It stays in this browser
@@ -69,7 +69,8 @@ export function aiSetupFor(settings, provider) {
 export async function loadAISettings(storage = globalThis.chrome?.storage?.local) {
   try {
     const stored = storage ? (await storage.get(AI_SETTINGS_KEY))[AI_SETTINGS_KEY] : undefined;
-    return { ...normalizeAISettings(stored), configured: Boolean(stored) };
+    const settings = normalizeAISettings(stored);
+    return { ...settings, configured: Boolean(stored) && (AI_SUBSCRIPTIONS_ENABLED || !usesHelper(settings.provider)) };
   } catch { return { ...normalizeAISettings(), configured: false }; }
 }
 
