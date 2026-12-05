@@ -45,6 +45,15 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
       const oldValue = preferences(); localStorage.setItem('editorTestPreferences', JSON.stringify(value));
       for (const listener of storageListeners) listener({ recorderPreferences: { oldValue, newValue: value } }, 'local');
     };
+    // Another editor tab writing the shared store reaches this tab like chrome.storage.onChanged.
+    addEventListener('storage', event => {
+      if (event.key !== 'editorTestStore') return;
+      const before = JSON.parse(event.oldValue || '{}'), after = JSON.parse(event.newValue || '{}');
+      const changes = Object.fromEntries(Object.keys({ ...before, ...after })
+        .filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+        .map(key => [key, { oldValue: before[key], newValue: after[key] }]));
+      for (const listener of storageListeners) listener(changes, 'local');
+    });
     window.print = () => window.__printCalls++;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async text => { window.__clipboard.push(text); },
@@ -936,6 +945,97 @@ test('generating subtitles in another source language keeps the original transcr
   await expect(page.locator('#videoSubsLinesEdit textarea')).toHaveValue('Nouvelle piste.');
   await page.locator('[data-video-tool=transcript]').click();
   await expect(page.locator('#videoTranscript li')).toContainText('Original transcript.');
+});
+
+test('subtitle settings can be saved as a template that the next editor opens with', async ({ page }) => {
+  await editor(page, { video: true, recording: { withAudio: true } });
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('44');
+  await page.locator('#videoSubsSize').selectOption('60');
+  await page.locator('#videoSubsPosition').selectOption('top');
+  await page.locator('#video-pane-subs').getByText('Erweitert').click();
+  await page.locator('#videoSubsBox').fill('#1e3a8a');
+  await page.locator('#videoSubsKeywords').fill('Review');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeHidden();
+  await page.locator('#videoSubsProfileName').fill('Kunde A');
+  await page.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Kunde A');
+  await expect.poll(() => page.evaluate(() => window.__stored().subtitleProfiles?.[0]?.name)).toBe('Kunde A');
+
+  await page.reload();
+  await expect(page.locator('.video-edit-controls')).toBeVisible();
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Kunde A');
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('60');
+  await expect(page.locator('#videoSubsPosition')).toHaveValue('top');
+  await expect(page.locator('#videoSubsBox')).toHaveValue('#1e3a8a');
+  await expect(page.locator('#videoSubsKeywords')).toHaveValue('Review');
+
+  // A built-in look is complete: it does not keep parts of the custom template.
+  await page.locator('#videoSubsPreset').selectOption('karaoke');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeHidden();
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('44');
+  await expect(page.locator('#videoSubsPosition')).toHaveValue('bottom');
+  await page.locator('#videoSubsPreset').selectOption('custom:Kunde A');
+  await page.locator('#deleteVideoSubsProfile').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#videoSubsPreset + .video-select-trigger')).toBeFocused();
+  await expect(page.locator('#videoSubsPreset option[value="custom:Kunde A"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__stored().subtitleProfiles)).toEqual([]);
+});
+
+test('templates saved in two open editors are both kept', async ({ page, context }) => {
+  await editor(page, { video: true, recording: { withAudio: true } });
+  const other = await context.newPage();
+  await editor(other, { video: true, recording: { withAudio: true } });
+  for (const [tab, name] of [[page, 'Erste'], [other, 'Zweite']]) {
+    await tab.locator('[data-video-tool=subs]').click();
+    await tab.locator('#videoSubsProfileName').fill(name);
+    await tab.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+    await expect(tab.locator('#videoSubsStatus')).toHaveText(`Vorlage „${name}“ gespeichert.`);
+  }
+  expect(await page.evaluate(() => window.__stored().subtitleProfiles.map(profile => profile.name))).toEqual(['Erste', 'Zweite']);
+});
+
+test('a template keeps its own pixel size, and a template deleted in another editor falls back there too', async ({ page, context }) => {
+  // Chrome may return the fields in any order; the pixel size must still win over the size choice.
+  await page.addInitScript(() => {
+    if (localStorage.getItem('editorTestStore')) return;
+    localStorage.setItem('editorTestStore', JSON.stringify({ subtitleProfile: 'custom:Groß',
+      subtitleProfiles: [{ name: 'Groß', values: { FontSize: '68', Size: '44', Font: 'Georgia' } }] }));
+  });
+  await editor(page, { video: true, recording: { withAudio: true } });
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Groß');
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('68');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeVisible();
+
+  const other = await context.newPage();
+  await editor(other, { video: true, recording: { withAudio: true } });
+  await other.locator('[data-video-tool=subs]').click();
+  await other.locator('#videoSubsProfileName').fill('Neu');
+  await other.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(other.locator('#videoSubsStatus')).toHaveText('Vorlage „Neu“ gespeichert.');
+  await expect(page.locator('#videoSubsPreset option[value="custom:Neu"]')).toHaveCount(1);
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Groß');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeVisible();
+
+  await other.locator('#videoSubsPreset').selectOption('custom:Groß');
+  await other.locator('#deleteVideoSubsProfile').click();
+  await expect(other.locator('#videoSubsStatus')).toHaveText('Vorlage „Groß“ gelöscht.');
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('classic');
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('44');
+  await expect(page.locator('#videoSubsFont')).toHaveValue('system-ui');
+});
+
+test('a template that cannot be stored is not reported as saved', async ({ page }) => {
+  await editor(page, { video: true, recording: { withAudio: true }, storageFails: true });
+  await page.locator('[data-video-tool=subs]').click();
+  await page.locator('#videoSubsProfileName').fill('Voll');
+  await page.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(page.locator('#videoSubsStatus')).toHaveText('Die Vorlage konnte nicht gespeichert werden.');
+  await expect(page.locator('#videoSubsProfileName')).toHaveValue('Voll');
+  await expect(page.locator('#videoSubsPreset option[value="custom:Voll"]')).toHaveCount(0);
 });
 
 test('a long transcript keeps timestamps across audio windows', async ({ page }) => {

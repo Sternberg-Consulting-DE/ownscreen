@@ -4,12 +4,16 @@ export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const number = (value, fallback = 0) => value !== '' && Number.isFinite(Number(value)) ? Number(value) : fallback;
 export const fonts = [['system-ui', 'System'], ['Arial', 'Arial'], ['Georgia', 'Georgia'], ['Verdana', 'Verdana'], ['monospace', 'Monospace']];
 export const effects = [['none', 'Kein Effekt'], ['fade', 'Überblenden'], ['slide', 'Hereinschieben'], ['zoom', 'Zoom'], ['type', 'Schreibmaschine']];
+// Text sizes are pixels on a 1080p video and grow or shrink with the video,
+// so a subtitle looks the same on a Retina recording as on a 720p copy.
+export const DEFAULT_TEXT_SIZE = 44;
+const REFERENCE_LINES = 1080;
 const color = (value, fallback) => /^#[\da-f]{6}$/i.test(value || '') ? value : fallback;
 
 export function textStyle(value = {}) {
   const width = clamp(number(value.width, 90), 15, 100);
   return {
-    fontSize: clamp(number(value.fontSize, 32), 12, 160),
+    fontSize: clamp(number(value.fontSize, DEFAULT_TEXT_SIZE), 12, 160),
     font: fonts.find(([id]) => id === value.font)?.[0] || 'system-ui',
     weight: value.weight === '400' ? 400 : 700,
     color: color(value.color, '#ffffff'), box: color(value.box, '#000000'),
@@ -63,7 +67,7 @@ export function drawText(context, item, time) {
   if (!item.text || time < item.start || time >= item.end) return;
   const style = item.style;
   const limit = width * style.width / 100;
-  const size = Math.min(style.fontSize, height / 4), padding = Math.min(size * .35, limit / 5), lineHeight = size * 1.25;
+  const size = Math.min(style.fontSize * Math.min(width, height) / REFERENCE_LINES, height / 4), padding = Math.min(size * .35, limit / 5), lineHeight = size * 1.25;
   const progressIn = clamp((time - item.start) / style.effectDuration, 0, 1);
   const progressOut = clamp((item.end - time) / style.effectDuration, 0, 1);
   const applied = [[style.enter, progressIn], [style.exit, progressOut]];
@@ -84,6 +88,9 @@ export function drawText(context, item, time) {
     rows.push(row);
   }
   const shown = rows.slice(0, Math.max(1, Math.floor((height - padding * 2) / lineHeight)));
+  const rowWidth = row => row.reduce((sum, word) => sum + word.measured, 0) + Math.max(0, row.length - 1) * size * .25;
+  // The box hugs the longest line and stays centred in the subtitle area.
+  const boxWidth = Math.min(limit, Math.max(...shown.map(rowWidth)) + padding * 2);
   const boxHeight = shown.length * lineHeight + padding * 2, x = width * style.x / 100;
   const y = clamp(height * style.y / 100 - boxHeight / 2, 0, Math.max(0, height - boxHeight));
   for (const [effect, fraction] of applied) {
@@ -97,10 +104,10 @@ export function drawText(context, item, time) {
   }
   let characters = Math.ceil(item.text.length * Math.min(...applied.map(([effect, fraction]) => effect === 'type' ? fraction : 1)));
   context.fillStyle = style.box + Math.round(style.opacity * 255).toString(16).padStart(2, '0');
-  context.beginPath(); context.roundRect(x, y, limit, boxHeight, style.radius); context.fill();
+  context.beginPath(); context.roundRect(x + (limit - boxWidth) / 2, y, boxWidth, boxHeight, style.radius); context.fill();
   for (const [index, row] of shown.entries()) {
     const gap = size * .25, baseline = y + padding + (index + .5) * lineHeight;
-    let left = x + (limit - row.reduce((sum, word) => sum + word.measured, 0) - Math.max(0, row.length - 1) * gap) / 2;
+    let left = x + (limit - rowWidth(row)) / 2;
     for (const word of row) {
       const active = time >= word.start && time < word.end;
       const keyword = style.keywords.includes(word.word.toLocaleLowerCase().replace(/^\p{P}+|\p{P}+$/gu, ''));

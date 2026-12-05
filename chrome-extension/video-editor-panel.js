@@ -5,6 +5,7 @@ import { editedTime, playbackPart } from './video-audio.js';
 import { clock } from './video-trimmer.js';
 import { editorMarkup, saveBarMarkup, styleSelect, styleValues, tools } from './video-editor-ui.js';
 import { initVideoSubtitles } from './video-subtitles.js';
+import { DEFAULT_TEXT_SIZE } from './video-text.js';
 import { trackBlur } from './video-motion.js';
 import { initVideoAI } from './video-editor-ai.js';
 
@@ -59,7 +60,7 @@ export function mountVideoEditor(options) {
   for (const format of supportedRecordingFormats()) $('videoExportFormat').append(new Option(format.toUpperCase(), format));
   $('shareEditedVideoButton').hidden = !openCloud;
   $('cancelVideoSaveButton').hidden = true;
-  $('videoCaptionSize').value = '32'; $('videoSubsSize').value = '32';
+  $('videoCaptionSize').value = $('videoSubsSize').value = String(DEFAULT_TEXT_SIZE);
   for (const prefix of ['videoCaption', 'videoShape']) {
     $(prefix + 'End').value = duration.toFixed(2);
     $(prefix + 'Start').max = $(prefix + 'End').max = duration * 4 / 3;

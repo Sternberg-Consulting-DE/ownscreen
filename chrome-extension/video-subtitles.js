@@ -3,6 +3,7 @@ import { styleValues } from './video-editor-ui.js';
 import { askVideoAI } from './video-editor-ai.js';
 import { clock } from './video-trimmer.js';
 
+// Each built-in look starts from the editor's default values (see `defaults` below), so it looks the same after reopening.
 const presets = {
   classic: { Highlight: 'none', Opacity: '78', Radius: '0', Outline: false },
   karaoke: { Highlight: 'color', Opacity: '65', Radius: '8', Outline: false },
@@ -10,6 +11,14 @@ const presets = {
   minimal: { Highlight: 'none', Opacity: '0', Radius: '0', Outline: true }
 };
 const pageSize = 20;
+// Saved templates keep every look and position setting, in chrome.storage.local:
+// subtitleProfiles holds [{ name, values }], subtitleProfile the template chosen last.
+const profileFields = ['Size', 'Font', 'Weight', 'FontSize', 'Color', 'Box', 'Opacity', 'Radius', 'Outline', 'EffectDuration',
+  'Highlight', 'HighlightColor', 'Position', 'X', 'Y', 'Width', 'Lines', 'WordsPerLine', 'Enter', 'Keywords'];
+const validProfiles = list => (Array.isArray(list) ? list : [])
+  .filter(profile => typeof profile?.name === 'string' && profile.values && typeof profile.values === 'object');
+const custom = name => 'custom:' + name;
+const storage = () => globalThis.chrome?.storage?.local;
 
 export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, download, getEdit, onChange }) {
   let segments = getTranscriptPanel()?.transcript?.segments || [], controller, page = 0, drag, currentStyle, customized = false;
@@ -44,10 +53,85 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
     else element.value = value;
     if (element instanceof HTMLSelectElement) element.dispatchEvent(new Event('change'));
   };
-  $('videoSubsPreset').onchange = () => {
-    for (const [suffix, value] of Object.entries(presets[$('videoSubsPreset').value])) change(suffix, value);
-    refresh(); onChange();
+  let profiles = [];
+  const preset = $('videoSubsPreset'), profileGroup = Object.assign(document.createElement('optgroup'), { label: 'Eigene Vorlagen' });
+  preset.append(profileGroup);
+  const showDelete = () => { $('deleteVideoSubsProfile').hidden = !preset.value.startsWith('custom:'); };
+  const showProfiles = () => {
+    profileGroup.replaceChildren(...profiles.map(({ name }) => new Option(name, custom(name))));
+    profileGroup.hidden = !profiles.length;
+    showDelete();
   };
+  const store = values => storage()?.set(values).catch(() => status('Die Vorlage konnte nicht gespeichert werden.'));
+  const current = () => Object.fromEntries(profileFields.map(suffix => {
+    const element = $('videoSubs' + suffix);
+    return [suffix, element.type === 'checkbox' ? element.checked : element.value];
+  }));
+  const defaults = current();
+  // Another open editor may change the list at the same time: a shared lock lets one editor
+  // read and write at a time, and each starts from the stored list.
+  async function updateProfiles(edit) {
+    const update = async () => {
+      try { profiles = validProfiles((await storage()?.get('subtitleProfiles'))?.subtitleProfiles); } catch {}
+      const next = edit(profiles);
+      await storage()?.set({ subtitleProfiles: next });
+      profiles = next;
+    };
+    await (navigator.locks ? navigator.locks.request('ownscreen-subtitle-profiles', update) : update());
+    showProfiles();
+  }
+  const selectPreset = value => {
+    preset.value = value;
+    preset.dispatchEvent(new Event('change'));
+  };
+  preset.onchange = () => {
+    const chosen = profiles.find(profile => custom(profile.name) === preset.value);
+    const values = chosen ? chosen.values : presets[preset.value] && { ...defaults, ...presets[preset.value] };
+    // In field order: the size choice first, so a saved pixel size is applied after it.
+    for (const suffix of profileFields) if (values && suffix in values) change(suffix, values[suffix]);
+    showDelete(); refresh(); onChange();
+    store({ subtitleProfile: preset.value });
+  };
+  $('saveVideoSubsProfile').onclick = async () => {
+    const name = $('videoSubsProfileName').value.trim().slice(0, 40);
+    if (!name) { status('Gib der Vorlage einen Namen.'); $('videoSubsProfileName').focus(); return; }
+    const values = current();
+    try { await updateProfiles(list => [...list.filter(profile => profile.name !== name), { name, values }]); }
+    catch { status('Die Vorlage konnte nicht gespeichert werden.'); return; }
+    $('videoSubsProfileName').value = '';
+    selectPreset(custom(name));
+    status(`Vorlage „${name}“ gespeichert.`);
+  };
+  $('deleteVideoSubsProfile').onclick = async () => {
+    const name = preset.value.slice('custom:'.length);
+    // Keep the keyboard focus on the template menu, since the delete button hides.
+    preset.nextElementSibling?.focus();
+    try { await updateProfiles(list => list.filter(profile => profile.name !== name)); }
+    catch { status('Die Vorlage konnte nicht gelöscht werden.'); return; }
+    selectPreset('classic');
+    status(`Vorlage „${name}“ gelöscht.`);
+  };
+  // When another editor deletes the chosen template, fall back to Klassisch with its full look.
+  const keepSelection = () => {
+    const value = preset.value;
+    showProfiles();
+    if (Array.from(preset.options).some(option => option.value === value)) { preset.value = value; showDelete(); }
+    else selectPreset('classic');
+    preset.dispatchEvent(new Event('sync'));
+  };
+  const storageChanged = (changes, area) => {
+    if (area !== 'local' || !changes.subtitleProfiles) return;
+    profiles = validProfiles(changes.subtitleProfiles.newValue);
+    keepSelection();
+  };
+  globalThis.chrome?.storage?.onChanged?.addListener(storageChanged);
+  showProfiles();
+  storage()?.get(['subtitleProfiles', 'subtitleProfile']).then(saved => {
+    profiles = validProfiles(saved.subtitleProfiles);
+    showProfiles();
+    const last = saved.subtitleProfile;
+    if (typeof last === 'string' && Array.from(preset.options).some(option => option.value === last)) selectPreset(last);
+  }).catch(() => {});
   $('videoSubsSize').onchange = () => change('FontSize', $('videoSubsSize').value);
   $('videoSubsPosition').onchange = refresh;
   $('videoSubsHighlight').onchange = refresh;
@@ -157,5 +241,6 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
       if (!customized) load(value, $('videoSubsBurn').checked);
       else onChange();
     },
-    isRunning: () => Boolean(controller), dispose() { controller?.abort(); frame.remove(); } };
+    isRunning: () => Boolean(controller),
+    dispose() { controller?.abort(); frame.remove(); globalThis.chrome?.storage?.onChanged?.removeListener(storageChanged); } };
 }

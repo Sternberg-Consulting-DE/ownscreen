@@ -308,11 +308,13 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-editor-layout .result-header h2{font-size:14px}
 .video-native-select{position:absolute;width:1px!important;height:1px;clip-path:inset(50%);padding:0;pointer-events:none}
 .video-select-trigger,.video-select-menu button{color:var(--text);font-size:12px;text-align:start;border-radius:6px}
-.video-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:35px;padding:5px 9px;border:1px solid var(--line);background:var(--panel)}
+.video-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;max-width:100%;min-height:35px;padding:5px 9px;border:1px solid var(--line);background:var(--panel)}
 .video-select-trigger::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 2px 3px auto}
 .video-select-trigger[aria-expanded=true]{border-color:var(--accent)}
 .video-select-menu{position:fixed;inset:auto;margin:0;max-width:calc(100vw - 8px);overflow:auto;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px var(--canvas-shadow)}
-.video-select-menu button{display:block;width:100%;min-height:32px;padding:4px 9px;border:0;background:none}
+.video-select-trigger span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.video-fields>label{min-width:0}.video-pane .status{overflow-wrap:anywhere}
+.video-select-group{margin:6px 9px 2px;font-size:11px;font-weight:600;color:var(--muted)}
+.video-select-menu button{display:block;width:100%;overflow-wrap:anywhere;min-height:32px;padding:4px 9px;border:0;background:none}
 .video-select-menu button:hover,.video-select-menu button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text)}
 .video-select-menu button[aria-pressed=true]::after{content:" ✓";float:right;margin-left:10px}
 .ico-scan-text{--icon:url(icons/scan-text.svg)}.ico-message-square{--icon:url(icons/message-square.svg)}.ico-square{--icon:url(icons/square.svg)}

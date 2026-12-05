@@ -3,7 +3,7 @@ import { inRanges, keptSegments, mergeRanges, segmentsLength } from './video-tim
 import { createTrimmer } from './video-trimmer.js';
 import { normalizeCrop } from './video-crop.js';
 import { createCropper } from './video-cropper.js';
-import { captionCues, drawText, textStyle } from './video-text.js';
+import { DEFAULT_TEXT_SIZE, captionCues, drawText, textStyle } from './video-text.js';
 import { editedTime, exportAudio, playbackPart, playbackPlan } from './video-audio.js';
 import { trackedPosition } from './video-motion.js';
 import { mountVideoEditor } from './video-editor-panel.js';
@@ -35,7 +35,7 @@ export function normalizeVideoEdit(input, duration, size) {
   const mutes = mergeRanges(input.mutes, start, end);
   const timed = item => ({ ...item, start: clamp(finite(item.start), 0, length), end: clamp(finite(item.end, length), 0, length) });
   const caption = item => timed({ text: String(item?.text || '').trim().slice(0, 500), start: item?.start, end: item?.end,
-    fontSize: clamp(finite(item?.fontSize, 32), 12, 160), style: textStyle({ fontSize: item?.fontSize, ...item?.style }) });
+    fontSize: clamp(finite(item?.fontSize, DEFAULT_TEXT_SIZE), 12, 160), style: textStyle({ fontSize: item?.fontSize, ...item?.style }) });
   const legacyCaption = caption(input.caption);
   const captions = [...(input.captions || []).slice(0, 20).map(caption), legacyCaption].filter(item => item.text);
   if (captions.some(item => item.end <= item.start)) throw new Error('Die Endzeit des Textes muss nach seiner Startzeit liegen.');

@@ -88,6 +88,36 @@ test('subtitle words avoid cut parts and follow the speed of each kept part', as
   assert.equal(edit.duration, 1.5);
 });
 
+// A canvas context that records the font size and the box drawn behind the text.
+function textCanvas(width, height) {
+  const calls = { boxes: [], sizes: [] };
+  const context = {
+    canvas: { width, height }, calls, save() {}, restore() {}, beginPath() {}, fill() {}, fillRect() {},
+    fillText() {}, strokeText() {}, translate() {}, scale() {},
+    set font(value) { calls.sizes.push(Number(/(\d+(?:\.\d+)?)px/.exec(value)[1])); },
+    measureText: word => ({ width: word.length * calls.sizes.at(-1) / 2 }),
+    roundRect: (x, y, w, h) => calls.boxes.push({ x, y, w, h })
+  };
+  return context;
+}
+
+test('subtitle text keeps its size relative to the video height, and the box fits the words', async () => {
+  const { drawText, textStyle } = await import('../chrome-extension/video-text.js');
+  const item = { text: 'Hello there', start: 0, end: 2, style: textStyle({ fontSize: 44 }) };
+  const full = textCanvas(1920, 1080), retina = textCanvas(3840, 2160);
+  drawText(full, item, 1); drawText(retina, item, 1);
+  assert.equal(full.calls.sizes[0], 44);
+  assert.equal(retina.calls.sizes[0], 88);
+  const [box] = retina.calls.boxes, limit = 3840 * .9;
+  assert.ok(box.w < limit / 2, 'a short line gets a short box');
+  assert.ok(Math.abs(box.x + box.w / 2 - (3840 * .05 + limit / 2)) < 1, 'the box stays centred');
+});
+
+test('the default subtitle size reads well on a 1080p video', async () => {
+  const { textStyle } = await import('../chrome-extension/video-text.js');
+  assert.ok(textStyle().fontSize >= 44);
+});
+
 test('a blur drawn from the source can never paint over a privacy cover', async () => {
   const { drawVideoOverlays } = await import('../chrome-extension/video-editor.js');
   const regions = [{ type: 'redact', x: 1.2, y: 1.2, width: 10.4, height: 10.4 },
