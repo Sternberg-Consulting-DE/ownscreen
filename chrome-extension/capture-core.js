@@ -337,6 +337,25 @@ export function fitRecordingFrame(width, height, mimeType) {
   if (scale === 1) return { width, height };
   return { width: Math.max(2, Math.floor(width * scale / 2) * 2), height: Math.max(2, Math.floor(height * scale / 2) * 2) };
 }
+// What the capture track is asked for before recording. Legacy desktop-token
+// constraints otherwise leave captured tabs at Chrome's generic 800px camera
+// default. Never more than the format can encode: Chrome would otherwise scale
+// a window on a high-density display up past it. A region is cropped on a
+// canvas, so only its output is limited, when the recording begins.
+export function captureTrackConstraints(options, { tabStream = false, mimeType = null } = {}) {
+  // Audio-only keeps the picture track alive for Chrome, but as cheap as possible.
+  if (options.audioOnly) return { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } };
+  const limit = options.region ? null : recordingFrameLimit(mimeType);
+  const requestedHeight = Math.min(options.resolution === "source" ? 4320 : options.resolution, limit?.height ?? Infinity);
+  const tabHeight = tabStream && options.region ? Math.min(options.region.viewportHeight, requestedHeight) : null;
+  const requestedWidth = Math.min(tabHeight ? Math.round(tabHeight * options.region.viewportWidth / options.region.viewportHeight)
+    : options.source === "camera" ? Math.round((options.resolution === "source" ? 1080 : requestedHeight) * 16 / 9) : 7680, limit?.width ?? Infinity);
+  return {
+    width: { ideal: requestedWidth, max: requestedWidth },
+    height: { ideal: tabHeight || (options.source === "camera" && options.resolution === "source" ? 1080 : requestedHeight), max: tabHeight || requestedHeight },
+    frameRate: { ideal: options.frameRate, max: options.frameRate },
+  };
+}
 export function safeFilename(record) {
   const extension = record.mimeType?.includes("png") ? "png" : record.mimeType?.includes("jpeg") ? "jpg" : record.mimeType?.includes("webp") ? "webp" : record.mimeType?.startsWith("audio/mp4") ? "m4a" : record.mimeType?.includes("mp4") ? "mp4" : "webm";
   return `${String(record.name || "recording").replace(/[\\/:*?"<>|\x00-\x1f]/g, "-").slice(0, 120)}.${extension}`;

@@ -128,6 +128,19 @@ test("MP4 frames stay within the H.264 limit of 4096 × 2304; WebM keeps the sou
   assert.deepEqual(captureCore.fitRecordingFrame(5128, 3036, "video/webm"), { width: 5128, height: 3036 });
 });
 
+test("the capture track is asked for no more than MP4 encodes, except a region that is cropped later", () => {
+  const mp4 = "video/mp4;codecs=avc1.42E01E,mp4a.40.2", base = { resolution: "source", frameRate: 30, source: "tab" };
+  const whole = captureCore.captureTrackConstraints(base, { mimeType: mp4 });
+  assert.deepEqual([whole.width.max, whole.height.max], [4096, 2304]);
+  const webm = captureCore.captureTrackConstraints(base, { mimeType: "video/webm;codecs=vp9,opus" });
+  assert.deepEqual([webm.width.max, webm.height.max], [7680, 4320]);
+  // A 480 × 320 selection on a 5120 × 900 tab keeps the whole tab at full size.
+  const region = { x: 100, y: 100, width: 480, height: 320, viewportWidth: 5120, viewportHeight: 900 };
+  const cropped = captureCore.captureTrackConstraints({ ...base, region }, { tabStream: true, mimeType: mp4 });
+  assert.deepEqual([cropped.width.max, cropped.height.max], [5120, 900]);
+  assert.deepEqual(captureCore.captureTrackConstraints({ ...base, audioOnly: true }, { mimeType: mp4 }).width, { max: 320 });
+});
+
 test("explicit unsupported formats fail clearly instead of silently changing containers", () => {
   assert.throws(() => captureCore.recordingMimeType("mp4", recorderSupporting(mime => mime.startsWith("video/webm"))), /MP4/);
   assert.throws(() => captureCore.recordingMimeType("webm", recorderSupporting(mime => mime.startsWith("video/mp4"))), /WebM/);

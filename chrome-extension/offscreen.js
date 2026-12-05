@@ -1,5 +1,5 @@
 import { openPlaybackFile } from "./playback-file.js";
-import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType, recordingFrameLimit, fitRecordingFrame } from "./capture-core.js";
+import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType, fitRecordingFrame, captureTrackConstraints } from "./capture-core.js";
 import { createSpeakerTracks } from "./speaker-tracks.js";
 
 const controlsFrame = typeof location !== "undefined" && location.href === chrome.runtime.getURL("controls.html");
@@ -358,24 +358,9 @@ async function prepare(message) {
     // The standard chooser may return any surface. Safety follows the actual
     // selected track, including a conservative screen fallback for unknown types.
     change({ sourceMode, settings: { ...options, source: sourceMode } });
-    // Legacy desktop-token constraints otherwise leave captured tabs at
-    // Chrome's generic800px camera default. Ask the capture track for its
-    // requested detail before creating a recorder; never upscale a small canvas.
-    // Never ask for more than the recording format can encode: Chrome would
-    // otherwise scale a window on a high-density display up past it. A region
-    // is cropped on a canvas, so only its output is limited, in BEGIN.
-    let frameLimit = null;
-    try { frameLimit = options.audioOnly || options.region ? null : recordingFrameLimit(recordingMimeType(options.format)); } catch { /* BEGIN names the missing format. */ }
-    const requestedHeight = Math.min(options.resolution === "source" ? 4320 : options.resolution, frameLimit?.height ?? Infinity);
-    const tabHeight = message.tabStream && options.region ? Math.min(options.region.viewportHeight, requestedHeight) : null;
-    const requestedWidth = Math.min(tabHeight ? Math.round(tabHeight * options.region.viewportWidth / options.region.viewportHeight)
-      : options.source === "camera" ? Math.round((options.resolution === "source" ? 1080 : requestedHeight) * 16 / 9) : 7680, frameLimit?.width ?? Infinity);
-    // Audio-only keeps the picture track alive for Chrome, but as cheap as possible.
-    await waitForSource(() => track.applyConstraints(options.audioOnly ? { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } } : {
-      width: { ideal: requestedWidth, max: requestedWidth },
-      height: { ideal: tabHeight || (options.source === "camera" && options.resolution === "source" ? 1080 : requestedHeight), max: tabHeight || requestedHeight },
-      frameRate: { ideal: options.frameRate, max: options.frameRate },
-    }).catch(() => {}), signal);
+    let mimeType = null;
+    try { mimeType = recordingMimeType(options.format); } catch { /* BEGIN names the missing format. */ }
+    await waitForSource(() => track.applyConstraints(captureTrackConstraints(options, { tabStream: Boolean(message.tabStream), mimeType })).catch(() => {}), signal);
     sourceVideo = videoFor(source); await playable(sourceVideo, signal);
     if (options.region && Math.abs(sourceVideo.videoWidth / sourceVideo.videoHeight - options.region.viewportWidth / options.region.viewportHeight) > .03)
       throw new Error("Chrome hat die Tab-Größe verändert. Wähle den Aufnahmebereich erneut.");

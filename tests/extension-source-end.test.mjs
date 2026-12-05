@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import test from "node:test";
 import vm from "node:vm";
-import { STORAGE_FULL, browserStorageWarning, normalizeOptions, recordingUrlCache, recordingFrameLimit, fitRecordingFrame } from "../chrome-extension/capture-core.js";
+import { STORAGE_FULL, browserStorageWarning, normalizeOptions, recordingUrlCache, fitRecordingFrame, captureTrackConstraints } from "../chrome-extension/capture-core.js";
 
 const code = (await readFile(new URL("../chrome-extension/offscreen.js", import.meta.url), "utf8")).replace(/^import[^\n]+\n/gm, "");
 
@@ -69,7 +69,7 @@ function captureEngine({ setupWait, nativeStop = true, failAfterBytes, quota = f
       }
       data(bytes) { this.ondataavailable?.({ data: new Blob([bytes]) }); }
     },
-    normalizeOptions, recordingUrlCache, STORAGE_FULL, recordingFrameLimit, fitRecordingFrame,
+    normalizeOptions, recordingUrlCache, STORAGE_FULL, fitRecordingFrame, captureTrackConstraints,
     browserStorageWarning,
     browserStorageEstimate: async () => estimate,
     recordingMimeType: () => "video/webm",
