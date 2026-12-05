@@ -119,7 +119,8 @@ export function styleSelect(select) {
     control.disabled = select.disabled;
   }
   select.addEventListener('change', sync);
-  select.addEventListener('sync', sync);
+  // The options changed elsewhere: an open menu would offer stale entries.
+  select.addEventListener('sync', () => { sync(); if (menu.matches(':popover-open')) menu.hidePopover(); });
   new MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ['disabled'] });
   control.onclick = event => {
     event.preventDefault();
@@ -132,6 +133,7 @@ export function styleSelect(select) {
       entry.disabled = item.disabled;
       entry.setAttribute('aria-pressed', String(item.selected));
       entry.onclick = () => {
+        if (item.parentElement?.closest('select') !== select) { menu.hidePopover(); control.focus(); return; }
         select.value = item.value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
         menu.hidePopover(); control.focus();

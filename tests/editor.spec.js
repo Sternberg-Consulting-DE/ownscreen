@@ -45,6 +45,15 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
       const oldValue = preferences(); localStorage.setItem('editorTestPreferences', JSON.stringify(value));
       for (const listener of storageListeners) listener({ recorderPreferences: { oldValue, newValue: value } }, 'local');
     };
+    // Another editor tab writing the shared store reaches this tab like chrome.storage.onChanged.
+    addEventListener('storage', event => {
+      if (event.key !== 'editorTestStore') return;
+      const before = JSON.parse(event.oldValue || '{}'), after = JSON.parse(event.newValue || '{}');
+      const changes = Object.fromEntries(Object.keys({ ...before, ...after })
+        .filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+        .map(key => [key, { oldValue: before[key], newValue: after[key] }]));
+      for (const listener of storageListeners) listener(changes, 'local');
+    });
     window.print = () => window.__printCalls++;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async text => { window.__clipboard.push(text); },
@@ -986,6 +995,34 @@ test('templates saved in two open editors are both kept', async ({ page, context
     await expect(tab.locator('#videoSubsStatus')).toHaveText(`Vorlage „${name}“ gespeichert.`);
   }
   expect(await page.evaluate(() => window.__stored().subtitleProfiles.map(profile => profile.name))).toEqual(['Erste', 'Zweite']);
+});
+
+test('a template keeps its own pixel size, and a template deleted in another editor falls back there too', async ({ page, context }) => {
+  // Chrome may return the fields in any order; the pixel size must still win over the size choice.
+  await page.addInitScript(() => {
+    if (localStorage.getItem('editorTestStore')) return;
+    localStorage.setItem('editorTestStore', JSON.stringify({ subtitleProfile: 'custom:Groß',
+      subtitleProfiles: [{ name: 'Groß', values: { FontSize: '68', Size: '44', Font: 'Georgia' } }] }));
+  });
+  await editor(page, { video: true, recording: { withAudio: true } });
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Groß');
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('68');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeVisible();
+
+  const other = await context.newPage();
+  await editor(other, { video: true, recording: { withAudio: true } });
+  await other.locator('[data-video-tool=subs]').click();
+  await other.locator('#videoSubsProfileName').fill('Neu');
+  await other.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Groß');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeVisible();
+
+  await other.locator('#videoSubsPreset').selectOption('custom:Groß');
+  await other.locator('#deleteVideoSubsProfile').click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('classic');
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('44');
+  await expect(page.locator('#videoSubsFont')).toHaveValue('system-ui');
 });
 
 test('a long transcript keeps timestamps across audio windows', async ({ page }) => {

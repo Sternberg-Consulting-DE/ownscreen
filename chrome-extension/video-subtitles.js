@@ -68,11 +68,15 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
     return [suffix, element.type === 'checkbox' ? element.checked : element.value];
   }));
   const defaults = current();
-  // Another open editor may have changed the list: start from the stored one.
+  // Another open editor may change the list at the same time: a shared lock lets one editor
+  // read and write at a time, and each starts from the stored list.
   async function updateProfiles(edit) {
-    try { profiles = validProfiles((await storage()?.get('subtitleProfiles'))?.subtitleProfiles); } catch {}
-    profiles = edit(profiles);
-    await store({ subtitleProfiles: profiles });
+    const update = async () => {
+      try { profiles = validProfiles((await storage()?.get('subtitleProfiles'))?.subtitleProfiles); } catch {}
+      profiles = edit(profiles);
+      await store({ subtitleProfiles: profiles });
+    };
+    await (navigator.locks ? navigator.locks.request('ownscreen-subtitle-profiles', update) : update());
     showProfiles();
   }
   const selectPreset = value => {
@@ -82,7 +86,8 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
   preset.onchange = () => {
     const chosen = profiles.find(profile => custom(profile.name) === preset.value);
     const values = chosen ? chosen.values : presets[preset.value] && { ...defaults, ...presets[preset.value] };
-    for (const [suffix, value] of Object.entries(values || {})) if (profileFields.includes(suffix)) change(suffix, value);
+    // In field order: the size choice first, so a saved pixel size is applied after it.
+    for (const suffix of profileFields) if (values && suffix in values) change(suffix, values[suffix]);
     showDelete(); refresh(); onChange();
     store({ subtitleProfile: preset.value });
   };
@@ -103,10 +108,12 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
     selectPreset('classic');
     status(`Vorlage „${name}“ gelöscht.`);
   };
+  // When another editor deletes the chosen template, fall back to Klassisch with its full look.
   const keepSelection = () => {
     const value = preset.value;
     showProfiles();
-    if (Array.from(preset.options).some(option => option.value === value)) preset.value = value;
+    if (Array.from(preset.options).some(option => option.value === value)) { preset.value = value; showDelete(); }
+    else selectPreset('classic');
     preset.dispatchEvent(new Event('sync'));
   };
   const storageChanged = (changes, area) => {
