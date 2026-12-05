@@ -362,12 +362,12 @@ async function prepare(message) {
     // Chrome's generic800px camera default. Ask the capture track for its
     // requested detail before creating a recorder; never upscale a small canvas.
     // Never ask for more than the recording format can encode: Chrome would
-    // otherwise scale a window on a high-density display up past it.
+    // otherwise scale a window on a high-density display up past it. A region
+    // is cropped on a canvas, so only its output is limited, in BEGIN.
     let frameLimit = null;
-    try { frameLimit = options.audioOnly ? null : recordingFrameLimit(recordingMimeType(options.format)); } catch { /* BEGIN names the missing format. */ }
+    try { frameLimit = options.audioOnly || options.region ? null : recordingFrameLimit(recordingMimeType(options.format)); } catch { /* BEGIN names the missing format. */ }
     const requestedHeight = Math.min(options.resolution === "source" ? 4320 : options.resolution, frameLimit?.height ?? Infinity);
-    const tabHeight = message.tabStream && options.region ? Math.floor(Math.min(options.region.viewportHeight, requestedHeight,
-      (frameLimit?.width ?? Infinity) * options.region.viewportHeight / options.region.viewportWidth)) : null;
+    const tabHeight = message.tabStream && options.region ? Math.min(options.region.viewportHeight, requestedHeight) : null;
     const requestedWidth = Math.min(tabHeight ? Math.round(tabHeight * options.region.viewportWidth / options.region.viewportHeight)
       : options.source === "camera" ? Math.round((options.resolution === "source" ? 1080 : requestedHeight) * 16 / 9) : 7680, frameLimit?.width ?? Infinity);
     // Audio-only keeps the picture track alive for Chrome, but as cheap as possible.
