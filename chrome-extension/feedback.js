@@ -1,9 +1,10 @@
-// "Feedback" links open the extension's own mail form (feedback.html), which
+// "Feedback" links open the extension's own feedback form (feedback.html),
+// which sends the message to the feedback service (feedback-worker/), a bug
+// report with the diagnostic log unless it is unticked; without a service it
 // hands a prefilled mail to the user's mail app. data-feedback="bug" opens the
 // in-extension bug report dialog with prefilled diagnostic logs, an email
 // (mailto:) action, log file download, copy, and GitHub; with a modifier key it
-// opens the mail form with "bug" preselected. Nothing is sent by OwnScreen
-// itself, so there is no endpoint that bots could post to.
+// opens the feedback form with "bug" preselected.
 import { translateText } from "./i18n.js";
 import { clearDiagnostics, collectEnvironmentInfo, detectBrowserAndOS, formatDiagnosticLog, readDiagnostics } from "./error-log.js";
 import { loadAISettings } from "./ai-settings.js";
@@ -143,6 +144,23 @@ function downloadTextFile(filename, content) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// The stored log entries and the environment they are reported with.
+export async function loadDiagnostics({
+  version = globalThis.chrome?.runtime?.getManifest?.().version || "",
+  storage = globalThis.chrome?.storage?.local,
+  aiSettings,
+} = {}) {
+  const [entries, loadedAI] = await Promise.all([
+    readDiagnostics(storage),
+    aiSettings !== undefined ? Promise.resolve(aiSettings) : loadAISettings().catch(() => null),
+  ]);
+  const env = collectEnvironmentInfo({
+    manifest: globalThis.chrome?.runtime?.getManifest?.() || (version ? { version } : {}),
+    aiSettings: loadedAI,
+  });
+  return { entries, env };
+}
+
 export async function openBugReportDialog({
   version = globalThis.chrome?.runtime?.getManifest?.().version || "",
   browser = browserName(globalThis.navigator?.userAgent || ""),
@@ -155,14 +173,7 @@ export async function openBugReportDialog({
   document.querySelector("dialog.bug-report-dialog")?.remove();
   ensureDialogStyles();
 
-  const [entries, loadedAI] = await Promise.all([
-    readDiagnostics(storage),
-    aiSettings !== undefined ? Promise.resolve(aiSettings) : loadAISettings().catch(() => null),
-  ]);
-  const env = collectEnvironmentInfo({
-    manifest: globalThis.chrome?.runtime?.getManifest?.() || (version ? { version } : {}),
-    aiSettings: loadedAI,
-  });
+  const { entries, env } = await loadDiagnostics({ version, storage, aiSettings });
   let currentEntries = entries;
   let diagnosticsText = formatDiagnosticLog({ env, entries: currentEntries });
 

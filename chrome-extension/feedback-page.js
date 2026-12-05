@@ -1,6 +1,7 @@
 import { initializeTheme } from "./theme.js";
 import { localizeDocument, translateText, languageReady } from "./i18n.js";
-import { feedbackMail, feedbackUrl, browserName, sendFeedback, FEEDBACK_EMAIL } from "./feedback.js";
+import { feedbackMail, feedbackUrl, browserName, sendFeedback, loadDiagnostics, FEEDBACK_EMAIL } from "./feedback.js";
+import { fitDiagnosticLog } from "./error-log.js";
 import { FEEDBACK_ENDPOINT, FEEDBACK_CHECK_URL } from "./app-config.js";
 import { startDotField } from "./dot-field.js";
 
@@ -10,10 +11,14 @@ localizeDocument(document);
 startDotField();
 
 const form = $("feedbackForm");
+// With a feedback service the form sends itself; without one (private
+// builds) it hands a prefilled mail to the mail app.
+const direct = Boolean(FEEDBACK_ENDPOINT && FEEDBACK_CHECK_URL);
 const details = { version: globalThis.chrome?.runtime?.getManifest?.().version || "", browser: browserName(navigator.userAgent) };
 const kind = () => form.elements.kind.value;
 const update = () => {
   $("stepsField").hidden = kind() !== "bug";
+  $("logField").hidden = !direct || kind() !== "bug";
   $("issueLink").href = feedbackUrl({ kind: kind(), ...details });
 };
 const say = (text, error = false) => {
@@ -21,9 +26,6 @@ const say = (text, error = false) => {
   $("status").dataset.error = String(error);
 };
 
-// With a feedback service the form sends itself; without one (private
-// builds) it hands a prefilled mail to the mail app.
-const direct = Boolean(FEEDBACK_ENDPOINT && FEEDBACK_CHECK_URL);
 const mailButton = form.querySelector("button[value=mail]");
 for (const node of form.querySelectorAll("[data-mode]")) node.hidden = node.dataset.mode !== (direct ? "send" : "mail");
 
@@ -32,6 +34,21 @@ update();
 form.addEventListener("change", update);
 // Empty or only spaces: the form shows its own (translated) message, not the browser's.
 $("description").addEventListener("input", () => $("description").setCustomValidity(""));
+// The log is read anew for the preview and for each message, so it follows
+// a language switch and a "Log leeren" in the settings. It is labelled in the
+// interface language and stays below the feedback service's limit (24,000
+// characters) by leaving out the oldest entries.
+const MAX_SENT_LOG = 20000;
+const diagnosticLog = async () => {
+  if (!direct) return "";
+  await languageReady;
+  const log = await loadDiagnostics().catch(() => null);
+  return log ? fitDiagnosticLog(log, MAX_SENT_LOG, translateText) : "";
+};
+const showLog = async () => { $("logPreview").textContent = await diagnosticLog(); };
+void showLog();
+new MutationObserver(showLog).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+$("logPreview").closest("details").addEventListener("toggle", showLog);
 $("details").textContent = [details.version && `OwnScreen ${details.version}`, details.browser].filter(Boolean).join(", ");
 
 // The bot check (Cloudflare Turnstile) runs on the OwnScreen website in a
@@ -77,16 +94,19 @@ async function send() {
   // Locked while sending, so nothing typed now is lost when the form clears.
   const controls = [...form.elements].filter(control => !control.disabled);
   const lock = locked => { for (const control of controls) control.disabled = locked; };
+  lock(true);
+  say("Wird gesendet …");
   const message = {
     kind: kind(), description: $("description").value, steps: kind() === "bug" ? $("steps").value : "",
     email: $("email").value.trim(), website: form.elements.website.value, ...details,
   };
-  lock(true);
-  say("Wird gesendet …");
+  const withLog = kind() === "bug" && $("includeLog").checked;
   try {
     const current = await nextToken();
+    // Read only now: the log may have been cleared while the check ran.
+    const log = withLog ? await diagnosticLog() : "";
     const result = current
-      ? await sendFeedback({ ...message, token: current }, { endpoint: FEEDBACK_ENDPOINT })
+      ? await sendFeedback({ ...message, log, token: current }, { endpoint: FEEDBACK_ENDPOINT })
       : { ok: false, reason: "verification" };
     renewToken();
     if (result.ok) {

@@ -27,3 +27,9 @@
 .feedback-card .status[data-error=true]{color:var(--error-text)}
 /* Locked while a message is being sent. */
 .feedback-card :is(button,textarea,input):disabled,.feedback-card .choice:has(input:disabled){opacity:.6;cursor:wait}
+/* The diagnostic log of a bug report: a tick box and a preview to look into. */
+.feedback-card .log-field{display:flex;flex-direction:column;gap:6px;margin-top:-6px}
+.feedback-card .log-field .check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.feedback-card .log-field .check input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.feedback-card .log-field summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600}
+.feedback-card .log-preview{max-height:200px;overflow:auto;margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
