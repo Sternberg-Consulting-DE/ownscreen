@@ -938,6 +938,36 @@ test('generating subtitles in another source language keeps the original transcr
   await expect(page.locator('#videoTranscript li')).toContainText('Original transcript.');
 });
 
+test('subtitle settings can be saved as a template that the next editor opens with', async ({ page }) => {
+  await editor(page, { video: true, recording: { withAudio: true } });
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('44');
+  await page.locator('#videoSubsSize').selectOption('60');
+  await page.locator('#videoSubsPosition').selectOption('top');
+  await page.locator('#video-pane-subs').getByText('Erweitert').click();
+  await page.locator('#videoSubsBox').fill('#1e3a8a');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeHidden();
+  await page.locator('#videoSubsProfileName').fill('Kunde A');
+  await page.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Kunde A');
+  await expect.poll(() => page.evaluate(() => window.__stored().subtitleProfiles?.[0]?.name)).toBe('Kunde A');
+
+  await page.reload();
+  await expect(page.locator('.video-edit-controls')).toBeVisible();
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Kunde A');
+  await expect(page.locator('#videoSubsFontSize')).toHaveValue('60');
+  await expect(page.locator('#videoSubsPosition')).toHaveValue('top');
+  await expect(page.locator('#videoSubsBox')).toHaveValue('#1e3a8a');
+
+  await page.locator('#videoSubsPreset').selectOption('classic');
+  await expect(page.locator('#deleteVideoSubsProfile')).toBeHidden();
+  await page.locator('#videoSubsPreset').selectOption('custom:Kunde A');
+  await page.locator('#deleteVideoSubsProfile').click();
+  await expect(page.locator('#videoSubsPreset option[value="custom:Kunde A"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__stored().subtitleProfiles)).toEqual([]);
+});
+
 test('a long transcript keeps timestamps across audio windows', async ({ page }) => {
   let requests = 0;
   await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));

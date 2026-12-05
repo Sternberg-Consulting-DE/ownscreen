@@ -1,15 +1,15 @@
-import { effects, fonts } from './video-text.js';
+import { DEFAULT_TEXT_SIZE, effects, fonts } from './video-text.js';
 
 const option = ([key, label]) => `<option value="${key}">${label}</option>`;
 const select = (id, label, options) => `<label>${label}<select id="${id}">${options.map(option).join('')}</select></label>`;
 const field = (id, label, value, min, max, step = 1) => `<label>${label}<input id="${id}" type="number" value="${value}" min="${min}" max="${max}" step="${step}"></label>`;
 const checkbox = (id, label) => `<label class="video-check"><input id="${id}" type="checkbox">${label}</label>`;
 const color = (id, label, value) => `<label>${label}<input id="${id}" type="color" value="${value}"></label>`;
-export const button = (id, label, primary = false) => `<button id="${id}" type="button" class="button ${primary ? 'primary' : 'secondary'}">${label}</button>`;
+export const button = (id, label, primary = false, icon = '') => `<button id="${id}" type="button" class="button ${primary ? 'primary' : 'secondary'}">${icon ? `<span class="ico ico-${icon}" aria-hidden="true"></span>` : ''}${label}</button>`;
 const row = content => `<div class="video-fields">${content}</div>`;
 const advanced = content => `<details class="video-advanced"><summary>Erweitert</summary>${content}</details>`;
 const languages = [['de', 'Deutsch'], ['en', 'Englisch'], ['fr', 'Französisch'], ['es', 'Spanisch'], ['it', 'Italienisch'], ['nl', 'Niederländisch'], ['pl', 'Polnisch'], ['pt', 'Portugiesisch']];
-const sizes = [['24', 'Klein'], ['32', 'Mittel'], ['48', 'Groß']];
+const sizes = [['32', 'Klein'], [String(DEFAULT_TEXT_SIZE), 'Mittel'], ['60', 'Groß']];
 const weight = [['700', 'Fett'], ['400', 'Normal']];
 
 export const tools = [
@@ -20,7 +20,7 @@ export const tools = [
 
 const styleFields = (prefix, subtitle = false) => row(
   select(prefix + 'Font', 'Schriftart', fonts) + select(prefix + 'Weight', 'Stil', weight) +
-  field(prefix + 'FontSize', 'Größe (px)', 32, 12, 160) + color(prefix + 'Color', 'Textfarbe', '#ffffff') +
+  field(prefix + 'FontSize', 'Größe (px bei 1080p)', DEFAULT_TEXT_SIZE, 12, 160) + color(prefix + 'Color', 'Textfarbe', '#ffffff') +
   color(prefix + 'Box', 'Kastenfarbe', '#000000') + field(prefix + 'Opacity', 'Deckkraft (%)', 78, 0, 100) +
   field(prefix + 'Radius', 'Ecken (px)', 0, 0, 32) + checkbox(prefix + 'Outline', 'Textkontur') +
   (subtitle ? '' : select(prefix + 'Enter', 'Einblenden', effects) + select(prefix + 'Exit', 'Ausblenden', effects)) +
@@ -48,6 +48,8 @@ const panels = {
     ${button('createVideoSubs', 'Untertitel erstellen', true)}${button('cancelVideoSubs', 'Abbrechen')}
     <p id="videoSubsStatus" role="status" class="status"></p>
     ${row(select('videoSubsPreset', 'Vorlage', [['classic', 'Klassisch'], ['karaoke', 'Karaoke'], ['marked', 'Markiert'], ['minimal', 'Minimal']]) + select('videoSubsSize', 'Größe', sizes))}
+    <div class="video-fields video-subtitle-profile"><label>Name der Vorlage<input id="videoSubsProfileName" type="text" maxlength="40" placeholder="z. B. Kundenvideo"></label>
+      ${button('saveVideoSubsProfile', 'Als Vorlage speichern', false, 'save')}${button('deleteVideoSubsProfile', 'Vorlage löschen', false, 'trash')}</div>
     ${select('videoSubsHighlight', 'Gesprochenes Wort', [['none', 'Aus'], ['color', 'Farbe'], ['box', 'Markiert'], ['build', 'Aufbauen']])}
     ${color('videoSubsHighlightColor', 'Farbe der Hervorhebung', '#ffe45c')}
     <p class="muted" id="videoSubsTiming" hidden>Wortzeiten werden aus den Sprechabschnitten geschätzt.</p>
