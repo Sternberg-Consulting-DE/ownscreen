@@ -176,3 +176,15 @@ test("a Graph failure is reported without details", async () => {
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: "send" });
 });
+
+test("a Graph failure logs only its status for the operator", async () => {
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args.join(" "));
+  try {
+    await createHandler({ fetch: fakeFetch({ graphStatus: 500 }).fetch }).fetch(post(valid), env);
+  } finally { console.error = original; }
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /status 500/);
+  assert.doesNotMatch(logged[0], new RegExp([env.MAIL_SENDER, env.FEEDBACK_TO, valid.description].join("|")));
+});

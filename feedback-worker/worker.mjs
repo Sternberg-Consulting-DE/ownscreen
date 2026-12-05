@@ -96,7 +96,9 @@ export function createHandler({ fetch = globalThis.fetch.bind(globalThis) } = {}
       const send = createGraphMailer({ msal: graphTokens(env, fetch), sender: env.MAIL_SENDER, fetchImpl: fetch });
       try {
         await send({ to: env.FEEDBACK_TO, replyTo: message.email || undefined, subject: SUBJECTS[message.kind], text: mailText(message) });
-      } catch {
+      } catch (error) {
+        // Only the step and Graph's status code, never the message or addresses.
+        console.error(`Feedback mail failed: ${error?.message}`);
         return reply(502, { error: "send" });
       }
       return reply(200, { ok: true });
