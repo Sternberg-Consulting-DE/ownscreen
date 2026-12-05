@@ -60,6 +60,9 @@ h2>.i{color:var(--accent)}h3>.i,nav .i{color:var(--muted)}
 #aiModelOptions{overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 /* Rows keep the height of their text; the list scrolls instead of squeezing them. */
 #aiModelOptions>*{flex-shrink:0}
+/* In a narrow list the tags move under the text, so the text keeps its width. */
+#aiModelOptions{container-type:inline-size}
+@container (max-width:440px){.ai-model-option{grid-template-columns:16px minmax(0,1fr)}.ai-model-option .ai-tags{grid-column:2;justify-content:flex-start;max-width:none}}
 .ai-model-heading{padding:8px 8px 2px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .ai-model-option{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:7px 8px;border:0;border-radius:8px;background:transparent;text-align:left;font-weight:400}
 .ai-model-option:hover,.ai-model-option:focus-visible{background:var(--input)}.ai-model-option[aria-selected=true]{background:var(--accent-soft)}
