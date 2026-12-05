@@ -112,16 +112,21 @@ export function styleSelect(select) {
   select.after(control, menu);
   select.classList.add('video-native-select'); select.tabIndex = -1; select.setAttribute('aria-hidden', 'true');
   function sync() {
-    control.textContent = select.selectedOptions[0]?.text || '';
-    control.setAttribute('aria-label', `${name}: ${control.textContent}`);
+    // A span lets a long value end in "…" instead of widening the field.
+    const text = select.selectedOptions[0]?.text || '';
+    control.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
+    control.setAttribute('aria-label', `${name}: ${text}`);
     control.disabled = select.disabled;
   }
   select.addEventListener('change', sync);
+  select.addEventListener('sync', sync);
   new MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ['disabled'] });
   control.onclick = event => {
     event.preventDefault();
     if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
-    menu.replaceChildren(...Array.from(select.options, item => {
+    menu.replaceChildren(...Array.from(select.options).flatMap(item => {
+      const group = item.parentElement.tagName === 'OPTGROUP' && item === item.parentElement.firstElementChild
+        ? [Object.assign(document.createElement('p'), { className: 'video-select-group', textContent: item.parentElement.label })] : [];
       const entry = document.createElement('button');
       entry.type = 'button'; entry.textContent = item.text;
       entry.disabled = item.disabled;
@@ -131,7 +136,7 @@ export function styleSelect(select) {
         select.dispatchEvent(new Event('change', { bubbles: true }));
         menu.hidePopover(); control.focus();
       };
-      return entry;
+      return [...group, entry];
     }));
     menu.showPopover();
     const rect = control.getBoundingClientRect();
