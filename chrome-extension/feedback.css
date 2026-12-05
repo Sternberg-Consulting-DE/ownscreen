@@ -2,11 +2,17 @@
 .setup main{padding:40px 16px}
 .feedback-card{box-sizing:border-box;width:min(620px,100%);margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:18px}
 .feedback-card h1{margin:0;font-size:24px;line-height:1.25}
-.feedback-card fieldset{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap;gap:10px}
+/* The two kinds are equal tiles with an icon. The radio input stays for the
+   keyboard and screen readers, but only the tile shows the choice. */
+.feedback-card fieldset{margin:0;padding:0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .feedback-card legend{padding:0;margin-bottom:8px;font-weight:600}
-.feedback-card .choice{display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
-.feedback-card .choice:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
-.feedback-card .choice input{margin:0;accent-color:var(--accent)}
+.feedback-card .choice{position:relative;display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;color:var(--muted);cursor:pointer;transition:border-color .15s,background-color .15s,color .15s}
+.feedback-card .choice:hover{border-color:var(--field);color:var(--text)}
+.feedback-card .choice:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--text);font-weight:600}
+.feedback-card .choice:has(input:checked) .icon{color:var(--accent)}
+.feedback-card .choice:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.feedback-card .choice input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+@media(max-width:420px){.feedback-card fieldset{grid-template-columns:1fr}}
 .feedback-card .field{display:flex;flex-direction:column;gap:6px;font-weight:600}
 .feedback-card :is(textarea,input[type=email]){box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-weight:400}
 .feedback-card textarea{resize:vertical}
@@ -20,13 +26,15 @@
 .feedback-card .icon{width:18px;height:18px;flex:0 0 auto;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
 .feedback-card .icon[data-icon=mail]{--icon:url(icons/mail.svg)}
 .feedback-card .icon[data-icon=send]{--icon:url(icons/send.svg)}
+.feedback-card .icon[data-icon=bug]{--icon:url(icons/bug.svg)}
+.feedback-card .icon[data-icon=idea]{--icon:url(icons/lightbulb.svg)}
 .feedback-card .trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .feedback-card .bot-check{width:100%;height:0;border:0;margin:-9px 0;color-scheme:normal}
 .feedback-card .status{margin:0;font-size:14px;font-weight:600;color:var(--ok)}
 .feedback-card .status:empty{display:none}
 .feedback-card .status[data-error=true]{color:var(--error-text)}
 /* Locked while a message is being sent. */
-.feedback-card :is(button,textarea,input):disabled,.feedback-card .choice:has(input:disabled){opacity:.6;cursor:wait}
+.feedback-card :is(button,textarea,input:not([type=radio])):disabled,.feedback-card .choice:has(input:disabled){opacity:.6;cursor:wait}
 /* The diagnostic log of a bug report: a tick box and a preview to look into. */
 .feedback-card .log-field{display:flex;flex-direction:column;gap:6px;margin-top:-6px}
 .feedback-card .log-field .check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}

@@ -544,6 +544,28 @@ test("a log cleared while the bot check is still running is not sent", async ({ 
   expect(received[0].log).not.toContain("Kamera fehlt");
 });
 
+test("the two feedback kinds are tiles with an icon, not radio dots in a frame", async ({ page }) => {
+  await openOptions(page);
+  await page.goto("/folder-options/feedback.html");
+  const bug = page.locator(".choice").filter({ hasText: "Etwas funktioniert nicht" });
+  const idea = page.locator(".choice").filter({ hasText: "Idee oder Wunsch" });
+  for (const tile of [bug, idea]) await expectButtonIcon(tile);
+  // The radio stays for keyboard and screen readers, but its dot is not drawn.
+  await expect(page.getByRole("radio", { name: "Idee oder Wunsch" })).toBeChecked();
+  expect(await page.getByRole("radio", { name: "Idee oder Wunsch" }).evaluate(input => getComputedStyle(input).opacity)).toBe("0");
+  // Both tiles are equally wide.
+  const [a, b] = [await bug.boundingBox(), await idea.boundingBox()];
+  expect(Math.abs(a.width - b.width)).toBeLessThan(1);
+  await bug.click();
+  await expect(page.getByRole("radio", { name: "Etwas funktioniert nicht" })).toBeChecked();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Idee oder Wunsch" })).toBeChecked();
+  await page.locator(".feedback-card fieldset").screenshot({ path: "test-results/feedback-choice.png" });
+  // While a message is sending the tiles dim, but the radio dots stay hidden.
+  await page.locator(".choice input").evaluateAll(inputs => inputs.forEach(input => { input.disabled = true; }));
+  for (const input of await page.locator(".choice input").all()) expect(await input.evaluate(node => getComputedStyle(node).opacity)).toBe("0");
+});
+
 test("when sending fails, the form says why and offers the mail app", async ({ page }) => {
   const received = await fakeFeedbackService(page, { status: 429, body: { error: "rate" } });
   await openOptions(page);
