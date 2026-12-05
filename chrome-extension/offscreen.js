@@ -1,5 +1,5 @@
 import { openPlaybackFile } from "./playback-file.js";
-import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType } from "./capture-core.js";
+import { ExtensionStore, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, STORAGE_FULL, messageRecording, browserStorageEstimate, browserStorageWarning, audioRecordingMimeType, normalizeOptions, recordingUrlCache, normalizeRegion, recordingMimeType, recordingFrameLimit, fitRecordingFrame } from "./capture-core.js";
 import { createSpeakerTracks } from "./speaker-tracks.js";
 
 const controlsFrame = typeof location !== "undefined" && location.href === chrome.runtime.getURL("controls.html");
@@ -361,10 +361,15 @@ async function prepare(message) {
     // Legacy desktop-token constraints otherwise leave captured tabs at
     // Chrome's generic800px camera default. Ask the capture track for its
     // requested detail before creating a recorder; never upscale a small canvas.
-    const requestedHeight = options.resolution === "source" ? 4320 : options.resolution;
-    const tabHeight = message.tabStream && options.region ? Math.min(options.region.viewportHeight, requestedHeight) : null;
-    const requestedWidth = tabHeight ? Math.round(tabHeight * options.region.viewportWidth / options.region.viewportHeight)
-      : options.source === "camera" ? Math.round((options.resolution === "source" ? 1080 : requestedHeight) * 16 / 9) : 7680;
+    // Never ask for more than the recording format can encode: Chrome would
+    // otherwise scale a window on a high-density display up past it.
+    let frameLimit = null;
+    try { frameLimit = options.audioOnly ? null : recordingFrameLimit(recordingMimeType(options.format)); } catch { /* BEGIN names the missing format. */ }
+    const requestedHeight = Math.min(options.resolution === "source" ? 4320 : options.resolution, frameLimit?.height ?? Infinity);
+    const tabHeight = message.tabStream && options.region ? Math.floor(Math.min(options.region.viewportHeight, requestedHeight,
+      (frameLimit?.width ?? Infinity) * options.region.viewportHeight / options.region.viewportWidth)) : null;
+    const requestedWidth = Math.min(tabHeight ? Math.round(tabHeight * options.region.viewportWidth / options.region.viewportHeight)
+      : options.source === "camera" ? Math.round((options.resolution === "source" ? 1080 : requestedHeight) * 16 / 9) : 7680, frameLimit?.width ?? Infinity);
     // Audio-only keeps the picture track alive for Chrome, but as cheap as possible.
     await waitForSource(() => track.applyConstraints(options.audioOnly ? { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } } : {
       width: { ideal: requestedWidth, max: requestedWidth },
@@ -519,19 +524,20 @@ async function begin() {
     if (!regionGeometryMatches()) throw new Error("Die Quelle hat ihre Größe geändert. Wähle den Ausschnitt erneut.");
     const crop = sourceCrop();
     if (!(crop.width >= 2 && crop.height >= 2)) throw new Error("Der gewählte Aufnahmebereich ist nicht mehr verfügbar.");
-    const height = state.settings.resolution === "source" ? crop.height : Math.min(crop.height, state.settings.resolution);
-    const width = Math.max(2, Math.round(crop.width * height / crop.height / 2) * 2);
-    if (width * height > 33554432) throw new Error("Wähle eine niedrigere Aufnahmeauflösung.");
-    let videoTrack = track;
-    if (!state.settings.audioOnly && (state.settings.region || (state.settings.camera && state.sourceMode !== "camera") || height < sourceVideo.videoHeight)) {
-      canvas = document.createElement("canvas"); canvas.width = width; canvas.height = Math.max(2, Math.round(height / 2) * 2);
-      renderFrame(); videoTrack = canvas.captureStream(state.settings.frameRate).getVideoTracks()[0];
-    }
     const audioOnly = state.settings.audioOnly === true;
     if (audioOnly && !audioTracks(microphone).length && !audioTracks(source).length)
       throw new Error("Für eine reine Tonaufnahme fehlt jeder Ton. Gib im Chrome-Dialog den Ton frei oder schalte das Mikrofon ein.");
-    const output = new MediaStream([...(audioOnly ? [] : [videoTrack]), ...(mixedAudio?.getAudioTracks() || [])]);
     const selectedMimeType = audioOnly ? audioRecordingMimeType(state.settings.format) : recordingMimeType(state.settings.format);
+    const wantedHeight = state.settings.resolution === "source" ? crop.height : Math.min(crop.height, state.settings.resolution);
+    // A source larger than the encoder accepts goes through the canvas, scaled down.
+    const { width, height } = fitRecordingFrame(Math.max(2, Math.round(crop.width * wantedHeight / crop.height / 2) * 2), wantedHeight, selectedMimeType);
+    if (width * height > 33554432) throw new Error("Wähle eine niedrigere Aufnahmeauflösung.");
+    let videoTrack = track;
+    if (!audioOnly && (state.settings.region || (state.settings.camera && state.sourceMode !== "camera") || height < sourceVideo.videoHeight)) {
+      canvas = document.createElement("canvas"); canvas.width = width; canvas.height = Math.max(2, Math.round(height / 2) * 2);
+      renderFrame(); videoTrack = canvas.captureStream(state.settings.frameRate).getVideoTracks()[0];
+    }
+    const output = new MediaStream([...(audioOnly ? [] : [videoTrack]), ...(mixedAudio?.getAudioTracks() || [])]);
     const createdRecorder = new MediaRecorder(output, { mimeType: selectedMimeType, audioBitsPerSecond: 128000,
       ...(audioOnly ? {} : { videoBitsPerSecond: state.settings.bitrate }) });
     const mimeType = createdRecorder.mimeType || selectedMimeType;

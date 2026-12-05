@@ -116,6 +116,18 @@ test("MIME selection falls through supported codec candidates and generic contai
   assert.equal(captureCore.recordingMimeType("mp4", recorderSupporting(mime => mime === "video/mp4")), "video/mp4");
 });
 
+test("MP4 frames stay within the H.264 limit of 4096 × 2304; WebM keeps the source size", () => {
+  const mp4 = "video/mp4;codecs=avc1.42E01E,mp4a.40.2";
+  assert.deepEqual(captureCore.recordingFrameLimit(mp4), { width: 4096, height: 2304 });
+  assert.deepEqual(captureCore.recordingFrameLimit("video/mp4"), { width: 4096, height: 2304 });
+  assert.equal(captureCore.recordingFrameLimit("video/webm;codecs=vp9,opus"), null);
+  // A Chrome window on a 5K display: scaled down, aspect kept, even sides.
+  assert.deepEqual(captureCore.fitRecordingFrame(5128, 3036, mp4), { width: 3890, height: 2304 });
+  assert.deepEqual(captureCore.fitRecordingFrame(7680, 2160, mp4), { width: 4096, height: 1152 });
+  assert.deepEqual(captureCore.fitRecordingFrame(1920, 1080, mp4), { width: 1920, height: 1080 });
+  assert.deepEqual(captureCore.fitRecordingFrame(5128, 3036, "video/webm"), { width: 5128, height: 3036 });
+});
+
 test("explicit unsupported formats fail clearly instead of silently changing containers", () => {
   assert.throws(() => captureCore.recordingMimeType("mp4", recorderSupporting(mime => mime.startsWith("video/webm"))), /MP4/);
   assert.throws(() => captureCore.recordingMimeType("webm", recorderSupporting(mime => mime.startsWith("video/mp4"))), /WebM/);

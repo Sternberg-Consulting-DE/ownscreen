@@ -324,6 +324,19 @@ export function recordingMimeType(format = "auto", Recorder = globalThis.MediaRe
   const label = format === "mp4" ? "MP4" : format === "webm" ? "WebM" : "Dieses Videoformat";
   throw new Error(`${label} wird von dieser Chrome-Version nicht unterstützt. Wähle ein verfügbares Videoformat.`);
 }
+// Chrome's H.264 encoders refuse frames above level 5.2 (4096 × 2304), for
+// example a window on a 5K display. MediaRecorder then fails at once.
+const MP4_FRAME_LIMIT = Object.freeze({ width: 4096, height: 2304 });
+export function recordingFrameLimit(mimeType) {
+  return String(mimeType || "").startsWith("video/mp4") ? MP4_FRAME_LIMIT : null;
+}
+// Scales a frame down into the format's limit, keeping its shape; never up.
+export function fitRecordingFrame(width, height, mimeType) {
+  const limit = recordingFrameLimit(mimeType);
+  const scale = limit ? Math.min(1, limit.width / width, limit.height / height) : 1;
+  if (scale === 1) return { width, height };
+  return { width: Math.max(2, Math.floor(width * scale / 2) * 2), height: Math.max(2, Math.floor(height * scale / 2) * 2) };
+}
 export function safeFilename(record) {
   const extension = record.mimeType?.includes("png") ? "png" : record.mimeType?.includes("jpeg") ? "jpg" : record.mimeType?.includes("webp") ? "webp" : record.mimeType?.startsWith("audio/mp4") ? "m4a" : record.mimeType?.includes("mp4") ? "mp4" : "webm";
   return `${String(record.name || "recording").replace(/[\\/:*?"<>|\x00-\x1f]/g, "-").slice(0, 120)}.${extension}`;
