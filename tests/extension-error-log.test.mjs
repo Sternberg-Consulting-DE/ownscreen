@@ -4,6 +4,7 @@ import {
   clearDiagnostics,
   collectEnvironmentInfo,
   DIAGNOSTIC_LOG_KEY,
+  fitDiagnosticLog,
   formatDiagnosticLog,
   installGlobalErrorLogging,
   MAX_LOG_ENTRIES,
@@ -43,6 +44,56 @@ test("sanitizeLogText redacts keys, tokens, emails, query strings, and local use
   assert.doesNotMatch(cleaned, /\/Users\/alice/);
   assert.doesNotMatch(cleaned, /C:\\Users\\Bob/);
   assert.match(cleaned, /\[redacted/);
+});
+
+test("sanitizeLogText also redacts quoted JSON secrets and user paths with spaces", () => {
+  const raw = '{"apiKey":"abc123secretvalue","token": "tok_456789xyz", "password":\'hunter2pass\'} at /Users/Jane Doe/My Videos/secret clip.webm and C:\\Users\\Jane Doe\\My Videos\\clip one.mp4';
+  const cleaned = sanitizeLogText(raw);
+  for (const secret of ["abc123secretvalue", "tok_456789xyz", "hunter2pass", "Jane", "Doe", "My Videos", "secret clip", "clip one"]) {
+    assert.equal(cleaned.includes(secret), false, `${secret} in ${cleaned}`);
+  }
+  assert.match(cleaned, /"apiKey":"\[redacted\]"/);
+});
+
+test("sanitizeLogText redacts whole quoted values, escaped JSON, and everything after a user folder", () => {
+  const cases = [
+    ['{"password":"correct horse battery"}', ["correct", "horse", "battery"]],
+    ['{"token":"ab\\"cd secretrest"}', ["secretrest"]],
+    ['"{\\"apiKey\\":\\"nested secret value\\"}"', ["nested", "secret value"]],
+    ["open /Users/Tom and Jerry/Rock 'n' Roll/take.webm failed", ["Tom", "Jerry", "Rock", "Roll", "take.webm"]],
+    ['{"path":"C:\\\\Users\\\\Jane Doe\\\\Videos\\\\clip.mp4"}', ["Jane", "Doe", "Videos", "clip.mp4"]],
+    ["at read (/home/kim lee/app/main.js:10:5)", ["kim", "lee", "main.js"]],
+    ['{"password":"synthetic \\"quoted\\" marker-tail"}', ["synthetic", "quoted", "marker-tail"]],
+    ['"{\\"password\\":\\"synthetic \\\\\\"quoted\\\\\\" marker-tail\\"}"', ["synthetic", "quoted", "marker-tail"]],
+    ["cannot open c:\\users\\jane doe\\videos\\clip.mp4", ["jane", "doe", "videos", "clip.mp4"]],
+    ["cannot open /users/jane/clip.mp4", ["jane", "clip.mp4"]],
+  ];
+  for (const [raw, secrets] of cases) {
+    const cleaned = sanitizeLogText(raw);
+    for (const secret of secrets) assert.equal(cleaned.includes(secret), false, `${secret} in ${cleaned}`);
+    assert.match(cleaned, /\[redacted/);
+  }
+});
+
+test("fitDiagnosticLog drops the oldest entries until the log fits, and says so", () => {
+  const entries = Array.from({ length: MAX_LOG_ENTRIES }, (_, i) => ({
+    time: "2026-12-05T08:00:00.000Z", source: "s".repeat(40), level: "error", code: "c".repeat(48), message: `${i} ${"x".repeat(296)}`,
+  }));
+  const env = { version: "0.1.0", browser: "Chrome 131 / macOS", language: "en" };
+  assert.ok(formatDiagnosticLog({ env, entries }).length > 20000);
+  const text = fitDiagnosticLog({ env, entries }, 20000);
+  assert.ok(text.length <= 20000, String(text.length));
+  assert.match(text, new RegExp(`\\] ${MAX_LOG_ENTRIES - 1} x`)); // the newest stays
+  assert.doesNotMatch(text, /\] 0 x/);
+  assert.match(text, /ältere Einträge weggelassen/);
+  assert.equal(fitDiagnosticLog({ env, entries: entries.slice(0, 2) }, 20000), formatDiagnosticLog({ env, entries: entries.slice(0, 2) }));
+});
+
+test("formatDiagnosticLog can label the log in the interface language", () => {
+  const english = { "Sprache": "Language", "Letzte Ereignisse": "Recent events" };
+  const text = formatDiagnosticLog({ env: { language: "en" }, entries: [{ time: "2026-12-05T08:00:00.000Z", source: "x", level: "warn", message: "y" }] }, text => english[text] || text);
+  assert.match(text, /^Language: en$/m);
+  assert.match(text, /^Recent events \(1\):$/m);
 });
 
 test("recordDiagnostic keeps a bounded ring buffer and clearDiagnostics empties it", async () => {

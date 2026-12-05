@@ -28,6 +28,12 @@
       <label class="field" id="stepsField" hidden><span>Schritte zum Nachstellen</span>
         <textarea id="steps" name="steps" rows="4" placeholder="1. Menü öffnen&#10;2. Fenster wählen&#10;3. …"></textarea>
       </label>
+      <!-- Bug reports to the feedback service carry the diagnostic log unless it is unticked. -->
+      <div class="log-field" id="logField" hidden>
+        <label class="check"><input type="checkbox" id="includeLog" checked><span>Diagnose-Log beifügen</span></label>
+        <p class="details">Keine API-Schlüssel, Tokens, Transkripte oder E-Mail-Adressen enthalten.</p>
+        <details><summary>Diagnose-Log anzeigen</summary><pre id="logPreview" class="log-preview"></pre></details>
+      </div>
       <label class="field" data-mode="send"><span>Deine E-Mail-Adresse (optional, für Rückfragen)</span>
         <input id="email" name="email" type="email" autocomplete="email" maxlength="254">
       </label>

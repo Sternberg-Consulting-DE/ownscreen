@@ -57,6 +57,23 @@ test("a valid message from the extension is checked by Turnstile and mailed as p
   assert.ok(fake.calls.find(call => call.url.includes(`/users/${encodeURIComponent(env.MAIL_SENDER)}/sendMail`)));
 });
 
+test("a bug report carries its diagnostic log at the end of the mail", async () => {
+  const fake = fakeFetch();
+  const log = "=== OwnScreen Diagnose-Log ===\n[2026-12-05T08:00:00.000Z] [ERROR] [recorder] Kamera fehlt";
+  assert.equal((await createHandler({ fetch: fake.fetch }).fetch(post({ ...valid, log }), env)).status, 200);
+  const { content } = fake.mails()[0].body;
+  assert.ok(content.trimEnd().endsWith(log), content);
+  assert.ok(content.indexOf("Der Ton fehlt") < content.indexOf(log));
+});
+
+test("a full log in non-Latin script fits within the request limit", async () => {
+  const fake = fakeFetch();
+  const log = "日志".repeat(10000); // 20,000 characters, 60,000 bytes in UTF-8
+  const body = JSON.stringify({ ...valid, log });
+  const request = post(body, { headers: { "content-length": String(Buffer.byteLength(body)) } });
+  assert.equal((await createHandler({ fetch: fake.fetch }).fetch(request, env)).status, 200);
+});
+
 test("an idea without reply address has its own subject and no reply-to", async () => {
   const fake = fakeFetch();
   const response = await createHandler({ fetch: fake.fetch }).fetch(post({ ...valid, kind: "idea", email: "", steps: "" }), env);
@@ -109,7 +126,7 @@ test("a global limit stops floods from many addresses, even when each address is
 
 test("oversized requests are refused before their body is read", async () => {
   const fake = fakeFetch();
-  const request = post(valid, { headers: { "content-length": String(16 * 1024 + 1) } });
+  const request = post(valid, { headers: { "content-length": String(128 * 1024 + 1) } });
   const response = await createHandler({ fetch: fake.fetch }).fetch(request, env);
   assert.equal(response.status, 413);
   assert.equal(request.bodyUsed, false);
@@ -146,6 +163,7 @@ test("malformed, empty or oversized messages are refused", async () => {
     [{ ...valid, email: "a@b.test\r\nBcc: x@y.test" }, 400],
     [{ ...valid, description: "x".repeat(5001) }, 413],
     [{ ...valid, steps: "x".repeat(3001) }, 413],
+    [{ ...valid, log: "x".repeat(24001) }, 413],
   ];
   for (const [body, status] of cases) assert.equal((await handler.fetch(post(body), env)).status, status, JSON.stringify(body).slice(0, 60));
   assert.equal((await handler.fetch(new Request("https://feedback.example.test/", { headers: { origin: EXTENSION } }), env)).status, 405);

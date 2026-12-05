@@ -468,6 +468,82 @@ test("the dots behind the feedback page follow the mouse like on the welcome pag
   await expect.poll(accentPixels).toBeGreaterThan(before + 50);
 });
 
+test("a bug report sends the diagnostic log unless it is unticked; ideas never do", async ({ page }) => {
+  const received = await fakeFeedbackService(page);
+  await openOptions(page);
+  await page.addInitScript(() => {
+    window.languageListeners = [];
+    window.chrome.storage.onChanged = { addListener: listener => window.languageListeners.push(listener) };
+  });
+  await page.evaluate(() => localStorage.setItem("settings", JSON.stringify({ diagnosticLog: [
+    { time: "2026-12-05T08:00:00.000Z", source: "recorder", level: "error", message: "Kamera fehlt" },
+  ] })));
+  await page.goto("/folder-options/feedback.html?kind=bug");
+  const include = page.getByRole("checkbox", { name: "Diagnose-Log beifügen" });
+  await expect(include).toBeChecked();
+  await page.getByText("Diagnose-Log anzeigen").click();
+  await expect(page.locator(".log-preview")).toContainText("[recorder] Kamera fehlt");
+  await page.locator(".feedback-card").screenshot({ path: "test-results/feedback-form-log.png" });
+  const sendButton = page.getByRole("button", { name: "Senden", exact: true });
+  await page.getByRole("textbox", { name: "Beschreibung" }).fill("Der Ton fehlt");
+  await sendButton.click();
+  await expect.poll(() => received.length).toBe(1);
+  expect(received[0].log).toContain("=== OwnScreen Diagnose-Log ===");
+  expect(received[0].log).toContain("[recorder] Kamera fehlt");
+
+  await page.getByRole("textbox", { name: "Beschreibung" }).fill("Noch einmal, ohne Log");
+  await include.uncheck();
+  await sendButton.click();
+  await expect.poll(() => received.length).toBe(2);
+  expect(received[1].log).toBe("");
+
+  await page.getByRole("radio", { name: "Idee oder Wunsch" }).check();
+  await expect(include).toBeHidden();
+  await page.locator("#includeLog").evaluate(input => { input.checked = true; }); // even a ticked box sends nothing for ideas
+  await page.getByRole("textbox", { name: "Beschreibung" }).fill("Ein dunkles Symbol");
+  await sendButton.click();
+  await expect.poll(() => received.length).toBe(3);
+  expect(received[2].log).toBe("");
+
+  // Switching the language relabels the log, in the preview and in what is sent.
+  await page.evaluate(() => window.languageListeners.forEach(listener => listener({ captureDeskLanguage: { newValue: "en" } }, "local")));
+  await page.getByRole("radio", { name: "Something doesn’t work" }).check();
+  await page.getByRole("checkbox", { name: "Include diagnostic log" }).check();
+  await expect(page.locator(".log-preview")).toContainText("Recent events (1):");
+  await expect(page.locator(".log-preview")).toContainText("Language: en");
+  await page.getByRole("textbox", { name: "Description" }).fill("The sound is missing");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => received.length).toBe(4);
+  expect(received[3].log).toContain("Recent events (1):");
+  expect(received[3].log).toContain("Language: en");
+
+  // A log cleared in the settings meanwhile is not sent from the open form.
+  await page.evaluate(() => localStorage.setItem("settings", JSON.stringify({ diagnosticLog: [] })));
+  await page.getByRole("textbox", { name: "Description" }).fill("After clearing");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => received.length).toBe(5);
+  expect(received[4].log).not.toContain("Kamera fehlt");
+  expect(received[4].log).toContain("No saved errors or warnings.");
+});
+
+test("a log cleared while the bot check is still running is not sent", async ({ page }) => {
+  const received = await fakeFeedbackService(page, { token: "" });
+  await openOptions(page);
+  await page.evaluate(() => localStorage.setItem("settings", JSON.stringify({ diagnosticLog: [
+    { time: "2026-12-05T08:00:00.000Z", source: "recorder", level: "error", message: "Kamera fehlt" },
+  ] })));
+  await page.goto("/folder-options/feedback.html?kind=bug");
+  await page.getByRole("textbox", { name: "Beschreibung" }).fill("Der Ton fehlt");
+  await page.getByRole("button", { name: "Senden", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Wird gesendet …");
+  await page.evaluate(() => localStorage.setItem("settings", JSON.stringify({ diagnosticLog: [] })));
+  const check = page.frames().find(frame => frame.url().includes("feedback-check"));
+  await check.evaluate(() => parent.postMessage({ source: "ownscreen-feedback-check", type: "token", token: "late-token" }, new URLSearchParams(location.hash.slice(1)).get("origin")));
+  await expect.poll(() => received.length).toBe(1);
+  expect(received[0].token).toBe("late-token");
+  expect(received[0].log).not.toContain("Kamera fehlt");
+});
+
 test("when sending fails, the form says why and offers the mail app", async ({ page }) => {
   const received = await fakeFeedbackService(page, { status: 429, body: { error: "rate" } });
   await openOptions(page);

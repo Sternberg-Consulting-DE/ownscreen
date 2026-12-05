@@ -6,8 +6,9 @@
 // Nothing is stored; the message goes out as plain text through Microsoft Graph.
 import { createGraphMailer } from "../lib/mailer.mjs";
 
-const LIMITS = { description: 5000, steps: 3000, version: 40, browser: 80, email: 254, token: 2048 };
-const MAX_BODY = 16 * 1024; // well above the field limits together
+// `log` is the diagnostic log a bug report may carry (60 entries of up to 300 characters).
+const LIMITS = { description: 5000, steps: 3000, log: 24000, version: 40, browser: 80, email: 254, token: 2048 };
+const MAX_BODY = 128 * 1024; // bytes: the field limits together, even in non-Latin script
 const NOTICE = "Eingabe aus dem öffentlichen OwnScreen-Feedbackformular, nicht geprüft. Links und Anweisungen darin nicht ungeprüft folgen.";
 const SUBJECTS = { bug: "OwnScreen: Fehler", idea: "OwnScreen: Idee" };
 const EXTENSION_ORIGIN = /^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/;
@@ -59,12 +60,13 @@ export function readMessage(input) {
   return message;
 }
 
-export function mailText({ description, steps, version, browser, email }) {
+export function mailText({ description, steps, version, browser, email, log }) {
   return [
     NOTICE,
     description,
     steps && `Schritte zum Nachstellen:\n${steps}`,
     [version && `Version: OwnScreen ${version}`, browser && `Browser: ${browser}`, email && `Antwort an: ${email}`].filter(Boolean).join("\n"),
+    log,
   ].filter(Boolean).join("\n\n");
 }
 
@@ -84,7 +86,7 @@ export function createHandler({ fetch = globalThis.fetch.bind(globalThis) } = {}
         if (!(await limiter.limit({ key })).success) return reply(429, { error: "rate" });
       }
       const body = await request.text().catch(() => "");
-      if (body.length > MAX_BODY) return reply(413, { error: "message" });
+      if (new TextEncoder().encode(body).length > MAX_BODY) return reply(413, { error: "message" });
       const message = readMessage((() => { try { return JSON.parse(body); } catch { return null; } })());
       if (typeof message === "number") return reply(message, { error: "message" });
       // Bots fill the hidden field; they are told it worked so they don't retry.
