@@ -1,4 +1,4 @@
-// Dotted backdrop of the welcome and permission pages. Near the mouse the
+// Dotted backdrop of the welcome, permission and feedback pages. Near the mouse the
 // dots are pulled towards it and stretch into short dashes that point at it.
 export const GAP = 22;
 export const RADIUS = 240;

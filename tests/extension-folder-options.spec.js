@@ -450,6 +450,24 @@ test("the feedback links open a form that sends feedback directly after the bot 
   await expect(page.getByRole("textbox", { name: "Beschreibung" })).toBeFocused();
 });
 
+test("the dots behind the feedback page follow the mouse like on the welcome page", async ({ page }) => {
+  await openOptions(page);
+  await page.goto("/folder-options/feedback.html");
+  const canvas = page.locator("canvas.dot-field");
+  await expect(canvas).toHaveCount(1);
+  await expect(page.locator("html")).toHaveClass(/dot-field-on/);
+  const accentPixels = () => canvas.evaluate(element => {
+    const data = element.getContext("2d").getImageData(0, 0, element.width, element.height).data;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] && data[i + 2] > data[i] + 60) count++;
+    return count;
+  });
+  const before = await accentPixels();
+  await page.mouse.move(40, 300);
+  await page.mouse.move(60, 320, { steps: 5 });
+  await expect.poll(accentPixels).toBeGreaterThan(before + 50);
+});
+
 test("when sending fails, the form says why and offers the mail app", async ({ page }) => {
   const received = await fakeFeedbackService(page, { status: 429, body: { error: "rate" } });
   await openOptions(page);
