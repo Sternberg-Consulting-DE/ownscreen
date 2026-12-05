@@ -171,6 +171,24 @@ test("OpenRouter lists its live models with prices, OwnScreen's recommendations 
   await expect(page.locator('#aiModelMenu [data-model="vendor/new-model"]')).toBeVisible();
 });
 
+test("a long OpenRouter list keeps every model row at the height of its text, so rows never overlap", async ({ page }) => {
+  const description = "A long description that wraps over several lines, so the row needs more height than the smallest row. ".repeat(3);
+  await page.route("https://openrouter.ai/api/v1/models", route => route.fulfill({ json: { data: Array.from({ length: 20 }, (_, index) => (
+    { id: `vendor/model-${index}`, name: `Model ${index}`, description, pricing: { prompt: "0.0000001", completion: "0.0000003" }, architecture: { input_modalities: ["text"] } })) } }));
+  await openOptions(page);
+  await pick(page, "openrouter");
+  await page.locator("#aiModelButton").click();
+  await expect(page.locator("#aiModelMenu [role=option]")).toHaveCount(20);
+  const rows = await page.locator("#aiModelOptions > *").evaluateAll(nodes => nodes.map(node => {
+    const box = node.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, overflow: node.scrollHeight - node.clientHeight };
+  }));
+  for (const [index, row] of rows.entries()) {
+    expect(row.overflow).toBeLessThanOrEqual(1);
+    if (index) expect(row.top).toBeGreaterThanOrEqual(rows[index - 1].bottom - 1);
+  }
+});
+
 test("Ollama gets the same checklist: start Ollama, then download a model; it checks by itself", async ({ page }) => {
   let tags = null;
   await page.route("http://127.0.0.1:11434/api/tags", route => tags ? route.fulfill({ json: tags }) : route.abort("connectionrefused"));
