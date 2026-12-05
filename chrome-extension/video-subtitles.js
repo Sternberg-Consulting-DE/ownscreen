@@ -73,8 +73,9 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
   async function updateProfiles(edit) {
     const update = async () => {
       try { profiles = validProfiles((await storage()?.get('subtitleProfiles'))?.subtitleProfiles); } catch {}
-      profiles = edit(profiles);
-      await store({ subtitleProfiles: profiles });
+      const next = edit(profiles);
+      await storage()?.set({ subtitleProfiles: next });
+      profiles = next;
     };
     await (navigator.locks ? navigator.locks.request('ownscreen-subtitle-profiles', update) : update());
     showProfiles();
@@ -95,7 +96,8 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
     const name = $('videoSubsProfileName').value.trim().slice(0, 40);
     if (!name) { status('Gib der Vorlage einen Namen.'); $('videoSubsProfileName').focus(); return; }
     const values = current();
-    await updateProfiles(list => [...list.filter(profile => profile.name !== name), { name, values }]);
+    try { await updateProfiles(list => [...list.filter(profile => profile.name !== name), { name, values }]); }
+    catch { status('Die Vorlage konnte nicht gespeichert werden.'); return; }
     $('videoSubsProfileName').value = '';
     selectPreset(custom(name));
     status(`Vorlage „${name}“ gespeichert.`);
@@ -104,7 +106,8 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
     const name = preset.value.slice('custom:'.length);
     // Keep the keyboard focus on the template menu, since the delete button hides.
     preset.nextElementSibling?.focus();
-    await updateProfiles(list => list.filter(profile => profile.name !== name));
+    try { await updateProfiles(list => list.filter(profile => profile.name !== name)); }
+    catch { status('Die Vorlage konnte nicht gelöscht werden.'); return; }
     selectPreset('classic');
     status(`Vorlage „${name}“ gelöscht.`);
   };

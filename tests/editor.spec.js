@@ -1015,14 +1015,27 @@ test('a template keeps its own pixel size, and a template deleted in another edi
   await other.locator('[data-video-tool=subs]').click();
   await other.locator('#videoSubsProfileName').fill('Neu');
   await other.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(other.locator('#videoSubsStatus')).toHaveText('Vorlage „Neu“ gespeichert.');
+  await expect(page.locator('#videoSubsPreset option[value="custom:Neu"]')).toHaveCount(1);
   await expect(page.locator('#videoSubsPreset')).toHaveValue('custom:Groß');
   await expect(page.locator('#deleteVideoSubsProfile')).toBeVisible();
 
   await other.locator('#videoSubsPreset').selectOption('custom:Groß');
   await other.locator('#deleteVideoSubsProfile').click();
+  await expect(other.locator('#videoSubsStatus')).toHaveText('Vorlage „Groß“ gelöscht.');
   await expect(page.locator('#videoSubsPreset')).toHaveValue('classic');
   await expect(page.locator('#videoSubsFontSize')).toHaveValue('44');
   await expect(page.locator('#videoSubsFont')).toHaveValue('system-ui');
+});
+
+test('a template that cannot be stored is not reported as saved', async ({ page }) => {
+  await editor(page, { video: true, recording: { withAudio: true }, storageFails: true });
+  await page.locator('[data-video-tool=subs]').click();
+  await page.locator('#videoSubsProfileName').fill('Voll');
+  await page.getByRole('button', { name: 'Als Vorlage speichern' }).click();
+  await expect(page.locator('#videoSubsStatus')).toHaveText('Die Vorlage konnte nicht gespeichert werden.');
+  await expect(page.locator('#videoSubsProfileName')).toHaveValue('Voll');
+  await expect(page.locator('#videoSubsPreset option[value="custom:Voll"]')).toHaveCount(0);
 });
 
 test('a long transcript keeps timestamps across audio windows', async ({ page }) => {
