@@ -171,6 +171,32 @@ test("OpenRouter lists its live models with prices, OwnScreen's recommendations 
   await expect(page.locator('#aiModelMenu [data-model="vendor/new-model"]')).toBeVisible();
 });
 
+test("a long OpenRouter list keeps every model row at the height of its text, so rows and tags never overlap, also in a narrow window", async ({ page }) => {
+  const description = "A long description with Zusammenfassungen that wraps over several lines, so the row needs more height than the smallest row. ".repeat(3);
+  await page.route("https://openrouter.ai/api/v1/models", route => route.fulfill({ json: { data: ["google/gemini-2.5-flash", ...Array.from({ length: 20 }, (_, index) => `vendor/model-${index}`)].map(id => (
+    { id, name: `Model ${id}`, description, pricing: { prompt: "0.0000001", completion: "0.0000003" }, architecture: { input_modalities: ["text", "image"] } })) } }));
+  await openOptions(page);
+  await pick(page, "openrouter");
+  await page.locator("#aiModelButton").click();
+  await expect(page.locator("#aiModelMenu [role=option]")).toHaveCount(21);
+  for (const width of [1280, 400]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await page.locator("#aiModelOptions > *").evaluateAll(nodes => nodes.map(node => {
+      const block = node.querySelector("strong")?.parentElement;
+      const box = node.getBoundingClientRect(), text = block?.getBoundingClientRect(), tags = node.querySelector(".ai-tags")?.getBoundingClientRect();
+      const apart = !text || !tags || tags.left >= text.right - 1 || tags.top >= text.bottom - 1;
+      return { textSpill: block ? block.scrollWidth - block.clientWidth : 0, top: box.top, bottom: box.bottom, overflow: node.scrollHeight - node.clientHeight, sideways: node.scrollWidth - node.clientWidth, apart };
+    }));
+    for (const [index, row] of rows.entries()) {
+      expect(row.overflow, `row ${index} at ${width}px`).toBeLessThanOrEqual(1);
+      expect(row.sideways, `row ${index} at ${width}px`).toBeLessThanOrEqual(1);
+      expect(row.apart, `row ${index} at ${width}px`).toBe(true);
+      expect(row.textSpill, `row ${index} at ${width}px`).toBeLessThanOrEqual(1);
+      if (index) expect(row.top).toBeGreaterThanOrEqual(rows[index - 1].bottom - 1);
+    }
+  }
+});
+
 test("Ollama gets the same checklist: start Ollama, then download a model; it checks by itself", async ({ page }) => {
   let tags = null;
   await page.route("http://127.0.0.1:11434/api/tags", route => tags ? route.fulfill({ json: tags }) : route.abort("connectionrefused"));
