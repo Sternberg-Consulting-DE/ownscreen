@@ -2,10 +2,12 @@ import { initializeTheme } from "./theme.js";
 import { localizeDocument, translateText, languageReady } from "./i18n.js";
 import { feedbackMail, feedbackUrl, browserName, sendFeedback, FEEDBACK_EMAIL } from "./feedback.js";
 import { FEEDBACK_ENDPOINT, FEEDBACK_CHECK_URL } from "./app-config.js";
+import { startDotField } from "./dot-field.js";
 
 const $ = id => document.getElementById(id);
 const themeReady = initializeTheme().catch(() => {});
 localizeDocument(document);
+startDotField();
 
 const form = $("feedbackForm");
 const details = { version: globalThis.chrome?.runtime?.getManifest?.().version || "", browser: browserName(navigator.userAgent) };

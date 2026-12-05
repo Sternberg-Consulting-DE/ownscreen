@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Feedback page: the dotted background now reacts to the mouse like on the welcome page; dots near the pointer are pulled towards it and turn into short blue dashes.
 - Feedback: the form sends messages directly with "Senden", without a mail app, to the OwnScreen feedback service (a Cloudflare Worker in `feedback-worker/` that mails them to the feedback inbox). An optional field takes your email address for a reply. Bots are kept out by Cloudflare Turnstile (run on ownscreen.sternberg-consulting.com in a frame, `website/feedback-check.html`), a hidden honeypot field, limits of 5 messages per minute per IP address and 20 overall, and extension-only access. Each mail starts with a note that it is unchecked input from the public form, since it comes from an own mailbox. If sending fails, the form says why and offers "Mail schreiben" instead. The data use page describes it.
 - Feedback: feedback and bug reports now go to the feedback address, which the form also shows ("Lieber selbst schreiben?"); it is assembled at runtime and appears nowhere in the source. "Mail schreiben" and the bug dialog's buttons ("E-Mail öffnen", "Log-Datei herunterladen", "Auf GitHub melden", "Bericht kopieren", "Log leeren") have icons.
 - Recording bar: "Play" after a pause resumes the recording again. Before, when the menu window was minimized or covered, resuming waited for it in vain, showed "The controls did not hide. Recording stayed paused." and opened the menu, whose "Resume" failed the same way.
