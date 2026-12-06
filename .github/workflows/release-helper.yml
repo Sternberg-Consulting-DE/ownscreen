@@ -57,11 +57,11 @@ jobs:
       APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: helper-macos-arm64
           path: artifacts/helper
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: helper-macos-x64
           path: artifacts/helper
@@ -175,7 +175,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
