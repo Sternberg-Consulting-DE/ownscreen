@@ -38,6 +38,6 @@
   "dependencies": {
     "@azure/msal-node": "7.2.3",
     "docx": "9.16.1",
-    "lucide": "1.81.0"
+    "lucide": "1.87.0"
   }
 }
