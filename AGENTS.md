@@ -22,6 +22,7 @@ These rules apply to every coding agent and every person working here.
 - Merge the branch locally into `main` and run the checks there before pushing. Never push a branch whose commits are not in the local `main`; `.githooks/pre-push` enforces this.
 - Merge a branch once. Never cherry-pick commits from a branch and then merge that branch as well.
 - After merging, push `main`, delete the branch locally and on GitHub, and fast-forward the local `main` of the main checkout.
+- When a branch is merged or dropped, delete its worktree (`git worktree remove`) and any temporary checkout you made for builds or checks, for example under `/tmp`. Before deleting, make sure it has no uncommitted changes and no commits missing from `origin/main`. Keep `../OwnScreen-screenshots`: it holds the screenshots shown to the user.
 - Releases are `vX.Y.Z` tags on `main`. Never rewrite or force-push `main` or a tag.
 
 ## Do not change what the task does not cover
