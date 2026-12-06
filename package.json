@@ -36,7 +36,7 @@
     "vite": "8.4.0"
   },
   "dependencies": {
-    "@azure/msal-node": "7.2.3",
+    "@azure/msal-node": "7.2.4",
     "docx": "9.16.1",
     "lucide": "1.81.0"
   }
