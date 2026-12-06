@@ -624,10 +624,12 @@ test("the control bar is a plain dark pill with sound buttons and no More panel"
   await page.screenshot({ path: "test-results/control-bar.png" });
 });
 
-test("on a narrow screen the drawing tools are left out so Stop, fold and close stay on screen", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(screen, "availWidth", { get: () => 500 }));
+// The page around the bar reports the room it has, as bar-host.js does.
+const setRoom = (page, width, height = 600) => page.evaluate(([width, height]) => window.postMessage({ type: "room", width, height }, "*"), [width, height]);
+test("on a narrow page the drawing tools are left out so Stop, fold and close stay on screen", async ({ page }) => {
   await page.setViewportSize({ width: 500, height: 600 });
   await popup(page, { barVisible: true }, { bar: true });
+  await setRoom(page, 500);
   await expect(page.locator("body")).toHaveAttribute("data-compact", "");
   expect((await page.locator("main").boundingBox()).width).toBeLessThanOrEqual(500);
   for (const selector of ["#barStopButton", "#barCollapseButton", "#hideBarButton"]) {
@@ -639,10 +641,10 @@ test("on a narrow screen the drawing tools are left out so Stop, fold and close 
   await page.screenshot({ path: "test-results/control-bar-compact.png" });
 });
 
-test("on a 320 px screen pause, stop and the sound buttons stay, and the tools return when there is room", async ({ page }) => {
-  await page.addInitScript(() => { window.__availWidth = 320; Object.defineProperty(screen, "availWidth", { get: () => window.__availWidth }); });
+test("on a 320 px page pause, stop and the sound buttons stay, and the tools return when there is room", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 600 });
   await popup(page, { barVisible: true }, { bar: true });
+  await setRoom(page, 320);
   for (const selector of ["#barPauseButton", "#barStopButton", "#barMicrophoneButton", "#barSourceAudioButton", "#barCollapseButton", "#hideBarButton"]) {
     await expect(page.locator(selector)).toBeVisible();
     const box = await page.locator(selector).boundingBox();
@@ -656,16 +658,16 @@ test("on a 320 px screen pause, stop and the sound buttons stay, and the tools r
   const close = await page.locator("#hideBarButton").boundingBox();
   expect(close.x + close.width).toBeLessThanOrEqual(320);
   await page.setViewportSize({ width: 900, height: 600 });
-  await page.evaluate(() => { window.__availWidth = 900; window.__setExtensionState({ status: "recording" }); });
+  await setRoom(page, 900);
   await expect(page.locator('[data-tool="pen"]')).toBeVisible();
   await expect(page.locator("#barMicrophoneButton")).toBeVisible();
   await expect(page.locator("body")).not.toHaveAttribute("data-compact", "");
 });
 
-test("on a very short screen warnings and colour row scroll so Stop stays on screen", async ({ page }) => {
-  await page.addInitScript(() => { Object.defineProperty(screen, "availWidth", { get: () => 800 }); Object.defineProperty(screen, "availHeight", { get: () => 320 }); });
+test("on a very short page warnings and colour row scroll so Stop stays on screen", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 320 });
   await popup(page, { barVisible: true, microphoneAvailable: false, settings: { microphone: false, source: "tab" } }, { bar: true });
+  await setRoom(page, 800, 320);
   await page.evaluate(() => window.__setExtensionState({ storageWarning: "Der Speicher ist fast voll. Lade die Aufnahme bald herunter, damit nichts verloren geht." }));
   await page.getByRole("button", { name: "Stift" }).click();
   await expect(page.locator("#barColors")).toBeVisible();
@@ -680,7 +682,7 @@ test("a focused drawing tool that is left out on a narrow screen hands the focus
   await page.setViewportSize({ width: 800, height: 600 });
   await popup(page, { barVisible: true }, { bar: true });
   await page.locator('[data-tool="pen"]').focus();
-  await page.evaluate(() => { Object.defineProperty(screen, "availWidth", { get: () => 500 }); window.__setExtensionState({ status: "recording" }); });
+  await setRoom(page, 500);
   await expect(page.locator('[data-tool="pen"]')).toBeHidden();
   await expect(page.locator("#barCollapseButton")).toBeFocused();
 });
@@ -707,14 +709,14 @@ test("the control bar folds to grip, timer, Pause, Stop and chevron and remember
   await expect(page.locator("#barMicrophoneButton")).toBeVisible();
 });
 
-test("folded on a very narrow screen, Stop is left out so the chevron and close stay on screen", async ({ page }) => {
-  await page.addInitScript(() => { window.__availWidth = 150; Object.defineProperty(screen, "availWidth", { get: () => window.__availWidth }); });
+test("folded on a very narrow page, Stop is left out so the chevron and close stay on screen", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 400 });
   await popup(page, { barVisible: true }, { bar: true });
+  await setRoom(page, 150, 400);
   await page.locator("#barCollapseButton").click();
   await expect(page.locator("#barStopButton")).toBeHidden();
   for (const selector of ["#barCollapseButton", "#hideBarButton"]) await expect(page.locator(selector)).toBeVisible();
-  await page.evaluate(() => { window.__availWidth = 900; window.__setExtensionState({ status: "recording" }); });
+  await setRoom(page, 900, 400);
   await expect(page.locator("#barStopButton")).toBeVisible();
 });
 

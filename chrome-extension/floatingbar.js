@@ -3,13 +3,10 @@ import { captureAudioState } from "./audio-controls.js";
 import { initializeTheme } from "./theme.js";
 import "./i18n.js";
 
-// Inside a page the bar is a frameless frame; bar-host.js moves it by the grip
+// The bar is a frameless frame inside a page; bar-host.js moves it by the grip
 // it lays over the timer.
-const embedded = window.top !== window;
 const tellHost = message => window.parent.postMessage(message, "*");
-const themeReady = initializeTheme({ onChange: ({ resolved }) => {
-  if (embedded) tellHost({ type: "scheme", value: resolved });
-} }).catch(() => null);
+const themeReady = initializeTheme({ onChange: ({ resolved }) => tellHost({ type: "scheme", value: resolved }) }).catch(() => null);
 const $ = id => document.getElementById(id);
 for (const icon of document.querySelectorAll("[data-icon]"))
   icon.style.setProperty("--icon", `url("${chrome.runtime.getURL(`icons/${icon.dataset.icon}.svg`)}")`);
@@ -17,9 +14,9 @@ for (const swatch of document.querySelectorAll(".swatch")) swatch.style.setPrope
 // The drawing tool and colour shown in the bar. Esc on the page reports "none"
 // through bar-host.js; a newer state from the worker replaces both.
 let tool = "none", inkColor = "#ff4d5e", cursorHighlight = false, seenAnnotation = "";
-let barTabId, ready = false, hiddenForCapture = false, busy = false;
-let current = { status: "idle", elapsedMs: 0 }, lastHeight = 0, lastWidth = 0;
-// Space the bar may use: the page reports it for a frame, a window may use the screen.
+let barTabId, ready = false, busy = false;
+let current = { status: "idle", elapsedMs: 0 };
+// Space the bar may use, as the page reports it.
 let room = { width: Infinity, height: Infinity };
 
 async function api(type, values = {}) {
@@ -52,7 +49,7 @@ function fit() {
   tools.hidden = false;
   document.body.removeAttribute("data-compact");
   document.body.removeAttribute("data-no-room");
-  const available = embedded ? room.width : screen.availWidth || Infinity;
+  const available = room.width;
   // Messages never get wider than the room either.
   if (Number.isFinite(available)) document.body.style.setProperty("--room", `${available}px`);
   if (main.getBoundingClientRect().width > available) {
@@ -62,7 +59,7 @@ function fit() {
   }
   // Everything above the pill scrolls inside the height that is left, so the
   // pill with Stop never drops below the page.
-  const above = $("barAbove"), height = embedded ? room.height : screen.availHeight || Infinity;
+  const above = $("barAbove"), height = room.height;
   above.style.maxHeight = above.style.overflowY = "";
   const spare = height - main.getBoundingClientRect().height;
   if (Number.isFinite(spare) && spare < 0) {
@@ -77,25 +74,16 @@ function fit() {
 function resize() {
   if (!ready) return;
   fit();
-  if (embedded) {
-    // The frame is exactly as large as the bar. The host keeps the pill in
-    // place when the colour row or messages change the frame height, and lays
-    // its drag grip over the handle and the timer.
-    const main = document.querySelector("main"), box = main.getBoundingClientRect();
-    const pill = document.querySelector(".cbar").getBoundingClientRect(), timer = $("barTimer").getBoundingClientRect();
-    const geometry = { height: Math.ceil(box.height), width: Math.ceil(box.width), barTop: Math.round(pill.top - box.top),
-      barLeft: Math.round(pill.left - box.left), grip: { x: Math.round(pill.left - box.left), y: Math.round(pill.top - box.top),
-        width: Math.round(timer.right - pill.left), height: Math.round(pill.height) } };
-    const key = JSON.stringify(geometry);
-    if (key !== lastGeometry) { lastGeometry = key; tellHost({ type: "size", ...geometry }); }
-    return;
-  }
-  const chromeHeight = Math.max(0, window.outerHeight - window.innerHeight);
-  const box = document.querySelector("main").getBoundingClientRect();
-  const height = Math.ceil(box.height + chromeHeight), width = Math.ceil(box.width + Math.max(0, window.outerWidth - window.innerWidth));
-  if (height === lastHeight && width === lastWidth) return;
-  lastHeight = height; lastWidth = width;
-  api("RESIZE_FLOATING_BAR", { width, height }).catch(() => {});
+  // The frame is exactly as large as the bar. The host keeps the pill in
+  // place when the colour row or messages change the frame height, and lays
+  // its drag grip over the handle and the timer.
+  const main = document.querySelector("main"), box = main.getBoundingClientRect();
+  const pill = document.querySelector(".cbar").getBoundingClientRect(), timer = $("barTimer").getBoundingClientRect();
+  const geometry = { height: Math.ceil(box.height), width: Math.ceil(box.width), barTop: Math.round(pill.top - box.top),
+    barLeft: Math.round(pill.left - box.left), grip: { x: Math.round(pill.left - box.left), y: Math.round(pill.top - box.top),
+      width: Math.round(timer.right - pill.left), height: Math.round(pill.height) } };
+  const key = JSON.stringify(geometry);
+  if (key !== lastGeometry) { lastGeometry = key; tellHost({ type: "size", ...geometry }); }
 }
 function applyState(state) {
   current = state || current;
@@ -104,7 +92,7 @@ function applyState(state) {
   document.body.toggleAttribute("data-audio-only", audioOnly());
   $("barLevel").hidden = !audioOnly();
   if (!active) $("barNameForm").hidden = true;
-  const visible = ready && !hiddenForCapture && current.barVisible === true && active;
+  const visible = ready && current.barVisible === true && active;
   document.body.style.visibility = visible ? "visible" : "hidden";
   $("barPauseButton").hidden = current.status !== "recording";
   $("barResumeButton").hidden = current.status !== "paused";
@@ -145,12 +133,6 @@ function applyState(state) {
   $("barStorageWarning").textContent = current.storageWarning || "";
   updateTimer();
   resize();
-}
-async function blankForCapture() {
-  hiddenForCapture = true;
-  document.body.style.visibility = "hidden";
-  if (document.visibilityState === "hidden") return;
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 async function action(fn) {
   if (busy) return;
@@ -247,7 +229,7 @@ document.addEventListener("keydown", onKey);
 // bar-host.js reports the page width and forwards Esc on the page, which
 // already stopped drawing there.
 window.addEventListener("message", event => {
-  if (!embedded || event.source !== window.parent) return;
+  if (event.source !== window.parent) return;
   if (event.data?.type === "room" && Number.isFinite(event.data.width) && Number.isFinite(event.data.height)) {
     room = { width: event.data.width, height: event.data.height }; resize(); return;
   }
@@ -271,27 +253,18 @@ $("barCollapseButton").onclick = () => {
   chrome.storage.local.set({ controlBarCollapsed: collapsed }).catch(() => {});
 };
 chrome.storage.local.get("controlBarCollapsed").then(saved => setCollapsed(saved.controlBarCollapsed === true)).catch(() => {});
-chrome.runtime.onMessage.addListener((event, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((event, sender) => {
   if (event?.type === "AUDIO_LEVEL" && sender?.id === chrome.runtime.id && levelSenders.includes(sender.url)) { showLevel(event.level); return; }
   const fromBackground = sentByBackground(sender);
   if (!fromBackground) return;
-  if (event.target === "floatingbar" && event.type === "HIDE_FOR_CAPTURE" && event.barTabId === barTabId) {
-    blankForCapture().then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
-  if (event.type === "STATE_CHANGED" && event.state) {
-    if (event.state.barVisible === true && current.barVisible !== true) hiddenForCapture = false;
-    applyState(event.state);
-  }
+  if (event.type === "STATE_CHANGED" && event.state) applyState(event.state);
 });
 setInterval(updateTimer, 250);
 try {
   await themeReady;
-  barTabId = embedded ? Number(new URLSearchParams(location.hash.slice(1)).get("tab")) : (await chrome.tabs.getCurrent())?.id;
-  if (embedded) {
-    document.documentElement.dataset.embedded = "true";
-    tellHost({ type: "scheme", value: document.documentElement.dataset.theme });
-  }
+  barTabId = Number(new URLSearchParams(location.hash.slice(1)).get("tab"));
+  document.documentElement.dataset.embedded = "true";
+  tellHost({ type: "scheme", value: document.documentElement.dataset.theme });
   const result = await api("INIT_FLOATING_BAR");
   if (!result.barSafe) throw new Error("Die Steuerung kann gerade nicht sicher angezeigt werden.");
   ready = true;
