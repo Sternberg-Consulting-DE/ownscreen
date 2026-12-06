@@ -27,7 +27,7 @@
   "devDependencies": {
     "@ennuicastr/webrtcaec3.js": "0.3.0",
     "@huggingface/transformers": "4.3.2",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tesseract.js-data/deu": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
     "mediabunny": "1.66.5",
