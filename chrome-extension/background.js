@@ -22,7 +22,7 @@ const workerId = crypto.randomUUID();
 let linkHolders = {}, linkQueue = Promise.resolve(), closingHelper = null, engineCalls = 0;
 let controlsWindowId, controlsTabId, controlsHostMode, creatingControls, creatingOffscreen, openingMenu, operation = false, focusPause = false, queuedPopupStart = false, selectingRegion = false;
 let handoffs = {};
-let barWindowId, barTabId, barEmbedded = false, creatingBar, openingBar, finishingCapture;
+let barTabId, barEmbedded = false, creatingBar, openingBar, finishingCapture;
 let audioWarning;
 let recordingCountdown;
 const completedRecordings = new Set();
@@ -35,13 +35,12 @@ const POPUP_URL = chrome.runtime.getURL("popup.html");
 const BAR_URL = chrome.runtime.getURL("floatingbar.html");
 const AUDIO_WARNING_URL = chrome.runtime.getURL("audio-warning.html");
 const AUDIO_ONLY_INFO_URL = chrome.runtime.getURL("audio-only-info.html");
-const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barWindowId", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId", LINK_HOLDERS_KEY]).then(values => {
+const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId", LINK_HOLDERS_KEY]).then(values => {
   state = values.captureState || state;
   controlsWindowId = values.controlsWindowId;
   controlsTabId = values.controlsTabId;
   controlsHostMode = values.controlsHostMode;
   handoffs = values.handoffs || {};
-  barWindowId = values.barWindowId;
   barTabId = values.barTabId;
   barEmbedded = values.barEmbedded === true;
   barSecret = values.barSecret || "";
@@ -67,10 +66,8 @@ function barSender(sender) { return typeof sender.url === "string" && sender.url
 let barSecret = "";
 function placedBarSender(sender) { return new URLSearchParams(sender.url.split("#")[1] || "").get("key") === barSecret && Boolean(barSecret); }
 function validateBar(message, sender) {
-  // The frameless bar is a frame inside the one tab this worker injected it
-  // into; the fallback window is a top-level extension page.
-  const frame = sender.frameId ?? 0;
-  const placed = barEmbedded ? frame !== 0 && sender.tab?.id === barTabId && placedBarSender(sender) : frame === 0 && (!sender.tab || sender.tab.id === barTabId);
+  // The bar is a frame inside the one tab this worker placed it into.
+  const placed = barEmbedded && (sender.frameId ?? 0) !== 0 && sender.tab?.id === barTabId && placedBarSender(sender);
   if (!barSender(sender) || !Number.isInteger(barTabId) || message.barTabId !== barTabId || !placed) throw new Error("Invalid control bar instance");
 }
 // A placement only counts once the frame's controls have loaded and reported
@@ -79,15 +76,26 @@ let barAck = null;
 async function embedBar(tabId) {
   let timer;
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["bar-host.js"] });
     // The old bar keeps its secret until the new one has really loaded.
     const secret = crypto.randomUUID(), url = `${BAR_URL}#tab=${tabId}&key=${secret}`;
     const loaded = new Promise(resolve => { barAck = { tabId, url, resolve }; timer = setTimeout(() => resolve(false), 4000); });
-    const [shown] = await chrome.scripting.executeScript({ target: { tabId }, func: url => globalThis.__ownscreenBarHost.show(url), args: [url] });
-    const kept = typeof shown?.result === "string" && shown.result.startsWith("kept:") ? shown.result.slice(5) : "";
-    if (!kept && (shown?.result !== true || !(await loaded))) { await removeEmbeddedBar(tabId); return ""; }
+    const shown = await showBarIn(tabId, url);
+    const kept = typeof shown === "string" && shown.startsWith("kept:") ? shown.slice(5) : "";
+    if (!kept && (shown !== true || !(await loaded))) { await removeEmbeddedBar(tabId); return ""; }
     return kept || secret;
   } catch { return ""; } finally { clearTimeout(timer); barAck = null; }
+}
+// Web pages get bar-host.js injected. OwnScreen's own pages refuse scripts,
+// so they carry it themselves (page-bar.js) and place the bar when asked.
+async function showBarIn(tabId, url) {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["bar-host.js"] });
+    const [shown] = await chrome.scripting.executeScript({ target: { tabId }, func: url => globalThis.__ownscreenBarHost.show(url), args: [url] });
+    return shown?.result;
+  } catch { return (await pageBarCall(tabId, "show", url))?.result; }
+}
+function pageBarCall(tabId, action, url = "") {
+  return chrome.runtime.sendMessage({ target: "page-bar", tabId, action, url }).catch(() => null);
 }
 // Adopts a loaded bar. Secret and tab are stored together, so a restarted
 // worker restores a matching pair.
@@ -106,7 +114,7 @@ function runPendingBarMove() {
   if (next && barMayShow()) replaceEmbeddedBar(next.tabId, next);
 }
 async function removeEmbeddedBar(tabId) {
-  await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.__ownscreenBarHost?.destroy() }).catch(() => {});
+  await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.__ownscreenBarHost?.destroy() }).catch(() => pageBarCall(tabId, "destroy"));
 }
 async function activeTabId() {
   const window = await normalWindow().catch(() => null);
@@ -114,7 +122,7 @@ async function activeTabId() {
   return Number.isInteger(tab?.id) && tab.id !== controlsTabId ? tab.id : null;
 }
 // Keeps the frameless bar with the user: follows tab switches and reloads
-// where Chrome allows injection, otherwise falls back to the bar window.
+// where it may live, otherwise waits for the next such page.
 let pendingBarTab;
 function replaceEmbeddedBar(tabId, { fallback }) {
   if (!barMayShow() || tabId === state.recordedTabId) return;
@@ -139,11 +147,12 @@ function replaceEmbeddedBar(tabId, { fallback }) {
       await commitEmbeddedBar(tabId, secret);
       if (previous !== tabId) await removeEmbeddedBar(previous);
     } else if (fallback) {
+      // A bar left behind in a tab out of sight would only hide the menu.
       barTabId = undefined; barEmbedded = false;
       await chrome.storage.session.remove(["barTabId", "barEmbedded", "barSecret"]);
-      // Where no bar may show by itself it stays hidden, and says so.
-      await publish({ barVisible: false });
-      await showFloatingBarNow({ requested: false });
+      await removeEmbeddedBar(previous);
+      // Where no bar may show it waits for the next page.
+      await publish({ barVisible: false, barWaiting: state.recordedTabId !== "unknown" });
     }
   })().catch(() => {}).finally(() => { creatingBar = null; runPendingBarMove(); });
 }
@@ -154,30 +163,11 @@ function barMayShow() {
 }
 async function closeFloatingBar() {
   pendingBarTab = undefined;
-  const id = barWindowId, embeddedTabId = barEmbedded ? barTabId : undefined;
-  barWindowId = barTabId = undefined; barEmbedded = false;
-  await chrome.storage.session.remove(["barWindowId", "barTabId", "barEmbedded"]);
-  await publish({ barVisible: false, barPinned: false, barWaiting: false });
-  if (id !== undefined) await chrome.windows.remove(id).catch(() => {});
+  const embeddedTabId = barEmbedded ? barTabId : undefined;
+  barTabId = undefined; barEmbedded = false;
+  await chrome.storage.session.remove(["barTabId", "barEmbedded"]);
+  await publish({ barVisible: false, barWaiting: false });
   if (embeddedTabId !== undefined) await removeEmbeddedBar(embeddedTabId);
-}
-async function hideFloatingBar() {
-  await publish({ barVisible: false });
-  if (barEmbedded) { await closeFloatingBar(); return; }
-  if (barWindowId === undefined) return;
-  let window;
-  try { window = await chrome.windows.get(barWindowId); }
-  catch { await closeFloatingBar(); return; }
-  let timer, response;
-  try {
-    response = await Promise.race([
-      chrome.runtime.sendMessage({ target: "floatingbar", type: "HIDE_FOR_CAPTURE", barTabId }),
-      new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Die Steuerleiste konnte nicht ausgeblendet werden. Die Aufnahme bleibt pausiert.")), 3000); }),
-    ]);
-  } finally { clearTimeout(timer); }
-  if (!response?.ok) throw new Error("Die Steuerleiste hat das Ausblenden nicht bestätigt. Die Aufnahme bleibt pausiert.");
-  await publish({ barPinned: false });
-  await chrome.windows.update(barWindowId, { state: "minimized" });
 }
 function showFloatingBar({ requested = false, tabId } = {}) {
   // An explicit request must not be absorbed by an automatic placement that
@@ -186,6 +176,8 @@ function showFloatingBar({ requested = false, tabId } = {}) {
   if (!creatingBar) creatingBar = showFloatingBarNow({ requested, tabId }).finally(() => { creatingBar = null; runPendingBarMove(); });
   return creatingBar;
 }
+// Shown in the menu while the bar waits for a page it may live in.
+const BAR_WAITING_NOTICE = "Die Steuerleiste erscheint, sobald eine Webseite oder eine OwnScreen-Seite vorne ist. Pause und Stopp findest du hier im Menü.";
 function requestFloatingBar({ legacy = false } = {}) {
   if (openingBar) return openingBar;
   if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet.");
@@ -194,10 +186,22 @@ function requestFloatingBar({ legacy = false } = {}) {
   openingBar = (async () => {
     await syncState();
     if (legacy) await showControls();
-    else await showFloatingBar({ requested: true });
+    else {
+      await showFloatingBar({ requested: true });
+      if (!state.barVisible && barMayShow()) await publish({ notice: BAR_WAITING_NOTICE });
+    }
     return { state };
   })().finally(() => { openingBar = null; });
   return openingBar;
+}
+// Opens the bar, or the menu where the bar cannot show in the page in front.
+async function requestBarOrMenu() {
+  await requestFloatingBar();
+  if (state.barVisible || !barMayShow()) return { state };
+  await openAnchoredMenu();
+  // Opening the menu reads the recorder's state, which carries no notice.
+  if (!state.barVisible && barMayShow()) await publish({ notice: BAR_WAITING_NOTICE });
+  return { state };
 }
 async function showFloatingBarNow({ requested, tabId }) {
   if (state.controlBarEnabled === false && !requested) return;
@@ -209,11 +213,13 @@ async function showFloatingBarNow({ requested, tabId }) {
   // There the bar only shows when asked for, and one already shown stays; the
   // toolbar shows the time. On a recorded screen it shows like any window.
   const unsafeSpot = state.recordedTabId === "unknown";
-  if (!requested && unsafeSpot && !barEmbedded && barWindowId === undefined) return;
+  if (!requested && unsafeSpot && !barEmbedded) return;
   await publish({ controlBarEnabled: true, barVisible: false, barWaiting: false, barHidden: false });
-  // Chrome cannot open a window without a frame, so the bar preferably lives
-  // inside the active page. Protected pages fall back to the bar window.
-  const candidate = barEmbedded ? barTabId : barWindowId === undefined ? tabId ?? await activeTabId() : null;
+  // Chrome cannot open a window without a frame, so the bar only ever lives
+  // inside a page: a web page, or one of OwnScreen's own pages.
+  // A request places the bar where the user is; otherwise a placed bar stays.
+  const active = tabId ?? await activeTabId();
+  const candidate = barEmbedded && !(requested && Number.isInteger(active)) ? barTabId : active;
   const embedTabId = candidate === state.recordedTabId ? null : candidate;
   const secret = Number.isInteger(embedTabId) ? await embedBar(embedTabId) : "";
   // An explicitly requested bar stays in the tab it was asked for.
@@ -224,44 +230,22 @@ async function showFloatingBarNow({ requested, tabId }) {
     return;
   }
   if (secret) {
+    const previous = barEmbedded ? barTabId : undefined;
     await commitEmbeddedBar(embedTabId, secret);
+    if (previous !== undefined && previous !== embedTabId) await removeEmbeddedBar(previous);
     if (!stillRelevant()) { await closeFloatingBar(); return; }
-    await publish({ barVisible: true }); return;
+    await publish({ barVisible: true, ...(state.notice === BAR_WAITING_NOTICE ? { notice: "" } : {}) }); return;
   }
-  if (barEmbedded) { barEmbedded = false; barTabId = undefined; await chrome.storage.session.remove(["barTabId", "barEmbedded"]); }
-  // A bar window always has a frame, so it only opens when the user asks for
-  // it. Otherwise the bar waits for the next page it may live in; the toolbar
-  // symbol shows the running time meanwhile.
-  if (!requested && barWindowId === undefined) { await publish({ barWaiting: true }); return; }
-  if (barWindowId !== undefined) {
-    try {
-      if (state.barPinned) {
-        const response = await chrome.runtime.sendMessage({ target: "floatingbar", type: "FOCUS_FLOATING_BAR", barTabId });
-        if (response?.ok && stillRelevant()) { await publish({ barVisible: true }); return; }
-        await publish({ barPinned: false });
-      }
-      await chrome.windows.update(barWindowId, { state: "normal", focused: true });
-      if (!stillRelevant()) { await closeFloatingBar(); return; }
-      await publish({ barVisible: true }); return;
-    } catch { barWindowId = barTabId = undefined; }
+  // A bar left in a tab the user is not looking at would only hide the menu.
+  if (barEmbedded) {
+    const previous = barTabId;
+    barEmbedded = false; barTabId = undefined;
+    await chrome.storage.session.remove(["barTabId", "barEmbedded"]);
+    await removeEmbeddedBar(previous);
   }
-  const options = { url: BAR_URL, type: "popup", width: 330, height: 110, focused: true };
-  try {
-    const anchor = await normalWindow();
-    if ([anchor?.left, anchor?.top, anchor?.width, anchor?.height].every(Number.isFinite)) {
-      options.left = anchor.left + Math.max(12, Math.round((anchor.width - options.width) / 2));
-      // Above Chrome's "… is sharing your screen" notice, like bar-host.js.
-      options.top = anchor.top + Math.max(60, anchor.height - options.height - 72);
-    }
-  } catch { /* Let Chrome position the separate bar on a visible display. */ }
-  let window;
-  try { window = await chrome.windows.create(options); }
-  catch { delete options.left; delete options.top; window = await chrome.windows.create(options); }
-  barWindowId = window.id; barTabId = window.tabs?.[0]?.id;
-  if (!Number.isInteger(barTabId)) { await closeFloatingBar(); throw new Error("Die Steuerleiste konnte nicht geöffnet werden."); }
-  await chrome.storage.session.set({ barWindowId, barTabId });
-  if (!stillRelevant()) { await closeFloatingBar(); return; }
-  await publish({ barVisible: true });
+  // Chrome pages refuse the bar. It waits for the next page it may live in;
+  // the toolbar symbol shows the running time meanwhile.
+  if (stillRelevant()) await publish({ barWaiting: !unsafeSpot });
 }
 async function popupDocument(sender) {
   if (!popupSender(sender) || sender.tab) throw new Error("Invalid recorder popup");
@@ -1874,24 +1858,18 @@ async function handle(message, sender) {
     case "INIT_FLOATING_BAR":
       if (!floating) throw new Error("Invalid control bar sender");
       await syncState(); return { barSafe: Boolean(state.barVisible && barMayShow()), state };
+    case "BAR_HOST_READY":
+      // An OwnScreen page came to the front, or loaded, with page-bar.js.
+      if (sender.tab?.active && Number.isInteger(sender.tab.id) && (sender.frameId ?? 0) === 0 && sender.tab.id !== barTabId)
+        replaceEmbeddedBar(sender.tab.id, { fallback: true });
+      return {};
     case "SHOW_FLOATING_BAR":
       return requestFloatingBar();
     case "HIDE_FLOATING_BAR":
       if (creatingBar) await creatingBar;
       // Until the user asks again, pausing or switching tabs does not bring it back.
       await publish({ barHidden: true });
-      await hideFloatingBar(); return { state };
-    case "PIN_FLOATING_BAR":
-      if (!floating) throw new Error("Invalid control bar sender");
-      if (barEmbedded || operation || queuedPopupStart || !state.barVisible || !barMayShow()) throw new Error("Die Steuerleiste kann gerade nicht angeheftet werden.");
-      await publish({ barPinned: true });
-      await chrome.windows.update(barWindowId, { state: "minimized" }); return { state };
-    case "UNPIN_FLOATING_BAR":
-      if (!floating) throw new Error("Invalid control bar sender");
-      await publish({ barPinned: false });
-      if (!barEmbedded && !operation && !queuedPopupStart && state.barVisible && barMayShow())
-        await chrome.windows.update(barWindowId, { state: "normal", focused: true });
-      return { state };
+      await closeFloatingBar(); return { state };
     case "SET_CONTROL_BAR": {
       if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet.");
       if (typeof message.enabled !== "boolean") throw new Error("Invalid control bar preference");
@@ -1906,13 +1884,6 @@ async function handle(message, sender) {
         else await showFloatingBar({ requested: true });
         return { state };
       } finally { operation = false; }
-    }
-    case "RESIZE_FLOATING_BAR": {
-      if (!floating) throw new Error("Invalid control bar sender");
-      const width = Math.min(1000, Math.max(300, Number(message.width) || 420));
-      const height = Math.min(1000, Math.max(60, Number(message.height) || 110));
-      if (barWindowId !== undefined && !barEmbedded) await chrome.windows.update(barWindowId, { width, height });
-      return {};
     }
     case "CONTROLS_READY": {
       if (sender.url !== chrome.runtime.getURL("controls.html") || (sender.frameId ?? 0) !== 0 || !Number.isInteger(message.controllerTabId) ||
@@ -2029,7 +2000,7 @@ async function handle(message, sender) {
     }
     case "SHOW_CONTROLS":
       if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet. Warte einen Moment.");
-      if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false) return requestFloatingBar();
+      if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false) return requestBarOrMenu();
       else if (state.hostOnly) await openAnchoredMenu(); else return requestFloatingBar({ legacy: true });
       return { state };
     case "OPEN_EDITOR": return { tab: await openEditor(message.id, message.tool) };
@@ -2107,7 +2078,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
         await rememberTarget(candidate);
       }
       if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false)
-        await requestFloatingBar();
+        await requestBarOrMenu();
       else await openAnchoredMenu();
     }
     if (command === "stop-recording" && ["recording", "paused"].includes(state.status)) await stopRecording();
@@ -2140,20 +2111,18 @@ async function captureHostClosed() {
 }
 chrome.tabs.onActivated?.addListener(({ tabId, windowId }) => {
   tabActivations.set(windowId, (tabActivations.get(windowId) || 0) + 1);
-  return ready.then(() => { if (tabId !== barTabId && tabId !== controlsTabId) replaceEmbeddedBar(tabId, { fallback: false }); });
+  return ready.then(() => { if (tabId !== barTabId && tabId !== controlsTabId) replaceEmbeddedBar(tabId, { fallback: true }); });
 });
-chrome.tabs.onUpdated?.addListener((tabId, change, tab) => ready.then(() => { if (change.status === "complete" && (state.barWaiting ? tabId !== controlsTabId && tab?.active : barEmbedded && tabId === barTabId)) replaceEmbeddedBar(tabId, { fallback: true }); }));
+// A reloaded bar tab gets its bar back; a page loaded in front takes it over.
+chrome.tabs.onUpdated?.addListener((tabId, change, tab) => ready.then(() => {
+  // replaceEmbeddedBar decides, and queues the tab while another placement runs.
+  if (change.status === "complete" && tabId !== controlsTabId && (tabId === barTabId || tab?.active)) replaceEmbeddedBar(tabId, { fallback: true });
+}));
 ready.then(() => recoverOrphanedWarning({ fresh: true })).catch(() => {});
 chrome.windows.onRemoved.addListener(async id => {
   if (id === audioWarning?.windowId) audioWarning.resolve("cancel");
   const { audioOnlyInfo: info } = await chrome.storage.session.get("audioOnlyInfo").catch(() => ({}));
   if (id === info?.windowId) await chrome.storage.session.remove(["audioOnlyInfo"]);
-  if (id === barWindowId) {
-    barWindowId = barTabId = undefined;
-    await chrome.storage.session.remove(["barWindowId", "barTabId"]);
-    await publish({ barVisible: false, barPinned: false });
-    return;
-  }
   if (id !== controlsWindowId) return;
   await captureHostClosed();
 });

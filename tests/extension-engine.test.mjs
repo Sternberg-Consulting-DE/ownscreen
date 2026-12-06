@@ -14,11 +14,13 @@ import { installGlobalErrorLogging, recordDiagnostic } from "../chrome-extension
 
 const ID = "abcdefghijklmnopabcdefghijklmnop";
 const EXT = `chrome-extension://${ID}/`;
+// A bar already placed in another web page, as a stored session restores it.
+const EMBEDDED_BAR = { barEmbedded: true, barTabId: 9, barSecret: "old" };
 async function background(initial = {}, stored = {}, configureChrome = () => {}) {
   const events = [], session = { captureState: { status: "idle", targetTabId: 1, elapsedMs: 0, ...initial }, controlsWindowId: 2, controlsTabId: 3, readyControlsTabId: 3, ...stored };
-  let sourceAudio = true, microphoneAudio = true, meetingDetection, optOutWriteFails = false, warningUrls = [], audioChoices = [], embedAllowed = false, barEmbedWait, barEmbedReached, displayPicker = false, lastBarUrl, barInTab;
+  let sourceAudio = true, microphoneAudio = true, meetingDetection, optOutWriteFails = false, warningUrls = [], audioChoices = [], embedAllowed = false, barEmbedWait, barEmbedReached, displayPicker = false, lastBarUrl = stored.barSecret ? `${EXT}floatingbar.html#tab=${stored.barTabId}&key=${stored.barSecret}` : undefined, barInTab = stored.barEmbedded ? stored.barTabId : undefined, ownPages = new Set();
   let engineState = { ...session.captureState }, allowHide = true, pauseReply, resumeFailure = false, cancelSelection = false, beginFailure = false, stopReply, helperExists = true, controlsExist = true, controlCreations = 0, controlsCreated;
-  let removedWindow, removedTab, activatedTab, focusChanged, actionClicked, shortcutCommand, pickerWait, hostTabExists = true, hostTabActive = false, hostTabWindow = stored.controlsHostMode === "tab" ? 5 : 2, hostTabCreations = 0, hostTabPinned = false;
+  let removedWindow, removedTab, activatedTab, updatedTab, focusChanged, actionClicked, shortcutCommand, pickerWait, hostTabExists = true, hostTabActive = false, hostTabWindow = stored.controlsHostMode === "tab" ? 5 : 2, hostTabCreations = 0, hostTabPinned = false;
   let settings = {}, selectedSource, pickerRequest, regionSelection = { x: 10, y: 20, width: 160, height: 120, viewportWidth: 800, viewportHeight: 600 }, tabCaptureRequest;
   const mediaRequests = [], navigations = [], openedTabs = [], clipboardNotices = [];
   let clipboardCopy = { ok: true, copied: true };
@@ -45,16 +47,35 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
   let countdownInBegin = false, countdownTabUnavailable = false, pageScriptsBlocked = false, captureDenied = false, captureError, navigateDuringCapture, switchTabDuringCapture, replaceDocumentDuringCapture = false, pageDocument = 1, heldProbe, handoffTabGone = false;
   const savedImages = [];
   const pageScripts = [];
-  let barExists = Number.isInteger(stored.barWindowId), barCreations = 0, allowBarHide = true, barCreated, barRemoved;
+  let barCreations = 0, barRemoved, barAttempt;
   let meetingTabs = [], goneTabs = new Set(), tabStreamFails = false, audioOnlyInfo, infoAnswers = [], infoUrls = [], tabCaptureFails = false, popupDocuments = [], holdPopup = false, importFailure = false, activeTab = { id: 1, windowId: 5, url: "https://fixture.test/", title: "Fixture" };
   const media = { id: "video", name: "Fixture", kind: "video", status: "finished", mimeType: "video/webm", bytes: 5, width: 640, height: 360, durationMs: 2000 };
+  // Like bar-host.js: an intact bar stays as it is, a new one loads and reports back.
+  async function placeBar(tabId, url) {
+    if (barEmbedWait) { barEmbedReached?.(); await barEmbedWait; }
+    if (barInTab === tabId) return "kept:" + new URLSearchParams(lastBarUrl.split("#")[1]).get("key");
+    events.push("BAR_EMBED:" + tabId); lastBarUrl = url; barInTab = tabId;
+    setTimeout(() => api("INIT_FLOATING_BAR", { barTabId: tabId }, { id: ID, url, tab: { id: tabId }, frameId: 4 }).catch(() => {}), 0);
+    return true;
+  }
+  async function removeBarFrom(tabId) {
+    if (barInTab !== tabId) return;
+    events.push("BAR_CLOSE"); if (barRemoved) await barRemoved;
+    barInTab = undefined;
+  }
   const chrome = {
     runtime: { id: ID, getURL: path => EXT + path, getContexts: async filter => filter?.contextTypes?.includes("POPUP") ? popupDocuments : filter?.contextTypes?.includes("TAB") ? editorTabs : helperExists ? [{ contextType: "OFFSCREEN_DOCUMENT" }] : [],
       onMessage: { addListener() {} }, sendMessage: async message => {
         events.push(message.type);
         if (message.target === "popup") { events.push("POPUP_HIDE"); if (!holdPopup) popupDocuments = []; return { ok: true }; }
         if (message.target === "controls") return { ok: allowHide };
-        if (message.target === "floatingbar") { events.push(message.type === "FOCUS_FLOATING_BAR" ? "BAR_FOCUS" : "BAR_HIDE"); return { ok: message.type === "FOCUS_FLOATING_BAR" || allowBarHide }; }
+        // OwnScreen's own pages place the bar themselves (page-bar.js).
+        if (message.target === "page-bar") {
+          if (!ownPages.has(message.tabId)) return undefined;
+          if (message.action === "show") return { result: await placeBar(message.tabId, message.url) };
+          if (message.action === "destroy") { removeBarFrom(message.tabId); return { result: true }; }
+          return undefined;
+        }
         if (!["offscreen", "capture-controls"].includes(message.target)) return {};
         mediaRequests.push(message);
         if (message.target === "capture-controls") assert.equal(message.controllerTabId, 3);
@@ -124,7 +145,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       setPopup: async ({ popup }) => { events.push(popup ? "POPUP_ENABLE" : "POPUP_DISABLE"); },
       openPopup: async () => { events.push("OPEN_POPUP"); }, onClicked: { addListener(listener) { actionClicked = listener; } } },
     offscreen: { createDocument: async () => {} },
-    windows: { get: async id => { if ((id === 2 && !controlsExist) || (id === 6 && !barExists)) throw new Error("Window missing"); return { id, ...(id === 6 && stored.barMinimized ? { state: "minimized" } : {}) }; }, update: async (id, settings) => { if (id === 2 && !controlsExist) throw new Error("Window missing"); events.push(id === 6 ? settings.state === "minimized" ? "BAR_MINIMIZE" : "BAR_SHOW" : id === 2 ? settings.state === "minimized" ? "MINIMIZE" : "SHOW" : "NORMAL_FOCUS"); },
+    windows: { get: async id => { if (id === 2 && !controlsExist) throw new Error("Window missing"); return { id }; }, update: async (id, settings) => { if (id === 2 && !controlsExist) throw new Error("Window missing"); events.push(id === 2 ? settings.state === "minimized" ? "MINIMIZE" : "SHOW" : "NORMAL_FOCUS"); },
       create: async options => {
         if (options.url.startsWith(EXT + "audio-only-info.html?")) {
           events.push("AUDIO_ONLY_INFO");
@@ -143,10 +164,11 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
             : api("AUDIO_WARNING_CHOICE", { token: url.searchParams.get("token"), choice, dontShowAgain }, { id: ID, url: url.href, tab: { id: 14, windowId: 13 }, frameId: 0 }), 0);
           return { id: 13, tabs: [{ id: 14 }] };
         }
-        if (options.url.endsWith("floatingbar.html")) { events.push("BAR_CREATE"); barCreations++; if (barCreated) await barCreated; barExists = true; return { id: 6, tabs: [{ id: 7 }] }; }
+        // The bar must never become a window; counted so tests can tell.
+        if (options.url.endsWith("floatingbar.html")) { events.push("BAR_CREATE"); barCreations++; return { id: 6, tabs: [{ id: 7 }] }; }
         events.push(options.state === "minimized" && options.focused === false ? "CONTROL_CREATE_HIDDEN" : "CONTROL_CREATE_VISIBLE"); controlCreations++; if (controlsCreated) await controlsCreated; controlsExist = true; return { id: 2, tabs: [{ id: 3 }] };
       },
-      remove: async id => { if (id === 2) { controlsExist = false; hostTabExists = false; events.push("LEGACY_CLOSE"); await removedWindow(2); } if (id === 6) { events.push("BAR_CLOSE"); if (barRemoved) await barRemoved; barExists = false; await removedWindow(6); } if (id === 10) events.push("COUNTDOWN_POPUP_HIDE"); }, getAll: async () => [{ id: 5, type: "normal" }], getLastFocused: async () => ({ id: 5, type: "normal" }),
+      remove: async id => { if (id === 2) { controlsExist = false; hostTabExists = false; events.push("LEGACY_CLOSE"); await removedWindow(2); } if (id === 10) events.push("COUNTDOWN_POPUP_HIDE"); }, getAll: async () => [{ id: 5, type: "normal" }], getLastFocused: async () => ({ id: 5, type: "normal" }),
       onFocusChanged: { addListener(listener) { focusChanged = listener; } }, onRemoved: { addListener(listener) { removedWindow = listener; } } },
     tabs: { get: async id => {
       if (goneTabs.has(id)) throw new Error("Tab missing");
@@ -183,7 +205,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
         if (replaceDocumentDuringCapture) pageDocument++;
         return "data:image/png;base64,AAAA";
       },
-      onActivated: { addListener(listener) { activatedTab = listener; } }, onRemoved: { addListener(listener) { removedTab = listener; } } },
+      onActivated: { addListener(listener) { activatedTab = listener; } }, onUpdated: { addListener(listener) { updatedTab = listener; } }, onRemoved: { addListener(listener) { removedTab = listener; } } },
     desktopCapture: { chooseDesktopMedia: (sources, targetTab, callback) => {
       assert.equal(targetTab.id, 3);
       assert.equal(hostTabActive, true, "Chrome needs a visible parent tab for its native chooser");
@@ -195,26 +217,24 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     }, cancelChooseDesktopMedia: () => {} },
     tabCapture: { getMediaStreamId: async request => { events.push("TAB_TOKEN"); tabCaptureRequest = request; if (tabCaptureFails) throw new Error("Extension has not been invoked for the current page"); return "tab-stream"; } },
     scripting: { executeScript: async params => {
+      // Chrome refuses scripts in extension pages, OwnScreen's own included.
+      if (ownPages.has(params.target.tabId)) throw new Error("Cannot access a chrome-extension:// URL of different extension");
       if (typeof params.args?.[0] === "string" && params.args[0].startsWith(EXT + "floatingbar.html#tab=")) {
         if (!embedAllowed) throw new Error("The fixture page does not allow the bar");
-        if (barEmbedWait) { barEmbedReached?.(); await barEmbedWait; }
-        // Like bar-host.js, an intact bar stays as it is.
-        if (barInTab === params.target.tabId) return [{ result: "kept:" + new URLSearchParams(lastBarUrl.split("#")[1]).get("key") }];
-        events.push("BAR_EMBED:" + params.target.tabId); lastBarUrl = params.args[0]; barInTab = params.target.tabId;
-        // The loaded frame reports back, as the real floatingbar.html does.
-        setTimeout(() => api("INIT_FLOATING_BAR", { barTabId: params.target.tabId }, { id: ID, url: params.args[0], tab: { id: params.target.tabId }, frameId: 4 }).catch(() => {}), 0);
-        return [{ result: true }];
+        return [{ result: await placeBar(params.target.tabId, params.args[0]) }];
       }
       if (heldProbe?.tabId === params.target.tabId && !params.files) await heldProbe.wait;
       // Chrome pages and the Web Store refuse every extension script.
-      if (params.target.tabId === activeTab.id && (pageScriptsBlocked || !/^(https?|file):/.test(activeTab.url || ""))) throw new Error("Cannot access contents of the page");
+      const refused = params.target.tabId === activeTab.id && (pageScriptsBlocked || !/^(https?|file):/.test(activeTab.url || ""));
+      if (params.files?.includes("bar-host.js") && barAttempt) { const { wait, reached } = barAttempt; barAttempt = null; reached(); await wait; }
+      if (refused) throw new Error("Cannot access contents of the page");
       if (params.target.tabId === activeTab.id) pageScripts.push(params.files?.join() || "func");
       // Like Chrome, every injection result names the document it ran in.
       if (params.func && String(params.func).replace(/\s/g, "") === "()=>true") return [{ result: true, documentId: "document-" + pageDocument }];
       if (params.files?.includes("content.js") && pageScriptWait) { pageScriptReached?.(); await pageScriptWait; }
       if (params.files) return [];
       if (String(params.func).includes("__ownscreenMeetingPrompt")) { events.push("MEETING_PROMPT_CLOSE:" + params.target.tabId); return []; }
-      if (String(params.func).includes("__ownscreenBarHost?.destroy")) { if (barInTab === params.target.tabId) barInTab = undefined; return []; }
+      if (String(params.func).includes("__ownscreenBarHost?.destroy")) { await removeBarFrom(params.target.tabId); return []; }
       if (params.func === renderRecordingCountdown) {
         if (countdownTabUnavailable) throw new Error("The fixture does not allow scripts");
         events.push("COUNTDOWN_TAB_SHOW");
@@ -289,7 +309,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     if (state.error) throw new Error(state.error);
     return { state, cancelled: state.status === "idle" && !state.sourceReady };
   };
-  return { missingCloudFolders, openedTabs, events, session, media, mediaRequests, navigations, clipboardNotices, setClipboardCopy: value => { clipboardCopy = value; }, api, start, prepare, settled, focusControls: () => { focusChanged(2); activatedTab?.({ tabId: 3, windowId: 5 }); }, activateHost: () => chrome.tabs.update(3, { active: true }), removeHost: () => { hostTabExists = false; return removedTab(3); }, hostTabActive: () => hostTabActive, hostTabPinned: () => hostTabPinned, hostTabCreations: () => hostTabCreations, holdPicker: value => { pickerWait = value; }, pickerRequest: () => pickerRequest, setSelectionMode: value => { selectedSource = value; }, setRegionSelection: value => { regionSelection = value; }, tabCaptureRequest: () => tabCaptureRequest,
+  return { missingCloudFolders, openedTabs, events, session, media, mediaRequests, navigations, clipboardNotices, setClipboardCopy: value => { clipboardCopy = value; }, api, start, prepare, settled, focusControls: () => { focusChanged(2); activatedTab?.({ tabId: 3, windowId: 5 }); }, activateHost: () => chrome.tabs.update(3, { active: true }), leaveHost: () => { hostTabActive = false; }, removeHost: () => { hostTabExists = false; return removedTab(3); }, hostTabActive: () => hostTabActive, hostTabPinned: () => hostTabPinned, hostTabCreations: () => hostTabCreations, holdPicker: value => { pickerWait = value; }, pickerRequest: () => pickerRequest, setSelectionMode: value => { selectedSource = value; }, setRegionSelection: value => { regionSelection = value; }, tabCaptureRequest: () => tabCaptureRequest,
     folderExports, removedRecordings, cloudCalls, missingItems, setItemCheckError: error => { itemCheckError = error; }, folderCopies, setExpiredVideos: items => { expiredVideos = items; }, expiredVideos: () => expiredVideos,
     updateExpiredVideo: (id, changes) => { expiredVideos = expiredVideos.map(item => item.id === id ? { ...item, ...changes } : item); },
     openEditorTab: id => { editorTabs = [...editorTabs, { contextType: "TAB", documentUrl: EXT + "editor.html?id=" + id }]; },
@@ -303,12 +323,15 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     popupSender: { id: ID, url: EXT + "popup.html", documentId: "popup-document", frameId: 0 },
     openPopup: () => { popupDocuments = [{ contextType: "POPUP", documentId: "popup-document" }]; },
     holdPopup: () => { holdPopup = true; }, openMeetingTab: tab => { meetingTabs.push(tab); }, answerAudioOnlyInfo: (...answers) => { infoAnswers = answers; }, infoUrls: () => infoUrls, audioOnlyInfo: () => audioOnlyInfo, failTabCapture: () => { tabCaptureFails = true; }, skipAudioOnlyInfo: () => { audioOnlyInfo = false; }, failTabStream: () => { tabStreamFails = true; }, closeTab: id => { goneTabs.add(id); }, closeWindow: id => removedWindow(id), closePopup: () => { popupDocuments = []; }, setActiveTab: tab => { activeTab = tab; }, blockPageScripts: () => { pageScriptsBlocked = true; }, pageScripts, denyCapture: () => { captureDenied = true; }, failCapture: message => { captureError = message; }, navigateDuringCapture: url => { navigateDuringCapture = url; }, switchTabDuringCapture: id => { switchTabDuringCapture = id; }, replaceDocumentDuringCapture: () => { replaceDocumentDuringCapture = true; }, savedImages, shortcut: (command, tab) => shortcutCommand(command, tab), holdTargetProbe: (tabId, wait) => { heldProbe = { tabId, wait }; },
-    barCreations: () => barCreations, savedSettings: () => settings, holdBarCreation: value => { barCreated = value; }, setBarHide: value => { allowBarHide = value; }, removeBar: () => { barExists = false; return removedWindow(6); },
-    holdBarRemoval: value => { barRemoved = value; },
+    barCreations: () => barCreations, savedSettings: () => settings, 
+    holdBarRemoval: value => { barRemoved = value; }, holdBarAttempt: (wait, reached) => { barAttempt = { wait, reached }; },
     setImportFailure: value => { importFailure = value; }, closeHandoffTab: () => { handoffTabGone = true; },
     useCountdown: ({ blockedTab = false } = {}) => { countdownInBegin = true; countdownTabUnavailable = blockedTab; },
     setSourceAudio: value => { sourceAudio = value; }, barUrl: () => lastBarUrl, activateTab: async id => { await activatedTab?.({ tabId: id, windowId: 5 }); await new Promise(resolve => setTimeout(resolve, 30)); }, useDisplayPicker: (value = true) => { displayPicker = value; }, answerAudioWarning: (...choices) => { audioChoices = choices; }, failOptOutWrite: () => { optOutWriteFails = true; }, warningUrls: () => warningUrls, setMicrophoneAudio: value => { microphoneAudio = value; }, enableMeetings: () => { meetingDetection = true; }, disableMeetings: () => { meetingDetection = false; }, meetingDetection: () => meetingDetection, saveSettings: value => { settings = value; }, allowEmbeddedBar: (value = true) => { embedAllowed = value; }, holdBarEmbed: (value, reached) => { barEmbedWait = value; barEmbedReached = reached; }, holdEditorOpen: (value, reached) => { editorWait = value; editorReached = reached; }, stopReturnsRecording: () => { stopReturnsRecording = true; }, holdFolderWrite: (value, reached) => { folderWait = value; folderReached = reached; }, holdScreenshotPage: (value, reached) => { pageScriptWait = value; pageScriptReached = reached; },
-    barSender: { id: ID, url: EXT + "floatingbar.html", tab: { id: 7 }, frameId: 0 }, menusSettled: context.engineTest.menusSettled };
+    barSender: { id: ID, url: EXT + "floatingbar.html#tab=9&key=old", tab: { id: 9 }, frameId: 4 },
+    placedBar: () => ({ id: ID, url: lastBarUrl, tab: { id: barInTab }, frameId: 4 }), barTab: () => barInTab,
+    openOwnPage: tab => { ownPages.add(tab.id); activeTab = tab; },
+    loadTab: async tab => { activeTab = tab; await updatedTab?.(tab.id, { status: "complete" }, { ...tab, active: true }); await new Promise(resolve => setTimeout(resolve, 30)); }, menusSettled: context.engineTest.menusSettled };
 }
 
 test("restored context menus survive worker wakes and a queued disable removes all six items", async () => {
@@ -410,16 +433,14 @@ test("a page that accepts no script counts down on the toolbar symbol", async ()
   assert.ok(!run.events.includes("COUNTDOWN_TAB_SHOW"));
 });
 
-test("a requested control bar window opens only after recording begins", async () => {
+test("a requested control bar opens inside the page only after recording begins", async () => {
   const run = await background();
-  await run.start({ source: "tab" }); await run.api("SHOW_FLOATING_BAR");
-  assert.ok(run.events.indexOf("BAR_CREATE") > run.events.indexOf("BEGIN"));
-  assert.equal(run.state().barVisible, true); assert.equal(run.barCreations(), 1);
-  const initialized = await run.api("INIT_FLOATING_BAR", { barTabId: 7 }, run.barSender);
+  run.allowEmbeddedBar();
+  await run.start({ source: "tab" }); run.setActiveTab({ id: 9, windowId: 5, url: "https://other.test/" }); await run.api("SHOW_FLOATING_BAR");
+  assert.ok(run.events.indexOf("BAR_EMBED:9") > run.events.indexOf("BEGIN"));
+  assert.equal(run.state().barVisible, true); assert.equal(run.barCreations(), 0);
+  const initialized = await run.api("INIT_FLOATING_BAR", { barTabId: 9 }, run.placedBar());
   assert.equal(initialized.barSafe, true);
-  run.events.length = 0; await run.removeBar();
-  assert.equal(run.state().status, "recording"); assert.equal(run.state().barVisible, false);
-  assert.ok(!run.events.includes("STOP"));
 });
 test("one toolbar Start opens Chrome selection and begins without showing another setup window", async () => {
   const run = await background(); run.openPopup();
@@ -518,60 +539,73 @@ test("prepared capture can only begin from the registered persistent controls", 
   await assert.rejects(run.api("START_PREPARED_RECORDING", {}, { id: ID, url: EXT + "editor.html" }), /capture controller/);
   assert.ok(!run.events.includes("BEGIN"));
 });
-test("window capture removes an old bar before source selection and creates a fresh excluded bar after BEGIN", async () => {
-  const run = await background({}, { barWindowId: 6, barTabId: 7 });
+test("window capture removes an old bar before source selection and places a fresh one after BEGIN", async () => {
+  const run = await background({}, EMBEDDED_BAR);
+  run.allowEmbeddedBar();
   await run.start({ source: "window" }); await run.api("SHOW_FLOATING_BAR");
   assert.ok(run.events.indexOf("BAR_CLOSE") < run.events.indexOf("PICKER"));
-  assert.ok(run.events.indexOf("BAR_CREATE") > run.events.indexOf("BEGIN"));
-  assert.equal(run.state().barVisible, true);
+  assert.ok(run.events.indexOf("BAR_EMBED:1") > run.events.indexOf("BEGIN"));
+  assert.equal(run.state().barVisible, true); assert.equal(run.barCreations(), 0);
 });
 test("screen capture shows the requested bar after BEGIN without pausing", async () => {
   const run = await background();
+  run.allowEmbeddedBar();
   await run.start({ source: "screen" }); await run.api("SHOW_FLOATING_BAR");
-  assert.ok(run.events.indexOf("BAR_CREATE") > run.events.indexOf("BEGIN"));
+  assert.ok(run.events.indexOf("BAR_EMBED:1") > run.events.indexOf("BEGIN"));
   assert.equal(run.state().status, "recording"); assert.equal(run.state().barVisible, true);
   assert.ok(!run.events.includes("PAUSE"));
 });
 test("screen resume keeps the visible bar and a foreign bar cannot control capture", async () => {
-  const run = await background({ status: "paused", sourceMode: "screen", engineContext: "controls", hostOnly: true, barVisible: true }, { barWindowId: 6, barTabId: 7 });
-  await run.api("RESUME_RECORDING", { barTabId: 7 }, run.barSender);
-  assert.equal(run.state().status, "recording");
+  const run = await background({ status: "paused", sourceMode: "screen", engineContext: "controls", hostOnly: true, barVisible: true }, EMBEDDED_BAR);
+  run.allowEmbeddedBar();
+  await run.api("RESUME_RECORDING", { barTabId: 9 }, run.barSender);
+  assert.equal(run.state().status, "recording"); assert.equal(run.state().barVisible, true);
   assert.ok(!run.events.includes("BAR_CLOSE"));
   await assert.rejects(run.api("PAUSE_RECORDING", { barTabId: 8 }, { ...run.barSender, tab: { id: 8 } }), /bar|Steuerleiste/);
 });
-test("the disabled control-bar preference creates no window and explicit stop closes only the bar", async () => {
+test("the disabled control-bar preference shows no bar and explicit stop closes only the bar", async () => {
   const disabled = await background();
+  disabled.allowEmbeddedBar();
   await disabled.start({ source: "tab", controlBar: false });
-  assert.equal(disabled.barCreations(), 0);
+  assert.ok(!disabled.events.some(event => event.startsWith("BAR_EMBED"))); assert.equal(disabled.barCreations(), 0);
   const run = await background();
-  await run.start({ source: "tab" }); await run.api("SHOW_FLOATING_BAR");
-  await run.api("STOP_RECORDING", { barTabId: 7 }, run.barSender);
+  run.allowEmbeddedBar();
+  await run.start({ source: "tab" }); run.setActiveTab({ id: 9, windowId: 5, url: "https://other.test/" }); await run.api("SHOW_FLOATING_BAR");
+  await run.api("STOP_RECORDING", { barTabId: 9 }, run.placedBar());
   assert.equal(run.state().status, "idle"); assert.equal(run.state().barVisible, false);
   assert.ok(run.events.includes("BAR_CLOSE"));
 });
 test("a live bar-off preference persists and cannot be reverted by old engine settings", async () => {
   const run = await background();
-  await run.start({ source: "tab", controlBar: true }); await run.api("SHOW_FLOATING_BAR");
+  run.allowEmbeddedBar();
+  await run.start({ source: "tab", controlBar: true }); run.setActiveTab({ id: 9, windowId: 5, url: "https://other.test/" }); await run.api("SHOW_FLOATING_BAR");
   await run.api("SET_CONTROL_BAR", { enabled: false });
   assert.equal(run.savedSettings().controlBar, false);
   await run.api("GET_STATE"); await run.api("PAUSE_RECORDING");
   assert.equal(run.state().controlBarEnabled, false); assert.equal(run.state().barVisible, false);
-  assert.equal(run.barCreations(), 1);
+  assert.equal(run.events.filter(event => event.startsWith("BAR_EMBED")).length, 1);
   await run.api("SET_CONTROL_BAR", { enabled: true });
-  assert.equal(run.savedSettings().controlBar, true); assert.equal(run.state().barVisible, true);
+  // The paused controls are in front, where no bar may live; asked again on
+  // the page, it shows there.
+  assert.equal(run.savedSettings().controlBar, true); assert.equal(run.state().barVisible, false);
+  run.leaveHost(); await run.api("SHOW_FLOATING_BAR");
+  assert.equal(run.state().barVisible, true); assert.equal(run.barCreations(), 0);
 });
-test("rapid show-bar requests reuse one bar window and a live screen recording shows it without pausing", async () => {
+test("rapid show-bar requests place one bar and a live screen recording shows it without pausing", async () => {
   const run = await background({ status: "paused", sourceMode: "tab", engineContext: "controls" });
+  run.allowEmbeddedBar();
   await Promise.all([run.api("SHOW_FLOATING_BAR"), run.api("SHOW_FLOATING_BAR")]);
-  assert.equal(run.barCreations(), 1);
+  assert.equal(run.events.filter(event => event.startsWith("BAR_EMBED")).length, 1);
   const screen = await background({ status: "recording", sourceMode: "screen", engineContext: "controls" });
+  screen.allowEmbeddedBar();
   await screen.api("SHOW_FLOATING_BAR");
-  assert.equal(screen.state().status, "recording"); assert.equal(screen.barCreations(), 1);
+  assert.equal(screen.state().status, "recording"); assert.equal(screen.state().barVisible, true);
   assert.ok(!screen.events.includes("PAUSE"));
 });
-test("a recording stopped during native bar creation leaves no late visible bar", async () => {
+test("a recording stopped while the bar loads leaves no late visible bar", async () => {
   const run = await background({ status: "paused", sourceMode: "tab", engineContext: "controls", recordingId: "video" });
-  let finish; run.holdBarCreation(new Promise(resolve => { finish = resolve; }));
+  run.allowEmbeddedBar();
+  let finish; run.holdBarEmbed(new Promise(resolve => { finish = resolve; }));
   const showing = run.api("SHOW_FLOATING_BAR");
   await new Promise(resolve => setTimeout(resolve, 0));
   const stopping = run.api("STOP_RECORDING");
@@ -579,7 +613,7 @@ test("a recording stopped during native bar creation leaves no late visible bar"
   assert.ok(!run.events.includes("STOP"));
   finish(); await Promise.all([showing, stopping]);
   assert.equal(run.state().status, "idle"); assert.equal(run.state().barVisible, false);
-  assert.ok(run.events.includes("BAR_CLOSE"));
+  assert.ok(run.events.includes("BAR_CLOSE")); assert.equal(run.barTab(), undefined);
 });
 // A step that allows the menu again before it has fully finished: a click
 // then waits for that moment instead of closing the menu again at once.
@@ -764,7 +798,7 @@ async function screenshotUnderWay(run) {
   return { shooting, release: page.release };
 }
 test("a recording that ended by itself never makes a later screenshot's menu wait", async () => {
-  const run = await background({ status: "idle", engineContext: "controls", hostOnly: true, recordingId: "video" }, { barWindowId: 6, barTabId: 7 });
+  const run = await background({ status: "idle", engineContext: "controls", hostOnly: true, recordingId: "video" }, EMBEDDED_BAR);
   run.media.saveDestination = "local";
   let releaseBar; run.holdBarRemoval(new Promise(resolve => { releaseBar = resolve; }));
   const finishing = run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
@@ -807,7 +841,7 @@ test("a delayed pause reserves its whole transaction against a concurrent full-s
   assert.equal(run.state().status, "recording"); assert.notEqual(run.state().barVisible, true);
 });
 test("a new capture waits for earlier completion window cleanup and online handoff", async () => {
-  const run = await background({ status: "idle", sourceMode: "tab", engineContext: "controls", hostOnly: true, recordingId: "old" }, { barWindowId: 6, barTabId: 7 });
+  const run = await background({ status: "idle", sourceMode: "tab", engineContext: "controls", hostOnly: true, recordingId: "old" }, EMBEDDED_BAR);
   let finish; run.holdBarRemoval(new Promise(resolve => { finish = resolve; }));
   const completed = run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "old" } });
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -820,7 +854,7 @@ test("a new capture waits for earlier completion window cleanup and online hando
   assert.equal(run.state().status, "recording"); assert.equal(run.state().barVisible, false);
 });
 test("a completed video automatically opens the authenticated webapp handoff after closing controls", async () => {
-  const run = await background({ status: "idle", engineContext: "controls", hostOnly: true, recordingId: "video" }, { barWindowId: 6, barTabId: 7 });
+  const run = await background({ status: "idle", engineContext: "controls", hostOnly: true, recordingId: "video" }, EMBEDDED_BAR);
   await run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
   assert.ok(run.events.indexOf("BAR_CLOSE") < run.events.indexOf("NAVIGATE_IMPORT"));
   assert.ok(run.events.includes("CREATE_BLANK"));
@@ -1050,17 +1084,110 @@ test("late completion and terminal state from an old recording cannot affect a n
   assert.equal(run.state().popupHidden, true);
   assert.ok(!run.events.includes("EDITOR") && !run.events.includes("POPUP_ENABLE"));
 });
-test("a pinned bar parks its native opener and show focuses PiP rather than a blank opener", async () => {
+test("the bar never opens a window: on a Chrome page a request waits, says so, and follows to the next web page", async () => {
   const run = await background();
-  await run.start({ source: "tab" }); await run.api("SHOW_FLOATING_BAR");
-  await run.api("PIN_FLOATING_BAR", { barTabId: 7 }, run.barSender);
-  assert.equal(run.state().barPinned, true); assert.equal(run.state().barVisible, true);
-  assert.ok(run.events.includes("BAR_MINIMIZE"));
-  run.events.length = 0; await run.api("SHOW_FLOATING_BAR");
-  assert.ok(run.events.includes("BAR_FOCUS")); assert.ok(!run.events.includes("BAR_SHOW"));
-  await run.api("HIDE_FLOATING_BAR", { barTabId: 7 }, run.barSender);
-  assert.equal(run.state().barPinned, false); assert.equal(run.state().barVisible, false);
+  run.allowEmbeddedBar();
+  await run.start({ source: "screen" });
+  run.events.length = 0;
+  await run.api("HIDE_FLOATING_BAR");
+  run.setActiveTab({ id: 9, windowId: 5, url: "chrome://newtab/" });
+  run.allowEmbeddedBar(false);
+  await run.api("SHOW_FLOATING_BAR");
+  assert.equal(run.barCreations(), 0);
+  assert.equal(run.state().barVisible, false); assert.equal(run.state().barWaiting, true);
+  assert.match(run.state().notice, /Steuerleiste erscheint/);
   assert.equal(run.state().status, "recording");
+  run.allowEmbeddedBar();
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://fixture.test/" });
+  await run.activateTab(1);
+  assert.equal(run.state().barVisible, true); assert.equal(run.state().barWaiting, false);
+  assert.equal(run.state().notice, ""); assert.equal(run.barCreations(), 0);
+});
+test("the bar icon opens the menu instead where the bar cannot show", async () => {
+  const run = await background();
+  await run.start({ source: "screen" });
+  run.setActiveTab({ id: 9, windowId: 5, url: "chrome://newtab/" });
+  run.events.length = 0;
+  run.shortcut("show-controls");
+  for (const until = Date.now() + 2000; !run.events.includes("OPEN_POPUP") && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(run.events.includes("OPEN_POPUP")); assert.equal(run.barCreations(), 0);
+  assert.equal(run.state().barVisible, false);
+  assert.match(run.state().notice, /Steuerleiste erscheint/);
+});
+test("OwnScreen's own pages hold the bar themselves, where Chrome refuses injected scripts", async () => {
+  const run = await background();
+  run.openOwnPage({ id: 11, windowId: 5, url: EXT + "library.html" });
+  await run.start({ source: "screen" });
+  assert.ok(run.events.includes("BAR_EMBED:11")); assert.equal(run.barCreations(), 0);
+  assert.equal(run.state().barVisible, true);
+  await run.api("PAUSE_RECORDING", { barTabId: 11 }, run.placedBar());
+  assert.equal(run.state().status, "paused");
+  await run.api("HIDE_FLOATING_BAR", { barTabId: 11 }, run.placedBar());
+  assert.equal(run.barTab(), undefined); assert.equal(run.state().barVisible, false);
+});
+test("a request moves the bar to the page in front, and on a Chrome page it makes way for the menu", async () => {
+  const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true, barVisible: true, recordingId: "video" }, EMBEDDED_BAR);
+  run.allowEmbeddedBar();
+  await run.api("SHOW_FLOATING_BAR");
+  assert.ok(run.events.includes("BAR_EMBED:1")); assert.equal(run.barTab(), 1);
+  assert.equal(run.state().barVisible, true);
+  run.setActiveTab({ id: 12, windowId: 5, url: "chrome://newtab/" });
+  run.events.length = 0;
+  run.shortcut("show-controls");
+  for (const until = Date.now() + 2000; !run.events.includes("OPEN_POPUP") && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(run.events.includes("OPEN_POPUP") && run.events.includes("BAR_CLOSE"));
+  assert.equal(run.barTab(), undefined); assert.equal(run.barCreations(), 0);
+  assert.equal(run.state().barVisible, false); assert.equal(run.state().barWaiting, true);
+});
+test("a page loaded in front takes over the bar from a tab out of sight", async () => {
+  const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true, barVisible: true, recordingId: "video" }, EMBEDDED_BAR);
+  run.allowEmbeddedBar();
+  await run.loadTab({ id: 1, windowId: 5, url: "https://fixture.test/next" });
+  assert.ok(run.events.includes("BAR_EMBED:1")); assert.equal(run.barTab(), 1);
+  assert.equal(run.state().barVisible, true);
+});
+test("switching to a Chrome page removes the bar from the tab out of sight and waits", async () => {
+  const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true, barVisible: true, recordingId: "video" }, EMBEDDED_BAR);
+  run.allowEmbeddedBar();
+  run.setActiveTab({ id: 12, windowId: 5, url: "chrome://newtab/" });
+  await run.activateTab(12);
+  assert.ok(run.events.includes("BAR_CLOSE")); assert.equal(run.barTab(), undefined);
+  assert.equal(run.state().barVisible, false); assert.equal(run.state().barWaiting, true);
+  run.setActiveTab({ id: 1, windowId: 5, url: "https://fixture.test/" });
+  await run.activateTab(1);
+  assert.equal(run.barTab(), 1); assert.equal(run.state().barVisible, true);
+});
+test("a page that finishes loading while a placement runs still gets the waiting bar", async () => {
+  const run = await background();
+  run.setActiveTab({ id: 12, windowId: 5, url: "chrome://newtab/" });
+  await run.start({ source: "screen" });
+  assert.equal(run.state().barWaiting, true);
+  run.allowEmbeddedBar();
+  // A fresh tab is activated while still blank, and loads a web page before
+  // that placement attempt has failed.
+  let release, reached; const held = new Promise(resolve => { reached = resolve; });
+  run.holdBarAttempt(new Promise(resolve => { release = resolve; }), reached);
+  run.setActiveTab({ id: 13, windowId: 5, url: "chrome://newtab/" });
+  const activating = run.activateTab(13);
+  await held;
+  await run.loadTab({ id: 13, windowId: 5, url: "https://fixture.test/fresh" });
+  release(); await activating;
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(run.barTab(), 13); assert.equal(run.state().barVisible, true);
+});
+test("an OwnScreen page that loads while the bar waits takes it at once", async () => {
+  const run = await background();
+  run.setActiveTab({ id: 9, windowId: 5, url: "chrome://newtab/" });
+  await run.start({ source: "screen" });
+  assert.equal(run.state().barWaiting, true);
+  run.openOwnPage({ id: 11, windowId: 5, url: EXT + "library.html" });
+  // A foreign or background tab cannot claim the bar.
+  await run.api("BAR_HOST_READY", {}, { id: ID, url: EXT + "library.html", tab: { id: 11, active: false }, frameId: 0 });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(run.state().barVisible, false);
+  await run.api("BAR_HOST_READY", {}, { id: ID, url: EXT + "library.html", tab: { id: 11, active: true }, frameId: 0 });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.ok(run.events.includes("BAR_EMBED:11")); assert.equal(run.state().barVisible, true);
 });
 
 test("desktop recording selects and consumes its source before hiding controls and beginning", async () => {
