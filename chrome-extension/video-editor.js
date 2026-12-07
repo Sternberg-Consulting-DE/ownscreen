@@ -7,6 +7,7 @@ import { DEFAULT_TEXT_SIZE, captionCues, drawText, textStyle } from './video-tex
 import { editedTime, exportAudio, playbackPart, playbackPlan } from './video-audio.js';
 import { trackedPosition } from './video-motion.js';
 import { mountVideoEditor } from './video-editor-panel.js';
+import { canExportFast, exportVideoFast } from './video-fast-export.js';
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -125,7 +126,18 @@ function activeCue(subs, time) {
 // LOOKAHEAD: how early part ends and mute edges are scheduled. EDGE: tolerance
 // for a frame time that lands on the end of a kept part.
 const LOOKAHEAD = .06, EDGE = .001;
-export async function exportVideoEdit({ objectUrl, edit, recordId, signal, musicFile, onProgress = () => {} }) {
+// Saves the edit into the recording `recordId`: fast with WebCodecs where it
+// can, otherwise in real time.
+export async function exportVideoEdit(options) {
+  const { edit } = options;
+  if (canExportFast(edit)) {
+    const container = recordingMimeType(edit.format).startsWith('video/mp4') ? 'mp4' : 'webm';
+    const result = await exportVideoFast({ ...options, container, outputSize, drawVideoOverlays });
+    if (result) return result;
+  }
+  return exportVideoRealtime(options);
+}
+async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFile, onProgress = () => {} }) {
   if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Dieser Browser unterstützt den lokalen Videoexport nicht. Öffne das Video im Screen Recorder.');
   if (signal?.aborted) throw new DOMException('Export abgebrochen', 'AbortError');
   const video = document.createElement('video'); video.playsInline = true; video.preload = 'auto'; video.src = objectUrl;

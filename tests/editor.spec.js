@@ -605,6 +605,50 @@ test('the always visible Speichern button saves the edited video in the library'
   await expect(save).toHaveText('Gespeichert');
 });
 
+// Saving decodes and encodes with WebCodecs instead of playing the video once
+// in real time; cuts, mutes and the sound stay as in the real-time export.
+for (const format of ['webm', 'mp4']) test(`saving a ${format} edit is faster than playing it and keeps cuts, mutes and sound`, async ({ page }) => {
+  await editor(page);
+  const result = await page.evaluate(async format => {
+    const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
+    const context = canvas.getContext('2d'), audio = new AudioContext(), tone = audio.createOscillator(), sink = audio.createMediaStreamDestination();
+    tone.connect(sink); tone.start();
+    const stream = canvas.captureStream(30); stream.addTrack(sink.stream.getAudioTracks()[0]);
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8,opus' }), chunks = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+    let frame = 0; const paint = setInterval(() => { context.fillStyle = `hsl(${frame++ * 9}, 70%, 50%)`; context.fillRect(0, 0, 320, 180); }, 33);
+    recorder.start(); await new Promise(resolve => setTimeout(resolve, 4000)); recorder.stop(); await stopped;
+    clearInterval(paint); stream.getTracks().forEach(track => track.stop()); await audio.close();
+    const source = new Blob(chunks, { type: 'video/webm' });
+    const { ExtensionStore } = await import('/extension-ui/capture-core.js');
+    const { exportVideoEdit, normalizeVideoEdit } = await import('/extension-ui/video-editor.js');
+    // Keeps 0–1 s and 2–3.5 s; the second half second of the first part is muted.
+    const edit = normalizeVideoEdit({ start: 0, end: 3.5, cuts: [{ start: 1, end: 2 }], mutes: [{ start: .5, end: 1 }], format }, 4, { width: 320, height: 180 });
+    const copy = await ExtensionStore.begin({ name: 'Copy', kind: 'video', status: 'exporting' });
+    const started = performance.now();
+    const saved = await exportVideoEdit({ objectUrl: URL.createObjectURL(source), edit, recordId: copy.id });
+    const seconds = (performance.now() - started) / 1000;
+    const mb = await import('/extension-ui/vendor/mediabunny/mediabunny.min.mjs');
+    const input = new mb.Input({ source: new mb.BlobSource(await ExtensionStore.blob(copy.id)), formats: mb.ALL_FORMATS });
+    const loudness = async (from, to) => {
+      let sum = 0, count = 0;
+      for await (const { buffer } of new mb.AudioBufferSink(await input.getPrimaryAudioTrack()).buffers(from, to))
+        for (const value of buffer.getChannelData(0)) { sum += value * value; count++; }
+      return Math.sqrt(sum / count);
+    };
+    return { seconds, saved, duration: await input.computeDuration(), video: Boolean(await input.getPrimaryVideoTrack()),
+      sound: await loudness(.1, .4), muted: await loudness(.6, .9), after: await loudness(1.2, 2.3) };
+  }, format);
+  expect(result.saved).toMatchObject({ width: 320, height: 180, durationMs: 2500 });
+  expect(result.saved.mimeType).toContain(`video/${format}`);
+  expect(result.seconds).toBeLessThan(1.5);
+  expect(result.video).toBe(true);
+  expect(result.duration).toBeGreaterThan(2.4); expect(result.duration).toBeLessThan(2.6);
+  expect(result.sound).toBeGreaterThan(.1); expect(result.after).toBeGreaterThan(.1);
+  expect(result.muted).toBeLessThan(.01);
+});
+
 test('a saved text overlay moved into the list stays saved', async ({ page }) => {
   await editor(page, { video: true });
   await expect.poll(() => page.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);
