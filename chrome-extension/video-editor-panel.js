@@ -399,6 +399,8 @@ export function mountVideoEditor(options) {
             $('videoSaveProgress').value = value; $('saveVideoButton').lastElementChild.textContent = `Speichert … ${percent}`;
             status(`Speichern · ${percent}`);
           } });
+          // "Abbrechen" during the last write still discards the copy.
+          abort.signal.throwIfAborted();
           return await ExtensionStore.update(copy.id, { ...metadata, status: 'finished' });
         } catch (error) {
           await ExtensionStore.remove(copy.id).catch(() => {});

@@ -38,9 +38,10 @@ export function sourceTime(time, plan) {
   return part ? part.start + (time - part.offset) * part.rate : plan.at(-1)?.end;
 }
 
-export async function exportAudio({ audio, video, destination, edit, musicFile }) {
-  const source = audio.createMediaElementSource(video), gain = audio.createGain(), options = edit.audio;
-  let input = source;
+// The sound chain shared by the real-time and the fast export: optional
+// low-cut filter and loudness compressor, then a gain node for volume and mutes.
+export function audioChain(audio, input, options) {
+  const gain = audio.createGain();
   if (options?.noise) {
     const filter = audio.createBiquadFilter();
     filter.type = 'highpass'; filter.frequency.value = 100;
@@ -51,14 +52,25 @@ export async function exportAudio({ audio, video, destination, edit, musicFile }
     compressor.threshold.value = -23; compressor.ratio.value = 5;
     input.connect(compressor); input = compressor;
   }
-  input.connect(gain); gain.connect(destination);
+  input.connect(gain);
+  return gain;
+}
+// Background music, decoded at the context's sample rate.
+export async function readMusic(audio, musicFile) {
+  if (musicFile.size > 40 * 1024 ** 2) throw new Error('Wähle eine Audiodatei bis 40 MB.');
+  return audio.decodeAudioData(await musicFile.arrayBuffer()).catch(() => {
+    throw new Error('Die Musikdatei konnte nicht gelesen werden.');
+  });
+}
+// The music level at a source time: lower while someone speaks when ducking is on.
+export const musicLevel = (options, time) => options.musicVolume * (options.duck && inRanges(time, options.speech) ? .25 : 1);
+
+export async function exportAudio({ audio, video, destination, edit, musicFile }) {
+  const options = edit.audio, gain = audioChain(audio, audio.createMediaElementSource(video), options);
+  gain.connect(destination);
   let music, level, playingAt = -1;
   if (musicFile) {
-    if (musicFile.size > 40 * 1024 ** 2) throw new Error('Wähle eine Audiodatei bis 40 MB.');
-    const buffer = await audio.decodeAudioData(await musicFile.arrayBuffer()).catch(() => {
-      throw new Error('Die Musikdatei konnte nicht gelesen werden.');
-    });
-    music = { buffer, node: null };
+    music = { buffer: await readMusic(audio, musicFile), node: null };
     level = audio.createGain(); level.connect(destination);
   }
   function stopMusic() {
@@ -70,8 +82,7 @@ export async function exportAudio({ audio, video, destination, edit, musicFile }
     volume: options?.volume ?? 1,
     music(time, outputTime) {
       if (!music) return;
-      const levelNow = options.musicVolume * (options.duck && inRanges(time, options.speech) ? .25 : 1);
-      level.gain.setTargetAtTime(levelNow, audio.currentTime, .03);
+      level.gain.setTargetAtTime(musicLevel(options, time), audio.currentTime, .03);
       if (!music.node || Math.abs(outputTime - (audio.currentTime - playingAt)) > .2) {
         stopMusic();
         const node = audio.createBufferSource();
