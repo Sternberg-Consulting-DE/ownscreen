@@ -1,5 +1,7 @@
 # Without the slash it also matches a worktree's symlink to node_modules.
 node_modules
+# Worktrees for branches (see AGENTS.md).
+branches/
 recordings/
 .test-recordings/
 test-results/

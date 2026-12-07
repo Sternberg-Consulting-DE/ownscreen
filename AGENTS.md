@@ -12,7 +12,7 @@ These rules apply to every coding agent and every person working here.
 
 - Every feature or fix gets its own short branch, started from the current `origin/main`. Never work directly on `main`.
 - A branch holds only the change it is named for. Unrelated fixes, redesigns or clean-ups go on their own branch, even when they are small.
-- Work in a separate git worktree. Other sessions move the main checkout and the local `main`.
+- Work in a separate git worktree in the project's `branches/` folder, named after the branch with `/` replaced by `-` (for example `git worktree add branches/fix-audio-fetch -b fix/audio-fetch origin/main`). Git ignores `branches/`. Never put worktrees next to the project, in `/tmp` or elsewhere. Other sessions move the main checkout and the local `main`.
 - Link the GitHub issue when one exists. Keep bugs and planned features in Issues.
 
 ## Keep the history straight
@@ -22,7 +22,7 @@ These rules apply to every coding agent and every person working here.
 - Merge the branch locally into `main` and run the checks there before pushing. Never push a branch whose commits are not in the local `main`; `.githooks/pre-push` enforces this.
 - Merge a branch once. Never cherry-pick commits from a branch and then merge that branch as well.
 - After merging, push `main`, delete the branch locally and on GitHub, and fast-forward the local `main` of the main checkout.
-- When a branch is merged or dropped, delete its worktree (`git worktree remove`) and any temporary checkout you made for builds or checks, for example under `/tmp`. Before deleting, make sure it has no uncommitted changes and no commits missing from `origin/main`. Keep `../OwnScreen-screenshots`: it holds the screenshots shown to the user.
+- Temporary checkouts for builds or checks also go in `branches/`. When a branch is merged or dropped, delete its folder in `branches/` (`git worktree remove branches/<name>`) together with those checkouts. Before deleting, make sure it has no uncommitted changes and no commits missing from `origin/main`. Keep `../OwnScreen-screenshots`: it holds the screenshots shown to the user.
 - Releases are `vX.Y.Z` tags on `main`. Never rewrite or force-push `main` or a tag.
 
 ## Do not change what the task does not cover
