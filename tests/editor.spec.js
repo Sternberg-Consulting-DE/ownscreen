@@ -617,14 +617,16 @@ for (const format of ['webm', 'mp4']) test(`saving a ${format} edit is faster th
     const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8,opus' }), chunks = [];
     recorder.ondataavailable = event => chunks.push(event.data);
     const stopped = new Promise(resolve => { recorder.onstop = resolve; });
-    let frame = 0; const paint = setInterval(() => { context.fillStyle = `hsl(${frame++ * 9}, 70%, 50%)`; context.fillRect(0, 0, 320, 180); }, 33);
-    recorder.start(); await new Promise(resolve => setTimeout(resolve, 4000)); recorder.stop(); await stopped;
+    // The picture stands still from 1.2 to 5.2 s, as on a screen where nothing moves.
+    let frame = 0; const begun = performance.now();
+    const paint = setInterval(() => { const at = performance.now() - begun; if (at > 1200 && at < 5200) return; context.fillStyle = `hsl(${frame++ * 9}, 70%, 50%)`; context.fillRect(0, 0, 320, 180); }, 33);
+    recorder.start(); await new Promise(resolve => setTimeout(resolve, 6000)); recorder.stop(); await stopped;
     clearInterval(paint); stream.getTracks().forEach(track => track.stop()); await audio.close();
     const source = new Blob(chunks, { type: 'video/webm' });
     const { ExtensionStore } = await import('/extension-ui/capture-core.js');
     const { exportVideoEdit, normalizeVideoEdit } = await import('/extension-ui/video-editor.js');
-    // Keeps 0–1 s and 2–3.5 s; the second half second of the first part is muted.
-    const edit = normalizeVideoEdit({ start: 0, end: 3.5, cuts: [{ start: 1, end: 2 }], mutes: [{ start: .5, end: 1 }], format }, 4, { width: 320, height: 180 });
+    // Keeps 0–1 s and 2–5.5 s; the second half second of the first part is muted.
+    const edit = normalizeVideoEdit({ start: 0, end: 5.5, cuts: [{ start: 1, end: 2 }], mutes: [{ start: .5, end: 1 }], format }, 6, { width: 320, height: 180 });
     const copy = await ExtensionStore.begin({ name: 'Copy', kind: 'video', status: 'exporting' });
     const started = performance.now();
     const saved = await exportVideoEdit({ objectUrl: URL.createObjectURL(source), edit, recordId: copy.id });
@@ -637,14 +639,19 @@ for (const format of ['webm', 'mp4']) test(`saving a ${format} edit is faster th
         for (const value of buffer.getChannelData(0)) { sum += value * value; count++; }
       return Math.sqrt(sum / count);
     };
-    return { seconds, saved, duration: await input.computeDuration(), video: Boolean(await input.getPrimaryVideoTrack()),
-      sound: await loudness(.1, .4), muted: await loudness(.6, .9), after: await loudness(1.2, 2.3) };
+    // The duration a player sees, which also counts the video track's own timing.
+    const player = document.createElement('video'); player.muted = true; player.src = URL.createObjectURL(await ExtensionStore.blob(copy.id));
+    await new Promise(resolve => { player.onloadedmetadata = resolve; });
+    if (!Number.isFinite(player.duration)) { player.currentTime = 1e6; await new Promise(resolve => { player.ondurationchange = resolve; }); }
+    return { seconds, saved, played: player.duration, duration: await input.computeDuration(), video: Boolean(await input.getPrimaryVideoTrack()),
+      sound: await loudness(.1, .4), muted: await loudness(.6, .9), after: await loudness(1.2, 4.3) };
   }, format);
-  expect(result.saved).toMatchObject({ width: 320, height: 180, durationMs: 2500 });
+  expect(result.saved).toMatchObject({ width: 320, height: 180, durationMs: 4500 });
   expect(result.saved.mimeType).toContain(`video/${format}`);
-  expect(result.seconds).toBeLessThan(1.5);
+  expect(result.seconds).toBeLessThan(2.5);
   expect(result.video).toBe(true);
-  expect(result.duration).toBeGreaterThan(2.4); expect(result.duration).toBeLessThan(2.6);
+  expect(result.duration).toBeGreaterThan(4.4); expect(result.duration).toBeLessThan(4.6);
+  expect(result.played).toBeGreaterThan(4.4); expect(result.played).toBeLessThan(4.6);
   expect(result.sound).toBeGreaterThan(.1); expect(result.after).toBeGreaterThan(.1);
   expect(result.muted).toBeLessThan(.01);
 });

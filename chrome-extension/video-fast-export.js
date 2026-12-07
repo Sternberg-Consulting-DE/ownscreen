@@ -9,7 +9,9 @@ const MEDIABUNNY = './vendor/mediabunny/mediabunny.min.mjs';
 // WINDOW: seconds of sound rendered at once. PREROLL: sound rendered before a
 // window and then dropped, so the filters start each window warmed up.
 // STEP: frame length while overlays change over time on a still picture.
-const WINDOW = 10, PREROLL = .5, STEP = 1 / 30, RATE = 48000, CHANNELS = 2;
+// HOLD: the longest frame otherwise; fragmented MP4 drifts out of sync with
+// frames of several seconds, as a still screen gives.
+const WINDOW = 10, PREROLL = .5, STEP = 1 / 30, HOLD = .5, RATE = 48000, CHANNELS = 2;
 const VIDEO_BITRATE = 6000000, AUDIO_BITRATE = 128000;
 const CODECS = { mp4: { video: ['avc'], audio: ['aac', 'opus'] }, webm: { video: ['vp9', 'vp8'], audio: ['opus'] } };
 const even = value => Math.max(2, value - value % 2);
@@ -102,10 +104,10 @@ export async function exportVideoFast({ objectUrl, edit, recordId, signal, music
       for (let channel = 0; channel < CHANNELS; channel++) result.copyToChannel(rendered.getChannelData(channel).subarray(skip, skip + count), channel);
       await audioSource.add(result);
     };
-    // Draws one source frame for the output times at..at+length; overlays that
-    // change over time get a frame per STEP.
+    // Draws one source frame for the output times at..at+length, repeated
+    // every STEP while overlays change over time, else every HOLD.
     const addFrame = async (sample, at, length) => {
-      const steps = animated ? Math.max(1, Math.ceil(length / STEP - 1e-6)) : 1;
+      const steps = Math.max(1, Math.ceil(length / (animated ? STEP : HOLD) - 1e-6));
       for (let step = 0; step < steps; step++) {
         const time = at + step * length / steps;
         sample.draw(context, area.x, area.y, area.width, area.height, 0, 0, width, height);
@@ -138,6 +140,7 @@ export async function exportVideoFast({ objectUrl, edit, recordId, signal, music
     }
     signal?.throwIfAborted();
     await output.finalize();
+    signal?.throwIfAborted();
     if (!written) throw new Error('Der Browser hat keine Videodaten erzeugt. Das Original ist weiterhin verfügbar.');
     onProgress(1);
     return { mimeType: await output.getMimeType(), width, height, durationMs: Math.round(edit.duration * 1000) };
