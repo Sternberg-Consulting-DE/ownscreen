@@ -532,6 +532,26 @@ test('the editor uses the web app design: brand header, tokens and primary butto
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-Light.png' });
 });
 
+test('the screenshot card reaches down to the bottom of the window at every height', async ({ page }) => {
+  for (const height of [800, 1200]) {
+    await page.setViewportSize({ width: 1400, height });
+    await editor(page);
+    const gap = await page.locator('#imageEditor').evaluate(card => innerHeight - card.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(0); expect(gap).toBeLessThanOrEqual(24);
+    expect(await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  }
+  await page.locator('#showOCRButton').click();
+  expect(await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  const boardHeight = () => page.locator('#canvasViewport').evaluate(viewport => viewport.clientHeight);
+  const viewing = await boardHeight();
+  for (const tool of ['crop', 'redact', 'move']) { await page.locator(`button[data-tool="${tool}"]`).click(); expect(await boardHeight()).toBe(viewing); }
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-FullHeight.png' });
+  await page.setViewportSize({ width: 1400, height: 500 }); await page.locator('[data-tool="pen"]').click();
+  expect(await page.locator('#canvasViewport').evaluate(viewport => viewport.getBoundingClientRect().height)).toBeGreaterThanOrEqual(360);
+  await page.locator('#recordingName').fill('Kurzes Fenster'); await expect(page.locator('#recordingName')).toHaveValue('Kurzes Fenster');
+  await page.locator('#closeOCRButton').click(); await page.locator('#showOCRButton').click(); await expect(page.locator('#ocrPanel')).toBeVisible();
+});
+
 test('a video saved in the recording folder says so in the side panel, with no info line under the title', async ({ page }) => {
   await editor(page, { video: true, recording: { saveDestination: 'folder', folderSavedAt: Date.now() } });
   await expect(page.locator('#recordingInfo')).toBeEmpty();
@@ -802,7 +822,8 @@ test('a screenshot shows copy, download and a share panel in the header and the 
   const [tool, share] = await Promise.all(['button[data-tool="pen"]', '#shareMenu > summary'].map(selector => page.locator(selector).boundingBox()));
   expect(Math.abs((tool.y + tool.height / 2) - (share.y + share.height / 2))).toBeLessThan(2);
   for (const id of ['zoomSelect', 'recordingInfo']) await expect(page.locator('.editor-footer #' + id)).toBeVisible();
-  await expect(page.locator('.context-bar')).toBeHidden();
+  // Wide windows keep the hint row in "Ansehen", so the board keeps its height when a tool is picked.
+  await expect(page.locator('.context-bar #toolHint')).toHaveText(/Wähle ein Werkzeug oder ziehe ein anderes Bild/);
   await menuAction(page, 'rotateRightButton');
   for (const name of ['90° rechts', 'Bildgröße', 'Original wiederherstellen']) await expect(page.locator('.more-list').getByRole('button', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
