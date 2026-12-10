@@ -1817,7 +1817,7 @@ async function handle(message, sender) {
           message.state.recordingId !== state.recordingId) return {};
       await publishMedia(message.state, terminalStates.includes(message.state?.status) ? { controlsHidden: false } : {});
       return {};
-    case "RECORDING_FINISHED":
+    case "RECORDING_FINISHED": {
       if (![chrome.runtime.getURL("offscreen.html"), chrome.runtime.getURL("controls.html")].includes(sender.url)) throw new Error("Invalid capture sender");
       if (sender.url === chrome.runtime.getURL("controls.html") &&
         (message.controllerTabId !== controlsTabId || (sender.tab && sender.tab.id !== controlsTabId) || (sender.frameId ?? 0) !== 0)) throw new Error("Invalid capture controller instance");
@@ -1830,6 +1830,7 @@ async function handle(message, sender) {
         await publishMedia(message.state);
       await completeRecording(id);
       return {};
+    }
     default: throw new Error("Unknown recorder operation");
   }
 }

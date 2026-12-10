@@ -1,0 +1,14 @@
+node_modules/
+branches/
+artifacts/
+test-results/
+playwright-report/
+recordings/
+.test-recordings/
+.qa-recordings/
+verification/
+chrome-extension/vendor/
+companion/web/vendor/
+package-lock.json
+CHANGELOG.md
+LICENSE

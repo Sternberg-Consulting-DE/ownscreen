@@ -131,7 +131,7 @@ function drawRegion() {
 function renderRegionSelection(active) {
   const candidate = active ? globalThis.recorderCapture?.regionPreview?.() : null;
   const image = $("captureRegionImage");
-  $("captureRegionPanel").hidden = !Boolean(candidate);
+  $("captureRegionPanel").hidden = !candidate;
   $("cancelCaptureRegion").disabled = busy;
   document.body.dataset.choosingRegion = String(Boolean(candidate));
   if (candidate !== regionPreview) {
