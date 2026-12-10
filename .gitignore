@@ -27,4 +27,4 @@ artifacts/*
 verification/
 
 # Generated extension vendor binaries (rebuilt via npm run vendor:extension / postinstall).
-chrome-extension/vendor/
+chrome-extension/vendor
