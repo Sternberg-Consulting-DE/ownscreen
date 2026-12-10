@@ -448,5 +448,6 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .more-list>#rotateLeftButton{position:relative;margin-top:7px}
 .more-list>#rotateLeftButton::before{content:"";position:absolute;left:6px;right:6px;top:-4px;height:1px;background:var(--line)}
 .more-list>#resetButton:disabled{opacity:.5;cursor:default}
-/* The hint row only shows while a tool or the size form is open. */
-.image-editor:has(#canvasStack[data-tool=move]) .context-bar:has(#resizePanel[hidden]){display:none}
+/* Narrow windows show the hint row only while a tool or the size form is open. Wide windows keep it,
+   so the board, which fills the window there, keeps its height and the image does not jump when a tool is picked. */
+@media(max-width:1100px){.image-editor:has(#canvasStack[data-tool=move]) .context-bar:has(#resizePanel[hidden]){display:none}}

@@ -542,6 +542,9 @@ test('the screenshot card reaches down to the bottom of the window at every heig
   }
   await page.locator('#showOCRButton').click();
   expect(await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  const boardHeight = () => page.locator('#canvasViewport').evaluate(viewport => viewport.clientHeight);
+  const viewing = await boardHeight();
+  for (const tool of ['crop', 'redact', 'move']) { await page.locator(`button[data-tool="${tool}"]`).click(); expect(await boardHeight()).toBe(viewing); }
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-FullHeight.png' });
   await page.setViewportSize({ width: 1400, height: 500 }); await page.locator('[data-tool="pen"]').click();
   expect(await page.locator('#canvasViewport').evaluate(viewport => viewport.getBoundingClientRect().height)).toBeGreaterThanOrEqual(360);
