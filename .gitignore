@@ -13,10 +13,12 @@ release.json
 
 # Testbilder, Testvideos und Pakete bleiben lokal.
 artifacts/*
-# Store package manifests and upload state stay tracked (tools/build/store-version.mjs).
-!artifacts/chrome-web-store-package.json
+# Only the upload record stays tracked: the next store build raises its version above it (tools/build/store-version.mjs).
+# Package reports (chrome-web-store-package.json, firefox-package.json) are local build output.
 !artifacts/chrome-web-store-uploaded.json
-!artifacts/firefox-package.json
+
+# Store listing texts and images are pasted into the store dashboards by hand and stay local.
+store-assets/
 
 # Secrets nie einchecken.
 .env
