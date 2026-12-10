@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { CLOUD_CLIENT_IDS } from "../../chrome-extension/app-config.js";
 import { remoteCodeReferences } from "./remote-code.mjs";
-import { appConfig, companionOrigin as checkedOrigin, withCompanion } from "./companion-build.mjs";
+import { appConfig } from "./extension-config.mjs";
 import { storeVersion, versionName } from "./store-version.mjs";
 import { firefoxManifest } from "./firefox-manifest.mjs";
 import { stageFirefoxVendor } from "./firefox-vendor.mjs";
@@ -51,12 +51,6 @@ if (storeRelease) {
   const missing = [!cloudClientIds.onedrive && "CAPTURE_DESK_ONEDRIVE_CLIENT_ID", !googleClientId && "CAPTURE_DESK_GDRIVE_CLIENT_ID"].filter(Boolean);
   assert.ok(!missing.length, `The OwnScreen store release requires ${missing.join(" and ")}. Use --store-preview for local QA.`);
 }
-let companionOrigin = "";
-if (process.env.CAPTURE_DESK_APP_ORIGIN) {
-  assert.ok(!storeBuild, "The public store package does not include a deployment-specific companion");
-  companionOrigin = checkedOrigin(process.env.CAPTURE_DESK_APP_ORIGIN);
-  manifest = withCompanion(manifest, companionOrigin);
-}
 const storeKey = manifest.key;
 // The key only pins the store ID for unpacked development builds; the store rejects it.
 if (storeBuild) delete manifest.key;
@@ -87,7 +81,7 @@ const required = [
   ...["lstm", "simd-lstm", "relaxedsimd-lstm"].map(variant => `vendor/ocr/tesseract-core-${variant}.wasm.js`),
   ...(!firefox ? ["echo-canceller-worklet.js", "vendor/aec3/webrtcaec3.mjs", "vendor/aec3/webrtcaec3.wasm",
     "vendor/aec3/LICENSE.txt", "vendor/aec3/LICENSE-Apache-2.0.txt"] : []),
-  "offscreen.html", "offscreen.js", "playback-file.js", "capture-core.js", "bridge.js",
+  "offscreen.html", "offscreen.js", "playback-file.js", "capture-core.js",
   "app-config.js", "confirm-button.js", "recording-thumbnail.js", "recording-library.js", "recording-collections.js", "names.js", "recording-tags.js", "library-query.js", "library-filter.js", "library-popover.js", "library-cleanup.js", "library-share-collection.js", "library-tags.js", "cloud-storage.js",
   "library.html", "library.js", "library.css", "app-bar.js",
   "cloud-share.js", "cloud-share.css", "share-contacts.js",
@@ -132,7 +126,7 @@ try {
   const stagedExtension = join(staging, "chrome-extension");
   await cp(extension, stagedExtension, { recursive: true });
   await writeFile(join(stagedExtension, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  await writeFile(join(stagedExtension, "app-config.js"), appConfig(companionOrigin, cloudClientIds));
+  await writeFile(join(stagedExtension, "app-config.js"), appConfig(cloudClientIds));
   if (firefox) {
     await stageFirefoxVendor(stagedExtension);
     for (const [locale, message] of Object.entries(firefoxDescriptions)) {

@@ -1,7 +1,6 @@
 import { captureAudioState, fillMicrophoneDevices } from "./audio-controls.js";
-import { CLOUD_DESTINATIONS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, sentByBackground, hideMissingFeatures, isMeetingUrl, normalizeRegion, screenshotSaveDestination, supportedRecordingFormats, tabRegionAudioOf } from "./capture-core.js";
+import { CLOUD_DESTINATIONS, DEFAULT_COUNTDOWN, ECHO_CANCELLATION_KEY, echoCancellationEnabled, browserStorageEstimate, browserStorageWarning, sentByBackground, hideMissingFeatures, isMeetingUrl, normalizeRegion, supportedRecordingFormats, tabRegionAudioOf } from "./capture-core.js";
 import { getRecordingFolder } from "./recording-folder.js";
-import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
 import { confirmingClick } from "./confirm-button.js";
 import { createRecordingLibrary, showIcons } from "./recording-library.js";
@@ -29,14 +28,6 @@ const choiceTile = (name, value) => form.querySelector(`input[name="${name}"][va
 // A choice the browser cannot offer stays hidden and is never selected.
 function setChoice(name, value) { for (const radio of choices(name)) radio.checked = radio.value === value && !radio.closest("[data-needs]")?.hidden; }
 hideMissingFeatures();
-if (APP_ORIGIN) {
-  $("onlineRecorderLink").href = APP_ORIGIN;
-  $("onlineRecorderLink").hidden = false;
-} else {
-  for (const name of ["saveDestination", "screenshotDestination"]) choiceTile(name, "cloud").remove();
-  // Screenshots are then always kept in this browser, so there is nothing to choose.
-  $("screenshotSave").hidden = true;
-}
 themeReady.then(theme => { if (theme) showTheme(theme.preference); });
 $("uiTheme").addEventListener("change", event => {
   event.stopPropagation();
@@ -208,8 +199,8 @@ function readSettings() {
     microphone: $("microphone").checked, systemAudio: audioOnly || !tabRegion || $("systemAudio").checked, tabRegionAudio: $("systemAudio").checked, camera: value("source") === "camera" || (!audioOnly && $("camera").checked),
     microphoneDeviceId: value("microphoneDeviceId") || "",
     cameraDeviceId: value("cameraDeviceId") || "",
-    format: value("format") || "auto", saveDestination: value("saveDestination") || (APP_ORIGIN ? "cloud" : "local"),
-    screenshotDestination: value("screenshotDestination") || "local",
+    format: value("format") || "auto", saveDestination: value("saveDestination") || "local",
+    screenshotDestination: "local",
     controlBar: $("controlBar").checked,
     cameraPosition: value("cameraPosition"), resolution: value("resolution") === "source" ? "source" : Number(value("resolution")),
     frameRate: Number(value("frameRate")), bitrate: Number(value("bitrate")), countdown: Number(value("countdown")),
@@ -234,8 +225,8 @@ function fillSettings(settings, selectSource = sourceSelected) {
     const input = form.elements.namedItem(key);
     if (!input) continue;
     if (key === "source") setChoice("source", selectSource ? settings.audioOnly ? "audio" : value : "");
-    else if (key === "screenshotMode" || key === "screenshotDestination") setChoice(key, value);
-    else if (key === "saveDestination") setChoice(key, (value === "cloud" && !APP_ORIGIN) || (CLOUD_DESTINATIONS.includes(value) && !cloudProviderIds().includes(value))
+    else if (key === "screenshotMode") setChoice(key, value);
+    else if (key === "saveDestination") setChoice(key, value === "cloud" || (CLOUD_DESTINATIONS.includes(value) && !cloudProviderIds().includes(value))
       || (value === "folder" && $("folderDestination").hidden) ? "local" : value);
     else if (key === "format") input.value = value === "auto" || recordingFormats.includes(value) ? value : "auto";
     else if (input.type === "checkbox") input.checked = Boolean(value);
@@ -243,7 +234,6 @@ function fillSettings(settings, selectSource = sourceSelected) {
   }
   $("autoStopEnabled").checked = Number(settings.autoStopSeconds) > 0;
   $("autoStopMinutes").value = Number(settings.autoStopSeconds) > 0 ? String(Number(settings.autoStopSeconds) / 60) : "5";
-  setChoice("screenshotDestination", APP_ORIGIN ? screenshotSaveDestination(settings) : "local");
   for (const provider of CLOUD_DESTINATIONS) choiceTile("saveDestination", provider).hidden = !cloudProviderIds().includes(provider);
   renderFolderTile();
   sourceSelected = Boolean(form.elements.namedItem("source")?.value);
@@ -751,7 +741,7 @@ $("saveDestinations").addEventListener("change", event => {
   if (destination === "folder" && !recordingFolderName) {
     event.stopPropagation();
     const previous = localSettings.saveDestination;
-    setChoice("saveDestination", previous === "folder" || (!APP_ORIGIN && previous === "cloud") ? "local" : previous);
+    setChoice("saveDestination", previous === "folder" || previous === "cloud" ? "local" : previous);
     updateSummary();
     action(() => api("OPEN_OPTIONS", { section: "recordingFolder" }));
     return;

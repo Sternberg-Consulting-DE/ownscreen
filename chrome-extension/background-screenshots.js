@@ -6,7 +6,6 @@ function deviceScaleLimit(metrics) {
 
 export function createBackgroundScreenshots({
   chrome,
-  APP_ORIGIN,
   PAGE_CHANGED,
   delay,
   getState,
@@ -28,7 +27,6 @@ export function createBackgroundScreenshots({
   translateText,
   uiLanguage,
   showClipboardNotice,
-  handoff,
   openEditor,
   screenshotSaveDestination,
   targetTab,
@@ -70,8 +68,7 @@ export function createBackgroundScreenshots({
     if (copy) await copyScreenshot(result.recording.id, skip);
     if (preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
     if (skip) {
-      if (APP_ORIGIN && options.saveDestination === "cloud") await handoff(result.recording.id);
-      else if (!preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
+      if (!preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
     } else await openEditor(result.recording.id, options.extractText ? "ocr" : undefined);
     return { recording: result.recording, id: result.recording.id };
   }

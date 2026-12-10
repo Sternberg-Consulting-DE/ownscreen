@@ -1,6 +1,3 @@
-// The public extension records and exports independently of a web service.
-// Private deployments may supply a companion origin when building a package.
-export const APP_ORIGIN = "";
 // Public OAuth client IDs for OneDrive and legacy Google web clients.
 // The Google Chrome Extension client is set in the manifest's oauth2 entry.
 // Client IDs stored by older versions still take precedence over these.

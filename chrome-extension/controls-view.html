@@ -50,7 +50,6 @@
             <div class="group">
               <h2 id="saveDestinationLabel" class="label">Speichern in</h2>
               <div id="saveDestinations" class="grid2 destinations" role="radiogroup" aria-labelledby="saveDestinationLabel">
-                <label class="tile wide keep tip up" data-tip="Wird nach der Aufnahme auf deinem eigenen Server gespeichert und lässt sich teilen"><input type="radio" name="saveDestination" value="cloud"><span class="i" data-icon="cloud"></span><span>Eigener Server</span></label>
                 <label class="tile wide keep tip up" data-tip="Bleibt in Chrome auf diesem Computer. Du kannst es jederzeit herunterladen."><input type="radio" name="saveDestination" value="local"><span class="i" data-icon="laptop"></span><span>Im Browser</span></label>
                 <label id="folderDestination" data-needs="folder" class="tile wide keep tip up" data-tip="Wird direkt in einen Ordner auf deinem Computer geschrieben."><input type="radio" name="saveDestination" value="folder"><span class="i" data-icon="folder"></span><span class="tile-text"><span>Ordner</span><small id="folderTileName" data-user-title hidden></small></span></label>
                 <label class="tile wide keep tip up" data-tip="Wird in dein OneDrive hochgeladen und du bekommst einen Link zum Teilen"><input type="radio" name="saveDestination" value="onedrive" data-user-title><img src="icons/logo-onedrive.svg" alt="" width="24" height="20"><span class="tile-text"><span>OneDrive</span><small data-user-title data-cloud-folder="onedrive" hidden></small></span><span class="badge" data-connected="onedrive" role="img" aria-label="Verbunden" hidden><span class="i" data-icon="check"></span></span></label>
@@ -85,13 +84,6 @@
               <button id="extractTextButton" class="listrow" data-page-capture type="button"><span class="i i18" data-icon="scan-text"></span><span class="grow">Screenshot &amp; Text erkennen</span><span class="i i16" data-icon="chevron-right"></span></button>
             </div>
             <p id="screenshotMessage" class="message" role="status" aria-live="polite" hidden></p>
-            <div id="screenshotSave" class="group">
-              <h2 id="screenshotDestinationLabel" class="label">Speichern in</h2>
-              <div id="screenshotDestinations" class="grid2 destinations" role="radiogroup" aria-labelledby="screenshotDestinationLabel">
-                <label class="tile wide keep tip up" data-tip="Wird auf deinem eigenen Server gespeichert"><input type="radio" name="screenshotDestination" value="cloud"><span class="i" data-icon="cloud"></span><span>Eigener Server</span></label>
-                <label class="tile wide keep tip up" data-tip="Bleibt in Chrome auf diesem Computer. Du kannst es jederzeit herunterladen."><input type="radio" name="screenshotDestination" value="local"><span class="i" data-icon="laptop"></span><span>Im Browser</span></label>
-              </div>
-            </div>
             <fieldset hidden aria-hidden="true"><input type="radio" name="screenshotMode" value="visible" checked><input type="radio" name="screenshotMode" value="fullpage"><input type="radio" name="screenshotMode" value="region"></fieldset>
           </section>
         </div>
@@ -131,7 +123,6 @@
             <div class="list">
               <button id="optionsButton" class="listrow" type="button"><span class="i i18" data-icon="sliders-horizontal"></span><span class="grow">Alle Einstellungen</span><span class="i i16" data-icon="external-link"></span></button>
               <a class="listrow" data-feedback href="#"><span class="i i18" data-icon="message-square"></span><span class="grow">Fehler melden oder Idee vorschlagen</span><span class="i i16" data-icon="external-link"></span></a>
-              <a id="onlineRecorderLink" class="listrow" target="_blank" rel="noopener" hidden><span class="i i18" data-icon="cloud"></span><span class="grow">Online-Recorder</span><span class="i i16" data-icon="external-link"></span></a>
             </div>
             <p id="appVersion" class="hint app-version"></p>
           </div>

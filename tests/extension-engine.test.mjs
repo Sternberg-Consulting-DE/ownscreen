@@ -188,7 +188,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
         }
         openedTabs.push(value.url);
         if (value.url.includes("editor.html?id=") && editorWait) { editorReached?.(); await editorWait; }
-        events.push(value.url === "about:blank" ? "CREATE_BLANK" : value.url.includes("?view=recordings") ? "LIBRARY" : "EDITOR"); return { id: 8 };
+        events.push(value.url === "about:blank" ? "CREATE_BLANK" : value.url.endsWith("/library.html") ? "LIBRARY" : "EDITOR"); return { id: 8, url: value.url };
       },
       update: async (id, value) => {
         if (value.url) { events.push(value.url.includes("?view=recordings") ? "LIBRARY" : "NAVIGATE_IMPORT"); navigations.push(value.url); if (importFailure) throw new Error("Recorder unavailable"); }
@@ -252,7 +252,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     commands: { onCommand: { addListener(listener) { shortcutCommand = listener; } } }, downloads: { download: async () => 1 },
   };
   configureChrome(chrome);
-  const context = vm.createContext({ chrome, messageRecording: record => record, APP_ORIGIN: "https://recorder.example.test", ExtensionStore: { get: async id => ({ ...media, id }), remove: async id => { removedRecordings.push(id); },
+  const context = vm.createContext({ chrome, messageRecording: record => record, ExtensionStore: { get: async id => ({ ...media, id }), remove: async id => { removedRecordings.push(id); },
     list: async () => [{ ...media }, ...expiredVideos.map(item => ({ ...item }))],
     removeExpiredVideos: async (cutoff, isProtected) => {
       const removed = expiredVideos.filter(item => canExpireVideo(item, cutoff) && !isProtected(item.id, item)).map(item => item.id);
@@ -853,27 +853,15 @@ test("a new capture waits for earlier completion window cleanup and online hando
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.ok(!run.events.includes("PICKER"));
   finish(); await Promise.all([completed, starting]);
-  assert.ok(run.events.indexOf("NAVIGATE_IMPORT") >= 0);
-  assert.ok(run.events.indexOf("NAVIGATE_IMPORT") < run.events.indexOf("PICKER"));
+  assert.ok(run.events.indexOf("EDITOR") >= 0);
+  assert.ok(run.events.indexOf("EDITOR") < run.events.indexOf("PICKER"));
   assert.equal(run.state().status, "recording"); assert.equal(run.state().barVisible, false);
 });
-test("a completed video automatically opens the authenticated webapp handoff after closing controls", async () => {
+test("a completed video opens the extension editor after closing controls", async () => {
   const run = await background({ status: "idle", engineContext: "controls", hostOnly: true, recordingId: "video" }, EMBEDDED_BAR);
   await run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
-  assert.ok(run.events.indexOf("BAR_CLOSE") < run.events.indexOf("NAVIGATE_IMPORT"));
-  assert.ok(run.events.includes("CREATE_BLANK"));
-  assert.ok(!run.events.includes("EDITOR"));
-  assert.ok(run.events.lastIndexOf("NORMAL_FOCUS") > run.events.indexOf("NAVIGATE_IMPORT"), "the web app window comes to the front");
-  assert.equal(Object.values(run.session.handoffs)[0].recordingId, "video");
+  assert.ok(run.events.indexOf("BAR_CLOSE") < run.events.indexOf("EDITOR"));
   assert.equal(run.media.bytes, 5);
-});
-test("a handoff whose web app tab is gone opens the extension editor instead", async () => {
-  const run = await background({ status: "idle", engineContext: "controls", recordingId: "video" });
-  run.closeHandoffTab();
-  await run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
-  assert.ok(run.events.includes("NAVIGATE_IMPORT"));
-  assert.ok(run.events.indexOf("EDITOR") > run.events.indexOf("NAVIGATE_IMPORT"), "the user still lands on a page");
-  assert.match(run.state().notice, /Browser-Backup/);
 });
 test("local destination keeps the finished video in browser backup and opens its download editor", async () => {
   const run = await background({ status: "idle", engineContext: "controls", recordingId: "video", settings: { saveDestination: "cloud" } });
@@ -1010,23 +998,6 @@ test("concurrent retries share one write for a legacy video with only a MIME typ
   assert.ok(results.every(result => result.filename === "Fixture.webm"));
   assert.equal(run.folderExports.length, 1);
 });
-test("recorded cloud destination wins over settings changed after that recording", async () => {
-  const run = await background({ status: "idle", engineContext: "controls", recordingId: "video", settings: { saveDestination: "local" } });
-  run.media.saveDestination = "cloud";
-  await run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
-  assert.ok(run.events.includes("NAVIGATE_IMPORT"));
-  assert.ok(!run.events.includes("EDITOR"));
-});
-test("failed automatic handoff retains the local video and opens its backup editor", async () => {
-  const run = await background({ status: "idle", engineContext: "controls", recordingId: "video" });
-  run.setImportFailure(true);
-  await run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
-  assert.equal(run.state().status, "idle");
-  assert.equal(run.media.status, "finished");
-  assert.equal(run.media.bytes, 5);
-  assert.ok(run.events.includes("EDITOR"));
-  assert.match(run.state().notice, /Browser-Backup/);
-});
 test("interrupted, empty, and failed videos are never handed off automatically", async () => {
   for (const changes of [{ status: "interrupted" }, { bytes: 0 }, { error: "write failed" }]) {
     const run = await background({ status: "idle", engineContext: "controls", recordingId: "video" });
@@ -1061,24 +1032,22 @@ test("a failed capture never auto uploads even if its stored video metadata says
   assert.ok(!run.events.includes("NAVIGATE_IMPORT"));
   assert.ok(run.events.includes("EDITOR"));
 });
-test("duplicate completion messages open just one automatic upload tab", async () => {
+test("duplicate completion messages open just one editor tab", async () => {
   const run = await background({ status: "idle", engineContext: "controls", recordingId: "video" });
   await Promise.all([run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } }),
     run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } })]);
-  assert.equal(run.events.filter(event => event === "NAVIGATE_IMPORT").length, 1);
+  assert.equal(run.events.filter(event => event === "EDITOR").length, 1);
 });
-test("a completion cannot open webapp while that video is still recording", async () => {
+test("a completion cannot open the editor while that video is still recording", async () => {
   const run = await background({ status: "recording", engineContext: "controls", recordingId: "video" });
   await run.api("RECORDING_FINISHED", { controllerTabId: 3, recording: { id: "video" } });
-  assert.ok(!run.events.includes("NAVIGATE_IMPORT"));
   assert.ok(!run.events.includes("EDITOR"));
 });
-test("My recordings opens the same server library used by the webapp", async () => {
+test("My recordings opens the extension library page", async () => {
   const run = await background();
-  await run.api("OPEN_LIBRARY");
+  const result = await run.api("OPEN_LIBRARY");
   assert.ok(run.events.includes("LIBRARY"));
-  assert.ok(run.events.includes("CREATE_BLANK"));
-  assert.ok(run.events.indexOf("CREATE_BLANK") < run.events.indexOf("LIBRARY"));
+  assert.equal(result.tab.url, EXT + "library.html");
 });
 test("late completion and terminal state from an old recording cannot affect a new capture", async () => {
   const run = await background({ status: "recording", sourceMode: "screen", engineContext: "controls", hostOnly: true, recordingId: "new", popupHidden: true, controlsHidden: true });
@@ -1296,47 +1265,18 @@ test("failed resume acknowledgment requires a confirmed pause before controls re
   acknowledge(); await assert.rejects(resumed, /Resume acknowledgment/);
   assert.ok(run.events.includes("SHOW")); assert.equal(run.state().status, "paused");
 });
-test("page scripts cannot issue controller commands and imports are exact-tab, origin and one-use scoped", async () => {
+test("page scripts cannot issue controller commands and OPEN_LIBRARY opens the extension library page", async () => {
   const run = await background();
   const page = { id: ID, url: "https://recorder.example.test/", tab: { id: 8 }, frameId: 0 };
   await assert.rejects(run.api("START_RECORDING", {}, page), /Only recorder extension pages/);
-  await run.api("OPEN_RECORDER", { id: "video" });
-  assert.ok(run.events.indexOf("CREATE_BLANK") < run.events.indexOf("NAVIGATE_IMPORT"));
-  const nonce = Object.keys(run.session.handoffs)[0]; assert.match(nonce, /^[a-f0-9]{64}$/);
-  await assert.rejects(run.api("IMPORT_METADATA", { nonce }, { ...page, tab: { id: 9 } }), /not authorized/);
-  await assert.rejects(run.api("IMPORT_METADATA", { nonce }, { ...page, frameId: 1 }), /not authorized/);
-  await assert.rejects(run.api("IMPORT_METADATA", { nonce }, { ...page, url: "https://untrusted.test/" }), /not authorized/);
-  const result = await run.api("IMPORT_CHUNK", { nonce, offset: 1, length: 3 }, page);
-  assert.equal(result.data, "AgME"); assert.equal(result.nextOffset, 4); assert.equal(result.done, false);
-  await assert.rejects(run.api("IMPORT_CHUNK", { nonce, offset: 0, length: 524289 }, page), /range/);
-  await run.api("IMPORT_DONE", { nonce }, page);
-  await assert.rejects(run.api("IMPORT_METADATA", { nonce }, page), /not authorized/);
-});
-
-test("AI handoffs preserve the private one-recording import grant and only choose the assistant view", async () => {
-  const run = await background();
-  const page = { id: ID, url: "https://recorder.example.test/", tab: { id: 8 }, frameId: 0 };
-  await assert.rejects(run.api("OPEN_AI_ASSISTANT", { id: "video" }, page), /Only recorder extension pages/);
-  for (const [mode, intent] of [["analyze", "1"], ["transcript", "transcript"]]) {
-    await run.api("OPEN_AI_ASSISTANT", { id: "edited-copy", mode });
-    const url = new URL(run.navigations.at(-1));
-    assert.equal(url.origin, "https://recorder.example.test");
-    assert.equal(url.searchParams.get("ai"), intent);
-    assert.equal(url.searchParams.get("extensionId"), ID);
-    const nonce = url.searchParams.get("extensionImport");
-    assert.equal(run.session.handoffs[nonce].recordingId, "edited-copy");
-    assert.equal(run.session.handoffs[nonce].tabId, 8);
-    await assert.rejects(run.api("IMPORT_METADATA", { nonce }, { ...page, tab: { id: 9 } }), /not authorized/);
-    await run.api("IMPORT_DONE", { nonce }, page);
-  }
-  await run.api("OPEN_RECORDER", { id: "video" });
-  assert.equal(new URL(run.navigations.at(-1)).searchParams.has("ai"), false);
+  const result = await run.api("OPEN_LIBRARY");
+  assert.equal(result.tab.url, `chrome-extension://${ID}/library.html`);
 });
 
 test("opening the anchored menu registers its current tab without creating a floating controller", async () => {
   const run = await background(); run.openPopup();
   const result = await run.api("INIT_POPUP", {}, run.popupSender);
-  assert.equal(result.popupSafe, true); assert.equal(result.appOrigin, "https://recorder.example.test");
+  assert.equal(result.popupSafe, true);
   assert.equal(result.state.targetTabId, 1); assert.equal(run.controlCreations(), 0);
   assert.ok(!run.events.includes("SHOW")); assert.match(result.popupSession, /^[a-f0-9]{32}$/);
 });
@@ -2556,17 +2496,15 @@ test("a video whose save receipt changes during its check is kept", async () => 
   hold.release(); await cleaning;
   assert.deepEqual(run.expiredVideos().map(item => item.id), ["second"]);
 });
-test("a video opened in the editor or handed off while its copy is checked is kept", async () => {
-  for (const open of [run => run.openEditorTab("second"), run => run.api("OPEN_RECORDER", { id: "second" })]) {
-    const run = await cleanupRace({ folderSavedAt: 1, folderFile: "second.webm" });
-    run.folderCopies.add("second.webm");
-    const hold = run.holdCopyCheck("second.webm");
-    const cleaning = run.cleanExpiredRecordings();
-    await hold.held;
-    await open(run);
-    hold.release(); await cleaning;
-    assert.deepEqual(run.expiredVideos().map(item => item.id), ["second"]);
-  }
+test("a video opened in the editor while its copy is checked is kept", async () => {
+  const run = await cleanupRace({ folderSavedAt: 1, folderFile: "second.webm" });
+  run.folderCopies.add("second.webm");
+  const hold = run.holdCopyCheck("second.webm");
+  const cleaning = run.cleanExpiredRecordings();
+  await hold.held;
+  await run.openEditorTab("second");
+  hold.release(); await cleaning;
+  assert.deepEqual(run.expiredVideos().map(item => item.id), ["second"]);
 });
 
 // Only the sound of an audio-only meeting is recorded, so its bar may sit in

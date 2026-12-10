@@ -4,7 +4,6 @@ import { normalizePreferences } from "./preferences.js";
 import { createCollectionStore } from "./recording-collections.js";
 import { renameRecording } from "./names.js";
 import { folderCopyExists, writeRecordingToFolder } from "./recording-folder.js";
-import { APP_ORIGIN } from "./app-config.js";
 import { translateText } from "./i18n.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "./recording-countdown.js";
 import { showClipboardNotice } from "./screenshot-clipboard.js";
@@ -18,13 +17,11 @@ installGlobalErrorLogging("background");
 const WELCOME_PAGE = "welcome.html";
 
 const EXTENSION_ORIGIN = chrome.runtime.getURL("");
-const CHUNK_SIZE = 524288;
 const CONTROL_CAPTURE_OPERATIONS = new Set(["SELECT_SOURCE", "PREPARE", "PREVIEW_REGION", "SET_CAPTURE_REGION", "BEGIN", "PAUSE", "RESUME", "STOP", "GET_STATE", "SET_AUDIO_STATE", "SET_CAMERA_STATE", "SET_CAMERA_DEVICE", "GET_AUDIO_DEVICES", "SET_MICROPHONE_DEVICE", "SET_AUTO_STOP", "CAPTURE_DISPLAY_IMAGE"]);
 let state = { status: "idle", elapsedMs: 0, startedAt: 0, targetTabId: null, controlsHidden: false };
 const workerId = crypto.randomUUID();
 let linkHolders = {}, linkQueue = Promise.resolve(), closingHelper = null, engineCalls = 0;
 let controlsWindowId, controlsTabId, controlsHostMode, creatingControls, creatingOffscreen, openingMenu, operation = false, focusPause = false, queuedPopupStart = false, selectingRegion = false;
-let handoffs = {};
 let barTabId, barEmbedded = false, creatingBar, openingBar, finishingCapture;
 let audioWarning;
 let recordingCountdown;
@@ -37,12 +34,11 @@ const POPUP_URL = chrome.runtime.getURL("popup.html");
 const BAR_URL = chrome.runtime.getURL("floatingbar.html");
 const AUDIO_WARNING_URL = chrome.runtime.getURL("audio-warning.html");
 const AUDIO_ONLY_INFO_URL = chrome.runtime.getURL("audio-only-info.html");
-const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barTabId", "barEmbedded", "barSecret", "handoffs", "popupSessions", "readyControlsTabId", LINK_HOLDERS_KEY]).then(values => {
+const ready = chrome.storage.session.get(["captureState", "controlsWindowId", "controlsTabId", "controlsHostMode", "barTabId", "barEmbedded", "barSecret", "popupSessions", "readyControlsTabId", LINK_HOLDERS_KEY]).then(values => {
   state = values.captureState || state;
   controlsWindowId = values.controlsWindowId;
   controlsTabId = values.controlsTabId;
   controlsHostMode = values.controlsHostMode;
-  handoffs = values.handoffs || {};
   barTabId = values.barTabId;
   barEmbedded = values.barEmbedded === true;
   barSecret = values.barSecret || "";
@@ -353,7 +349,7 @@ async function initPopup(sender) {
   // Opening the menu lets the extension into this tab, so a waiting bar can
   // appear here now.
   if (state.barWaiting) { const tabId = await activeTabId(); if (Number.isInteger(tabId)) replaceEmbeddedBar(tabId, { fallback: false }); }
-  return { state, popupSafe: true, popupSession, appOrigin: APP_ORIGIN };
+  return { state, popupSafe: true, popupSession };
 }
 async function hidePopupSurfaces() {
   await setPopupEnabled(false);
@@ -1363,13 +1359,6 @@ function finishCaptureUI(recordingId, published, inStep = null) {
         saveToCloud(recordingId, recording.saveDestination)
           .then(() => publish({ lastRecordingResult: { id: recordingId, createdAt: recording.createdAt, message: `In ${name} gespeichert.` } }))
           .catch(error => publish({ folderSaveError: { recordingId, message: `Speichern in ${name} fehlgeschlagen. ${error.message} Im Editor kannst du es erneut versuchen.` } }));
-      } else if (APP_ORIGIN && recording.kind === "video" && recording.saveDestination !== "local") {
-        menuWaitOver(inStep);
-        // The handoff counts only while its web app tab is open and in front; otherwise the editor opens.
-        try { await showTab((await handoff(recordingId)).tabId); return; }
-        catch {
-          await publish({ notice: "Das Video ist als Browser-Backup gespeichert. Öffne es erneut, um es online zu speichern." });
-        }
       }
     }
     await openEditor(recordingId, undefined, { finished }).catch(() => {});
@@ -1378,12 +1367,6 @@ function finishCaptureUI(recordingId, published, inStep = null) {
   }).finally(() => { if (finishingCapture === job) finishingCapture = null; });
   finishingCapture = job;
   return job;
-}
-// Brings an open tab and its window to the front; throws when the tab was closed.
-async function showTab(tabId) {
-  const tab = await chrome.tabs.get(tabId);
-  await chrome.tabs.update(tab.id, { active: true });
-  await chrome.windows.update(tab.windowId, { focused: true });
 }
 async function normalTab(url) {
   let windowId;
@@ -1512,7 +1495,6 @@ const {
   folderWrites,
   cloudUploads,
   getState: () => state,
-  getHandoffs: () => handoffs,
   isBusy: () => operation || queuedPopupStart || Boolean(finishingCapture),
   publish,
   forgetRecordingLinks,
@@ -1525,7 +1507,6 @@ const {
   screenshot,
 } = createBackgroundScreenshots({
   chrome,
-  APP_ORIGIN,
   PAGE_CHANGED,
   delay,
   getState: () => state,
@@ -1547,7 +1528,6 @@ const {
   translateText,
   uiLanguage,
   showClipboardNotice,
-  handoff,
   openEditor,
   screenshotSaveDestination,
   targetTab,
@@ -1558,42 +1538,6 @@ const {
   ensureOffscreen,
   captureTabImage,
 });
-async function handoff(id, { ai } = {}) {
-  if (!APP_ORIGIN) throw new Error("Es wurde kein Online-Recorder eingebunden.");
-  recordingOpening(id);
-  const recording = await ExtensionStore.get(id);
-  if (!recording || recording.bytes < 1) throw new Error("Recording not found");
-  if (recording.id === state.recordingId && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop recording before opening it online");
-  const nonce = [...crypto.getRandomValues(new Uint8Array(32))].map(value => value.toString(16).padStart(2, "0")).join("");
-  const url = new URL(APP_ORIGIN); url.searchParams.set("extensionImport", nonce); url.searchParams.set("extensionId", chrome.runtime.id);
-  if (ai === "1" || ai === "transcript") url.searchParams.set("ai", ai);
-  const tab = await normalTab("about:blank");
-  handoffs[nonce] = { tabId: tab.id, recordingId: id, expiresAt: Date.now() + 600000 };
-  await chrome.storage.session.set({ handoffs });
-  await chrome.tabs.update(tab.id, { url: url.href });
-  return { tabId: tab.id };
-}
-async function importMessage(message, sender) {
-  if (!APP_ORIGIN) throw new Error("Recorder import is unavailable");
-  const grant = handoffs[message.nonce];
-  let origin;
-  try { origin = new URL(sender.url).origin; } catch { /* denied below */ }
-  if (sender.id !== chrome.runtime.id || origin !== APP_ORIGIN || !sender.tab || (sender.frameId ?? 0) !== 0 || !grant ||
-      sender.tab.id !== grant.tabId || grant.expiresAt < Date.now()) throw new Error("This recording import is not authorized or has expired");
-  const recording = await ExtensionStore.get(grant.recordingId);
-  if (!recording) throw new Error("Local recording not found");
-  if (message.type === "IMPORT_METADATA") return { recording, chunkSize: CHUNK_SIZE };
-  if (message.type === "IMPORT_DONE") {
-    delete handoffs[message.nonce]; await chrome.storage.session.set({ handoffs }); return {};
-  }
-  const offset = message.offset, length = message.length;
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset >= recording.bytes ||
-      !Number.isSafeInteger(length) || length < 1 || length > CHUNK_SIZE) throw new Error("Invalid import chunk range");
-  const bytes = await ExtensionStore.readRange(recording.id, offset, Math.min(recording.bytes, offset + length));
-  let binary = "";
-  for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192));
-  return { data: btoa(binary), offset, nextOffset: offset + bytes.length, done: offset + bytes.length >= recording.bytes };
-}
 async function handle(message, sender) {
   await ready;
   if (message.type === "REGION_VIEWPORT_CHANGED") {
@@ -1605,7 +1549,6 @@ async function handle(message, sender) {
       warning: "Die Seitengröße wurde geändert. Beende diese Aufnahme und wähle den Bereich erneut.", controlsHidden: false });
     return { state };
   }
-  if (["IMPORT_METADATA", "IMPORT_CHUNK", "IMPORT_DONE"].includes(message.type)) return importMessage(message, sender);
   if (["MEETING_DETECTED", "START_MEETING_RECORDING", "MEETING_NEVER_REMIND"].includes(message.type)) return meetingMessage(message, sender);
   if (!internal(sender)) throw new Error("Only recorder extension pages can use this operation");
   if (message.type === "BADGE_TICK") {
@@ -1771,8 +1714,6 @@ async function handle(message, sender) {
       await forgetRecordingLinks([message.id]);
       await trashCloudCopies(message.id);
       await ExtensionStore.remove(message.id); return {};
-    case "OPEN_RECORDER": return handoff(message.id);
-    case "OPEN_AI_ASSISTANT": return handoff(message.id, { ai: message.mode === "transcript" ? "transcript" : "1" });
     case "OPEN_IMAGE_WORKSPACE": return { tab: await normalTab(chrome.runtime.getURL("editor.html?mode=import")) };
     case "OPEN_OPTIONS": {
       const section = message.section === "recordingFolder" ? "#recordingFolder"
@@ -1780,12 +1721,7 @@ async function handle(message, sender) {
       return { tab: await normalTab(chrome.runtime.getURL(`options.html${section}`)) };
     }
     case "OPEN_SHORTCUTS": return { tab: await normalTab("chrome://extensions/shortcuts") };
-    case "OPEN_LIBRARY": {
-      if (!APP_ORIGIN) return { tab: await normalTab(chrome.runtime.getURL("library.html")) };
-      const tab = await normalTab("about:blank");
-      await chrome.tabs.update(tab.id, { url: `${APP_ORIGIN}/?view=recordings` });
-      return { tabId: tab.id };
-    }
+    case "OPEN_LIBRARY": return { tab: await normalTab(chrome.runtime.getURL("library.html")) };
     case "SHOW_CONTROLS":
       if (operation || queuedPopupStart || openingMenu) throw new Error("Die Aufnahme wird gerade vorbereitet. Warte einen Moment.");
       if (["recording", "paused"].includes(state.status) && state.controlBarEnabled !== false) return requestBarOrMenu();
@@ -1923,8 +1859,6 @@ chrome.tabs.onRemoved.addListener(async id => {
     showFloatingBar().catch(() => {});
   }
   if (controlsHostMode === "tab" && id === controlsTabId) await captureHostClosed();
-  for (const [nonce, grant] of Object.entries(handoffs)) if (grant.tabId === id) delete handoffs[nonce];
-  chrome.storage.session.set({ handoffs });
   ready.then(pruneRecordingLinks).catch(() => {});
 });
 async function createContextMenu(id, properties) {
