@@ -25,3 +25,6 @@ artifacts/*
 
 # Local verification results (machine paths and browser profiles) stay local.
 verification/
+
+# Generated extension vendor binaries (rebuilt via npm run vendor:extension / postinstall).
+chrome-extension/vendor/

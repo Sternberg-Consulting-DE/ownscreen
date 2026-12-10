@@ -16,6 +16,8 @@ trap 'exit 1' HUP INT TERM
 mkdir "$staging/source"
 "$git_bin" archive "$commit" > "$staging/source.tar"
 tar -xf "$staging/source.tar" -C "$staging/source"
+npm --prefix "$root" run vendor:extension
+cp -R "$root/chrome-extension/vendor" "$staging/source/chrome-extension/vendor"
 node "$staging/source/tools/package-extension.mjs"
 tar -cf "$staging/release.tar" -C "$staging/source" .
 
