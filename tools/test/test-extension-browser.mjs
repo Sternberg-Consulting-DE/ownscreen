@@ -10,10 +10,10 @@ import { execFileSync,spawn } from "node:child_process";
 import { once } from "node:events";
 import { chromium } from "playwright";
 import { attachActionPopup, isPageBar, screenshotControlBar, waitForControlBar } from "./extension-popup-driver.mjs";
-import { appConfig, withCompanion } from "./companion-build.mjs";
-import { CLOUD_CLIENT_IDS } from "../chrome-extension/app-config.js";
+import { appConfig, withCompanion } from "../build/companion-build.mjs";
+import { CLOUD_CLIENT_IDS } from "../../chrome-extension/app-config.js";
 
-const project=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+const project=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
 // This check covers the private build with its companion server: saving to it
 // and the import bridge. The public source folder leaves both out.
 const companion="https://screenrecords.sternberg-consulting.com";

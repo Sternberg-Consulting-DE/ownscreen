@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(import.meta.dirname, '../..');
 const manifest = JSON.parse(await readFile(join(root, 'chrome-extension/manifest.json'), 'utf8'));
 const profile = await mkdtemp(join(tmpdir(), 'recorder-editor-'));
 const report = { time: new Date().toISOString(), version: manifest.version, status: 'running', isolatedProfile: true, source: 'Synthetic image only', checks: [], externalRequests: [], pageErrors: [] };

@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chromium } from "playwright";
 import { attachActionPopup, isPageBar, screenshotControlBar, waitForControlBar } from "./extension-popup-driver.mjs";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const extension = join(project, "chrome-extension");
 const { version } = JSON.parse(await readFile(join(extension, "manifest.json"), "utf8"));
 const reportFile = resolve(process.argv[2] || join(project, "verification", `extension-window-${version}.json`));

@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const baseline = process.argv[2];
 assert.ok(baseline, "Pass the previous extension ZIP to test an actual version update");
 const currentSource = join(project, "chrome-extension");

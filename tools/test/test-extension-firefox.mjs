@@ -4,7 +4,7 @@
 // Firefox's share dialog cannot be answered by a script, so the recorder tab
 // gets a drawn test picture as the "shared screen". Everything after that is
 // the extension's own code path.
-// Run: npm run package:extension:firefox && node tools/test-extension-firefox.mjs
+// Run: npm run package:extension:firefox && node tools/test/test-extension-firefox.mjs
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
@@ -13,9 +13,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
-import { FIREFOX_ID } from "./firefox-manifest.mjs";
+import { FIREFOX_ID } from "../build/firefox-manifest.mjs";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const firefoxBinary = process.env.FIREFOX_BIN || "/Applications/Firefox.app/Contents/MacOS/firefox";
 const UUID = "0f5c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
 const extensionUrl = path => `moz-extension://${UUID}/${path}`;

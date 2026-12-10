@@ -50,4 +50,4 @@ for attempt in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:5840/api/version > /dev/null; then break; fi
   sleep 1
 done
-node "$release/tools/smoke.mjs" http://127.0.0.1:5840 "$stage_root" "$commit"
+node "$release/tools/test/smoke.mjs" http://127.0.0.1:5840 "$stage_root" "$commit"

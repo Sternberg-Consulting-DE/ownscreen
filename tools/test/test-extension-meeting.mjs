@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { attachActionPopup } from "./extension-popup-driver.mjs";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const extension = join(project, "chrome-extension");
 const shots = process.argv[2] || join(project, "test-results");
 const profile = await mkdtemp(join(tmpdir(), "ownscreen-meeting-"));

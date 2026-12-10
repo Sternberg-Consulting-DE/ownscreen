@@ -68,9 +68,9 @@ npm test
 ## Release
 
 1. Update [CHANGELOG.md](CHANGELOG.md), review security-sensitive changes and build the extension packages from the release commit.
-2. Run `npm run package:extension:store` for Chrome and `npm run package:extension:firefox` for Firefox. Follow the [Chrome Store build guide](docs/chrome-web-store.md) for the OAuth settings and version record; it requires both cloud client IDs. Firefox uses the independent version in `tools/firefox-manifest.mjs`; see the [Firefox Add-ons guide](docs/firefox-add-ons.md). Verify each ZIP in its target browser and check its package report and version.
+2. Run `npm run package:extension:store` for Chrome and `npm run package:extension:firefox` for Firefox. Follow the [Chrome Store build guide](docs/chrome-web-store.md) for the OAuth settings and version record; it requires both cloud client IDs. Firefox uses the independent version in `tools/build/firefox-manifest.mjs`; see the [Firefox Add-ons guide](docs/firefox-add-ons.md). Verify each ZIP in its target browser and check its package report and version.
 3. Tag the tested commit `vX.Y.Z`, attach the ZIPs to the GitHub Release and use the changelog for the release notes. Submit Store packages separately.
-4. For the companion server, copy `.env.deploy.example` to `.env.deploy` and fill in your server. Use `tools/release.sh` to prepare a release, `tools/stage.sh` for acceptance and `tools/switch.sh` for the production switch. Run `switch.sh` on the server with `OWNSCREEN_DOMAIN` set to the server's domain and the backup folder of the running release as the second argument.
+4. For the companion server, copy `.env.deploy.example` to `.env.deploy` and fill in your server. Use `tools/deploy/release.sh` to prepare a release, `tools/deploy/stage.sh` for acceptance and `tools/deploy/switch.sh` for the production switch. Run `switch.sh` on the server with `OWNSCREEN_DOMAIN` set to the server's domain and the backup folder of the running release as the second argument.
 
 ## Feedback and contributing
 

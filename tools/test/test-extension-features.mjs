@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { attachActionPopup } from "./extension-popup-driver.mjs";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const extension = join(project, "chrome-extension");
 const { version } = JSON.parse(await readFile(join(extension, "manifest.json"), "utf8"));
 const reportPath = resolve(process.argv[2] || join(project, "verification", `extension-features-${version}.json`));

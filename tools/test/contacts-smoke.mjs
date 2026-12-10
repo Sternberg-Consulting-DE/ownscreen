@@ -46,7 +46,7 @@ try {
   const download = await checked(await request("/downloads/screenrecorder-chrome.zip"), 200);
   assert.ok(download.headers.get("content-disposition").includes("ScreenRecorder-Chrome.zip"));
   const bytes = Buffer.from(await download.arrayBuffer());
-  const expectedPackage = JSON.parse(await readFile(new URL("../artifacts/extension-package.json", import.meta.url), "utf8"));
+  const expectedPackage = JSON.parse(await readFile(new URL("../../artifacts/extension-package.json", import.meta.url), "utf8"));
   assert.equal(hash(bytes), expectedPackage.sha256);
   assert.equal(bytes.subarray(0, 2).toString(), "PK");
   report.extensionPackage = { version: expectedPackage.version, bytes: bytes.length, sha256: hash(bytes) };

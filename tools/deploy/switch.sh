@@ -108,7 +108,7 @@ for attempt in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:5173/api/version > /dev/null; then break; fi
   sleep 1
 done
-node "$release/tools/smoke.mjs" "https://$domain" /var/www/screenrecords "$commit"
+node "$release/tools/test/smoke.mjs" "https://$domain" /var/www/screenrecords "$commit"
 sha256sum --check "$backup/media-sha256"
 systemctl stop screenrecorder-stage
 trap - EXIT HUP INT TERM

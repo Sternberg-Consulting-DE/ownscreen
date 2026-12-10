@@ -5,14 +5,14 @@ import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { CLOUD_CLIENT_IDS } from "../chrome-extension/app-config.js";
+import { CLOUD_CLIENT_IDS } from "../../chrome-extension/app-config.js";
 import { remoteCodeReferences } from "./remote-code.mjs";
 import { appConfig, companionOrigin as checkedOrigin, withCompanion } from "./companion-build.mjs";
 import { storeVersion, versionName } from "./store-version.mjs";
 import { firefoxManifest } from "./firefox-manifest.mjs";
 import { stageFirefoxVendor } from "./firefox-vendor.mjs";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const extension = join(project, "chrome-extension");
 let manifest = JSON.parse(await readFile(join(extension, "manifest.json"), "utf8"));
 const storeRelease = process.argv.includes("--store");
@@ -23,7 +23,7 @@ assert.ok(!(storeRelease && storePreview), "Choose either --store or --store-pre
 const firefox = process.argv.includes("--firefox");
 assert.ok(!(firefox && (storeRelease || storePreview)), "Choose either --firefox or a Chrome store build");
 const storeBuild = storeRelease || storePreview || firefox;
-// A store package after an upload needs a higher version; see tools/store-version.mjs.
+// A store package after an upload needs a higher version; see tools/build/store-version.mjs.
 const uploadedFile = join(project, "artifacts", "chrome-web-store-uploaded.json");
 const uploaded = storeRelease ? JSON.parse(await readFile(uploadedFile, "utf8").catch(() => "{}")).version : undefined;
 const nextVersion = storeVersion(manifest.version, uploaded);

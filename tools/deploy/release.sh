@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 # The companion server's SSH host comes from .env.deploy (see .env.deploy.example).
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 if [ -r "$root/.env.deploy" ]; then . "$root/.env.deploy"; fi
 ssh_host=${OWNSCREEN_SSH_HOST:?Set OWNSCREEN_SSH_HOST in .env.deploy to the SSH host of the companion server.}
 git_bin=${SCREENREC_GIT:-/Library/Developer/CommandLineTools/usr/bin/git}
@@ -18,7 +18,7 @@ mkdir "$staging/source"
 tar -xf "$staging/source.tar" -C "$staging/source"
 npm --prefix "$root" run vendor:extension
 cp -R "$root/chrome-extension/vendor" "$staging/source/chrome-extension/vendor"
-node "$staging/source/tools/package-extension.mjs"
+node "$staging/source/tools/build/package-extension.mjs"
 tar -cf "$staging/release.tar" -C "$staging/source" .
 
 ssh "$ssh_host" "set -eu
