@@ -18,14 +18,14 @@ jobs:
   macos-arm64:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
       - run: npm ci
       - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-arm64
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: helper-macos-arm64
           path: artifacts/helper/ownscreen-helper-arm64
@@ -33,14 +33,14 @@ jobs:
   macos-x64:
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
       - run: npm ci
       - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-x64
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: helper-macos-x64
           path: artifacts/helper/ownscreen-helper-x64
@@ -56,12 +56,12 @@ jobs:
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
       APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v6
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: helper-macos-arm64
           path: artifacts/helper
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: helper-macos-x64
           path: artifacts/helper
@@ -108,7 +108,7 @@ jobs:
             --password "$APPLE_APP_PASSWORD" \
             --wait
           xcrun stapler staple artifacts/helper/OwnScreen-Helper-macOS.pkg
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: artifacts/helper/OwnScreen-Helper-macOS.pkg
@@ -119,8 +119,8 @@ jobs:
       WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -142,7 +142,7 @@ jobs:
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           & $signtool sign /f cert.pfx /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 artifacts\helper\OwnScreen-Helper-Windows-x64.exe
           Remove-Item -Force cert.pfx
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: artifacts/helper/OwnScreen-Helper-Windows-x64.exe
@@ -150,8 +150,8 @@ jobs:
   package-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -162,7 +162,7 @@ jobs:
           chmod +x tools/build-helper-linux.sh
           VERSION=$(node -e 'import("./helper/host.mjs").then(m => console.log(m.HELPER_VERSION))')
           ./tools/build-helper-linux.sh --binary artifacts/helper/ownscreen-helper --version "$VERSION" --out-dir artifacts/helper
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux
           path: |
@@ -175,7 +175,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
