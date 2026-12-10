@@ -93,7 +93,7 @@
         <aside id="ocrPanel" class="ocr-panel" hidden aria-labelledby="ocrTitle">
           <div class="panel-heading"><h2 id="ocrTitle">Text erkennen</h2><button id="closeOCRButton" class="tool" type="button" aria-label="Texterkennung schließen" title="Schließen"><span class="ico ico-x" aria-hidden="true"></span></button></div>
           <p class="muted">Die Erkennung verarbeitet das bearbeitete Bild direkt auf deinem Gerät.</p>
-          <label>Sprache <select id="ocrLanguage"><option value="eng+deu">Deutsch &amp; Englisch</option><option value="deu">Deutsch</option><option value="eng">Englisch</option></select></label>
+          <label>Sprache <select id="ocrLanguage"><option value="deu+fra+spa+eng" selected>Automatisch</option><option value="eng+deu">Deutsch &amp; Englisch</option><option value="deu">Deutsch</option><option value="eng">Englisch</option><option value="fra">Französisch</option><option value="spa">Spanisch</option></select></label>
           <div class="ocr-actions"><button id="runOCRButton" class="button primary" type="button">Text erkennen</button><button id="cancelOCRButton" class="button secondary" type="button" hidden>Abbrechen</button></div>
           <progress id="ocrProgress" max="1" value="0" hidden aria-label="Fortschritt der Texterkennung"></progress><p id="ocrStatus" class="muted" role="status" aria-live="polite">Bereit</p>
           <label for="ocrText" class="sr-only">Erkannter Text</label><textarea id="ocrText" rows="14" placeholder="Erkannter Text erscheint hier. Du kannst ihn korrigieren und kopieren."></textarea>
