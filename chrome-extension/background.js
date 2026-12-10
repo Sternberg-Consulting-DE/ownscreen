@@ -10,6 +10,9 @@ import { removeRecordingCountdown, renderRecordingCountdown } from "./recording-
 import { showClipboardNotice } from "./screenshot-clipboard.js";
 import { HELPER_IDLE_ALARM, holdLink, LINK_HOLDERS_KEY, linkHolder, pruneLinkHolders, releaseLink } from "./recording-links.js";
 import { installGlobalErrorLogging, recordDiagnostic } from "./error-log.js";
+import { createBackgroundCloud } from "./background-cloud.js";
+import { createBackgroundScreenshots } from "./background-screenshots.js";
+import { createBackgroundRetention } from "./background-retention.js";
 import "./media-permission-opener.js";
 installGlobalErrorLogging("background");
 const WELCOME_PAGE = "welcome.html";
@@ -28,7 +31,6 @@ let recordingCountdown;
 const completedRecordings = new Set();
 const folderWrites = new Map();
 const retentionAlarm = "ownscreen-recording-retention";
-let libraryReads = 0, cleaningRecordings;
 const terminalStates = ["idle", "error"];
 const popupSessions = new Map(), readyControls = new Set();
 const POPUP_URL = chrome.runtime.getURL("popup.html");
@@ -1289,87 +1291,32 @@ async function exportBlob(recording) {
   const recorded = await ExtensionStore.blob(recording.id).catch(() => { throw new Error("Die Aufnahme konnte nicht aus dem Browser-Backup gelesen werden."); });
   return finalizeWebm(recorded, recording.durationMs);
 }
-let cloudStorage;
-const cloud = () => (cloudStorage ||= createCloudStorage());
 // Collections on "Meine Aufnahmen": edits and moves from all tabs, one after another.
 let collectionStore;
 const collections = () => (collectionStore ||= createCollectionStore({ records: ExtensionStore }));
-const cloudUploads = new Map();
-function cloudProvider(provider) {
-  if (!CLOUD_DESTINATIONS.includes(provider)) throw new Error("Unbekannter Online-Speicher.");
-  return provider;
-}
-function saveToCloud(id, provider) {
-  cloudProvider(provider);
-  const key = `${provider}:${id}`;
-  if (cloudUploads.has(key)) return cloudUploads.get(key);
-  const job = (async () => {
-    const recording = await ExtensionStore.get(id);
-    if (!recording?.bytes || recording.status === "recording") throw new Error("Die Aufnahme ist noch nicht vollständig gespeichert.");
-    // The file may have been deleted in the online storage since the last upload.
-    const cached = recording.cloud?.[provider];
-    if (cached?.itemId && await cloud().itemExists(provider, cached.itemId)) return { item: cached };
-    const blob = await exportBlob(recording);
-    const stamp = new Date(recording.createdAt || Date.now()).toLocaleString("sv-SE").slice(0, 16).replace(":", "-");
-    const filename = safeFilename({ name: `${recording.name || "Aufnahme"} ${stamp}`, mimeType: blob.type || recording.mimeType });
-    const item = await cloud().upload(provider, blob, filename);
-    const latest = await ExtensionStore.get(id);
-    await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: item } });
-    return { item };
-  })().finally(() => cloudUploads.delete(key));
-  cloudUploads.set(key, job);
-  return job;
-}
-// openScope: the open link that still works, since an invitation does not remove it.
-async function rememberShare(id, provider, item, url, scope, { expiresAt, blockDownload } = {}) {
-  const latest = await ExtensionStore.get(id);
-  const previous = latest?.cloud?.[provider]?.itemId === item.itemId ? latest.cloud[provider] : {};
-  const openScope = scope === "people" ? previous.openScope ?? (["anyone", "organization"].includes(previous.scope) ? previous.scope : undefined) : scope;
-  await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...item, shareUrl: url, scope, ...(openScope ? { openScope } : {}),
-    expiresAt: expiresAt || null, blockDownload: blockDownload ?? Boolean(previous.blockDownload) } } });
-}
-// options: expiresAt and blockDownload, where the account supports them.
-// Deleting a recording also deletes its online copies, so shared links stop working.
-// An upload still running finishes first; if an online copy cannot be deleted, the recording is kept.
-async function trashCloudCopies(id) {
-  await Promise.allSettled(Object.keys(CLOUD_PROVIDERS).map(provider => cloudUploads.get(`${provider}:${id}`)).filter(Boolean));
-  const copies = Object.entries((await ExtensionStore.get(id))?.cloud || {}).filter(([, item]) => item?.itemId);
-  await Promise.all(copies.map(([provider, item]) => cloud().trash(provider, item.itemId)));
-}
-async function shareFromCloud(id, provider, scope, options = {}) {
-  const { item } = await saveToCloud(id, provider);
-  const url = await cloud().createLink(provider, item.itemId, scope, options);
-  await rememberShare(id, provider, item, url, scope, options);
-  return { url, item };
-}
-async function inviteFromCloud(id, provider, { recipients, message, expiresAt, blockDownload }) {
-  const { item } = await saveToCloud(id, provider);
-  let result;
-  try { result = await cloud().invite(provider, item.itemId, { recipients, message, expiresAt, blockDownload }); }
-  catch (error) {
-    // Google changes the download block before the invitations; keep what the file has now.
-    if (error.blockDownload !== undefined) {
-      const latest = await ExtensionStore.get(id);
-      await ExtensionStore.update(id, { cloud: { ...latest?.cloud, [provider]: { ...latest?.cloud?.[provider], blockDownload: error.blockDownload } } });
-    }
-    throw error;
-  }
-  const url = result.url || item.webUrl;
-  await rememberShare(id, provider, item, url, "people", { blockDownload });
-  return { url, item, invited: result.invited, failed: result.failed };
-}
-function saveVideoToFolder(recording) {
-  if (!isFinishedVideo(recording)) throw new Error("Wähle unter „Aufnahmen in Chrome“ ein vollständig gespeichertes Video.");
-  if (folderWrites.has(recording.id)) return folderWrites.get(recording.id);
-  const saving = (async () => {
-    const filename = await writeRecordingToFolder(recording, await exportBlob(recording));
-    await ExtensionStore.update(recording.id, { folderSavedAt: Date.now(), folderFile: filename }).catch(() => {});
-    if (state.folderSaveError?.recordingId === recording.id) await publish({ folderSaveError: null });
-    return { filename };
-  })().finally(() => folderWrites.delete(recording.id));
-  folderWrites.set(recording.id, saving);
-  return saving;
-}
+const {
+  cloud,
+  cloudUploads,
+  cloudProvider,
+  saveToCloud,
+  rememberShare,
+  trashCloudCopies,
+  shareFromCloud,
+  inviteFromCloud,
+  saveVideoToFolder,
+} = createBackgroundCloud({
+  ExtensionStore,
+  CLOUD_DESTINATIONS,
+  CLOUD_PROVIDERS,
+  createCloudStorage,
+  exportBlob,
+  safeFilename,
+  isFinishedVideo,
+  writeRecordingToFolder,
+  folderWrites,
+  getState: () => state,
+  publish,
+});
 function finishCaptureUI(recordingId, published, inStep = null) {
   // Reserve all native-window work before yielding. A new recording waits for
   // the previous editor/cleanup rather than allowing it to surface after BEGIN.
@@ -1537,239 +1484,80 @@ async function clearRecordingAnnotations() {
     await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.__sternbergRecordingOverlay?.destroy() }).catch(() => {});
   if (state.annotationTabIds?.length) await publish({ annotationTabIds: [], annotationState: null });
 }
-async function downloadRecording(id, preferences) {
-  return withLibraryRead(async () => {
-    // The link stays held while "Speichern unter" keeps Chrome waiting.
-    return useRecordingLink(id, async result => {
-      preferences ||= await recorderPreferences();
-      const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
-      const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
-      return { value: { downloadId }, holder: "download:" + downloadId };
-    });
-  });
-}
-// The offscreen document copies, so it works on any page. Without the editor
-// the captured page confirms it; otherwise the editor does when it opens.
-async function copyScreenshot(id, inPage) {
-  const copied = await engine("COPY_IMAGE", { id }).then(reply => reply.copied === true, () => false);
-  if (!inPage) return chrome.storage.session.set({ screenshotClipboard: { id, copied } });
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!Number.isInteger(tab?.id)) return;
-  const text = translateText(copied ? "In die Zwischenablage kopiert" : "Der Screenshot konnte nicht in die Zwischenablage kopiert werden.", await uiLanguage());
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: showClipboardNotice, args: [text, copied] }).catch(() => {});
-}
-async function completeScreenshot(result, options, preferences) {
-  const skip = !options.extractText && (preferences.skipAnnotation === "always" || (preferences.skipAnnotation === "fullpage" && options.mode === "fullpage"));
-  // On by default; the stored choice counts while preferences do not carry it yet.
-  const copy = (preferences.copyScreenshotToClipboard
-    ?? (await chrome.storage.local.get("recorderPreferences")).recorderPreferences?.copyScreenshotToClipboard) !== false;
-  if (copy) await copyScreenshot(result.recording.id, skip);
-  if (preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
-  if (skip) {
-    if (APP_ORIGIN && options.saveDestination === "cloud") await handoff(result.recording.id);
-    else if (!preferences.autoDownload) await downloadRecording(result.recording.id, preferences);
-  } else await openEditor(result.recording.id, options.extractText ? "ocr" : undefined);
-  return { recording: result.recording, id: result.recording.id };
-}
-async function desktopScreenshot(options, preferences) {
-  await publish({ status: "selecting", engineContext: "controls", hostOnly: true, controlsHidden: true,
-    sourceReady: false, recordingId: null, error: "", popupHidden: true, captureSetup: false });
-  try {
-    await hidePopupSurfaces();
-    await ensureCaptureHost({ hidden: true });
-    const selected = await chooseCaptureSource({ source: options.mode, systemAudio: false });
-    await restoreCaptureTab();
-    if (!selected.streamId) {
-      await publish({ status: "idle", notice: "Bildschirmauswahl abgebrochen.", sourceReady: false });
-      return { cancelled: true };
-    }
-    const result = await engine("CAPTURE_DISPLAY_IMAGE", { ...selected, preferences, captureMode: options.mode,
-      saveDestination: options.saveDestination, name: options.name || preferences.filenamePrefix,
-      delaySeconds: Number.isFinite(Number(options.delaySeconds)) ? Math.min(10, Math.max(0, Number(options.delaySeconds))) : preferences.desktopDelaySeconds,
-      devicePixelRatio: null });
-    await publish({ status: "idle", sourceReady: false, error: "" });
-    return completeScreenshot(result, options, preferences);
-  } catch (error) {
-    await publish({ status: "error", error: error.message, sourceReady: false }); throw error;
-  } finally { await restoreCaptureTab(); await publish({ popupHidden: false }); await setPopupEnabled(true); }
-}
 function assertNotBusy() {
   if (operation || queuedPopupStart) throw new Error("Es läuft bereits eine Aufnahme oder ein Screenshot.");
 }
-// A shortcut or context menu passes the tab and page it was used on; the menu uses its target.
-async function screenshot(options = {}, target = state) {
-  assertNotBusy();
-  operation = true; beginStep();
-  let tab, prepared = false;
-  try {
-    await syncState();
-    if (["selecting", "recording", "preparing", "stopping"].includes(state.status)) throw new Error("Pausiere oder beende die Aufnahme, bevor du einen Screenshot erstellst.");
-    const preferences = await recorderPreferences();
-    options = { ...options, saveDestination: screenshotSaveDestination(options) };
-    await publish({ screenshotInProgress: true, error: "" });
-    if (["screen", "window"].includes(options.mode)) {
-      if (state.status === "paused") throw new Error("Beende zuerst die pausierte Aufnahme, bevor du einen Bildschirm-Screenshot erstellst.");
-      return await desktopScreenshot(options, preferences);
-    }
-    tab = await targetTab(target.targetTabId, target.targetUrl);
-    // A paused desktop recording keeps its original source and settings. Changing
-    // sourceMode here would incorrectly bypass the hide-before-resume barrier.
-    await chrome.tabs.update(tab.id, { active: true });
-    await chrome.windows.update(tab.windowId, { focused: true });
-    const pageAccess = await injectPageScript(tab.id);
-    if (!pageAccess && (options.mode || "visible") !== "visible") throw new Error("Auf dieser Seite geht nur ein Screenshot des sichtbaren Teils.");
-    // The visible part needs no page script: the image itself carries its size.
-    const metrics = pageAccess ? await pageCall(tab.id, "metrics") : {};
-    const documentId = pageAccess ? await pageDocument(tab.id) : undefined;
-    // A redirect before the document was pinned would otherwise pass every later check.
-    if ((await chrome.tabs.get(tab.id)).url !== tab.url) throw new Error(PAGE_CHANGED);
-    if (options.mode === "region" && !options.rect) {
-      options.rect = await selectPageRegion(tab.id);
-      if (!options.rect) return { cancelled: true };
-    }
-    await ensureOffscreen();
-    const request = { name: String(options.name || preferences.filenamePrefix + (tab.title ? " – " + tab.title : "")).slice(0, 120),
-      sourceUrl: tab.url, viewportWidth: metrics.width, viewportHeight: metrics.height, devicePixelRatio: metrics.dpr,
-      captureMode: options.mode || "visible", preferences, saveDestination: options.saveDestination };
-    const delaySeconds = Math.min(10, Math.max(0, Number(options.delaySeconds) || 0));
-    if (delaySeconds) await delay(delaySeconds * 1000);
-    if (options.mode === "fullpage") {
-      prepared = true;
-      const initial = await pageCall(tab.id, "prepare");
-      const panel = initial.panel;
-      const tileHeight = panel?.height || initial.height;
-      const tileWidth = panel?.width || initial.width;
-      let y = 0, covered = 0, height = initial.totalHeight;
-      const tiles = [];
-      for (let index = 0; index < 100; index++) {
-        if (index) await pageCall(tab.id, "scroll", y);
-        await delay(650); // Chrome permits at most two visible-tab captures/second.
-        const current = await pageCall(tab.id, "captureMetrics");
-        if (current.width !== metrics.width || current.height !== metrics.height ||
-          (panel && Object.keys(panel).some(key => current.panel?.[key] !== panel[key])))
-          throw new Error("Das Browserfenster wurde während des Screenshots verändert. Versuche es erneut.");
-        height = Math.max(height, current.totalHeight);
-        if (height > 32760 || height * tileWidth * deviceScaleLimit(current) > 64000000)
-          throw new Error("Diese Seite ist zu groß für ein einzelnes Bild. Nimm einen kleineren Ausschnitt auf.");
-        if (current.y > covered + 1 || (tiles.length && current.y + tileHeight <= covered))
-          throw new Error("Die Seite konnte nicht vollständig aufgenommen werden. Bitte versuche es erneut.");
-        tiles.push({ y: current.y, dataUrl: await captureTabImage(tab, { documentId }) });
-        covered = current.y + tileHeight;
-        if (covered >= height - 1) break;
-        y = Math.min(covered, height - tileHeight);
-      }
-      if (covered < height - 1) throw new Error("Diese Seite ist zu lang für einen Screenshot.");
-      request.tiles = tiles; request.totalHeight = height; request.panel = panel;
-    } else {
-      await delay(150);
-      request.dataUrl = await captureTabImage(tab, { samePage: true, documentId });
-      if (options.rect) {
-        if (!["x", "y", "width", "height"].every(key => Number.isFinite(options.rect[key]))) throw new Error("Der gewählte Ausschnitt ist ungültig.");
-        request.rect = options.rect;
-      }
-    }
-    const result = await engine("SAVE_IMAGE", request);
-    return await completeScreenshot(result, options, preferences);
-  } finally {
-    if (prepared && tab) await pageCall(tab.id, "restore").catch(() => {});
-    await publish({ screenshotInProgress: false });
-    operation = false;
-  }
-}
-function deviceScaleLimit(metrics) { return Math.max(1, Number(metrics.dpr) || 1) ** 2; }
-async function listRecordings() {
-  const cleaned = await globalThis.navigator?.locks?.request("ownscreen-video-exports", { ifAvailable: true }, async lock => {
-    if (!lock) return;
-    const records = await ExtensionStore.list({ includeExports: true });
-    for (const item of records) {
-      if (item.status === "exporting") await ExtensionStore.remove(item.id).catch(() => {});
-    }
-    return records.filter(item => item.status !== "exporting");
-  });
-  const recordings = cleaned ?? await ExtensionStore.list();
-  for (const item of recordings) {
-    const isActive = state.recordingId === item.id && ["recording", "paused", "stopping"].includes(state.status);
-    if (item.status !== "recording" || isActive) continue;
-    // Committed chunks remain readable even if the full database cannot save the new status.
-    item.status = "interrupted";
-    await ExtensionStore.update(item.id, { status: item.status }).catch(error => {
-      if (error?.name !== "QuotaExceededError") throw error;
-    });
-  }
-  return recordings.map(messageRecording);
-}
-async function withLibraryRead(task) {
-  libraryReads++;
-  try { return await task(); }
-  finally { libraryReads--; }
-}
-function mayCleanRecordings() {
-  return terminalStates.includes(state.status) && !operation && !queuedPopupStart && !finishingCapture &&
-    !libraryReads && !cloudUploads.size && !folderWrites.size;
-}
-async function recordingRetention() {
-  const stored = await chrome.storage.local.get(RECORDING_RETENTION_KEY);
-  return normalizeRecordingRetention(stored[RECORDING_RETENTION_KEY]);
-}
-// Recordings being opened in the editor or handed off; their tab may not be
-// visible to getContexts yet. Cleanup leaves them alone for a while.
-const openingRecordings = new Map();
-function recordingOpening(id) {
-  for (const [key, until] of openingRecordings) if (until <= Date.now()) openingRecordings.delete(key);
-  openingRecordings.set(id, Date.now() + 120000);
-}
-async function openEditorIds() {
-  const editorUrl = chrome.runtime.getURL("editor.html");
-  const ids = new Set();
-  for (const context of await chrome.runtime.getContexts({ contextTypes: ["TAB"] })) {
-    if (context.documentUrl?.startsWith(editorUrl + "?")) ids.add(new URL(context.documentUrl).searchParams.get("id"));
-  }
-  return ids;
-}
-// Read synchronously, so it stays current inside the delete transaction.
-function recordingInUse(id) {
-  if ((openingRecordings.get(id) || 0) > Date.now()) return true;
-  return Object.values(handoffs).some(grant => grant.recordingId === id && grant.expiresAt > Date.now());
-}
-const copyReceipt = record => JSON.stringify([record.bytes, record.folderSavedAt, record.folderFile]);
-function cleanExpiredRecordings() {
-  if (cleaningRecordings) return cleaningRecordings;
-  cleaningRecordings = (async () => {
-    const days = await recordingRetention();
-    if (!days || !mayCleanRecordings()) return;
-    const cutoff = Date.now() - days * 86400000;
-    const checks = {
-      folderCopyExists: async record => folderCopyExists(record, await exportBlob(record)),
-    };
-    const removed = new Set();
-    // A save receipt is history. Each video is deleted right after its own
-    // copy is confirmed, and only if nothing changed or opened it meanwhile.
-    for (const candidate of await ExtensionStore.list()) {
-      if (!canExpireVideo(candidate, cutoff) || recordingInUse(candidate.id) || !mayCleanRecordings()) continue;
-      if ((await openEditorIds()).has(candidate.id)) continue;
-      if (!await externalCopyConfirmed(candidate, checks)) continue;
-      if (days !== await recordingRetention()) break;
-      const editors = await openEditorIds();
-      const receipt = copyReceipt(candidate);
-      const ids = await ExtensionStore.removeExpiredVideos(cutoff, (id, record) => id !== candidate.id ||
-        copyReceipt(record) !== receipt || !mayCleanRecordings() || editors.has(id) || recordingInUse(id));
-      for (const id of ids) removed.add(id);
-    }
-    if (!removed.size) return;
-    const patch = {};
-    if (removed.has(state.recordingId)) patch.recordingId = null;
-    if (removed.has(state.lastRecordingResult?.id)) patch.lastRecordingResult = null;
-    if (Object.keys(patch).length) await publish(patch);
-    chrome.runtime.sendMessage({ type: "RECORDINGS_REMOVED" }).catch(() => {});
-    await forgetRecordingLinks([...removed]);
-  })().finally(() => { cleaningRecordings = null; });
-  return cleaningRecordings;
-}
-async function updateRetentionAlarm() {
-  if (!chrome.alarms) return;
-  if (!await recordingRetention()) await chrome.alarms.clear(retentionAlarm);
-  else if (!await chrome.alarms.get(retentionAlarm)) await chrome.alarms.create(retentionAlarm, { periodInMinutes: 1440 });
-}
+const {
+  listRecordings,
+  withLibraryRead,
+  mayCleanRecordings,
+  recordingRetention,
+  recordingOpening,
+  openEditorIds,
+  recordingInUse,
+  cleanExpiredRecordings,
+  updateRetentionAlarm,
+} = createBackgroundRetention({
+  chrome,
+  ExtensionStore,
+  RECORDING_RETENTION_KEY,
+  normalizeRecordingRetention,
+  canExpireVideo,
+  externalCopyConfirmed,
+  folderCopyExists,
+  messageRecording,
+  exportBlob,
+  retentionAlarm,
+  terminalStates,
+  folderWrites,
+  cloudUploads,
+  getState: () => state,
+  getHandoffs: () => handoffs,
+  isBusy: () => operation || queuedPopupStart || Boolean(finishingCapture),
+  publish,
+  forgetRecordingLinks,
+});
+const {
+  downloadRecording,
+  copyScreenshot,
+  completeScreenshot,
+  desktopScreenshot,
+  screenshot,
+} = createBackgroundScreenshots({
+  chrome,
+  APP_ORIGIN,
+  PAGE_CHANGED,
+  delay,
+  getState: () => state,
+  assertNotBusy,
+  setOperation: value => { operation = value; },
+  beginStep,
+  syncState,
+  publish,
+  hidePopupSurfaces,
+  ensureCaptureHost,
+  chooseCaptureSource,
+  restoreCaptureTab,
+  setPopupEnabled,
+  engine,
+  recorderPreferences,
+  withLibraryRead,
+  useRecordingLink,
+  safeFilename,
+  translateText,
+  uiLanguage,
+  showClipboardNotice,
+  handoff,
+  openEditor,
+  screenshotSaveDestination,
+  targetTab,
+  injectPageScript,
+  pageCall,
+  pageDocument,
+  selectPageRegion,
+  ensureOffscreen,
+  captureTabImage,
+});
 async function handoff(id, { ai } = {}) {
   if (!APP_ORIGIN) throw new Error("Es wurde kein Online-Recorder eingebunden.");
   recordingOpening(id);

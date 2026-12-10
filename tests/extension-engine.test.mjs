@@ -11,6 +11,9 @@ import { removeRecordingCountdown, renderRecordingCountdown } from "../chrome-ex
 import { showClipboardNotice } from "../chrome-extension/screenshot-clipboard.js";
 import * as recordingLinks from "../chrome-extension/recording-links.js";
 import { installGlobalErrorLogging, recordDiagnostic } from "../chrome-extension/error-log.js";
+import { createBackgroundCloud } from "../chrome-extension/background-cloud.js";
+import { createBackgroundScreenshots } from "../chrome-extension/background-screenshots.js";
+import { createBackgroundRetention } from "../chrome-extension/background-retention.js";
 
 const ID = "abcdefghijklmnopabcdefghijklmnop";
 const EXT = `chrome-extension://${ID}/`;
@@ -276,6 +279,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", translateText: source => source, crypto: webcrypto, URL, URLSearchParams,
     removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording, ...recordingLinks,
     installGlobalErrorLogging, recordDiagnostic,
+    createBackgroundCloud, createBackgroundScreenshots, createBackgroundRetention,
     btoa: value => Buffer.from(value, "binary").toString("base64"), setTimeout, clearTimeout, setInterval, clearInterval, console });
   const source = (await readFile(new URL("../chrome-extension/background.js", import.meta.url), "utf8"))
     .replace(/^import[^\n]+\n/gm, "") + "\nglobalThis.engineTest={handle,ready,cleanExpiredRecordings,getState:()=>state,settled:()=>!queuedPopupStart&&!operation,menusSettled:()=>contextMenuUpdate};";
