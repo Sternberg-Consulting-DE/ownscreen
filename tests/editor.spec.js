@@ -822,7 +822,8 @@ test('a screenshot shows copy, download and a share panel in the header and the 
   const [tool, share] = await Promise.all(['button[data-tool="pen"]', '#shareMenu > summary'].map(selector => page.locator(selector).boundingBox()));
   expect(Math.abs((tool.y + tool.height / 2) - (share.y + share.height / 2))).toBeLessThan(2);
   for (const id of ['zoomSelect', 'recordingInfo']) await expect(page.locator('.editor-footer #' + id)).toBeVisible();
-  await expect(page.locator('.context-bar')).toBeHidden();
+  // Wide windows keep the hint row in "Ansehen", so the board keeps its height when a tool is picked.
+  await expect(page.locator('.context-bar #toolHint')).toHaveText(/Wähle ein Werkzeug oder ziehe ein anderes Bild/);
   await menuAction(page, 'rotateRightButton');
   for (const name of ['90° rechts', 'Bildgröße', 'Original wiederherstellen']) await expect(page.locator('.more-list').getByRole('button', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
