@@ -4,7 +4,7 @@
 // rate limits per IP and overall, and a honeypot field. The origin check only
 // keeps web pages out (scripts can fake it), so it is not relied on against bots.
 // Nothing is stored; the message goes out as plain text through Microsoft Graph.
-import { createGraphMailer } from "../lib/mailer.mjs";
+import { createGraphMailer } from "../companion/lib/mailer.mjs";
 
 // `log` is the diagnostic log a bug report may carry (60 entries of up to 300 characters).
 const LIMITS = { description: 5000, steps: 3000, log: 24000, version: 40, browser: 80, email: 254, token: 2048 };
@@ -23,7 +23,7 @@ const cors = origin => ({
 });
 
 // Microsoft Graph app token through the client credentials grant, shaped like
-// the MSAL call lib/mailer.mjs expects.
+// the MSAL call companion/lib/mailer.mjs expects.
 function graphTokens(env, fetch) {
   return {
     async acquireTokenByClientCredential() {

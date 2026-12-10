@@ -155,7 +155,7 @@ try{
   const portProbe=createServer();await new Promise(resolve=>portProbe.listen(0,"127.0.0.1",resolve));
   const appPort=portProbe.address().port;await new Promise(resolve=>portProbe.close(resolve));
   const localApp=`http://127.0.0.1:${appPort}`;
-  appProcess=spawn(process.execPath,[join(project,"server.mjs"),"--port",String(appPort)],{cwd:project,env:{PATH:process.env.PATH,HOME:process.env.HOME,LOCAL_MODE:"1",DISK_RESERVE_GB:"0",PUBLIC_APP_URL:localApp,RECORDINGS_DIR:appData},stdio:["ignore","pipe","pipe"]});
+  appProcess=spawn(process.execPath,[join(project,"companion/server.mjs"),"--port",String(appPort)],{cwd:project,env:{PATH:process.env.PATH,HOME:process.env.HOME,LOCAL_MODE:"1",DISK_RESERVE_GB:"0",PUBLIC_APP_URL:localApp,RECORDINGS_DIR:appData},stdio:["ignore","pipe","pipe"]});
   await new Promise((resolve,reject)=>{let output="",error="";const timeout=setTimeout(()=>reject(new Error("Local webapp did not become ready")),15000);appProcess.stdout.on("data",chunk=>{output+=chunk;if(output.includes("Screen Recorder running")){clearTimeout(timeout);resolve();}});appProcess.stderr.on("data",chunk=>error+=chunk);appProcess.once("exit",code=>{clearTimeout(timeout);reject(new Error(`Local webapp exited ${code}: ${error}`));});});
   const webRequests=[];
   await context.route("https://screenrecords.sternberg-consulting.com/**",async route=>{

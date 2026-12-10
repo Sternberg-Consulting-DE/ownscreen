@@ -24,7 +24,7 @@ async function parsed(response, status) {
   return response.json();
 }
 async function start() {
-  child = spawn(process.execPath, ["server.mjs", "--port", String(port)], {
+  child = spawn(process.execPath, ["companion/server.mjs", "--port", String(port)], {
     cwd: resolve("."),
     env: {
       PATH: process.env.PATH, HOME: process.env.HOME,

@@ -18,7 +18,7 @@ try {
 }
 
 // Keep the website's favicon and header on the same editable icon source.
-const indexUrl = new URL("../../index.html", import.meta.url);
+const indexUrl = new URL("../../companion/web/index.html", import.meta.url);
 const index = await readFile(indexUrl, "utf8");
 const iconUrl = `data:image/svg+xml,${encodeURIComponent(svg.trim())}`;
 await writeFile(indexUrl, index

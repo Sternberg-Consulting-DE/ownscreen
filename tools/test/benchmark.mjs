@@ -17,9 +17,9 @@ const baselineRef = process.env.BENCHMARK_BASELINE || "v0.1.0";
 const baseline = join(temporary, "baseline");
 await mkdir(baseline);
 for (const f of [
-  "server.mjs",
-  "app.js",
-  "index.html",
+  "companion/server.mjs",
+  "companion/web/app.js",
+  "companion/web/index.html",
   "styles.css",
   "package.json",
 ])
@@ -31,7 +31,7 @@ await symlink(resolve("node_modules"), join(baseline, "node_modules"));
 const start = async (cwd, port) => {
   const child = spawn(
     process.execPath,
-    ["server.mjs", "--port", String(port)],
+    ["companion/server.mjs", "--port", String(port)],
     {
       cwd,
       env: {

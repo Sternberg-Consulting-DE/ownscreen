@@ -239,7 +239,7 @@ test("actual authentication error page loads its theme before showing readable l
   const port = portProbe.address().port;
   await new Promise(resolve => portProbe.close(resolve));
   const directory = await mkdtemp(join(tmpdir(), "screenrec-theme-auth-")), base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ["server.mjs", "--port", String(port)], { cwd: root, env: { PATH: process.env.PATH, LOCAL_MODE: "0", AUTH_ENABLED: "1", DISK_RESERVE_GB: "0", RECORDINGS_DIR: directory, PUBLIC_APP_URL: base, MICROSOFT_TENANT_ID: "11111111-1111-4111-8111-111111111111", MICROSOFT_CLIENT_ID: "22222222-2222-4222-8222-222222222222", MICROSOFT_CLIENT_SECRET: "synthetic-no-login-request", AUTH_COOKIE_SECRET: "synthetic-theme-test-secret-not-production" }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["companion/server.mjs", "--port", String(port)], { cwd: root, env: { PATH: process.env.PATH, LOCAL_MODE: "0", AUTH_ENABLED: "1", DISK_RESERVE_GB: "0", RECORDINGS_DIR: directory, PUBLIC_APP_URL: base, MICROSOFT_TENANT_ID: "11111111-1111-4111-8111-111111111111", MICROSOFT_CLIENT_ID: "22222222-2222-4222-8222-222222222222", MICROSOFT_CLIENT_SECRET: "synthetic-no-login-request", AUTH_COOKIE_SECRET: "synthetic-theme-test-secret-not-production" }, stdio: ["ignore", "pipe", "pipe"] });
   try {
     await expect.poll(async () => fetch(`${base}/api/auth/session`).then(r => r.status).catch(() => 0)).toBe(200);
     await page.setViewportSize({ width: 390, height: 844 });
