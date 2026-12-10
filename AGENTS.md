@@ -36,8 +36,8 @@ These rules apply to every coding agent and every person working here.
 
 - Keep the repository root limited to project documentation, config files, and top-level directories (`chrome-extension/`, `companion/`, `standalone/`, `website/`, `helper/`, `feedback-worker/`, `docs/`, `store-assets/`, `tests/`, `tools/`). Put companion server code in `companion/` (`companion/server.mjs`, `companion/lib/`) and its web app assets in `companion/web/`. Do not add loose source files to the root.
 - Keep `tools/` organized by purpose: build and packaging scripts in `tools/build/`, browser QA, smoke, and benchmark scripts in `tools/test/`, and server deployment scripts in `tools/deploy/`.
-- Keep modules focused and readable. Split new subsystems into dedicated modules instead of growing multi-thousand-line files.
-- Never commit generated extension vendor binaries under `chrome-extension/vendor/` (OCR, Whisper, AEC3, Mediabunny). They are ignored in `.gitignore` and rebuilt automatically from pinned `devDependencies` by `npm ci` (`postinstall`) or `npm run vendor:extension`.
+- Keep modules focused and readable (target ~600–800 lines per source file). Do not grow files past ~800 lines; split new features or subsystems into dedicated modules instead of appending to existing large files. ESLint warns via `max-lines` when a file exceeds 800 non-blank, non-comment lines.
+- Never commit generated or rebuildable binaries (anything reproducible from `package-lock.json`, such as `chrome-extension/vendor/` for OCR, Whisper, AEC3, and Mediabunny) or files larger than 1 MB. `.githooks/pre-commit` blocks newly staged files over 1 MB (excluding `package-lock.json`). Extension vendor bundles are ignored in `.gitignore` and rebuilt automatically by `npm ci` (`postinstall`) or `npm run vendor:extension`.
 - Never commit screenshots, test videos, or build ZIPs under `artifacts/`. Only store package manifests and upload state explicitly allowlisted in `.gitignore` belong in git.
 
 ## Checks

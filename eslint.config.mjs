@@ -28,6 +28,7 @@ export default [
       },
     },
     rules: {
+      "max-lines": ["warn", { max: 800, skipBlankLines: true, skipComments: true }],
       "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }],
       "no-empty": ["error", { allowEmptyCatch: true }],
       "no-control-regex": "off",

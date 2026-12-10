@@ -1,8 +1,23 @@
 #!/bin/sh
-# Blockiert Commits, die API-Schlüssel oder andere Secrets enthalten.
+# Blockiert Commits mit Dateien > 1 MB (ausgenommen package-lock.json) sowie
+# API-Schlüsseln oder anderen Secrets.
 # Einrichtung: git config core.hooksPath .githooks
 # GUI-Clients und Agenten starten Hooks oft ohne die Homebrew-Pfade.
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+MAX_BYTES=1048576
+large_files=$(git diff --cached --name-only --diff-filter=ACM | while IFS= read -r file; do
+  if [ "$file" = "package-lock.json" ]; then continue; fi
+  size=$(git cat-file -s ":$file" 2>/dev/null || echo 0)
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    printf "  %s (%s bytes)\n" "$file" "$size"
+  fi
+done)
+if [ -n "$large_files" ]; then
+  printf "pre-commit: Dateien über 1 MB werden nicht eingecheckt (generierte/binäre Dateien per .gitignore & Build-Skript verwalten):\n%s\n" "$large_files" >&2
+  exit 1
+fi
+
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: gitleaks fehlt. Installieren mit: brew install gitleaks" >&2
   exit 1
