@@ -532,6 +532,19 @@ test('the editor uses the web app design: brand header, tokens and primary butto
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-Light.png' });
 });
 
+test('the screenshot card reaches down to the bottom of the window at every height', async ({ page }) => {
+  for (const height of [800, 1200]) {
+    await page.setViewportSize({ width: 1400, height });
+    await editor(page);
+    const gap = await page.locator('#imageEditor').evaluate(card => innerHeight - card.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(0); expect(gap).toBeLessThanOrEqual(24);
+    expect(await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  }
+  await page.locator('#showOCRButton').click();
+  expect(await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-FullHeight.png' });
+});
+
 test('a video saved in the recording folder says so in the side panel, with no info line under the title', async ({ page }) => {
   await editor(page, { video: true, recording: { saveDestination: 'folder', folderSavedAt: Date.now() } });
   await expect(page.locator('#recordingInfo')).toBeEmpty();
