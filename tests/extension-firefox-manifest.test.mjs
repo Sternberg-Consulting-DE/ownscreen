@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { firefoxManifest, FIREFOX_ID } from "../tools/firefox-manifest.mjs";
+import { firefoxManifest, FIREFOX_ID } from "../tools/build/firefox-manifest.mjs";
 
 const chromeManifest = JSON.parse(await readFile(new URL("../chrome-extension/manifest.json", import.meta.url), "utf8"));
 

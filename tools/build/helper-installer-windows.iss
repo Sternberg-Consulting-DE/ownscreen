@@ -5,10 +5,10 @@
   #define HelperVersion "3.0.0"
 #endif
 #ifndef HelperBinary
-  #define HelperBinary "..\artifacts\helper\ownscreen-helper.exe"
+  #define HelperBinary "..\..\artifacts\helper\ownscreen-helper.exe"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\artifacts\helper"
+  #define OutputDir "..\..\artifacts\helper"
 #endif
 
 [Setup]

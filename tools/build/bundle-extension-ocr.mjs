@@ -4,7 +4,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { remoteCodeReferences, stripRemoteCodeDefaults } from './remote-code.mjs';
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const files = [
   ['tesseract.js/dist/tesseract.min.js', 'tesseract.min.js'],
   ['tesseract.js/dist/worker.min.js', 'worker.min.js'],

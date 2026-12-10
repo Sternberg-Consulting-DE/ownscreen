@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storeVersion, uploadedRecord, versionName } from "../tools/store-version.mjs";
+import { storeVersion, uploadedRecord, versionName } from "../tools/build/store-version.mjs";
 
 // The Chrome Web Store rejects an upload whose version is not higher than the
 // last uploaded one. Rebuilds before an upload keep the version.

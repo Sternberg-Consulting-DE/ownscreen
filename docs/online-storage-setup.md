@@ -10,7 +10,7 @@ Microsoft and Google only accept sign-ins from the exact redirect address,
 and that address contains the extension ID.
 
 1. Open the existing OwnScreen listing in the Chrome Web Store developer dashboard.
-2. For a new listing, build a preview with `node tools/package-extension.mjs --store-preview`.
+2. For a new listing, build a preview with `node tools/build/package-extension.mjs --store-preview`.
 3. Upload `artifacts/OwnScreen-Chrome-Web-Store-Preview.zip` as a draft to obtain the extension ID.
 4. In the dashboard open **Package → View public key**. Copy the key into
    `chrome-extension/manifest.json` as `"key": "<public key>"`. Your unpacked
@@ -62,7 +62,7 @@ short test video for each drive and create a link in the editor.
 ```sh
 CAPTURE_DESK_ONEDRIVE_CLIENT_ID=<microsoft-client-id> \
 CAPTURE_DESK_GDRIVE_CLIENT_ID=<google-client-id> \
-node tools/package-extension.mjs --store
+node tools/build/package-extension.mjs --store
 ```
 
 The release build requires both client IDs. Upload

@@ -13,7 +13,7 @@ release.json
 
 # Testbilder, Testvideos und Pakete bleiben lokal.
 artifacts/*
-# Store package manifests and upload state stay tracked (tools/store-version.mjs).
+# Store package manifests and upload state stay tracked (tools/build/store-version.mjs).
 !artifacts/chrome-web-store-package.json
 !artifacts/chrome-web-store-uploaded.json
 !artifacts/firefox-package.json

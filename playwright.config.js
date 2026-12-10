@@ -7,7 +7,7 @@ export default defineConfig({
   testMatch: "**/*.spec.js",
   timeout: 60000,
   workers: 1,
-  globalTeardown: "./tools/test-teardown.mjs",
+  globalTeardown: "./tools/test/test-teardown.mjs",
   webServer: {
     command: `LOCAL_MODE=1 DISK_RESERVE_GB=0 RECORDINGS_DIR=.test-recordings PUBLIC_APP_URL=http://127.0.0.1:${testPort} npm run start -- --port ${testPort}`,
     url: `http://127.0.0.1:${testPort}/`,

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 // Chrome's manifest requires raster icons. Keep one editable vector source.
-const directory = new URL("../chrome-extension/icons/", import.meta.url);
+const directory = new URL("../../chrome-extension/icons/", import.meta.url);
 const svg = await readFile(new URL("recorder.svg", directory), "utf8");
 const browser = await chromium.launch({ headless: true });
 try {
@@ -18,7 +18,7 @@ try {
 }
 
 // Keep the website's favicon and header on the same editable icon source.
-const indexUrl = new URL("../index.html", import.meta.url);
+const indexUrl = new URL("../../index.html", import.meta.url);
 const index = await readFile(indexUrl, "utf8");
 const iconUrl = `data:image/svg+xml,${encodeURIComponent(svg.trim())}`;
 await writeFile(indexUrl, index

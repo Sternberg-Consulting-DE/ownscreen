@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { remoteCodeReferences, stripRemoteCodeDefaults } from "../tools/remote-code.mjs";
+import { remoteCodeReferences, stripRemoteCodeDefaults } from "../tools/build/remote-code.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const extension = join(root, "chrome-extension");

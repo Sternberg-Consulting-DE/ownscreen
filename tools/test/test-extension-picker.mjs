@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { attachActionPopup } from "./extension-popup-driver.mjs";
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const { version } = JSON.parse(await readFile(join(project, "chrome-extension", "manifest.json"), "utf8"));
 const profile = await mkdtemp(join(tmpdir(), "recorder-picker-cancel-"));
 const server = createServer((_request, response) => response.end("<title>Picker cancellation fixture</title><p>Local test only.</p>"));

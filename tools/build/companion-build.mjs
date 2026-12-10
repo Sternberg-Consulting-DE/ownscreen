@@ -17,7 +17,7 @@ export function withCompanion(manifest, origin) {
 }
 // Every export of the source app-config.js, so a build never drops a setting
 // the extension imports. Only the build-specific values are replaced.
-const sourceConfig = await import("../chrome-extension/app-config.js");
+const sourceConfig = await import("../../chrome-extension/app-config.js");
 export function appConfig(origin, cloudClientIds) {
   const values = { ...sourceConfig, APP_ORIGIN: origin, CLOUD_CLIENT_IDS: cloudClientIds };
   return Object.entries(values).map(([name, value]) => `export const ${name} = ${JSON.stringify(value)};\n`).join("");

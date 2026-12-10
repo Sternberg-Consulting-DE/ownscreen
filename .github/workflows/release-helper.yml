@@ -24,7 +24,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-arm64
+      - run: node tools/build/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-arm64
       - uses: actions/upload-artifact@v7
         with:
           name: helper-macos-arm64
@@ -39,7 +39,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-x64
+      - run: node tools/build/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper-x64
       - uses: actions/upload-artifact@v7
         with:
           name: helper-macos-x64
@@ -65,7 +65,7 @@ jobs:
         with:
           name: helper-macos-x64
           path: artifacts/helper
-      - run: chmod +x artifacts/helper/ownscreen-helper-arm64 artifacts/helper/ownscreen-helper-x64 tools/build-helper-macos-pkg.sh
+      - run: chmod +x artifacts/helper/ownscreen-helper-arm64 artifacts/helper/ownscreen-helper-x64 tools/build/build-helper-macos-pkg.sh
       - name: Import Apple signing certificates (optional)
         if: ${{ env.APPLE_CERT_APPLICATION_P12 != '' && env.APPLE_CERT_INSTALLER_P12 != '' }}
         env:
@@ -90,7 +90,7 @@ jobs:
           APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
         run: |
           VERSION=$(node -e 'import("./helper/host.mjs").then(m => console.log(m.HELPER_VERSION))')
-          ./tools/build-helper-macos-pkg.sh \
+          ./tools/build/build-helper-macos-pkg.sh \
             --arm64 artifacts/helper/ownscreen-helper-arm64 \
             --x64 artifacts/helper/ownscreen-helper-x64 \
             --version "$VERSION" \
@@ -125,7 +125,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper.exe
+      - run: node tools/build/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper.exe
       - name: Build Windows installer (.exe)
         shell: pwsh
         run: |
@@ -156,12 +156,12 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: node tools/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper
+      - run: node tools/build/build-helper-binary.mjs --out artifacts/helper/ownscreen-helper
       - name: Build Linux .deb and .tar.gz
         run: |
-          chmod +x tools/build-helper-linux.sh
+          chmod +x tools/build/build-helper-linux.sh
           VERSION=$(node -e 'import("./helper/host.mjs").then(m => console.log(m.HELPER_VERSION))')
-          ./tools/build-helper-linux.sh --binary artifacts/helper/ownscreen-helper --version "$VERSION" --out-dir artifacts/helper
+          ./tools/build/build-helper-linux.sh --binary artifacts/helper/ownscreen-helper --version "$VERSION" --out-dir artifacts/helper
       - uses: actions/upload-artifact@v7
         with:
           name: release-linux

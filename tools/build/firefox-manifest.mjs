@@ -1,4 +1,4 @@
-import { FIREFOX_AI_DATA_PERMISSIONS } from "../chrome-extension/ai-providers.js";
+import { FIREFOX_AI_DATA_PERMISSIONS } from "../../chrome-extension/ai-providers.js";
 
 // Firefox runs the same extension with a background page instead of Chrome's
 // worker. Chrome-only permissions, the Chrome key and Google's Chrome sign-in go.

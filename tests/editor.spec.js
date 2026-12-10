@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { appConfig } from '../tools/companion-build.mjs';
+import { appConfig } from '../tools/build/companion-build.mjs';
 const extension = new URL('../chrome-extension/', import.meta.url);
 
 // companion: an origin for the private build, which saves online on its own server.
