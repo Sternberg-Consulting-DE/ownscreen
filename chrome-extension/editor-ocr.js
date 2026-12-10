@@ -18,7 +18,7 @@ export function createLocalOCR({ onProgress = () => {} } = {}) {
     activeJob = null; job.cancelled = true; job.rejectCancellation(aborted());
     if (job.worker) await job.worker.terminate().catch(() => {});
   }
-  async function recognize(image, language = 'eng+deu') {
+  async function recognize(image, language = 'deu+fra+spa+eng') {
     if (activeJob) throw new Error('Eine Texterkennung läuft bereits.');
     if (!globalThis.Tesseract?.createWorker) throw new Error('Die lokale Texterkennung konnte nicht geladen werden. Lade die Erweiterung neu.');
     const job = { worker: null, cancelled: false, rejectCancellation: null };

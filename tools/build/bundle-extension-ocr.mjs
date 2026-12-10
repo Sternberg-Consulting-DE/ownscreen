@@ -13,8 +13,8 @@ const files = [
   ['tesseract.js/LICENSE.md', 'LICENSE-tesseract.txt'],
   ['tesseract.js-core/LICENSE', 'LICENSE-core.txt'],
   ...['lstm', 'simd-lstm', 'relaxedsimd-lstm'].map(variant => [`tesseract.js-core/tesseract-core-${variant}.wasm.js`, `tesseract-core-${variant}.wasm.js`]),
-  ...['eng', 'deu'].map(language => [`@tesseract.js-data/${language}/4.0.0_best_int/${language}.traineddata.gz`, `${language}.traineddata.gz`]),
-  ...['eng', 'deu'].map(language => [`@tesseract.js-data/${language}/package.json`, `PACKAGE-${language}.json`]),
+  ...['eng', 'deu', 'fra', 'spa'].map(language => [`@tesseract.js-data/${language}/4.0.0_best_int/${language}.traineddata.gz`, `${language}.traineddata.gz`]),
+  ...['eng', 'deu', 'fra', 'spa'].map(language => [`@tesseract.js-data/${language}/package.json`, `PACKAGE-${language}.json`]),
 ];
 
 export async function bundleExtensionOCR(destination, { stripCdnDefaults = true } = {}) {
@@ -32,7 +32,7 @@ export async function bundleExtensionOCR(destination, { stripCdnDefaults = true 
     }
   }
   const version = JSON.parse(await readFile(join(root, 'node_modules/tesseract.js/package.json'), 'utf8')).version;
-  await writeFile(join(destination, 'README.txt'), `Local OCR runtime: Tesseract.js ${version}.\nThe editor uses OEM 1 (LSTM only), with scalar, SIMD and relaxed-SIMD cores.\nEnglish and German int8 language data are bundled from @tesseract.js-data (MIT).\nTesseract.js and core: Apache-2.0. No remote scripts, data, or image uploads.\n`);
+  await writeFile(join(destination, 'README.txt'), `Local OCR runtime: Tesseract.js ${version}.\nThe editor uses OEM 1 (LSTM only), with scalar, SIMD and relaxed-SIMD cores.\nEnglish, German, French and Spanish int8 language data are bundled from @tesseract.js-data (MIT).\nTesseract.js and core: Apache-2.0. No remote scripts, data, or image uploads.\n`);
   console.log(`Bundled OCR ${version}: ${files.length} local runtime files`);
 }
 
