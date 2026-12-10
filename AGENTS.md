@@ -32,10 +32,18 @@ These rules apply to every coding agent and every person working here.
 - Mention every user-visible change in the commit message, so nothing changes unnoticed.
 - A change to a feature's code path keeps its tests passing and adds a test for each new path through it (for example a new start route must still show the countdown). Never delete or weaken an existing test to make a change pass; ask first.
 
+## Repository layout and code hygiene
+
+- Keep the repository root limited to project documentation, config files, and top-level directories (`chrome-extension/`, `companion/`, `standalone/`, `website/`, `helper/`, `feedback-worker/`, `docs/`, `store-assets/`, `tests/`, `tools/`). Put companion server code in `companion/` (`companion/server.mjs`, `companion/lib/`) and its web app assets in `companion/web/`. Do not add loose source files to the root.
+- Keep `tools/` organized by purpose: build and packaging scripts in `tools/build/`, browser QA, smoke, and benchmark scripts in `tools/test/`, and server deployment scripts in `tools/deploy/`.
+- Keep modules focused and readable. Split new subsystems into dedicated modules instead of growing multi-thousand-line files.
+- Never commit generated extension vendor binaries under `chrome-extension/vendor/` (OCR, Whisper, AEC3, Mediabunny). They are ignored in `.gitignore` and rebuilt automatically from pinned `devDependencies` by `npm ci` (`postinstall`) or `npm run vendor:extension`.
+- Never commit screenshots, test videos, or build ZIPs under `artifacts/`. Only store package manifests and upload state explicitly allowlisted in `.gitignore` belong in git.
+
 ## Checks
 
-- Install with `npm ci`. Pin direct dependencies exactly and commit the matching `package-lock.json`. Review Dependabot diffs and run `npm audit` and `npm audit --omit=dev` when updating dependencies.
-- Run `npm run check` and `npm test` before merge, and make sure the GitHub **CI** jobs pass. For behavior changes, review the diff and test the affected flow in the relevant browser with synthetic data.
+- Install with `npm ci`. Pin direct dependencies exactly and commit the matching `package-lock.json`. Review and merge or close grouped Dependabot PRs promptly so stale `dependabot/*` branches do not accumulate, and run `npm audit` and `npm audit --omit=dev` when updating dependencies.
+- Run `npm run check` and `npm test` before merge, and make sure the GitHub **CI** jobs pass. `npm run check` automatically syntax-checks every `.js`/`.mjs` file in the repository (`tools/build/check.mjs`) and runs ESLint (`npm run lint`); `npm run test:backend` discovers all non-extension `tests/*.test.mjs` files automatically. Use `npm run format` / `npm run format:check` (Prettier) and `.editorconfig` for consistent formatting. For behavior changes, review the diff and test the affected flow in the relevant browser with synthetic data.
 - Keep the Gitleaks hook active (`git config --local core.hooksPath .githooks`). Store secrets in environment variables or the relevant secret manager, never in the repository. Follow [SECURITY.md](SECURITY.md) for private reports.
 - `website/` is served at ownscreen.sternberg-consulting.com by `.github/workflows/pages.yml`. The Chrome extension opens `website/drive-folder.html` there, so keep its address working.
 - Record user-visible changes under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). For a release, review the full diff and audit results, test the exact build, and follow the [release steps](README.md#release).

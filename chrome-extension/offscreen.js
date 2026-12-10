@@ -491,6 +491,7 @@ async function recordCountdown(seconds, signal) {
   } finally {
     clearTimeout(timer);
     const hidden = token && await presentation("COUNTDOWN_HIDE");
+    // eslint-disable-next-line no-unsafe-finally
     if (shown?.ok && !hidden?.ok && !signal.aborted) throw new Error("The countdown window did not close. Recording was not started.");
   }
 }
