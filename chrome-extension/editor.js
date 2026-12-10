@@ -264,8 +264,17 @@ async function showCloudShare(item, isVideo) {
 function placeImageActions() {
   if (document.body.classList.contains('image-page')) return;
   document.body.classList.add('image-page');
-  $('moreMenu').querySelector('.more-list').prepend(...['importImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'].map($));
-  $('moreMenu').querySelector('.more-list').append($('deleteRecordingButton'));
+  const list = $('moreMenu').querySelector('.more-list'), imageTools = ['rotateLeftButton', 'rotateRightButton', 'flipHorizontalButton', 'flipVerticalButton', 'resizeButton', 'resetButton'].map($);
+  list.prepend(...['importImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'].map($));
+  // Two rows only: the tools join the actions in the title row, rotate, flip, size and Original become
+  // menu items with their names, zoom and the image size move into the editor's footer.
+  for (const button of imageTools) { button.classList.remove('tool', 'text-tool'); button.querySelector('.sr-only')?.classList.remove('sr-only'); }
+  const rotateGroup = $('rotateLeftButton').parentElement;
+  list.append(...imageTools, $('deleteRecordingButton'));
+  rotateGroup.remove();
+  $('showOCRButton').before(document.querySelector('#imageEditor .zoom-controls'));
+  document.querySelector('.title-bar .export-actions').before(document.querySelector('#imageEditor .toolbox'));
+  $('recordingName').closest('label').after($('recordingInfo'));
   $('moreImageButton').hidden = true;
   $('shareMenu').querySelector('.share-panel').prepend($('openRecorderButton'));
   $('editorFooterStatus').replaceWith($('editorStatus'));

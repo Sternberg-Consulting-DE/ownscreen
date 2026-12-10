@@ -161,16 +161,17 @@ test('annotation tools flatten pixel effects, filled shapes and history into exp
 });
 
 test('crop, rotation, resize, flip, zoom and undo use the current image coordinates', async ({ page }) => {
-  await editor(page); await draw(page, 'crop', [20, 20], [620, 420]);
+  // At 50 % every image pixel maps to a whole screen pixel, so the crop lands exactly.
+  await editor(page); await page.locator('#zoomSelect').selectOption('0.5'); await draw(page, 'crop', [20, 20], [620, 420]);
   expect(await dimensions(page)).toEqual({ width: 600, height: 400 });
-  await page.locator('#rotateRightButton').click(); expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
-  await page.locator('#resizeButton').click(); await page.locator('#resizeWidth').fill('200');
+  await (await menuAction(page, 'rotateRightButton')).click(); expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
+  await (await menuAction(page, 'resizeButton')).click(); await page.locator('#resizeWidth').fill('200');
   await expect(page.locator('#resizeHeight')).toHaveValue('300'); await page.locator('#resizePanel button[type=submit]').click();
   expect(await dimensions(page)).toEqual({ width: 200, height: 300 });
-  await page.locator('#flipHorizontalButton').click(); await page.locator('#undoButton').click(); await page.locator('#undoButton').click();
+  await (await menuAction(page, 'flipHorizontalButton')).click(); await page.locator('#undoButton').click(); await page.locator('#undoButton').click();
   expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
   await page.locator('#zoomSelect').selectOption('2'); expect((await page.locator('#editorCanvas').boundingBox()).width).toBe(800);
-  await page.locator('#resetButton').click(); expect(await dimensions(page)).toEqual({ width: 800, height: 600 });
+  await (await menuAction(page, 'resetButton')).click(); expect(await dimensions(page)).toEqual({ width: 800, height: 600 });
   await page.locator('#zoomSelect').selectOption('fit');
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor.png' });
 });
@@ -795,6 +796,16 @@ test('a screenshot shows copy, download and a share panel in the header and the 
   // Copy and download are icon buttons named by their tooltip text; sharing opens a panel.
   for (const id of ['copyImageButton', 'imageFormat', 'downloadButton']) await expect(page.locator('.title-bar #' + id)).toBeVisible();
   await expect(page.locator('.title-bar').getByRole('button', { name: 'Bild kopieren' })).toBeVisible();
+  // Two header rows: the tools share the title row with the actions; no big title, zoom and size sit in the footer.
+  await expect(page.locator('.title-bar button[data-tool="pen"]')).toBeVisible();
+  await expect(page.locator('#recordingTitle')).toBeHidden();
+  const [tool, share] = await Promise.all(['button[data-tool="pen"]', '#shareMenu > summary'].map(selector => page.locator(selector).boundingBox()));
+  expect(Math.abs((tool.y + tool.height / 2) - (share.y + share.height / 2))).toBeLessThan(2);
+  for (const id of ['zoomSelect', 'recordingInfo']) await expect(page.locator('.editor-footer #' + id)).toBeVisible();
+  await expect(page.locator('.context-bar')).toBeHidden();
+  await menuAction(page, 'rotateRightButton');
+  for (const name of ['90° rechts', 'Bildgröße', 'Original wiederherstellen']) await expect(page.locator('.more-list').getByRole('button', { name, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#openRecorderButton')).toBeHidden();
   await page.locator('#shareMenu > summary').click();
   await expect(page.locator('#shareMenu #openRecorderButton')).toBeVisible();
@@ -876,7 +887,7 @@ test('the "…" menu stays on screen in a narrow window and Escape only closes i
   await page.setViewportSize({ width: 560, height: 900 });
   await editor(page);
   await page.locator('button[data-tool="pen"]').click();
-  await page.locator('#resizeButton').click();
+  await (await menuAction(page, 'resizeButton')).click();
   await expect(page.locator('#resizePanel')).toBeVisible();
   await expect(page.locator('button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Weitere Aktionen').click();

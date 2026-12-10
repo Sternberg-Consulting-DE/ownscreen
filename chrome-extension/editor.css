@@ -377,19 +377,19 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .ico-undo{--icon:url(icons/undo-2.svg)}.ico-redo{--icon:url(icons/redo-2.svg)}.ico-history{--icon:url(icons/history.svg)}.ico-minus{--icon:url(icons/minus.svg)}.ico-plus{--icon:url(icons/plus.svg)}.ico-scan-text{--icon:url(icons/scan-text.svg)}.ico-x{--icon:url(icons/x.svg)}
 .image-editor{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow-sm)}
 .image-editor :is(.toolbox,.context-bar,.canvas-viewport,.ocr-panel,.editor-footer,.tool-hint,.drawing-options,.resize-panel){border:0;border-radius:0}
-.image-editor .toolbox{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
-.image-editor .tool-group{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel-2);flex-wrap:wrap}
+.image-page .toolbox{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
+.image-page .tool-group{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel-2);flex-wrap:wrap}
 .toolbox-end{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
-.image-editor .history-actions{border-left:0;padding-left:3px}
+.image-page .history-actions{border-left:0;padding-left:3px}
 .tool-sep{width:1px;height:20px;margin:0 4px;background:var(--field);opacity:.6}
-.image-editor .tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;min-height:34px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
-.image-editor .tool .ico{width:18px;height:18px}
-.image-editor .tool:hover:not(:disabled){background:var(--panel-3);color:var(--text)}
-.image-editor .tool[aria-pressed=true],.image-editor .tool[aria-pressed=true]:hover:not(:disabled),.image-editor .tool[aria-expanded=true]{background:var(--surface);color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.image-page .tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;min-height:34px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
+.image-page .tool .ico{width:18px;height:18px}
+.image-page .tool:hover:not(:disabled){background:var(--panel-3);color:var(--text)}
+.image-page .tool[aria-pressed=true],.image-page .tool[aria-pressed=true]:hover:not(:disabled),.image-page .tool[aria-expanded=true]{background:var(--surface);color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,.14)}
 .image-editor .text-tool{padding:0 10px}
-.image-editor .zoom-controls{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel-2)}
-.image-editor .zoom-controls select{min-height:34px;border:0;border-radius:9px;background:transparent;font-size:13px;font-weight:600;padding:0 6px;cursor:pointer}
-.image-editor .zoom-controls select:hover{background:var(--panel-3)}
+.image-page .zoom-controls{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel-2)}
+.image-page .zoom-controls select{min-height:34px;border:0;border-radius:9px;background:transparent;font-size:13px;font-weight:600;padding:0 6px;cursor:pointer}
+.image-page .zoom-controls select:hover{background:var(--panel-3)}
 .context-bar{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;min-height:52px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
 .context-bar .drawing-options,.context-bar .resize-panel{padding:0;gap:14px;background:transparent}
 .context-bar .tool-hint{flex:1 1 240px;padding:0;background:transparent;font-size:12px;color:var(--muted)}
@@ -433,3 +433,15 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .editor-footer .status{margin:0;flex:1;min-width:0;font-size:12px;color:var(--muted)}
 .editor-footer .status.error{color:var(--error)}
 .editor-footer .status:not(:empty)+.footer-note{display:none}
+/* Two header rows on a screenshot: the app bar, then the tools with the actions. The name and size sit in the footer. */
+.image-page .title-bar{padding-block:10px}
+.image-page .title-bar .recording-heading{display:none}
+.image-page .title-bar .toolbox{flex:1 1 auto;min-width:0;padding:0;border:0;background:transparent}
+.image-page .editor-footer .zoom-controls{margin-left:auto}
+.editor-footer #recordingInfo{margin:0;color:var(--muted);white-space:nowrap}
+@media(max-width:1100px){.editor-footer #recordingInfo{display:none}}
+.more-list>#rotateLeftButton{position:relative;margin-top:7px}
+.more-list>#rotateLeftButton::before{content:"";position:absolute;left:6px;right:6px;top:-4px;height:1px;background:var(--line)}
+.more-list>#resetButton:disabled{opacity:.5;cursor:default}
+/* The hint row only shows while a tool or the size form is open. */
+.image-editor:has(#canvasStack[data-tool=move]) .context-bar:has(#resizePanel[hidden]){display:none}
