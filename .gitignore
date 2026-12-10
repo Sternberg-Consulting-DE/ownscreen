@@ -13,9 +13,10 @@ release.json
 
 # Testbilder, Testvideos und Pakete bleiben lokal.
 artifacts/*
-# The store record says which version was uploaded last (tools/store-version.mjs).
+# Store package manifests and upload state stay tracked (tools/store-version.mjs).
 !artifacts/chrome-web-store-package.json
 !artifacts/chrome-web-store-uploaded.json
+!artifacts/firefox-package.json
 
 # Secrets nie einchecken.
 .env
