@@ -16,7 +16,9 @@ import {
   sendJson,
   serveFile,
 } from "./lib/media-service.mjs";
-const rootDir = fileURLToPath(new URL(".", import.meta.url));
+const companionDir = fileURLToPath(new URL(".", import.meta.url));
+const rootDir = resolve(companionDir, "..");
+const webDir = join(companionDir, "web");
 const port = Number(getArgValue("--port") || process.env.PORT || 5173);
 const appBaseUrl = trimTrailingSlash(
   process.env.PUBLIC_APP_URL ||
@@ -99,13 +101,13 @@ const assets = new Map(
     "compositor.js",
     "share.js",
     "vendor/lucide.js",
-  ].map((p) => ["/" + p, p]),
+  ].map((p) => ["/" + p, join(webDir, p)]),
 );
-assets.set("/", "index.html");
+assets.set("/", join(webDir, "index.html"));
 // The web recorder shares the extension's customizable-select styles and icons.
-assets.set("/select.css", "chrome-extension/select.css");
-for (const icon of ["chevron-down", "check"]) assets.set(`/icons/${icon}.svg`, `chrome-extension/icons/${icon}.svg`);
-assets.set("/downloads/screenrecorder-chrome.zip", "artifacts/ScreenRecorder-Chrome.zip");
+assets.set("/select.css", join(rootDir, "chrome-extension/select.css"));
+for (const icon of ["chevron-down", "check"]) assets.set(`/icons/${icon}.svg`, join(rootDir, `chrome-extension/icons/${icon}.svg`));
+assets.set("/downloads/screenrecorder-chrome.zip", join(rootDir, "artifacts/ScreenRecorder-Chrome.zip"));
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -186,7 +188,7 @@ const server = createServer(async (request, response) => {
       return await serveFile(
         request,
         response,
-        join(rootDir, url.pathname.slice(1)),
+        join(webDir, url.pathname.slice(1)),
         contentTypes[extname(url.pathname)],
       );
     if (!session) return handleUnauthenticatedRequest(request, url, response);
@@ -200,7 +202,7 @@ const server = createServer(async (request, response) => {
     await serveFile(
       request,
       response,
-      join(rootDir, asset),
+      asset,
       contentTypes[extname(asset)],
       asset.endsWith(".zip") ? "ScreenRecorder-Chrome.zip" : undefined,
     );

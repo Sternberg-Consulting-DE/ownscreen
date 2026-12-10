@@ -37,7 +37,7 @@ For a long transcript, choose a model whose context window can fit the input or 
 | `chrome-extension/` | The Chrome and Firefox extension |
 | `standalone/` | The browser app for Firefox, Safari and Chromium |
 | `website/` | The pages served at ownscreen.sternberg-consulting.com, including the Google Drive folder picker |
-| `server.mjs`, `lib/`, root `*.js` | The optional self-hosted companion server and its web app |
+| `companion/` | The optional self-hosted companion server (`server.mjs`, `lib/`) and its web app (`web/`) |
 | `tests/`, `tools/` | Tests, build and release scripts |
 
 ## Run from source

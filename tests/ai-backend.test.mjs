@@ -31,7 +31,7 @@ async function parsed(response, expected = 200) {
   return response.json();
 }
 async function start(key = providerKey, overrides = {}) {
-  child = spawn(process.execPath, ["server.mjs", "--port", String(port)], {
+  child = spawn(process.execPath, ["companion/server.mjs", "--port", String(port)], {
     cwd: resolve("."), env: {
       PATH: process.env.PATH, HOME: process.env.HOME,
       PUBLIC_APP_URL: base, RECORDINGS_DIR: join(directory, "data"), AUTH_ENABLED: "1",

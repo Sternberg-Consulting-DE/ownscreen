@@ -145,7 +145,7 @@ before(async () => {
   await mkdir(join(dir, "data", ".metadata"), { recursive: true });
   await writeFile(join(dir, "data", "unmanaged.txt"), "keep me");
   await utimes(join(dir, "data", "unmanaged.txt"), 0, 0);
-  child = spawn(process.execPath, ["--import", "./tests/microsoft-oauth-fixture.mjs", "server.mjs", "--port", String(port)], {
+  child = spawn(process.execPath, ["--import", "./tests/microsoft-oauth-fixture.mjs", "companion/server.mjs", "--port", String(port)], {
     cwd: resolve("."),
     env: {
       PATH: process.env.PATH,
@@ -183,7 +183,7 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 test("public configuration fails closed, explicit local mode required", async () => {
-  const p = spawn(process.execPath, ["server.mjs", "--port", "0"], {
+  const p = spawn(process.execPath, ["companion/server.mjs", "--port", "0"], {
     env: {
       PATH: process.env.PATH,
       PUBLIC_APP_URL: "https://public.example.test",
@@ -610,7 +610,7 @@ test("transcription deduplicates provider calls and exports timed captions and v
   }
 });
 test("legacy links remain unlisted, unknown owners remain unknown, and remote History uses metadata", async () => {
-  const { MediaService, atomicJSON } = await import("../lib/media-service.mjs");
+  const { MediaService, atomicJSON } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "legacy");
   await mkdir(join(root, ".metadata"), { recursive: true });
   await writeFile(join(root, "old.webm"), video);
@@ -695,7 +695,7 @@ test("History paginates indexed remote recordings even without a local video cop
   assert.notEqual(next.recordings[0].filename, first.recordings[0].filename);
 });
 test("restart cleanup removes indexed temporary uploads and preserves unrelated files", async () => {
-  const { MediaService } = await import("../lib/media-service.mjs");
+  const { MediaService } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "startup-cleanup");
   const service = new MediaService({ root, base, secret, secure: false });
   service.reserve = 0;
@@ -734,7 +734,7 @@ test("restart cleanup removes indexed temporary uploads and preserves unrelated 
   assert.equal(restarted.sessions.has(pending.id), false);
 });
 test("quota, disk reserve and file limits reject before accepting data; abandoned uploads recover safely", async () => {
-  const { MediaService } = await import("../lib/media-service.mjs");
+  const { MediaService } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "limits");
   const service = new MediaService({ root, base, secret, secure: false });
   service.reserve = 0;
@@ -775,7 +775,7 @@ test("quota, disk reserve and file limits reject before accepting data; abandone
   );
 });
 test("finalizing a live-header upload checks disk reserve before creating a second media copy", async () => {
-  const { MediaService } = await import("../lib/media-service.mjs");
+  const { MediaService } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "normalize-reserve");
   const service = new MediaService({ root, base, secret, secure: false });
   await service.init();
@@ -946,7 +946,7 @@ test("concurrent transcript requests charge once, failures persist, and retry is
   );
 });
 test("restart marks interrupted transcription retryable and keeps completed legacy transcripts without provider calls", async () => {
-  const { MediaService, atomicJSON } = await import("../lib/media-service.mjs");
+  const { MediaService, atomicJSON } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "transcript-restart");
   await mkdir(join(root, ".metadata"), { recursive: true });
   const m = {
@@ -1068,7 +1068,7 @@ test("selected recipient validation and replacing public links fail closed", asy
 });
 
 test("restricting a legacy recording revokes its direct URL persistently without altering the video", async () => {
-  const { MediaService, atomicJSON } = await import("../lib/media-service.mjs");
+  const { MediaService, atomicJSON } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "legacy-restricted");
   await mkdir(join(root, ".metadata"), { recursive: true });
   await writeFile(join(root, "old.webm"), video);
@@ -1093,7 +1093,7 @@ test("restricting a legacy recording revokes its direct URL persistently without
 });
 
 test("stopping legacy sharing revokes the direct URL across restart and preserves its original", async () => {
-  const { MediaService, atomicJSON } = await import("../lib/media-service.mjs");
+  const { MediaService, atomicJSON } = await import("../companion/lib/media-service.mjs");
   const root = join(dir, "legacy-stop-sharing");
   await mkdir(join(root, ".metadata"), { recursive: true });
   await writeFile(join(root, "old.webm"), video);

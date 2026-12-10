@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 
-import { AI_PROVIDERS, aiEndpoint, aiModel, normalizeAIResult, requestAICompletion } from "../chrome-extension/ai-providers.js";
+import { AI_PROVIDERS, aiEndpoint, aiModel, normalizeAIResult, requestAICompletion } from "../../chrome-extension/ai-providers.js";
 
 const actions = new Set(["analyze", "ask", "translate"]);
 const hash = value => createHash("sha256").update(value).digest("hex");

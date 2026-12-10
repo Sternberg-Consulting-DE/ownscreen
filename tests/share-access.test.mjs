@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { MediaService, atomicJSON, HttpError, sendJson } from "../lib/media-service.mjs";
+import { MediaService, atomicJSON, HttpError, sendJson } from "../companion/lib/media-service.mjs";
 
 const secret = "share-access-fixture-secret-not-production";
 const alice = "alice@sternberg-consulting.com", bob = "bob@sternberg-consulting.com";
@@ -233,7 +233,7 @@ test("unknown access modes and invalid recipients still fail closed", async () =
 });
 
 test("the Graph mailer sends plain text from the configured mailbox with a reply-to address", async () => {
-  const { createGraphMailer } = await import("../lib/mailer.mjs");
+  const { createGraphMailer } = await import("../companion/lib/mailer.mjs");
   const calls = [], scopes = [];
   const msal = { acquireTokenByClientCredential: async (request) => { scopes.push(request.scopes); return { accessToken: "fixture-token" }; } };
   const fetchImpl = async (url, options) => { calls.push({ url, options }); return { ok: true, status: 202 }; };
