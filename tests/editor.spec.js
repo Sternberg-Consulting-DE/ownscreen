@@ -137,6 +137,8 @@ async function draw(page, tool, start, end) {
   const xy = point => ({ x: box.x + point[0] * box.width / dimensions.width, y: box.y + point[1] * box.height / dimensions.height });
   await page.mouse.move(xy(start).x, xy(start).y); await page.mouse.down(); await page.mouse.move(xy(end).x, xy(end).y, { steps: 8 }); await page.mouse.up();
 }
+// A screenshot keeps the less used actions in the "…" menu: open it and return the action.
+async function menuAction(page, id) { if (!await page.locator('#moreMenu').evaluate(menu => menu.open)) await page.getByLabel('Weitere Aktionen').click(); return page.locator('.more-list #' + id); }
 const pixel = (page, x, y) => page.locator('#editorCanvas').evaluate((canvas, { x, y }) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data], { x, y });
 const dimensions = page => page.locator('#editorCanvas').evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
 
@@ -159,16 +161,17 @@ test('annotation tools flatten pixel effects, filled shapes and history into exp
 });
 
 test('crop, rotation, resize, flip, zoom and undo use the current image coordinates', async ({ page }) => {
-  await editor(page); await draw(page, 'crop', [20, 20], [620, 420]);
+  // At 50 % every image pixel maps to a whole screen pixel, so the crop lands exactly.
+  await editor(page); await page.locator('#zoomSelect').selectOption('0.5'); await draw(page, 'crop', [20, 20], [620, 420]);
   expect(await dimensions(page)).toEqual({ width: 600, height: 400 });
-  await page.locator('#rotateRightButton').click(); expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
-  await page.locator('#resizeButton').click(); await page.locator('#resizeWidth').fill('200');
+  await (await menuAction(page, 'rotateRightButton')).click(); expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
+  await (await menuAction(page, 'resizeButton')).click(); await page.locator('#resizeWidth').fill('200');
   await expect(page.locator('#resizeHeight')).toHaveValue('300'); await page.locator('#resizePanel button[type=submit]').click();
   expect(await dimensions(page)).toEqual({ width: 200, height: 300 });
-  await page.locator('#flipHorizontalButton').click(); await page.locator('#undoButton').click(); await page.locator('#undoButton').click();
+  await (await menuAction(page, 'flipHorizontalButton')).click(); await page.locator('#undoButton').click(); await page.locator('#undoButton').click();
   expect(await dimensions(page)).toEqual({ width: 400, height: 600 });
   await page.locator('#zoomSelect').selectOption('2'); expect((await page.locator('#editorCanvas').boundingBox()).width).toBe(800);
-  await page.locator('#resetButton').click(); expect(await dimensions(page)).toEqual({ width: 800, height: 600 });
+  await (await menuAction(page, 'resetButton')).click(); expect(await dimensions(page)).toEqual({ width: 800, height: 600 });
   await page.locator('#zoomSelect').selectOption('fit');
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor.png' });
 });
@@ -179,8 +182,8 @@ test('image import and paste persist originals, and saving an edited copy never 
   await page.locator('#imageFile').setInputFiles({ name: 'Original.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
   await expect(page.locator('#imageEditor')).toBeVisible();
   const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
-  await draw(page, 'redact', [20, 20], [200, 200]); await page.locator('#saveCopyButton').click();
-  await expect(page.locator('#editorStatus')).toContainText('Bildkopie'); await page.locator('#saveCopyButton').click();
+  await draw(page, 'redact', [20, 20], [200, 200]); await (await menuAction(page, 'saveCopyButton')).click();
+  await expect(page.locator('#editorStatus')).toContainText('Bildkopie'); await (await menuAction(page, 'saveCopyButton')).click();
   const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
   expect(saved.records.length).toBe(2); expect(saved.originalBytes).toEqual(original.bytes);
   // The public build saves only on this device; online saving needs the private build.
@@ -196,7 +199,7 @@ test('JPEG/WebP export, clipboard copy and print actions work', async ({ page })
     await expect.poll(() => page.evaluate(() => window.__downloads.at(-1)?.type)).toBe(mime);
   }
   await page.locator('#copyImageButton').click(); await expect.poll(() => page.evaluate(() => window.__clipboard.length)).toBe(1);
-  await page.locator('#printButton').click(); expect(await page.evaluate(() => window.__printCalls)).toBe(1);
+  await (await menuAction(page, 'printButton')).click(); expect(await page.evaluate(() => window.__printCalls)).toBe(1);
 });
 
 test('bundled OCR recognizes screenshot text entirely locally and exports editable text', async ({ page }) => {
@@ -227,6 +230,7 @@ test('with its own server, the private build hands an edited copy to it and keep
   await expect(page.locator('#imageEditor')).toBeVisible();
   const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
   await draw(page, 'redact', [20, 20], [200, 200]);
+  await page.locator('#shareMenu > summary').click();
   await expect(page.locator('#openRecorderButton')).toBeVisible(); await page.locator('#openRecorderButton').click();
   await expect.poll(() => page.evaluate(() => window.__messages.at(-1)?.type)).toBe('OPEN_RECORDER');
   const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
@@ -254,7 +258,7 @@ test('the AI assistant analyses the edited image in the browser and leaves the o
   await expect(page.locator('#imageEditor')).toBeVisible();
   const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
   await draw(page, 'redact', [20, 20], [200, 200]);
-  await page.locator('#aiAssistantButton').click();
+  await (await menuAction(page, 'aiAssistantButton')).click();
   await expect(page.locator('dialog.cd-assistant')).toBeVisible();
   await expect(page.locator('dialog.cd-assistant [data-image]')).toBeVisible();
   await expect(page.locator('dialog.cd-assistant [data-connection]')).toContainText('Anthropic');
@@ -787,9 +791,36 @@ test('without its own server the app bar still offers My recordings', async ({ p
   await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'OPEN_LIBRARY'))).toBe(true);
 });
 
-test('a screenshot keeps its actions in the header', async ({ page }) => {
-  await editor(page);
-  for (const id of ['downloadButton', 'aiAssistantButton', 'importImageButton']) await expect(page.locator('.topbar #' + id)).toBeVisible();
+test('a screenshot shows copy, download and a share panel in the header and the other actions in the "…" menu', async ({ page }) => {
+  await editor(page, { companion: 'https://ownscreen.example' });
+  // Copy and download are icon buttons named by their tooltip text; sharing opens a panel.
+  for (const id of ['copyImageButton', 'imageFormat', 'downloadButton']) await expect(page.locator('.title-bar #' + id)).toBeVisible();
+  await expect(page.locator('.title-bar').getByRole('button', { name: 'Bild kopieren' })).toBeVisible();
+  // Two header rows: the tools share the title row with the actions; no big title, zoom and size sit in the footer.
+  await expect(page.locator('.title-bar button[data-tool="pen"]')).toBeVisible();
+  await expect(page.locator('#recordingTitle')).toBeHidden();
+  const [tool, share] = await Promise.all(['button[data-tool="pen"]', '#shareMenu > summary'].map(selector => page.locator(selector).boundingBox()));
+  expect(Math.abs((tool.y + tool.height / 2) - (share.y + share.height / 2))).toBeLessThan(2);
+  for (const id of ['zoomSelect', 'recordingInfo']) await expect(page.locator('.editor-footer #' + id)).toBeVisible();
+  await expect(page.locator('.context-bar')).toBeHidden();
+  await menuAction(page, 'rotateRightButton');
+  for (const name of ['90° rechts', 'Bildgröße', 'Original wiederherstellen']) await expect(page.locator('.more-list').getByRole('button', { name, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#openRecorderButton')).toBeHidden();
+  await page.locator('#shareMenu > summary').click();
+  await expect(page.locator('#shareMenu #openRecorderButton')).toBeVisible();
+  await expect(page.locator('#shareMenu').getByRole('button', { name: 'In OneDrive speichern' })).toBeVisible();
+  await page.locator('#shareMenu > summary').click();
+  const moved = ['importImageButton', 'printButton', 'saveCopyButton', 'aiAssistantButton', 'deleteRecordingButton'];
+  for (const id of moved) await expect(page.locator('.more-list #' + id)).toBeHidden();
+  await page.getByLabel('Weitere Aktionen').click();
+  for (const id of moved) await expect(page.locator('.more-list #' + id)).toBeVisible();
+  // The file picker opens images here, so the menu shows "Bild öffnen" only once.
+  await expect(page.locator('.more-list').getByRole('button', { name: 'Bild öffnen' })).toHaveCount(1);
+  // Deleting asks again inside the open menu.
+  await page.locator('#deleteRecordingButton').click();
+  await expect(page.locator('#deleteRecordingButton')).toHaveText('Wirklich löschen?');
+  await expect(page.locator('#deleteRecordingButton')).toBeVisible();
   await expect(page.locator('#videoSidePanel')).toBeHidden();
 });
 
@@ -856,7 +887,7 @@ test('the "…" menu stays on screen in a narrow window and Escape only closes i
   await page.setViewportSize({ width: 560, height: 900 });
   await editor(page);
   await page.locator('button[data-tool="pen"]').click();
-  await page.locator('#resizeButton').click();
+  await (await menuAction(page, 'resizeButton')).click();
   await expect(page.locator('#resizePanel')).toBeVisible();
   await expect(page.locator('button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Weitere Aktionen').click();
@@ -869,6 +900,20 @@ test('the "…" menu stays on screen in a narrow window and Escape only closes i
   // The editor keeps its tool and the open resize panel.
   await expect(page.locator('button[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#resizePanel')).toBeVisible();
+});
+
+test('a menu action by keyboard returns focus to "…", and a narrow footer keeps size and status readable', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 900 });
+  await editor(page);
+  await page.locator('#moreMenu summary').focus(); await page.keyboard.press('Enter');
+  await page.locator('#rotateRightButton').focus(); await page.keyboard.press('Enter');
+  expect(await dimensions(page)).toEqual({ width: 600, height: 800 });
+  await expect(page.locator('#moreMenu summary')).toBeFocused();
+  await expect(page.locator('.editor-footer #recordingInfo')).toBeVisible();
+  // The status wraps onto its own line instead of shrinking under the zoom controls.
+  const [status, zoom] = await Promise.all(['.editor-footer .status', '.editor-footer .zoom-controls'].map(selector => page.locator(selector).boundingBox()));
+  expect(status.width).toBeGreaterThan(200);
+  expect(status.y + status.height <= zoom.y || zoom.y + zoom.height <= status.y || status.x + status.width <= zoom.x).toBe(true);
 });
 
 test('the recording date follows a change of the interface language', async ({ page }) => {

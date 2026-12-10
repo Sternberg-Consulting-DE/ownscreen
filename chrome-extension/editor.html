@@ -26,17 +26,22 @@
       <div class="title-bar">
       <div class="recording-heading"><div class="title-row"><h1 id="recordingTitle">Bild bearbeiten</h1><input id="renameField" type="text" maxlength="120" aria-label="Name der Aufnahme" hidden><button id="renameButton" class="rename-button" type="button" aria-label="Namen ändern" title="Namen ändern" hidden><span class="ico ico-pencil" aria-hidden="true"></span></button></div><p id="recordingInfo"></p></div>
       <div class="export-actions">
-        <button id="importImageButton" class="button secondary image-action" type="button" hidden>Bild öffnen</button>
-        <button id="copyImageButton" class="button secondary image-action" type="button" hidden>Bild kopieren</button>
-        <button id="printButton" class="button secondary image-action" type="button" hidden>Drucken / PDF</button>
+        <button id="importImageButton" class="button secondary image-action" type="button" hidden><span class="ico ico-image" aria-hidden="true"></span><span class="btn-label">Bild öffnen</span></button>
+        <button id="copyImageButton" class="button secondary image-action" type="button" title="Bild kopieren" hidden><span class="ico ico-copy" aria-hidden="true"></span><span class="btn-label">Bild kopieren</span></button>
+        <button id="printButton" class="button secondary image-action" type="button" hidden><span class="ico ico-printer" aria-hidden="true"></span><span class="btn-label">Drucken / PDF</span></button>
         <label id="formatLabel" class="format-select" hidden><span class="sr-only">Bildformat</span><select id="imageFormat"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
-        <button id="downloadButton" class="button secondary" type="button" disabled><span class="ico ico-download" aria-hidden="true"></span>Download</button>
-        <button id="saveCopyButton" class="button secondary image-action" type="button" hidden disabled>Kopie speichern</button>
+        <button id="downloadButton" class="button secondary" type="button" title="Download" disabled><span class="ico ico-download" aria-hidden="true"></span><span class="btn-label">Download</span></button>
+        <button id="saveCopyButton" class="button secondary image-action" type="button" hidden disabled><span class="ico ico-save" aria-hidden="true"></span><span class="btn-label">Kopie speichern</span></button>
         <button id="aiAssistantButton" class="button secondary" type="button" disabled><span class="tile-icon" aria-hidden="true"><span class="ico ico-sparkles"></span></span><span class="tile-text"><span>KI-Assistent</span><small class="tile-hint" aria-hidden="true">Zusammenfassen, Fragen stellen, übersetzen</small></span></button>
         <button id="openRecorderButton" class="button primary" type="button" disabled><span class="ico ico-share" aria-hidden="true"></span>Online speichern &amp; teilen</button>
         <button id="deleteRecordingButton" class="button danger" type="button" hidden><span class="ico ico-trash" aria-hidden="true"></span>Aufnahme löschen</button>
+        <!-- A screenshot shares from this panel: editor.js moves the online save and the cloud buttons into it. -->
+        <details id="shareMenu" class="popover-menu share-menu" hidden>
+          <summary class="button primary"><span class="ico ico-share" aria-hidden="true"></span>Teilen</summary>
+          <div class="share-panel"></div>
+        </details>
         <span id="recordingDate" class="recording-date" hidden></span>
-        <details id="moreMenu" class="more-menu">
+        <details id="moreMenu" class="popover-menu more-menu">
           <summary class="more-button" aria-label="Weitere Aktionen" title="Weitere Aktionen"><span class="ico ico-ellipsis" aria-hidden="true"></span></summary>
           <div class="more-list">
             <button id="moreExportButton" type="button" hidden><span class="ico ico-download" aria-hidden="true"></span>Exportieren</button>
@@ -58,42 +63,35 @@
       <p class="muted">PNG, JPEG, WebP und weitere Browser-Bildformate · Die Bearbeitung erfolgt lokal.</p>
     </section>
     <section id="imageEditor" class="image-editor" hidden>
+      <!-- One card like the web app: an icon toolbar (tools, image operations, history, zoom),
+           a context row with the active tool's options and hint, the canvas, and a footer. -->
       <div class="toolbox" aria-label="Screenshot-Werkzeuge">
         <div class="tool-group" role="group" aria-label="Werkzeug">
-          <button class="tool" type="button" data-tool="move" aria-pressed="true" title="Ansehen (V)">Ansehen</button>
-          <button class="tool" type="button" data-tool="crop" aria-pressed="false" title="Zuschneiden (C)">Zuschneiden</button>
-          <button class="tool" type="button" data-tool="pen" aria-pressed="false" title="Stift (P)">Stift</button>
-          <button class="tool" type="button" data-tool="line" aria-pressed="false" title="Linie (L)">Linie</button>
-          <button class="tool" type="button" data-tool="arrow" aria-pressed="false" title="Pfeil (A)">Pfeil</button>
-          <button class="tool" type="button" data-tool="rectangle" aria-pressed="false" title="Rechteck (R)">Rechteck</button>
-          <button class="tool" type="button" data-tool="ellipse" aria-pressed="false" title="Ellipse (E)">Ellipse</button>
-          <button class="tool" type="button" data-tool="highlight" aria-pressed="false" title="Markieren (H)">Markieren</button>
-          <button class="tool" type="button" data-tool="text" aria-pressed="false" title="Text (T)">Text</button>
-          <button class="tool" type="button" data-tool="step" aria-pressed="false" title="Schritte (N)">Schritte</button>
-          <button class="tool" type="button" data-tool="blur" aria-pressed="false" title="Weichzeichnen (B)">Weichzeichnen</button>
-          <button class="tool" type="button" data-tool="pixelate" aria-pressed="false">Verpixeln</button>
-          <button class="tool" type="button" data-tool="redact" aria-pressed="false" title="Schwärzen (X)">Schwärzen</button>
+          <button class="tool" type="button" data-tool="move" aria-pressed="true" title="Ansehen (V)"><span class="ico ico-pointer" aria-hidden="true"></span><span class="sr-only">Ansehen</span></button><button class="tool" type="button" data-tool="crop" aria-pressed="false" title="Zuschneiden (C)"><span class="ico ico-crop" aria-hidden="true"></span><span class="sr-only">Zuschneiden</span></button><span class="tool-sep" aria-hidden="true"></span>
+          <button class="tool" type="button" data-tool="pen" aria-pressed="false" title="Stift (P)"><span class="ico ico-pen" aria-hidden="true"></span><span class="sr-only">Stift</span></button><button class="tool" type="button" data-tool="line" aria-pressed="false" title="Linie (L)"><span class="ico ico-line" aria-hidden="true"></span><span class="sr-only">Linie</span></button><button class="tool" type="button" data-tool="arrow" aria-pressed="false" title="Pfeil (A)"><span class="ico ico-arrow" aria-hidden="true"></span><span class="sr-only">Pfeil</span></button><button class="tool" type="button" data-tool="rectangle" aria-pressed="false" title="Rechteck (R)"><span class="ico ico-square" aria-hidden="true"></span><span class="sr-only">Rechteck</span></button><button class="tool" type="button" data-tool="ellipse" aria-pressed="false" title="Ellipse (E)"><span class="ico ico-circle" aria-hidden="true"></span><span class="sr-only">Ellipse</span></button><button class="tool" type="button" data-tool="highlight" aria-pressed="false" title="Markieren (H)"><span class="ico ico-highlighter" aria-hidden="true"></span><span class="sr-only">Markieren</span></button><button class="tool" type="button" data-tool="text" aria-pressed="false" title="Text (T)"><span class="ico ico-type" aria-hidden="true"></span><span class="sr-only">Text</span></button><button class="tool" type="button" data-tool="step" aria-pressed="false" title="Schritte (N)"><span class="ico ico-steps" aria-hidden="true"></span><span class="sr-only">Schritte</span></button><span class="tool-sep" aria-hidden="true"></span>
+          <button class="tool" type="button" data-tool="blur" aria-pressed="false" title="Weichzeichnen (B)"><span class="ico ico-droplet" aria-hidden="true"></span><span class="sr-only">Weichzeichnen</span></button><button class="tool" type="button" data-tool="pixelate" aria-pressed="false" title="Verpixeln"><span class="ico ico-grid" aria-hidden="true"></span><span class="sr-only">Verpixeln</span></button><button class="tool" type="button" data-tool="redact" aria-pressed="false" title="Schwärzen (X)"><span class="ico ico-redact" aria-hidden="true"></span><span class="sr-only">Schwärzen</span></button>
         </div>
-        <div class="tool-group history-actions"><button id="undoButton" class="tool" type="button" disabled>Rückgängig</button><button id="redoButton" class="tool" type="button" disabled>Wiederholen</button><button id="resetButton" class="tool quiet" type="button" disabled>Original</button></div>
+        <div class="tool-group" role="group" aria-label="Bild drehen und spiegeln"><button id="rotateLeftButton" class="tool" type="button" title="90° links"><span class="ico ico-rotate-left" aria-hidden="true"></span><span class="sr-only">90° links</span></button><button id="rotateRightButton" class="tool" type="button" title="90° rechts"><span class="ico ico-rotate-right" aria-hidden="true"></span><span class="sr-only">90° rechts</span></button><button id="flipHorizontalButton" class="tool" type="button" title="Horizontal spiegeln"><span class="ico ico-flip-h" aria-hidden="true"></span><span class="sr-only">Horizontal spiegeln</span></button><button id="flipVerticalButton" class="tool" type="button" title="Vertikal spiegeln"><span class="ico ico-flip-v" aria-hidden="true"></span><span class="sr-only">Vertikal spiegeln</span></button><button id="resizeButton" class="tool" type="button" title="Bildgröße" aria-expanded="false"><span class="ico ico-resize" aria-hidden="true"></span><span class="sr-only">Bildgröße</span></button></div>
+        <div class="toolbox-end">
+          <div class="tool-group history-actions"><button id="undoButton" class="tool" type="button" title="Rückgängig" disabled><span class="ico ico-undo" aria-hidden="true"></span><span class="sr-only">Rückgängig</span></button><button id="redoButton" class="tool" type="button" title="Wiederholen" disabled><span class="ico ico-redo" aria-hidden="true"></span><span class="sr-only">Wiederholen</span></button><button id="resetButton" class="tool text-tool" type="button" disabled><span class="ico ico-history" aria-hidden="true"></span>Original wiederherstellen</button></div>
+          <div class="zoom-controls"><button id="zoomOutButton" class="tool" type="button" title="Verkleinern"><span class="ico ico-minus" aria-hidden="true"></span><span class="sr-only">Verkleinern</span></button><select id="zoomSelect" aria-label="Ansicht vergrößern"><option value="fit">Einpassen</option><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="1">100 %</option><option value="1.5">150 %</option><option value="2">200 %</option><option value="4">400 %</option></select><button id="zoomInButton" class="tool" type="button" title="Vergrößern"><span class="ico ico-plus" aria-hidden="true"></span><span class="sr-only">Vergrößern</span></button></div>
+        </div>
       </div>
-      <div class="image-operations">
-        <label class="name-field">Name <input id="recordingName" type="text" maxlength="120" value="Screenshot"></label>
-        <div class="tool-group" role="group" aria-label="Bild drehen und spiegeln"><button id="rotateLeftButton" class="tool" type="button">90° links</button><button id="rotateRightButton" class="tool" type="button">90° rechts</button><button id="flipHorizontalButton" class="tool" type="button">Horizontal spiegeln</button><button id="flipVerticalButton" class="tool" type="button">Vertikal spiegeln</button><button id="resizeButton" class="tool" type="button" aria-expanded="false">Bildgröße</button></div>
-        <div class="zoom-controls"><button id="zoomOutButton" class="tool" type="button" aria-label="Verkleinern">−</button><select id="zoomSelect" aria-label="Ansicht vergrößern"><option value="fit">Einpassen</option><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="1">100 %</option><option value="1.5">150 %</option><option value="2">200 %</option><option value="4">400 %</option></select><button id="zoomInButton" class="tool" type="button" aria-label="Vergrößern">+</button></div>
+      <div class="context-bar">
+        <form id="resizePanel" class="resize-panel" hidden><label>Breite <input id="resizeWidth" type="number" min="1" max="32767" required></label><label>Höhe <input id="resizeHeight" type="number" min="1" max="32767" required></label><label class="check-label"><input id="lockAspectRatio" type="checkbox" checked> Verhältnis beibehalten</label><button class="button primary small" type="submit">Größe anwenden</button><button id="cancelResizeButton" class="button secondary small" type="button">Abbrechen</button></form>
+        <div id="drawingOptions" class="drawing-options" hidden>
+          <label class="color-field" title="Farbe"><span>Farbe</span> <input id="drawColor" type="color" value="#ef4444"></label><label>Linie <select id="lineWidth"><option value="3">Dünn</option><option value="6" selected>Normal</option><option value="12">Breit</option><option value="20">Sehr breit</option></select></label>
+          <label id="fillShapeLabel" class="check-label" hidden><input id="fillShape" type="checkbox"> Gefüllt</label>
+          <label id="textValueLabel" hidden>Text <textarea id="textValue" rows="1" maxlength="500" placeholder="Text eingeben"></textarea></label>
+          <label id="textSizeLabel" hidden>Größe <select id="textSize"><option value="18">18 px</option><option value="28" selected>28 px</option><option value="42">42 px</option><option value="64">64 px</option></select></label>
+          <label id="effectStrengthLabel" hidden>Stärke <select id="effectStrength"><option value="8">Leicht</option><option value="16" selected>Mittel</option><option value="28">Stark</option></select></label>
+        </div>
+        <p id="toolHint" class="tool-hint">Wähle ein Werkzeug, um den Screenshot zu bearbeiten.</p>
       </div>
-      <form id="resizePanel" class="resize-panel" hidden><label>Breite <input id="resizeWidth" type="number" min="1" max="32767" required></label><label>Höhe <input id="resizeHeight" type="number" min="1" max="32767" required></label><label class="check-label"><input id="lockAspectRatio" type="checkbox" checked> Verhältnis beibehalten</label><button class="button secondary" type="submit">Größe anwenden</button><button id="cancelResizeButton" class="tool" type="button">Abbrechen</button></form>
-      <div id="drawingOptions" class="drawing-options" hidden>
-        <label>Farbe <input id="drawColor" type="color" value="#ef4444"></label><label>Linie <select id="lineWidth"><option value="3">Dünn</option><option value="6" selected>Normal</option><option value="12">Breit</option><option value="20">Sehr breit</option></select></label>
-        <label id="fillShapeLabel" class="check-label" hidden><input id="fillShape" type="checkbox"> Gefüllt</label>
-        <label id="textValueLabel" hidden>Text <textarea id="textValue" rows="1" maxlength="500" placeholder="Text eingeben"></textarea></label>
-        <label id="textSizeLabel" hidden>Größe <select id="textSize"><option value="18">18 px</option><option value="28" selected>28 px</option><option value="42">42 px</option><option value="64">64 px</option></select></label>
-        <label id="effectStrengthLabel" hidden>Stärke <select id="effectStrength"><option value="8">Leicht</option><option value="16" selected>Mittel</option><option value="28">Stark</option></select></label>
-      </div>
-      <p id="toolHint" class="tool-hint">Wähle ein Werkzeug, um den Screenshot zu bearbeiten.</p>
       <div class="editor-workspace">
         <div id="canvasViewport" class="canvas-viewport"><div id="canvasStack" class="canvas-stack"><canvas id="editorCanvas" aria-label="Bearbeiteter Screenshot"></canvas><canvas id="overlayCanvas" aria-label="Screenshot bearbeiten" tabindex="0"></canvas></div></div>
         <aside id="ocrPanel" class="ocr-panel" hidden aria-labelledby="ocrTitle">
-          <div class="panel-heading"><h2 id="ocrTitle">Text erkennen</h2><button id="closeOCRButton" class="tool" type="button" aria-label="Texterkennung schließen">Schließen</button></div>
+          <div class="panel-heading"><h2 id="ocrTitle">Text erkennen</h2><button id="closeOCRButton" class="tool" type="button" aria-label="Texterkennung schließen" title="Schließen"><span class="ico ico-x" aria-hidden="true"></span></button></div>
           <p class="muted">Die Erkennung verarbeitet das bearbeitete Bild direkt auf deinem Gerät.</p>
           <label>Sprache <select id="ocrLanguage"><option value="eng+deu">Deutsch &amp; Englisch</option><option value="deu">Deutsch</option><option value="eng">Englisch</option></select></label>
           <div class="ocr-actions"><button id="runOCRButton" class="button primary" type="button">Text erkennen</button><button id="cancelOCRButton" class="button secondary" type="button" hidden>Abbrechen</button></div>
@@ -102,7 +100,7 @@
           <div class="ocr-actions"><button id="copyTextButton" class="button secondary" type="button" disabled>Text kopieren</button><button id="downloadTextButton" class="button secondary" type="button" disabled>Als TXT speichern</button></div>
         </aside>
       </div>
-      <footer class="editor-footer"><span>Änderungen werden als neue Bildkopie gespeichert. Das Original bleibt erhalten.</span><button id="showOCRButton" class="tool" type="button">Text erkennen (OCR)</button></footer>
+      <footer class="editor-footer"><label class="name-field">Name <input id="recordingName" type="text" maxlength="120" value="Screenshot"></label><span id="editorFooterStatus" hidden></span><span class="footer-note">Änderungen werden als neue Bildkopie gespeichert. Das Original bleibt erhalten.</span><button id="showOCRButton" class="tool text-tool" type="button"><span class="ico ico-scan-text" aria-hidden="true"></span>Text erkennen (OCR)</button></footer>
     </section>
     <!-- Same layout as the web app after a recording (design canvas: Web recorder · after recording): the player and its editing below,
          the actions in a side panel, centred at most 1200px wide.

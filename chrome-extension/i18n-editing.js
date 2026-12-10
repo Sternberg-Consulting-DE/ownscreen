@@ -8,6 +8,7 @@ export default [
   ["Bild bearbeiten","Edit image","Modifier l’image","Editar imagen"],
   ["Bild öffnen","Open image","Ouvrir une image","Abrir imagen"],
   ["Bild kopieren","Copy image","Copier l’image","Copiar imagen"],
+  ["Teilen","Share","Partager","Compartir"],
   ["Drucken / PDF","Print / PDF","Imprimer / PDF","Imprimir / PDF"],
   ["Bildformat","Image format","Format d’image","Formato de imagen"],
   ["Download","Download","Télécharger","Descargar"],
