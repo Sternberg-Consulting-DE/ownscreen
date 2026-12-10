@@ -274,6 +274,8 @@ function placeImageActions() {
   rotateGroup.remove();
   $('showOCRButton').before(document.querySelector('#imageEditor .zoom-controls'));
   document.querySelector('.title-bar .export-actions').before(document.querySelector('#imageEditor .toolbox'));
+  // Undo and redo wrap together with the actions in a narrow window, not on a line of their own.
+  document.querySelector('.title-bar .export-actions').prepend(document.querySelector('.history-actions'));
   $('recordingName').closest('label').after($('recordingInfo'));
   $('moreImageButton').hidden = true;
   $('shareMenu').querySelector('.share-panel').prepend($('openRecorderButton'));
@@ -434,7 +436,13 @@ function placeMenu(menu) {
 for (const menu of menus) menu.addEventListener('toggle', () => { if (menu.open) for (const other of menus) if (other !== menu) other.open = false; placeMenu(menu); });
 addEventListener('resize', () => menus.forEach(placeMenu));
 // A menu item closes the "…" menu, except "Delete", which asks again first.
-$('moreMenu').addEventListener('click', event => { const item = event.target.closest('.more-list button, .more-list a'); if (item && item.dataset.armed !== 'true') $('moreMenu').open = false; });
+// A chosen item closes the menu; focus returns to "…" unless the action moved it, so the keyboard can go on.
+$('moreMenu').addEventListener('click', event => {
+  const item = event.target.closest('.more-list button, .more-list a');
+  if (!item || item.dataset.armed === 'true') return;
+  $('moreMenu').open = false;
+  if ($('moreMenu').querySelector('.more-list').contains(document.activeElement)) $('moreMenu').querySelector('summary').focus();
+});
 document.addEventListener('click', event => { for (const menu of menus) if (!menu.contains(event.target)) menu.open = false; });
 // Escape only closes the open menu: the editor's own Escape (tool, resize) must not run as well.
 document.addEventListener('keydown', event => {

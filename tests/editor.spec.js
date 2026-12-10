@@ -902,6 +902,20 @@ test('the "…" menu stays on screen in a narrow window and Escape only closes i
   await expect(page.locator('#resizePanel')).toBeVisible();
 });
 
+test('a menu action by keyboard returns focus to "…", and a narrow footer keeps size and status readable', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 900 });
+  await editor(page);
+  await page.locator('#moreMenu summary').focus(); await page.keyboard.press('Enter');
+  await page.locator('#rotateRightButton').focus(); await page.keyboard.press('Enter');
+  expect(await dimensions(page)).toEqual({ width: 600, height: 800 });
+  await expect(page.locator('#moreMenu summary')).toBeFocused();
+  await expect(page.locator('.editor-footer #recordingInfo')).toBeVisible();
+  // The status wraps onto its own line instead of shrinking under the zoom controls.
+  const [status, zoom] = await Promise.all(['.editor-footer .status', '.editor-footer .zoom-controls'].map(selector => page.locator(selector).boundingBox()));
+  expect(status.width).toBeGreaterThan(200);
+  expect(status.y + status.height <= zoom.y || zoom.y + zoom.height <= status.y || status.x + status.width <= zoom.x).toBe(true);
+});
+
 test('the recording date follows a change of the interface language', async ({ page }) => {
   await editor(page, { video: true, recording: { createdAt: Date.UTC(2026, 4, 19, 9) } });
   await page.evaluate(() => { document.documentElement.lang = 'en'; });
