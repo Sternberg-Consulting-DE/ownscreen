@@ -17,7 +17,6 @@ export function createBackgroundRetention({
   folderWrites,
   cloudUploads,
   getState,
-  getHandoffs,
   isBusy,
   publish,
   forgetRecordingLinks,
@@ -83,8 +82,7 @@ export function createBackgroundRetention({
 
   // Read synchronously, so it stays current inside the delete transaction.
   function recordingInUse(id) {
-    if ((openingRecordings.get(id) || 0) > Date.now()) return true;
-    return Object.values(getHandoffs()).some(grant => grant.recordingId === id && grant.expiresAt > Date.now());
+    return (openingRecordings.get(id) || 0) > Date.now();
   }
 
   function cleanExpiredRecordings() {

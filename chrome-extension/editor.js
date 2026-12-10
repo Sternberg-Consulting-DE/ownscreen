@@ -2,7 +2,6 @@ import { CLOUD_DESTINATIONS, ExtensionStore } from './capture-core.js';
 import { createLocalOCR } from './editor-ocr.js';
 import { initVideoEditor } from './video-editor.js';
 import { wireAppBar } from './app-bar.js';
-import { APP_ORIGIN } from './app-config.js';
 import { openAssistant } from './assist-panel.js';
 import { initTranscriptPanel } from './transcript-panel.js';
 import './i18n.js';
@@ -13,7 +12,6 @@ import { installGlobalErrorLogging } from './error-log.js';
 installGlobalErrorLogging('editor');
 
 const $ = id => document.getElementById(id);
-$('openRecorderButton').hidden = !APP_ORIGIN;
 function setRecordingTitle(text, userTitle = false) {
   const heading = $('recordingTitle');
   heading.toggleAttribute('data-user-title', userTitle);
@@ -23,7 +21,7 @@ const params = new URLSearchParams(location.search);
 const canvas = $('editorCanvas'), context = canvas.getContext('2d');
 const overlay = $('overlayCanvas'), overlayContext = overlay.getContext('2d');
 const outputTypes = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' };
-const imageActions = ['downloadButton', 'openRecorderButton', 'copyImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'];
+const imageActions = ['downloadButton', 'copyImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'];
 const tools = new Set(['move', 'crop', 'pen', 'line', 'arrow', 'rectangle', 'ellipse', 'highlight', 'text', 'step', 'blur', 'pixelate', 'redact']);
 let recording, baseImage, baseUrl = '', recordingId = params.get('id');
 let tool = 'move', actions = [], redo = [], draft, pointerId, busy = false, dirty = false, savedCopy;
@@ -278,14 +276,12 @@ function placeImageActions() {
   document.querySelector('.title-bar .export-actions').prepend(document.querySelector('.history-actions'));
   $('recordingName').closest('label').after($('recordingInfo'));
   $('moreImageButton').hidden = true;
-  $('shareMenu').querySelector('.share-panel').prepend($('openRecorderButton'));
   $('editorFooterStatus').replaceWith($('editorStatus'));
   updateShareMenu();
 }
 function updateShareMenu() { $('shareMenu').hidden = ![...$('shareMenu').querySelector('.share-panel').children].some(child => !child.hidden); }
-// The web app layout for a video: the header's video actions move into the side panel.
+// The video layout: the header's video actions move into the side panel.
 function placeVideoActions() {
-  $('videoShareSlot').prepend($('openRecorderButton'));
   $('videoTiles').append($('aiAssistantButton'));
   $('videoFileActions').append($('downloadButton'), $('deleteRecordingButton'));
 }
@@ -297,7 +293,7 @@ function closeVideoEditor() {
   const actions = document.querySelector('.title-bar .export-actions');
   document.querySelector('.title-bar').prepend(document.querySelector('.recording-heading'));
   actions.append($('recordingDate'), $('moreMenu'));
-  $('recordingDate').before(...['downloadButton', 'aiAssistantButton', 'openRecorderButton', 'deleteRecordingButton'].map($));
+  $('recordingDate').before(...['downloadButton', 'aiAssistantButton', 'deleteRecordingButton'].map($));
   document.querySelector('.video-meta')?.remove();
   videoEditor?.dispose(); videoEditor = null;
   $('moreExportButton').hidden = true;
@@ -316,7 +312,6 @@ $('deleteRecordingButton').onclick = confirmingClick($('deleteRecordingButton'),
   setRecordingTitle('Aufnahme gelöscht'); setInfo(); showRecordingDate(null);
   status('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
 }));
-$('openRecorderButton').onclick = () => doAction(async () => { const id = await saveCurrentCopy(); await api('OPEN_RECORDER', { id }); status('Die Aufnahme wird im Screen Recorder online gespeichert.'); });
 $('aiAssistantButton').onclick = async () => {
   if (baseImage) return doAction(async () => openAssistant({ name: recording?.name, image: await canvasBlob(), openSettings: openAISettings }));
   // A video's source is its transcript, made first if there is none yet. Not
@@ -375,7 +370,7 @@ async function showImage(blob, name, existing) {
   recordingId = recording.id; showRecordingDate(recording); $('recordingName').value = recording.name || name || 'Screenshot'; setRecordingTitle($('recordingName').value, true);
   $('importPanel').hidden = true; $('errorPanel').hidden = true; $('videoResult').hidden = true; $('imageEditor').hidden = false; placeImageActions();
   for (const element of document.querySelectorAll('.image-action')) { element.hidden = false; element.disabled = false; }
-  $('formatLabel').hidden = false; $('downloadButton').disabled = false; $('openRecorderButton').disabled = false; $('aiAssistantButton').disabled = false;
+  $('formatLabel').hidden = false; $('downloadButton').disabled = false; $('aiAssistantButton').disabled = false;
   render(); setTool('move'); status(existing ? 'Screenshot lokal gespeichert. Bearbeite ihn oder teile eine bearbeitete Kopie.' : 'Bild lokal in deinen Browser-Aufnahmen gespeichert. Du kannst es jetzt bearbeiten.');
   history.replaceState(null, '', `${location.pathname}?id=${encodeURIComponent(recordingId)}`);
 }
@@ -501,10 +496,9 @@ try {
     } else {
       // The video URL is shared and owned by the extension, so baseUrl (revoked on close) never holds it.
       setRecordingTitle(recording.name || recording.displayName || 'Aufnahme', Boolean(recording.name || recording.displayName)); $('renameButton').hidden = false; showRecordingDate(recording); $('videoResult').hidden = false; $('recordedVideo').src = url;
-      $('downloadButton').disabled = false; $('openRecorderButton').disabled = false; $('aiAssistantButton').disabled = false; showVideoPlace();
+      $('downloadButton').disabled = false; $('aiAssistantButton').disabled = false; showVideoPlace();
       videoEditor = await initVideoEditor({
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
-        openCloud: APP_ORIGIN ? id => api('OPEN_RECORDER', { id }) : null,
         getTranscriptPanel: () => transcriptPanel,
         downloadOriginal: () => $('downloadButton').click(),
         copyProviders: (await configuredCloudProviders().catch(() => [])).map(provider => provider.id),

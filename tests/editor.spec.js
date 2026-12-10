@@ -1,21 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { appConfig } from '../tools/build/companion-build.mjs';
 const extension = new URL('../chrome-extension/', import.meta.url);
 
-// companion: an origin for the private build, which saves online on its own server.
 // recording: fields merged into the video fixture, such as saveDestination, folderSavedAt or cloud.
 // The theme is chosen in Settings; here it changes the stored preference, as Settings does.
 const chooseTheme = (page, theme) => page.evaluate(theme => window.__setPreferences({ quality: '1080p', theme }), theme);
 
-async function editor(page, { imported = false, ocr = false, video = false, unavailable = false, storageFails = false, companion = '', recording = {}, finished = false, googleReview = '', starPrompt } = {}) {
+async function editor(page, { imported = false, ocr = false, video = false, unavailable = false, storageFails = false, recording = {}, finished = false, googleReview = '', starPrompt } = {}) {
   await page.route('**/extension-ui/**', async route => {
     const name = new URL(route.request().url()).pathname.replace('/extension-ui/', '');
     if (name.includes('..') || !/^[a-z0-9/_.-]+$/i.test(name)) return route.abort();
-    if (companion && name === 'app-config.js') {
-      const { CLOUD_CLIENT_IDS } = await import('../chrome-extension/app-config.js');
-      return route.fulfill({ contentType: 'application/javascript', body: appConfig(companion, CLOUD_CLIENT_IDS) });
-    }
     if (googleReview && name === 'star-prompt.js') {
       const source = await readFile(new URL(name, extension), 'utf8');
       return route.fulfill({ contentType: 'application/javascript', body: source.replace(/GOOGLE_REVIEW_URL = "[^"]*"/, `GOOGLE_REVIEW_URL = ${JSON.stringify(googleReview)}`) });
@@ -186,8 +180,7 @@ test('image import and paste persist originals, and saving an edited copy never 
   await expect(page.locator('#editorStatus')).toContainText('Bildkopie'); await (await menuAction(page, 'saveCopyButton')).click();
   const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
   expect(saved.records.length).toBe(2); expect(saved.originalBytes).toEqual(original.bytes);
-  // The public build saves only on this device; online saving needs the private build.
-  await expect(page.locator('#openRecorderButton')).toBeHidden();
+  await expect(page.locator('#openRecorderButton')).toHaveCount(0);
   await page.evaluate(async data => { const blob = await fetch('data:image/png;base64,' + data).then(response => response.blob()); const transfer = new DataTransfer(); transfer.items.add(new File([blob], 'Paste.png', { type: 'image/png' })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer })); }, data);
   await expect(page.locator('#recordingName')).toHaveValue('Paste');
 });
@@ -221,24 +214,6 @@ test('OCR can be cancelled during setup and retried without a stuck worker', asy
   await page.locator('#cancelOCRButton').click(); await expect(page.locator('#ocrStatus')).toHaveText('Texterkennung abgebrochen.');
   await expect(page.locator('#runOCRButton')).toBeEnabled(); await page.locator('#runOCRButton').click();
   await expect(page.locator('#ocrText')).toHaveValue(/STERNBERG RECORDER/, { timeout: 90000 });
-});
-
-test('with its own server, the private build hands an edited copy to it and keeps the original', async ({ page }) => {
-  await editor(page, { imported: true, companion: 'https://recorder.example' });
-  const data = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 300; const context = canvas.getContext('2d'); context.fillStyle = '#1a9d6c'; context.fillRect(0, 0, 400, 300); return canvas.toDataURL().split(',')[1]; });
-  await page.locator('#imageFile').setInputFiles({ name: 'Original.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
-  await expect(page.locator('#imageEditor')).toBeVisible();
-  const original = await page.evaluate(async () => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); const records = await ExtensionStore.list(); return { id: records[0].id, bytes: [...new Uint8Array(await (await ExtensionStore.blob(records[0].id)).arrayBuffer())] }; });
-  await draw(page, 'redact', [20, 20], [200, 200]);
-  await page.locator('#shareMenu > summary').click();
-  await expect(page.locator('#openRecorderButton')).toBeVisible(); await page.locator('#openRecorderButton').click();
-  await expect.poll(() => page.evaluate(() => window.__messages.at(-1)?.type)).toBe('OPEN_RECORDER');
-  const saved = await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return { records: await ExtensionStore.list(), originalBytes: [...new Uint8Array(await (await ExtensionStore.blob(id)).arrayBuffer())] }; }, original.id);
-  expect(saved.records.length).toBe(2); expect(saved.originalBytes).toEqual(original.bytes);
-  const copy = saved.records.find(record => record.id !== original.id);
-  expect(await page.evaluate(() => window.__messages.at(-1))).toMatchObject({ type: 'OPEN_RECORDER', id: copy.id });
-  // The handed-over copy carries the edit: the redacted area is black, the rest unchanged.
-  expect(await page.evaluate(async id => { const { ExtensionStore } = await import('/extension-ui/capture-core.js'); return samplePixels(await ExtensionStore.blob(id)); }, copy.id)).toEqual({ redacted: [0, 0, 0, 255], untouched: [26, 157, 108, 255] });
 });
 
 test('the AI assistant analyses the edited image in the browser and leaves the original untouched', async ({ page }) => {
@@ -726,7 +701,7 @@ test('Exportieren is in the "…" menu, not in the tool sidebar', async ({ page 
 
 test('a video opens with the selected tool beside the player and the original actions in Export', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1400, height: 900 });
-  await editor(page, { video: true, companion: 'https://recorder.example' });
+  await editor(page, { video: true });
   await expect(page.locator('#video-pane-trim')).toBeVisible();
   await expect(page.locator('#video-pane-crop')).toBeHidden();
   const player = await page.locator('#recordedVideo').boundingBox(), trim = await page.locator('#video-pane-trim').boundingBox();
@@ -737,7 +712,7 @@ test('a video opens with the selected tool beside the player and the original ac
   await expect(panel.locator('.result-heading p')).toHaveText('Video im Browser gespeichert.');
   await expect(page.locator('#editorStatus')).toBeHidden();
   await expect(page.locator('#importImageButton')).toBeHidden();
-  for (const id of ['openRecorderButton', 'downloadButton', 'aiAssistantButton', 'deleteRecordingButton']) {
+  for (const id of ['downloadButton', 'aiAssistantButton', 'deleteRecordingButton']) {
     await expect(panel.locator('#' + id)).toBeVisible();
     await expect(page.locator('.topbar #' + id)).toHaveCount(0);
   }
@@ -766,7 +741,7 @@ test('a video header has no appearance switch and no image import', async ({ pag
 
 test('the header has the app bar with the extension pages and a title row with date and more menu', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
-  await editor(page, { video: true, companion: 'https://recorder.example', recording: { createdAt: Date.UTC(2026, 10, 29, 9) } });
+  await editor(page, { video: true, recording: { createdAt: Date.UTC(2026, 10, 29, 9) } });
   const bar = page.locator('.app-bar');
   for (const name of ['Meine Aufnahmen', 'Feedback', 'Einstellungen', 'Neue Aufnahme']) await expect(bar.getByRole(name === 'Feedback' ? 'link' : 'button', { name, exact: true })).toBeVisible();
   await expect(bar.getByRole('link', { name: 'Feedback' })).toHaveAttribute('href', 'feedback.html');
@@ -812,7 +787,7 @@ test('without its own server the app bar still offers My recordings', async ({ p
 });
 
 test('a screenshot shows copy, download and a share panel in the header and the other actions in the "…" menu', async ({ page }) => {
-  await editor(page, { companion: 'https://ownscreen.example' });
+  await editor(page);
   // Copy and download are icon buttons named by their tooltip text; sharing opens a panel.
   for (const id of ['copyImageButton', 'imageFormat', 'downloadButton']) await expect(page.locator('.title-bar #' + id)).toBeVisible();
   await expect(page.locator('.title-bar').getByRole('button', { name: 'Bild kopieren' })).toBeVisible();
@@ -827,9 +802,8 @@ test('a screenshot shows copy, download and a share panel in the header and the 
   await menuAction(page, 'rotateRightButton');
   for (const name of ['90° rechts', 'Bildgröße', 'Original wiederherstellen']) await expect(page.locator('.more-list').getByRole('button', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('#openRecorderButton')).toBeHidden();
+  await expect(page.locator('#openRecorderButton')).toHaveCount(0);
   await page.locator('#shareMenu > summary').click();
-  await expect(page.locator('#shareMenu #openRecorderButton')).toBeVisible();
   await expect(page.locator('#shareMenu').getByRole('button', { name: 'In OneDrive speichern' })).toBeVisible();
   await page.locator('#shareMenu > summary').click();
   const moved = ['importImageButton', 'printButton', 'saveCopyButton', 'aiAssistantButton', 'deleteRecordingButton'];

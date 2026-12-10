@@ -14,7 +14,6 @@
     "test:backend": "node tools/test/run-backend-tests.mjs",
     "test:extension": "node --test tests/extension*.test.mjs",
     "package:extension": "node tools/build/package-extension.mjs",
-    "package:extension:private": "node --env-file=.env.deploy tools/build/package-extension.mjs",
     "package:extension:store": "node tools/build/package-extension.mjs --store",
     "package:extension:firefox": "node tools/build/package-extension.mjs --firefox",
     "store:uploaded": "node tools/build/mark-store-upload.mjs",

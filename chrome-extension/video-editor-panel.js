@@ -12,7 +12,7 @@ import { initVideoAI } from './video-editor-ai.js';
 const shapeNames = { rectangle: 'Rahmen', arrow: 'Pfeil', redact: 'Schwärzung', blur: 'Unschärfe' };
 
 export function mountVideoEditor(options) {
-  const { video, recording, duration, objectUrl, openCloud, openAI, uploadCopy, copyProviders, getTranscriptPanel, downloadOriginal, normalizeVideoEdit,
+  const { video, recording, duration, objectUrl, openAI, uploadCopy, copyProviders, getTranscriptPanel, downloadOriginal, normalizeVideoEdit,
     outputSize, drawVideoOverlays, exportVideoEdit, createTrimmer, createCropper } = options;
   const host = document.getElementById('videoMain'), player = video.parentElement;
   const nativeControls = video.controls; video.controls = false;
@@ -58,7 +58,6 @@ export function mountVideoEditor(options) {
     $('videoCropSlot').append(cropper.element);
   } else controls.querySelector('[data-video-tool=crop]').hidden = true;
   for (const format of supportedRecordingFormats()) $('videoExportFormat').append(new Option(format.toUpperCase(), format));
-  $('shareEditedVideoButton').hidden = !openCloud;
   $('cancelVideoSaveButton').hidden = true;
   $('videoCaptionSize').value = $('videoSubsSize').value = String(DEFAULT_TEXT_SIZE);
   for (const prefix of ['videoCaption', 'videoShape']) {
@@ -432,10 +431,6 @@ export function mountVideoEditor(options) {
     if (!copy) return;
     try { await downloadBlob(await finalizeWebm(await ExtensionStore.blob(copy.id), copy.durationMs), safeFilename(copy)); }
     catch (error) { status(error.message); }
-  };
-  $('shareEditedVideoButton').onclick = async () => {
-    if (!edited || !openCloud) return;
-    try { await openCloud(edited.id); } catch (error) { status(error.message); }
   };
   $('analyzeEditedVideoButton').onclick = async () => {
     if (!edited) return;

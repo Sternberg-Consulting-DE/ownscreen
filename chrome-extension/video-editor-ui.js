@@ -71,7 +71,7 @@ const panels = {
     <p id="videoAIStatus" class="status" role="status"></p><div id="videoAIResult"></div><div id="videoAIProposalList"></div>`,
   export: `<div id="videoChangeList"></div>${select('videoExportFormat', 'Format', [['auto', 'Automatisch']])}
     ${button('downloadVideoButton', 'Als Datei herunterladen', true)}
-    <div id="videoExportResult" class="video-export-result" hidden>${button('videoSaveOneDrive', 'In OneDrive')}${button('videoSaveGoogleDrive', 'In Google Drive')}${button('analyzeEditedVideoButton', 'KI für diese Kopie')}${button('shareEditedVideoButton', 'Kopie online speichern &amp; teilen')}</div>`
+    <div id="videoExportResult" class="video-export-result" hidden>${button('videoSaveOneDrive', 'In OneDrive')}${button('videoSaveGoogleDrive', 'In Google Drive')}${button('analyzeEditedVideoButton', 'KI für diese Kopie')}</div>`
 };
 // Exportieren opens from the "…" menu, so the sidebar lists only the editing tools.
 const menuTools = new Set(['export']);

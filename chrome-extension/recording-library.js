@@ -1,6 +1,5 @@
 // The list of recordings kept in this browser, shared by the toolbar popup
 // and the "Meine Aufnahmen" page. Both pages provide the same element IDs.
-import { APP_ORIGIN } from "./app-config.js";
 import { browserStorageEstimate, browserStorageWarning, ExtensionStore, isFinishedVideo } from "./capture-core.js";
 import { confirmingClick } from "./confirm-button.js";
 import { createRecordingThumbnail, isImageRecording, needsThumbnail } from "./recording-thumbnail.js";
@@ -308,7 +307,6 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       }
       actions.append(share);
     }
-    if (APP_ORIGIN) actions.append(iconButton("cloud", "Online speichern & teilen", () => api("OPEN_RECORDER", { id: recording.id })));
     // The label shows only while the button asks for confirmation; the icon is CSS.
     const remove = element("button", "ib row-action row-delete", "Aufnahme löschen");
     remove.type = "button";
