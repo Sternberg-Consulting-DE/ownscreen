@@ -543,6 +543,10 @@ test('the screenshot card reaches down to the bottom of the window at every heig
   await page.locator('#showOCRButton').click();
   expect(await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: 'artifacts/ScreenRecorder-ImageEditor-FullHeight.png' });
+  await page.setViewportSize({ width: 1400, height: 500 }); await page.locator('[data-tool="pen"]').click();
+  expect(await page.locator('#canvasViewport').evaluate(viewport => viewport.getBoundingClientRect().height)).toBeGreaterThanOrEqual(360);
+  await page.locator('#recordingName').fill('Kurzes Fenster'); await expect(page.locator('#recordingName')).toHaveValue('Kurzes Fenster');
+  await page.locator('#closeOCRButton').click(); await page.locator('#showOCRButton').click(); await expect(page.locator('#ocrPanel')).toBeVisible();
 });
 
 test('a video saved in the recording folder says so in the side panel, with no info line under the title', async ({ page }) => {

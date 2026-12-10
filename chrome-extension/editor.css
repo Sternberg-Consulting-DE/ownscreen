@@ -407,8 +407,10 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .editor-footer .name-field input{width:220px;min-height:32px}
 .footer-note{flex:1;min-width:0;color:var(--muted)}
 .image-editor .editor-footer .text-tool{background:var(--panel-2);color:var(--text)}
-/* Wide windows: the page is exactly one window high and the card fills what the header leaves, so the board ends just above the bottom edge. */
-@media screen and (min-width:1101px){.editor-shell:has(#imageEditor:not([hidden])){display:flex;flex-direction:column;height:100vh}.editor-shell:has(#imageEditor:not([hidden])) .editor-body{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding-bottom:16px}.image-editor{flex:1;min-height:0}.image-editor .editor-workspace{flex:1;min-height:0}.image-editor .canvas-viewport{height:auto;min-height:360px}.image-editor .ocr-panel{overflow-y:auto}}
+/* Wide windows: the page is exactly one window high and the card fills what the header leaves, so the board ends just above the bottom edge.
+   Short windows keep a 360px board and scroll the page, so the footer stays reachable. */
+@media screen and (min-width:1101px){.editor-shell:has(#imageEditor:not([hidden])){display:flex;flex-direction:column;min-height:100vh}.editor-shell:has(#imageEditor:not([hidden])) .editor-body{flex:1;min-height:min-content;width:100%;display:flex;flex-direction:column;padding-bottom:16px}.image-editor{flex:1;min-height:min-content}.image-editor .editor-workspace{flex:1;min-height:360px;contain:size}.image-editor .canvas-viewport{height:auto;min-height:360px}.image-editor .ocr-panel{overflow-y:auto}}
+@media print{.image-editor .canvas-viewport{height:auto;min-height:0}}
 @media(max-width:800px){.toolbox-end{margin-left:0}.footer-note{display:none}.editor-footer .name-field input{width:150px}.image-editor .editor-footer{align-items:center}.image-editor .ocr-panel{border-left:0;border-top:1px solid var(--line)}}
 @media print{.image-editor{border:0;box-shadow:none;border-radius:0}.image-editor .canvas-viewport{background:#fff!important;padding:0}}
 
