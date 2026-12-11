@@ -4,7 +4,7 @@
 import { confirmingClick } from "./confirm-button.js";
 import { deleteRecordings, deletionMessage } from "./library-cleanup.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
-import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
+import { closePopover, openPopover, popoverOpen, popoverOpenFor } from "./library-popover.js";
 import { createTagEditor } from "./library-tags.js";
 import { createCollectionShare } from "./library-share-collection.js";
 import { cloudErrorText, connectCloudProvider } from "./cloud-share.js";
@@ -226,6 +226,20 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     lastChecked = id;
     syncSelection();
   }
+  // "Alle auswählen" and Ctrl/Cmd+A: every card shown now, never those filtered out.
+  function selectAll() {
+    for (const entry of shown) selected.add(entry.id);
+    lastChecked = "";
+    syncSelection();
+  }
+  function selectAllKey(event) {
+    if (event.key.toLowerCase() !== "a" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !shown.length) return;
+    // Text fields keep their own Ctrl+A; a card's checkbox does not count as one.
+    const typing = event.target.closest?.("textarea,select,[contenteditable],input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset])");
+    if (typing || popoverOpen() || document.querySelector("dialog[open],[role=dialog]")) return;
+    event.preventDefault();
+    selectAll();
+  }
   function syncSelection() {
     for (const box of document.querySelectorAll(".recording-item .select-box input")) {
       box.checked = selected.has(box.closest(".recording-item").dataset.id);
@@ -317,6 +331,9 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       collections = await loadCollections().catch(() => []);
       reload = load;
       reloadView = redraw;
+      const selectAllButton = $("selectAllButton");
+      if (selectAllButton) selectAllButton.onclick = selectAll;
+      document.addEventListener("keydown", selectAllKey);
       // Collections changed in another tab show up here at once.
       chrome.storage.onChanged?.addListener((changes, area) => {
         if (area !== "local" || !changes.recordingCollections) return;
@@ -339,6 +356,8 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     // After every redraw: the cards now shown.
     rendered(visibleRecordings) {
       shown = visibleRecordings;
+      const selectAllButton = $("selectAllButton");
+      if (selectAllButton) selectAllButton.hidden = !shown.length;
       renderSidebar();
       syncSelection();
       tagEditor.sync();
