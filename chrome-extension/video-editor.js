@@ -1,4 +1,4 @@
-import { ExtensionStore, finalizeWebm, recordingMimeType } from './capture-core.js';
+import { ExtensionStore, audioRecordingMimeType, finalizeWebm, recordingMimeType } from './capture-core.js';
 import { inRanges, keptSegments, mergeRanges, segmentsLength } from './video-timeline.js';
 import { createTrimmer } from './video-trimmer.js';
 import { normalizeCrop } from './video-crop.js';
@@ -150,12 +150,14 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
   const audioStart = audio.resume();
   try {
     if (video.readyState < 2) await waitFor(video, 'loadeddata');
-    if (!video.videoWidth || !video.videoHeight || video.videoWidth * video.videoHeight > 33554432) throw new Error('Die Videoauflösung ist für den lokalen Export zu groß. Öffne es in OwnScreen.');
+    // An audio recording has no picture: the copy is recorded as sound only.
+    const audioOnly = !video.videoWidth || !video.videoHeight;
+    if (video.videoWidth * video.videoHeight > 33554432) throw new Error('Die Videoauflösung ist für den lokalen Export zu groß. Öffne es in OwnScreen.');
     const segments = edit.segments?.length ? edit.segments : [{ start: edit.start, end: edit.end }], mutes = edit.mutes || [];
     if (Math.abs(video.currentTime - segments[0].start) > .001) { const seeked = waitFor(video, 'seeked'); video.currentTime = segments[0].start; await seeked; }
-    const output = document.createElement('canvas'), size = outputSize(edit, { width: video.videoWidth, height: video.videoHeight }); output.width = size.width; output.height = size.height;
+    const output = document.createElement('canvas'), size = audioOnly ? { width: 0, height: 0 } : outputSize(edit, { width: video.videoWidth, height: video.videoHeight }); output.width = size.width; output.height = size.height;
     const area = edit.crop || { x: 0, y: 0, width: video.videoWidth, height: video.videoHeight };
-    const context = output.getContext('2d', { alpha: false });
+    const context = !audioOnly && output.getContext('2d', { alpha: false });
     const audioMix = await exportAudio({ audio, video, destination, edit, musicFile });
     const { gain, volume } = audioMix;
     const plan = edit.plan || playbackPlan(segments, 1, [], false).plan;
@@ -174,9 +176,9 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
     resetMutes(segments[0].start); followRate(segments[0].start);
     // Bound the canvas output cadence. Manual requestFrame calls can produce
     // near-identical timestamps when a decoded frame arrives just after play().
-    stream = output.captureStream(30); for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
-    const mimeType = recordingMimeType(edit.format);
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000, audioBitsPerSecond: 128000 });
+    stream = audioOnly ? new MediaStream() : output.captureStream(30); for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
+    const mimeType = audioOnly ? audioRecordingMimeType(edit.format) : recordingMimeType(edit.format);
+    recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 128000, ...(audioOnly ? {} : { videoBitsPerSecond: 6000000 }) });
     const result = new Promise((resolve, reject) => {
       let failure;
       const finish = error => {
@@ -202,8 +204,10 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
       const paint = (time = video.currentTime) => {
         const copyTime = editedTime(Math.max(time, segments[part].start), plan);
         if (copyTime === null) return;
-        context.drawImage(video, area.x, area.y, area.width, area.height, 0, 0, output.width, output.height);
-        drawVideoOverlays(context, edit, copyTime, video, area);
+        if (context) {
+          context.drawImage(video, area.x, area.y, area.width, area.height, 0, 0, output.width, output.height);
+          drawVideoOverlays(context, edit, copyTime, video, area);
+        }
         onProgress(clamp(copyTime / edit.duration, 0, 1));
       };
       // At the end of a kept part: finish, or pause the recording and jump over the cut.
@@ -223,6 +227,7 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
       const watch = () => {
         if (finished || jumping || atPartEnd()) return;
         const time = video.currentTime, end = segments[part].end, left = end - time;
+        if (audioOnly) paint(time);
         if (followRate(time + EDGE)) clearEdges();
         const ratePart = playbackPart(time + EDGE, plan), nextRateTime = ratePart?.end;
         if (rateTimer === undefined && !video.paused && nextRateTime < end && nextRateTime - time < LOOKAHEAD) {
@@ -246,7 +251,7 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
       const hold = () => { if (recorder.state === 'recording') recorder.pause(); audioMix.stopMusic(); clearEdges(); };
       const run = () => { if (!finished && !jumping && recorder.state === 'paused') recorder.resume(); };
       video.addEventListener('waiting', hold); video.addEventListener('playing', run);
-      recorder.start(1000); recorder.pause(); paint(); frameHandle = video.requestVideoFrameCallback(draw);
+      recorder.start(1000); recorder.pause(); paint(); if (!audioOnly) frameHandle = video.requestVideoFrameCallback(draw);
       video.play().catch(finish);
       video.addEventListener('ended', () => { if (!jumping) finish(); });
       poll = setInterval(watch, 10);
@@ -258,7 +263,7 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
     signal?.throwIfAborted();
     if (!bytes) throw new Error('Der Browser hat keine Videodaten erzeugt. Das Original ist weiterhin verfügbar.');
     onProgress(1);
-    return { mimeType: recorder.mimeType || mimeType, width: output.width, height: output.height, durationMs: Math.round(edit.duration * 1000) };
+    return { mimeType: recorder.mimeType || mimeType, width: output.width, height: output.height, durationMs: Math.round(edit.duration * 1000), ...(audioOnly ? { audioOnly: true } : {}) };
   } finally {
     if (recorder && recorder.state !== 'inactive') {
       recorder.ondataavailable = null;

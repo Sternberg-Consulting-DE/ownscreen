@@ -24,7 +24,8 @@ const prompts = [
   ['videoAITitle', 'Schreibe einen Titel und eine kurze Beschreibung für dieses Video.', false]
 ];
 
-export function initVideoAI({ $, recording, getTranscript, openTranscript, video, onCut, onRedact, onChapters }) {
+// onMute: set for a recording without a picture; a proposed redaction then mutes the part instead.
+export function initVideoAI({ $, recording, getTranscript, openTranscript, video, onCut, onRedact, onMute, onChapters }) {
   let controller;
   const status = message => { $('videoAIStatus').textContent = message; };
   const proposalList = $('videoAIProposalList');
@@ -37,10 +38,10 @@ export function initVideoAI({ $, recording, getTranscript, openTranscript, video
     const preview = Object.assign(document.createElement('button'), { type: 'button', className: 'button secondary', textContent: 'Ansehen' });
     preview.onclick = () => { video.pause(); video.currentTime = item.start; };
     const apply = Object.assign(document.createElement('button'), { type: 'button', className: 'button secondary',
-      textContent: item.kind === 'cut' ? 'Abschnitt entfernen' : 'Schwärzung vorbereiten' });
+      textContent: item.kind === 'cut' ? 'Abschnitt entfernen' : onMute ? 'Ton stummschalten' : 'Schwärzung vorbereiten' });
     apply.onclick = () => {
       try {
-        if (item.kind === 'cut') { onCut(item); row.remove(); } else onRedact(item);
+        if (item.kind === 'cut') { onCut(item); row.remove(); } else if (onMute) { onMute(item); row.remove(); } else onRedact(item);
         status('');
       } catch (error) { status(error.message); }
     };
