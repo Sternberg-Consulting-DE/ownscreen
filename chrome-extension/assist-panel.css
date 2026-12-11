@@ -1,7 +1,7 @@
 .cd-assistant {
-  --cd-bg: #fff; --cd-text: #2d323c; --cd-muted: #69727f; --cd-line: #e1e5ec; --cd-soft: #f5f7fa; --cd-input: #fafbfd;
-  --cd-accent: #548aff; --cd-on-accent: #0d1426; --cd-ok: #2f8a57; --cd-error: #b84758;
-  color-scheme: light;
+  /* Colors and fonts come from tokens.css. */
+  --cd-bg: var(--surface); --cd-text: var(--text); --cd-muted: var(--muted); --cd-line: var(--line); --cd-soft: var(--panel); --cd-input: var(--bg-muted);
+  --cd-accent: var(--accent-bg); --cd-on-accent: var(--on-accent); --cd-ok: var(--ok); --cd-error: var(--rec);
   color: var(--cd-text);
   background: var(--cd-bg);
   width: min(720px, calc(100vw - 32px));
@@ -10,12 +10,8 @@
   border: 1px solid var(--cd-line);
   border-radius: 18px;
   padding: 24px;
-  font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 14px/1.5 var(--font);
   box-shadow: 0 30px 80px rgba(0, 0, 0, .35);
-}
-:root[data-theme=dark] .cd-assistant { --cd-bg: #1d2028; --cd-text: #e6e9ef; --cd-muted: #a3abba; --cd-line: #343947; --cd-soft: #23262f; --cd-input: #191c23; --cd-ok: #7fdca6; --cd-error: #ff9aac; color-scheme: dark; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) .cd-assistant { --cd-bg: #1d2028; --cd-text: #e6e9ef; --cd-muted: #a3abba; --cd-line: #343947; --cd-soft: #23262f; --cd-input: #191c23; --cd-ok: #7fdca6; --cd-error: #ff9aac; color-scheme: dark; }
 }
 .cd-assistant::backdrop { background: #0d0f13b0; }
 .cd-assistant * { box-sizing: border-box; }
@@ -29,17 +25,17 @@
 .cd-assistant button { min-height: 40px; padding: 0 16px; border: 1px solid var(--cd-line); border-radius: 10px; background: var(--cd-soft); font-weight: 600; font-size: 14px; cursor: pointer; }
 .cd-assistant button:hover:enabled { border-color: var(--cd-accent); }
 .cd-assistant button:disabled { opacity: .6; cursor: wait; }
-.cd-assistant button:focus-visible, .cd-assistant a:focus-visible, .cd-assistant :is(input, select, textarea):focus-visible { outline: 3px solid #91b4ff; outline-offset: 2px; }
+.cd-assistant button:focus-visible, .cd-assistant a:focus-visible, .cd-assistant :is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cd-assistant .cd-primary { background: var(--cd-accent); border-color: var(--cd-accent); color: var(--cd-on-accent); }
 .cd-assistant [data-close] { width: 40px; padding: 0; border-color: transparent; background: transparent; font-size: 22px; line-height: 1; }
-.cd-assistant a { color: var(--cd-accent); }
+.cd-assistant a { color: var(--accent); }
 .cd-assist-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .cd-assistant [role=tablist] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--cd-line); border-radius: 12px; background: var(--cd-input); }
 .cd-assistant [role=tab] { min-height: 34px; border: 0; background: transparent; color: var(--cd-muted); }
 .cd-assistant [role=tab][aria-selected=true] { background: var(--cd-soft); color: var(--cd-text); box-shadow: 0 0 0 1px var(--cd-line); }
 .cd-assistant [data-connection] { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border: 1px solid var(--cd-line); border-radius: 999px; background: var(--cd-soft); font-size: 13px; }
 .cd-assistant [data-connection]::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #3fbf7a; }
-.cd-assistant [data-connection] button { min-height: 0; padding: 0 0 0 4px; border: 0; background: none; color: var(--cd-accent); font-size: 13px; }
+.cd-assistant [data-connection] button { min-height: 0; padding: 0 0 0 4px; border: 0; background: none; color: var(--accent); font-size: 13px; }
 .cd-assistant label { display: flex; flex-direction: column; gap: 7px; font-weight: 600; min-width: 0; }
 .cd-assistant :is(select, textarea) { width: 100%; padding: 10px 12px; border: 1px solid var(--cd-line); border-radius: 12px; background: var(--cd-input); font-weight: 400; }
 .cd-assistant select { min-height: 44px; }
@@ -47,7 +43,7 @@
 .cd-assistant input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .cd-file-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: -8px; color: var(--cd-muted); font-size: 13px; }
 .cd-file-row label { display: inline-flex; flex-direction: row; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--cd-line); border-radius: 9px; background: var(--cd-soft); font-size: 13px; cursor: pointer; }
-.cd-file-row label:focus-within { outline: 3px solid #91b4ff; outline-offset: 2px; }
+.cd-file-row label:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cd-transcript-source { padding: 12px; border: 1px solid var(--cd-line); border-radius: 14px; background: var(--cd-soft); margin: 0; color: var(--cd-muted); font-size: 13px; }
 .cd-image { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--cd-line); border-radius: 14px; background: var(--cd-soft); margin: 0; }
 .cd-image img { width: 160px; height: 100px; object-fit: cover; border-radius: 9px; background: var(--cd-input); }

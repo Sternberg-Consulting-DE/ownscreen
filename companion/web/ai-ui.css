@@ -5,7 +5,7 @@
 .ai-dialog-scroll { overflow: auto; min-height: 0; padding: 0 24px 24px; }
 .ai-dialog .dialog-heading h2 { margin: 0 0 5px; }
 #aiRecordingName { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-.ai-connection { margin: 12px 0; padding: 12px 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.ai-connection { margin: 12px 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .ai-connection summary { cursor: pointer; font-weight: 600; }
 #aiConnection { display: grid; gap: 6px; margin: 12px 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 #aiConnection span, .ai-hint, .ai-disclosure, .ai-generated { color: var(--muted); }
@@ -30,11 +30,11 @@
 .ai-prose { white-space: pre-wrap; }
 .ai-generated { font-size: 12px !important; }
 .ai-empty { color: var(--muted); }
-.ai-time-link { display: block; text-align: left; width: 100%; padding: 10px 12px; margin: 5px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; line-height: 1.6; cursor: pointer; overflow-wrap: anywhere; }
-.ai-time-link:hover { background: var(--panel-3); }
+.ai-time-link { display: block; text-align: left; width: 100%; padding: 10px 12px; margin: 5px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; line-height: 1.6; cursor: pointer; overflow-wrap: anywhere; }
+.ai-time-link:hover { background: var(--line); }
 .ai-transcript-search { margin-top: 18px; }
-.ai-dialog textarea { width: 100%; resize: vertical; min-height: 90px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 12px; border-radius: 8px; font: inherit; }
-.ai-request-status { flex-shrink: 0; border-top: 1px solid var(--line); padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--panel); }
+.ai-dialog textarea { width: 100%; resize: vertical; min-height: 90px; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 12px; border-radius: 8px; font: inherit; }
+.ai-request-status { flex-shrink: 0; border-top: 1px solid var(--line); padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--surface); }
 #aiStatus { flex: 1 1 240px; min-height: 1.5em; font-size: 13px; line-height: 1.5; color: var(--muted); margin: 0; }
 #aiStatus.is-error { color: var(--danger-text); }
 .ai-settings-entry { margin: 24px 0; border-top: 1px solid var(--line); padding-top: 12px; }

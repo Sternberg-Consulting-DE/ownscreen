@@ -2,10 +2,10 @@
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   padding: 22px 24px;
-  border: 1px solid var(--line, #e7eaf0);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface, var(--panel, #fff));
-  color: var(--text, #2d323c);
+  background: var(--surface, var(--panel));
+  color: var(--text);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.24);
   overflow: auto;
   font-family: inherit;
@@ -34,25 +34,25 @@
 .bug-report-intro {
   margin: 0;
   font-size: 12px;
-  color: var(--muted, #757f90);
+  color: var(--muted);
 }
 
 .bug-report-close {
   min-width: 32px;
   min-height: 32px;
   padding: 4px 10px;
-  border: 1px solid var(--line, #e7eaf0);
+  border: 1px solid var(--line);
   border-radius: 7px;
   background: transparent;
-  color: var(--muted, #757f90);
+  color: var(--muted);
   cursor: pointer;
   font-size: 16px;
   line-height: 1;
 }
 
 .bug-report-close:hover {
-  border-color: var(--accent, #548aff);
-  color: var(--text, #2d323c);
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 .bug-report-form {
@@ -76,10 +76,10 @@
   width: 100%;
   min-height: 82px;
   padding: 9px 10px;
-  border: 1px solid var(--line, #e7eaf0);
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: var(--input, var(--bg, #fafbfd));
-  color: var(--text, #2d323c);
+  background: var(--input, var(--bg));
+  color: var(--text);
   font: inherit;
   resize: vertical;
 }
@@ -89,7 +89,7 @@
 }
 
 .bug-report-field textarea::placeholder {
-  color: var(--muted, #757f90);
+  color: var(--muted);
   opacity: 0.85;
 }
 
@@ -127,13 +127,13 @@
 .bug-report-privacy {
   margin: -6px 0 0;
   font-size: 11px;
-  color: var(--muted, #757f90);
+  color: var(--muted);
 }
 
 .bug-report-details {
-  border: 1px solid var(--line, #e7eaf0);
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: var(--input, var(--bg, #fafbfd));
+  background: var(--input, var(--bg));
 }
 
 .bug-report-details summary {
@@ -147,7 +147,7 @@
 .bug-report-preview {
   margin: 0;
   padding: 10px 11px;
-  border-top: 1px solid var(--line, #e7eaf0);
+  border-top: 1px solid var(--line);
   max-height: 180px;
   overflow: auto;
   white-space: pre-wrap;
@@ -155,7 +155,7 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   line-height: 1.45;
-  color: var(--muted, #757f90);
+  color: var(--muted);
 }
 
 .bug-report-actions {
@@ -171,10 +171,10 @@
   justify-content: center;
   min-height: 36px;
   padding: 8px 13px;
-  border: 1px solid var(--line, #e7eaf0);
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: var(--input, var(--surface, #fff));
-  color: var(--text, #2d323c);
+  background: var(--input, var(--surface));
+  color: var(--text);
   font-size: 12px;
   font-weight: 550;
   text-decoration: none;
@@ -182,28 +182,28 @@
 }
 
 .bug-report-actions .button:hover {
-  border-color: var(--accent, #548aff);
+  border-color: var(--accent);
 }
 
 .bug-report-actions .button.primary {
-  background: var(--accent, #548aff);
-  border-color: var(--accent, #548aff);
-  color: #fff;
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--on-accent);
 }
 
 .bug-report-actions .button.primary:hover {
-  background: #4179f2;
+  background: var(--accent-hover);
 }
 
 .bug-report-status {
   margin: 0;
   min-height: 18px;
   font-size: 12px;
-  color: var(--accent, #548aff);
+  color: var(--accent);
 }
 
 .bug-report-status[data-error="true"] {
-  color: var(--error, #b84758);
+  color: var(--error);
 }
 
 .bug-report-status:empty {

@@ -107,8 +107,9 @@ const assets = new Map(
   ].map((p) => ["/" + p, join(webDir, p)]),
 );
 assets.set("/", join(webDir, "index.html"));
-// The web recorder shares the extension's customizable-select styles and icons.
+// The web recorder shares the extension's design tokens, customizable-select styles and icons.
 assets.set("/select.css", join(rootDir, "chrome-extension/select.css"));
+assets.set("/tokens.css", join(rootDir, "chrome-extension/tokens.css"));
 for (const icon of ["chevron-down", "check"]) assets.set(`/icons/${icon}.svg`, join(rootDir, `chrome-extension/icons/${icon}.svg`));
 assets.set("/downloads/screenrecorder-chrome.zip", join(rootDir, "artifacts/ScreenRecorder-Chrome.zip"));
 const contentTypes = {
