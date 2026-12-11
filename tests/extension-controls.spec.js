@@ -1,115 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { chooseTabRegion, chosenFolder, cloudStatus, contrast, googleManifest, openMoreOptions, openQuickPanel, popup } from "./extension-popup-fixture.js";
 
-const extension = new URL("../chrome-extension/", import.meta.url);
 test.setTimeout(15000);
-
-async function popup(page, values = {}, { host = false, bar = false, options = false } = {}) {
-  await page.route("**/extension-ui/**", async route => {
-    const name = new URL(route.request().url()).pathname.replace("/extension-ui/", "");
-    if (!/^[a-z0-9/.-]+$/i.test(name) || name.includes("..")) return route.abort();
-    const contentType = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".svg") ? "image/svg+xml" : "image/png";
-    let body = await readFile(new URL(name, extension));
-    if (host && name === "controls.html") body = body.toString().replace('<script type="module" src="offscreen.js"></script>', "");
-    await route.fulfill({ contentType, body });
-  });
-  await page.addInitScript(values => {
-    let state = { status: "recording", sourceMode: "tab", elapsedMs: 12000, recordingId: "fixture", barVisible: false, targetTabId: 7,
-      microphoneAvailable: true, microphoneMuted: false, sourceAudioAvailable: true, sourceAudioMuted: false,
-      settings: { source: "tab", microphone: true, systemAudio: true }, ...values };
-    const listeners = [], storageListeners = [];
-    const savedPreferences = () => JSON.parse(localStorage.getItem("fixtureRecorderPreferences") || "null") || values.recorderPreferences || {};
-    window.__setRecorderPreferences = preferences => {
-      const oldValue = savedPreferences();
-      localStorage.setItem("fixtureRecorderPreferences", JSON.stringify(preferences));
-      for (const listener of storageListeners) listener({ recorderPreferences: { oldValue, newValue: preferences } }, "local");
-    };
-    window.__setCaptureSettings = captureSettings => {
-      localStorage.setItem("fixtureCaptureSettings", JSON.stringify(captureSettings));
-      for (const listener of storageListeners) listener({ captureSettings: { newValue: captureSettings } }, "local");
-    };
-    window.__extensionMessages = [];
-    window.__permissionRequests = [];
-    const cloud = structuredClone(values.cloud || {});
-    window.__setCloud = providers => Object.assign(cloud, structuredClone(providers));
-    window.__extensionEvent = (message, sender, respond = () => {}) => { for (const listener of listeners) listener(message, sender, respond); };
-    window.__setExtensionState = patch => {
-      state = { ...state, ...patch };
-      for (const listener of listeners) listener({ type: "STATE_CHANGED", state }, { id: "a".repeat(32) }, () => {});
-    };
-    window.recorderCapture = { regionPreview: () => values.regionPreview || null, selectSource: options => {
-      window.__pickerGesture = { active: navigator.userActivation.isActive, options };
-      state = { ...state, sourceReady: true };
-      return Promise.resolve({ state });
-    } };
-    window.chrome = {
-      // Like Chrome; without them the menu hides tab recording as in Firefox.
-      tabCapture: {}, desktopCapture: {},
-      runtime: {
-        id: "a".repeat(32), getURL: path => `${location.origin}/extension-ui/${path}`, getManifest: () => values.manifest || {},
-        onMessage: { addListener: listener => listeners.push(listener) },
-        sendMessage: async message => {
-          window.__extensionMessages.push(message);
-          if (message.type === "INIT_POPUP") {
-            // The worker publishes state while initializing the popup, before returning its session.
-            window.__setExtensionState({});
-          } else if (document.documentElement.dataset.surface === "popup" && message.popupSession !== "fixture-session") {
-            return { ok: false, error: "Öffne das Menü erneut über den roten Aufnahmepunkt." };
-          }
-          if (message.type === "SET_AUDIO_STATE") {
-            if (typeof message.microphoneEnabled === "boolean") state.microphoneMuted = !message.microphoneEnabled;
-            if (typeof message.sourceAudioEnabled === "boolean") state.sourceAudioMuted = !message.sourceAudioEnabled;
-          }
-          if (message.type === "SET_MICROPHONE_DEVICE") state.microphoneDeviceId = message.deviceId;
-          if (message.type === "SET_CAMERA_STATE") state.cameraEnabled = message.enabled;
-          if (message.type === "SET_CAMERA_DEVICE") state.cameraDeviceId = message.deviceId;
-          if (message.type === "CLOUD_STATUS") return { ok: true, providers: cloud };
-          if (message.type === "CLOUD_CONNECT") {
-            if (values.cloudConnectError) return { ok: false, error: values.cloudConnectError };
-            if (values.cloudConnectWaits) await new Promise(resolve => { window.__finishCloudConnect = resolve; });
-            cloud[message.provider] = { ...cloud[message.provider], connected: true, folder: values.cloudFolderOnConnect || null };
-            return { ok: true, providers: cloud };
-          }
-          if (message.type === "GET_RECORDING") return window.__recordingUrls?.[message.id] ? { ok: true, objectUrl: window.__recordingUrls[message.id] } : { ok: false, error: "Recording not found" };
-          if (message.type === "UPLOAD_TO_CLOUD") return { ok: true, item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
-          if (message.type === "CREATE_CLOUD_LINK") return { ok: true, url: "https://example.test/link", item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
-          if (message.type === "CLOUD_SHARING_FEATURES") return { ok: true, features: { account: "business", domain: "firma.de", organization: true, link: { expiry: true, blockDownload: true }, people: { expiry: false, blockDownload: false } } };
-          if (message.type === "STOP_RECORDING" && values.stopResult) window.__setExtensionState(values.stopResult);
-          if (message.type === "PAUSE_RECORDING" && values.pauseResult) window.__setExtensionState(values.pauseResult);
-          if (message.type === "RESUME_RECORDING" && values.resumeResult) window.__setExtensionState(values.resumeResult);
-          if (message.type === "CONFIRM_CAPTURE_REGION") window.__setExtensionState({ status: "recording", choosingRegion: false, controlsHidden: true });
-          if (message.type === "CANCEL_CAPTURE_REGION") window.__setExtensionState({ status: "idle", choosingRegion: false, controlsHidden: true });
-          if (message.type === "GET_AUDIO_DEVICES") return { ok: true, devices: [{ deviceId: "default", label: "Standardmikrofon" }, { deviceId: "usb", label: "USB-Mikrofon" }], cameras: [{ deviceId: "camera-usb", label: "USB-Kamera" }], microphoneDeviceId: state.microphoneDeviceId || "" };
-          return { ok: true, popupSafe: true, popupSession: "fixture-session", barSafe: true, state, recordings: window.__libraryRecordings || values.recordings || [] };
-        },
-      },
-      storage: { onChanged: { addListener: listener => storageListeners.push(listener), removeListener: listener => { const index = storageListeners.indexOf(listener); if (index >= 0) storageListeners.splice(index, 1); } }, local: {
-        get: async () => ({ captureSettings: JSON.parse(localStorage.getItem("fixtureCaptureSettings") || 'null') || values.captureSettings || { source: "tab", microphone: true, systemAudio: true }, soundDefaultsVersion: 1, recorderPreferences: savedPreferences(), ...JSON.parse(localStorage.getItem("fixtureExtra") || "{}") }),
-        set: async data => { const { captureSettings: _settings, recorderPreferences: _preferences, ...extra } = data; localStorage.setItem("fixtureExtra", JSON.stringify({ ...JSON.parse(localStorage.getItem("fixtureExtra") || "{}"), ...extra })); if (data.captureSettings) localStorage.setItem("fixtureCaptureSettings", JSON.stringify(data.captureSettings)); if (data.recorderPreferences) window.__setRecorderPreferences(data.recorderPreferences); },
-      } },
-      tabs: { getCurrent: async () => ({ id: 5 }) }, commands: { getAll: async () => values.commandShortcuts || [] },
-      permissions: { request: async options => { window.__permissionRequests.push(options); return values.permissionGranted !== false; } },
-    };
-  }, values);
-  await page.goto(`/extension-ui/${options ? "options" : bar ? "floatingbar" : host ? "controls" : "popup"}.html`);
-  if (options) await expect(page.locator("#saveButton")).toBeEnabled();
-  else if (bar) await expect(page.locator("#barTimer")).toHaveText(/\d\d:\d\d/);
-  else await expect(page.locator("#statusText")).toHaveText(/Aufnahme|Bereit/);
-}
-
-// Recording options sit in the menu's "More options" disclosure; opening it twice keeps it open.
-async function openMoreOptions(page) {
-  const button = page.locator("#moreOptionsButton");
-  if (await button.getAttribute("aria-expanded") !== "true") await button.click();
-  await expect(page.locator("#moreOptions")).toBeVisible();
-}
-
-// The source-sound chip only exists for a tab region; the region switch is in More options.
-async function chooseTabRegion(page) {
-  await page.locator('input[name="source"][value="tab"]').check();
-  await openMoreOptions(page);
-  await page.locator("#regionCapture").check();
-}
 
 test("reopening the popup after a recording loads backups with the initialized session", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: "finished" });
@@ -119,19 +11,21 @@ test("reopening the popup after a recording loads backups with the initialized s
   await expect(page.locator("#message")).toBeHidden();
 });
 
-test("region capture is a setting for window, screen and tab sources", async ({ page }) => {
+test("region capture is the Area source, taken from a window, screen or tab", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
-  for (const source of ["window", "screen", "tab"]) {
-    await page.locator(`input[name="source"][value="${source}"]`).check();
-    await openMoreOptions(page);
-    await expect(page.locator("#regionCaptureSetting")).toBeVisible();
-    await expect(page.locator("#regionCapture")).toBeEnabled();
-  }
-  await page.locator("#regionCapture").check();
+  await page.locator('input[name="source"][value="area"]').check();
   await expect(page.locator("#startButton")).toHaveText("Ausschnitt auswählen");
+  for (const source of ["window", "screen", "tab"]) {
+    await openMoreOptions(page);
+    await expect(page.locator("#areaSourceField")).toBeVisible();
+    await expect(page.locator("#areaSource")).toBeEnabled();
+    await page.locator("#areaSource").selectOption(source);
+    await page.locator("#closeMoreOptions").click();
+    await expect(page.locator("#startButton")).toHaveText("Ausschnitt auswählen");
+  }
   await page.locator('input[name="source"][value="camera"]').check();
   await openMoreOptions(page);
-  await expect(page.locator("#regionCaptureSetting")).toBeHidden();
+  await expect(page.locator("#areaSourceField")).toBeHidden();
 });
 
 test("a disabled Start explains on hover that a source must be chosen first", async ({ page }) => {
@@ -210,38 +104,44 @@ test("a paused window popup exposes the microphone but no system-sound switch th
   expect(await page.evaluate(() => window.__extensionMessages.some(message => message.type === "PAUSE_RECORDING"))).toBe(false);
 });
 
-test("sound rows stack with their switches and the device menus and settings pass real capture options", async ({ page }) => {
+test("sound pills sit side by side under the shutter, and the device pickers and settings pass real capture options", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null });
   await expect(page.locator("#systemAudioControl")).toBeHidden();
   const microphone = await page.locator("#microphoneControl").boundingBox();
   const camera = await page.locator("#cameraControl").boundingBox();
-  for (const row of [microphone, camera]) {
-    expect(row.height).toBeGreaterThanOrEqual(44);
-    expect(row.height).toBeLessThanOrEqual(60);
-    expect(Math.abs(row.x - microphone.x)).toBeLessThan(1);
-    expect(Math.abs(row.width - microphone.width)).toBeLessThan(1);
+  for (const pill of [microphone, camera]) {
+    expect(pill.height).toBeGreaterThanOrEqual(44);
+    expect(pill.height).toBeLessThanOrEqual(70);
+    expect(Math.abs(pill.y - microphone.y)).toBeLessThan(1);
+    expect(Math.abs(pill.height - microphone.height)).toBeLessThan(1);
   }
-  expect(microphone.y + microphone.height).toBeLessThanOrEqual(camera.y);
-  // Each row names its device; the picker sits left of the switch.
+  expect(microphone.x + microphone.width).toBeLessThanOrEqual(camera.x);
+  // The switch names its device to screen readers; the picker sits on the pill's top corner.
   await expect(page.locator("#microphoneDeviceName")).toHaveText("Standardmikrofon");
-  const picker = await page.locator("#microphoneDeviceButton").boundingBox(), track = await page.locator("#microphoneControl .sw").boundingBox();
-  expect(picker.x + picker.width).toBeLessThanOrEqual(track.x);
+  await expect(page.getByRole("switch", { name: "Mikrofon", exact: true })).toHaveAccessibleDescription("Standardmikrofon");
+  const picker = await page.locator("#microphoneDeviceButton").boundingBox(), icon = await page.locator("#microphoneControl .pill-ico").boundingBox();
+  expect(picker.x + picker.width / 2).toBeGreaterThan(icon.x + icon.width / 2);
+  expect(picker.y + picker.height / 2).toBeLessThan(icon.y + icon.height / 2);
   await page.locator("#cameraDeviceButton").click();
   await page.locator("#cameraDevice").selectOption("camera-usb");
   await page.locator("#microphoneDeviceButton").click();
   await expect(page.locator("#cameraDeviceMenu")).toBeHidden();
   await page.locator("#microphoneDevice").selectOption("usb");
   await page.locator("#microphoneDeviceButton").click();
-  await openMoreOptions(page);
+  await openQuickPanel(page, "quality");
   await page.locator("#resolution").selectOption("720");
+  await openQuickPanel(page, "format");
+  await expect(page.locator("#qualityPanel")).toBeHidden();
   await page.locator("#recordingFormat").selectOption("webm");
+  await openMoreOptions(page);
   await page.locator("#controlBar").uncheck();
+  await page.locator("#closeMoreOptions").click();
   await page.getByRole("radio", { name: "Im Browser" }).check();
   await page.locator('input[name="source"][value="tab"]').check();
   await expect(page.locator("#startButton")).toHaveText("Aufnahme starten");
   const start = await page.locator("#startButton").boundingBox();
-  expect(start.y).toBeGreaterThanOrEqual(camera.y + camera.height);
+  expect(start.y + start.height).toBeLessThanOrEqual(microphone.y);
   expect(start.height).toBeGreaterThanOrEqual(44);
   expect(start.y + start.height).toBeLessThanOrEqual(600);
   expect(await page.locator(".controller").evaluate(element => element.getBoundingClientRect().width)).toBe(420);
@@ -298,13 +198,13 @@ test("the source-sound switch only appears for a tab region, where Chrome asks n
   await expect(page.locator("#systemAudio")).toBeChecked();
 });
 
-test("the headphone hint sits below the sound chips while microphone and source sound are both on", async ({ page }) => {
+test("the headphone hint sits below the settings row while microphone and source sound are both on", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
   await page.locator('input[name="source"][value="screen"]').check();
   await expect(page.locator("#echoHint")).toBeVisible();
   await expect(page.locator("#echoHint")).toContainText("Kopfhörern");
-  const chips = await page.locator("#microphoneControl").boundingBox(), hint = await page.locator("#echoHint").boundingBox();
-  expect(hint.y).toBeGreaterThan(chips.y + chips.height);
+  const settings = await page.locator(".quick-row").boundingBox(), hint = await page.locator("#echoHint").boundingBox();
+  expect(hint.y).toBeGreaterThan(settings.y + settings.height);
   await page.locator("#microphone").uncheck();
   await expect(page.locator("#echoHint")).toBeHidden();
 });
@@ -865,9 +765,8 @@ test("microphone-off reminder requires a choice and can enable the microphone", 
 
 test("Settings preserve countdown, auto-stop and custom-tab settings through reopen", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
-  await page.locator('input[name="source"][value="tab"]').check();
+  await chooseTabRegion(page);
   await openMoreOptions(page);
-  await page.locator("#regionCapture").check();
   await page.locator("#microphoneReminder").uncheck();
   await page.locator("#sourceAudioWarning").uncheck();
   await page.locator("#countdown").selectOption("10");
@@ -875,9 +774,9 @@ test("Settings preserve countdown, auto-stop and custom-tab settings through reo
   await page.locator("#autoStopMinutes").fill("2.5");
   await page.locator("#autoStopMinutes").press("Tab");
   await page.reload();
-  await page.locator('input[name="source"][value="tab"]').check();
+  await page.locator('input[name="source"][value="area"]').check();
   await openMoreOptions(page);
-  await expect(page.locator("#regionCapture")).toBeChecked();
+  await expect(page.locator("#areaSource")).toHaveValue("tab");
   await expect(page.locator("#microphoneReminder")).not.toBeChecked();
   await expect(page.locator("#sourceAudioWarning")).not.toBeChecked();
   await expect(page.locator("#countdown")).toHaveValue("10");
@@ -885,7 +784,7 @@ test("Settings preserve countdown, auto-stop and custom-tab settings through reo
   await expect(page.locator("#autoStopMinutes")).toHaveValue("2.5");
   await page.locator("#startButton").click();
   const started = await page.evaluate(() => window.__extensionMessages.find(message => message.type === "START_RECORDING"));
-  expect(started.options).toMatchObject({ countdown: 10, autoStopSeconds: 150, microphoneReminder: false, sourceAudioWarning: false, regionCapture: true });
+  expect(started.options).toMatchObject({ source: "tab", countdown: 10, autoStopSeconds: 150, microphoneReminder: false, sourceAudioWarning: false, regionCapture: true });
 });
 
 test("camera-only capture and general preferences stay reachable", async ({ page }) => {
@@ -988,36 +887,36 @@ test("options persist theme immediately and apply external theme changes without
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
-const googleManifest = { oauth2: { client_id: "fixture.apps.googleusercontent.com" } };
-// A connected account has a chosen folder unless a test says otherwise.
-const chosenFolder = { id: "folder1", name: "Kundenvideos", path: "/Kundenvideos" };
-const cloudStatus = (gdrive = false, onedrive = false) => ({
-  onedrive: { name: "OneDrive", configured: true, connected: onedrive, folder: onedrive ? chosenFolder : null },
-  gdrive: { name: "Google Drive", configured: true, connected: gdrive, folder: gdrive ? chosenFolder : null },
-});
-
-test("the start menu groups screen sources, other sources, sound and save locations with tooltips", async ({ page }) => {
+test("the start menu offers the sources in one dock, sound pills and save locations, each with a tooltip", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest });
-  const screen = page.getByRole("radiogroup", { name: "Bildschirm aufnehmen" });
-  await expect(screen.getByRole("radio")).toHaveCount(3);
-  for (const name of ["Gesamter Bildschirm", "Fenster", "Chrome-Tab"]) await expect(screen.getByRole("radio", { name })).toBeVisible();
-  const other = page.getByRole("radiogroup", { name: "Oder ohne Bildschirm" });
-  for (const name of ["Nur Ton", "Nur Kamera"]) await expect(other.getByRole("radio", { name })).toBeVisible();
+  const dock = page.getByRole("radiogroup", { name: "Aufnahmequelle" });
+  await expect(dock.getByRole("radio")).toHaveCount(6);
+  for (const [name, description] of [["Gesamter Bildschirm", "Alles auf deinem Monitor"], ["App-Fenster", "Eine App, z. B. PowerPoint"], ["Dieser Browser-Tab", "Mit Tab-Ton, bleibt scharf"],
+    ["Ausgewählter Bereich", "Rahmen auf der Seite aufziehen"], ["Nur Ton", "Besprechungen, Sprachnotizen"], ["Nur Kamera", "Nur du, kein Bildschirm"]]) {
+    await expect(dock.getByRole("radio", { name })).toBeVisible();
+    await expect(dock.getByRole("radio", { name })).toHaveAccessibleDescription(description);
+  }
   const save = page.getByRole("radiogroup", { name: "Speichern in" });
   // Without a companion server there is no own-server tile.
   await expect(save.getByRole("radio")).toHaveCount(4);
-  for (const name of ["Im Browser", /^Ordner/, "OneDrive", "Google Drive"]) await expect(save.getByRole("radio", { name })).toBeVisible();
-  for (const tile of await page.locator("#recordPanel .tile, #recordPanel .chip").all())
-    expect(await tile.getAttribute("data-tip")).toMatch(/\S{3}/);
-  for (const tile of await save.locator(".tile").all()) {
-    const box = await tile.boundingBox();
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeLessThanOrEqual(56);
+  for (const name of ["Im Browser", /^Ordner/, "OneDrive", "Google Drive"]) {
+    await expect(save.getByRole("radio", { name })).toBeVisible();
+    expect(await save.getByRole("radio", { name }).evaluate(input => input.closest("label").querySelector(".dest-tip").textContent)).toMatch(/\S{3}/);
   }
-  const tip = page.locator("#recordPanel .tile").first();
-  await tip.hover();
-  await expect.poll(() => tip.evaluate(element => getComputedStyle(element, "::after").opacity)).toBe("1");
+  for (const pill of await page.locator("#soundControls .pill").all())
+    expect(await pill.getAttribute("data-tip")).toMatch(/\S{3}/);
+  for (const tile of await save.locator(".dest").all()) {
+    const box = await tile.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(28);
+    expect(box.width).toBeGreaterThanOrEqual(28);
+  }
+  const item = page.locator(".dock-item").first();
+  await item.hover();
+  await expect.poll(() => item.locator(".dock-tip").evaluate(element => getComputedStyle(element).opacity)).toBe("1");
+  const pill = page.locator("#microphoneControl .pill");
+  await pill.hover();
+  await expect.poll(() => pill.evaluate(element => getComputedStyle(element, "::after").opacity)).toBe("1");
 });
 
 test("Google Drive without a connection warns, blocks Start and signs in from the menu", async ({ page }) => {
@@ -1025,7 +924,7 @@ test("Google Drive without a connection warns, blocks Start and signs in from th
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(false, true), cloudFolderOnConnect: chosenFolder,
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await expect(page.getByRole("radio", { name: "Google Drive" })).toBeChecked();
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await expect(page.locator("#startBlocker")).toBeVisible();
   await expect(page.locator("#startBlockerTitle")).toHaveText("Melde dich zuerst bei Google Drive an.");
   await expect(page.locator("#destinationNote")).toHaveAttribute("data-tone", "warn");
@@ -1057,7 +956,7 @@ test("a cancelled sign-in shows a plain German sentence and another location unb
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(),
     cloudConnectError: "The user did not approve access.",
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await page.locator("#destinationAction").click();
   await expect(page.locator("#destinationNoteText")).toHaveText("Die Anmeldung bei Google Drive wurde abgebrochen. Versuche es erneut, wenn du bereit bist.");
   await expect(page.locator("#destinationNote")).not.toContainText("approve");
@@ -1076,7 +975,7 @@ test("a cancelled sign-in shows a plain German sentence and another location unb
 test("switching to another cloud during a sign-in does not lock the menu", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(), cloudConnectWaits: true, cloudFolderOnConnect: chosenFolder,
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await page.locator("#destinationAction").click();
   await expect(page.locator("#startBlockerTitle")).toHaveText("Anmeldung bei Google Drive…");
   await expect(page.locator("#destinationAction")).toBeDisabled();
@@ -1093,7 +992,7 @@ test("a running sign-in to another cloud does not block the folder choice", asyn
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloudConnectWaits: true,
     cloud: { ...cloudStatus(), onedrive: { name: "OneDrive", configured: true, connected: true, folder: null } },
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await page.locator("#destinationAction").click();
   await expect(page.locator("#startBlockerTitle")).toHaveText("Anmeldung bei Google Drive…");
   await page.getByRole("radio", { name: "OneDrive" }).check();
@@ -1108,14 +1007,14 @@ test("reopening the menu with a cloud that is not connected keeps the screen sou
   await expect(page.locator("#destinationNoteTitle")).toHaveText("OneDrive ist nicht verbunden");
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await page.locator("#settingsForm").evaluate(form => form.scrollTop)).toBe(0);
-  await expect(page.locator("#screenSourcesLabel")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#sourceDock")).toBeInViewport({ ratio: 1 });
 });
 
 test("a connected cloud without a chosen folder blocks Start and opens the folder choice in the settings", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest,
     cloud: { ...cloudStatus(false, true), onedrive: { name: "OneDrive", configured: true, connected: true, folder: null } },
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "onedrive" } });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await expect(page.locator("#startBlocker")).toBeVisible();
   await expect(page.locator("#startBlockerTitle")).toHaveText("Kein Ordner in OneDrive gewählt");
   await expect(page.locator("#destinationNoteTitle")).toHaveText("Kein Ordner in OneDrive gewählt");
@@ -1133,7 +1032,7 @@ test("a connected cloud without a chosen folder blocks Start and opens the folde
   await expect.poll(() => page.evaluate(() => window.__extensionMessages.find(message => message.type === "OPEN_OPTIONS"))).toMatchObject({ section: "cloudFolder", provider: "onedrive" });
 });
 
-test("cloud tiles show the chosen folder as typed, beside the badge, and refresh on focus", async ({ page }) => {
+test("cloud tiles show the chosen folder as typed in their tooltip, with the badge, and refresh on focus", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 });
   const folder = { id: "folder2", name: "Ordner", path: "/Ordner" };
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest,
@@ -1146,11 +1045,14 @@ test("cloud tiles show the chosen folder as typed, beside the badge, and refresh
   await expect(page.locator('[data-cloud-folder="gdrive"]')).toHaveText("Ordner");
   // A long name is cut after two lines, so the native title holds the exact name.
   await expect(page.locator('input[value="onedrive"]')).toHaveAttribute("title", "Ordner");
-  for (const provider of ["onedrive", "gdrive"]) {
+  for (const [provider, name] of [["onedrive", "OneDrive"], ["gdrive", "Google Drive"]]) {
     const tile = page.locator("label").filter({ has: page.locator(`[data-cloud-folder="${provider}"]`) });
-    const name = await tile.locator(".tile-text > span").first().evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect().right; });
-    const badge = await tile.locator(".badge").boundingBox();
-    expect(name).toBeLessThanOrEqual(badge.x);
+    await expect(tile.locator(".badge")).toBeVisible();
+    await expect(tile.locator("input")).toHaveAccessibleName(`${name} Ordner`);
+    // The tooltip names the place and its folder.
+    await tile.hover();
+    await expect.poll(() => tile.locator(".dest-tip").evaluate(element => getComputedStyle(element).opacity)).toBe("1");
+    await expect(tile.locator(".dest-tip")).toContainText(`${name}Ordner`);
   }
   await page.evaluate(() => {
     window.__setCloud({ onedrive: { name: "OneDrive", configured: true, connected: false, folder: null },
@@ -1169,8 +1071,9 @@ test("cloud tiles show the chosen folder as typed, beside the badge, and refresh
   }, long);
   const label = page.locator('[data-cloud-folder="gdrive"]');
   // The transparent radio covers the tile, so it carries the hover title.
-  await label.scrollIntoViewIfNeeded();
-  const hovered = await label.evaluate(element => { const box = element.getBoundingClientRect(); const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2); return { tag: target.tagName, title: target.title }; });
+  const tile = page.locator("label").filter({ has: label });
+  await tile.scrollIntoViewIfNeeded();
+  const hovered = await tile.evaluate(element => { const box = element.getBoundingClientRect(); const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2); return { tag: target.tagName, title: target.title }; });
   expect(hovered).toEqual({ tag: "INPUT", title: long });
   const { lines, height } = await label.evaluate(element => ({ lines: parseFloat(getComputedStyle(element).lineHeight), height: element.getBoundingClientRect().height }));
   expect(height).toBeGreaterThan(lines * 1.5);
@@ -1182,9 +1085,10 @@ test("arrow keys from a cloud to the browser keep the focused tile in view on a 
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(true, true),
     captureSettings: { microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await page.getByRole("radio", { name: "Google Drive" }).focus();
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("radio", { name: "OneDrive" })).toBeChecked();
+  await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("radio", { name: "Im Browser" })).toBeChecked();
-  await expect(page.locator("#destinationNote")).toBeVisible();
   await page.waitForTimeout(100);
   const tile = await page.locator("label").filter({ has: page.getByRole("radio", { name: "Im Browser" }) }).boundingBox();
   const start = await page.locator("#actionArea").boundingBox();
@@ -1192,17 +1096,14 @@ test("arrow keys from a cloud to the browser keep the focused tile in view on a 
   expect(tile.y + tile.height).toBeLessThanOrEqual(start.y);
 });
 
-test("switching from a connected cloud to the browser shows the whole note above Start", async ({ page }) => {
+test("switching from a connected cloud to the browser needs no note; the tile's description says where it stays", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(true, true),
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await expect(page.locator("#destinationNote")).toBeHidden();
   await page.getByRole("radio", { name: "Im Browser" }).check();
-  await expect(page.locator("#destinationNote")).toBeVisible();
-  await expect.poll(async () => {
-    const note = await page.locator("#destinationNote").boundingBox(), start = await page.locator("#actionArea").boundingBox();
-    return note.y + note.height <= start.y;
-  }).toBe(true);
+  await expect(page.locator("#destinationNote")).toBeHidden();
+  await expect(page.getByRole("radio", { name: "Im Browser" })).toHaveAccessibleDescription("Bleibt in Chrome auf diesem Computer. Du kannst es jederzeit herunterladen.");
 });
 
 test("a connected OneDrive is confirmed with a check badge and the Folder tile opens the settings without a folder", async ({ page }) => {
@@ -1549,7 +1450,7 @@ test("a focused save location is scrolled above the red box and Start", async ({
   await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(false, true),
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await expect(page.locator("#startBlocker")).toBeVisible();
   await page.locator("#settingsForm").evaluate(form => { form.scrollTop = 0; });
   const tile = page.locator('input[name="saveDestination"][value="gdrive"]');
@@ -1561,7 +1462,8 @@ test("a focused save location is scrolled above the red box and Start", async ({
   await page.getByRole("radio", { name: "Im Browser" }).check();
   await expect(page.locator("#startBlocker")).toBeHidden();
   await page.getByRole("radio", { name: "Im Browser" }).focus();
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
   await expect(tile).toBeChecked();
   await expect(page.locator("#startBlocker")).toBeVisible();
   await expect.poll(async () => (await label.boundingBox()).y + (await label.boundingBox()).height)
@@ -1573,9 +1475,10 @@ test("a focused save location is scrolled above the red box and Start", async ({
 test("a cloud location without sign-in shows the sign-in with the logo right below the save locations, nothing at the top", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null, cloud: cloudStatus(),
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "onedrive" } });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await expect(page.locator("#destinationNoteTitle")).toHaveText("OneDrive ist nicht verbunden");
-  const tiles = await page.locator("#saveDestinations").boundingBox(), note = await page.locator("#destinationNote").boundingBox();
+  // The save locations sit in their card in the settings row; the note follows that row.
+  const tiles = await page.locator(".save-card").boundingBox(), note = await page.locator("#destinationNote").boundingBox();
   expect(note.y).toBeGreaterThanOrEqual(tiles.y + tiles.height);
   expect(note.y - (tiles.y + tiles.height)).toBeLessThan(16);
   await expect(page.locator("#destinationNote").getByRole("button", { name: "Bei OneDrive anmelden" })).toBeVisible();
@@ -1605,7 +1508,7 @@ test("a folder without write access blocks Start until access is allowed from th
     localStorage.setItem("fixtureCaptureSettings", JSON.stringify({ source: "tab", microphone: true, systemAudio: true, saveDestination: "folder" }));
     window.dispatchEvent(new Event("focus"));
   });
-  await page.getByRole("radio", { name: "Chrome-Tab" }).check();
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
   await expect(page.locator("#startBlockerTitle")).toHaveText("Schreibzugriff auf „Kundenvideos“ fehlt");
   await expect(page.locator("#startButton")).toBeDisabled();
   await expect(page.locator("#destinationNoteTitle")).toHaveText("Schreibzugriff auf „Kundenvideos“ fehlt");
@@ -1714,9 +1617,9 @@ test("the record and screenshot switch is a keyboard-operable segmented control"
   await expect(page.locator("#screenshotTab")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#screenshotTab")).toBeFocused();
   await expect(page.locator("#screenshotPanel")).toBeVisible();
-  // Screenshot tiles capture at once; the footer keeps its links, without Start.
+  // Screenshot tiles capture at once; there is no shutter, and the header keeps My recordings.
   await expect(page.locator("#startButton")).toBeHidden();
-  await expect(page.locator("#footerLibraryButton")).toBeVisible();
+  await expect(page.locator("#libraryButton")).toBeVisible();
   await page.keyboard.press("Home");
   await expect(page.locator("#recordTab")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#recordTab")).toBeFocused();
@@ -1728,91 +1631,108 @@ test("the record and screenshot switch is a keyboard-operable segmented control"
   await expect(page.locator('input[name="source"][value="window"]')).toBeChecked();
 });
 
-test("More options opens and closes with mouse and keyboard and summarizes the video settings while closed", async ({ page }) => {
+test("More options opens and closes with mouse and keyboard, and the settings row shows quality and format", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
   const button = page.locator("#moreOptionsButton");
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#moreOptions")).toBeHidden();
-  await expect(page.locator("#moreOptionsSummary > span")).toHaveText(["1080p", "30 fps", /\S+/]);
+  await expect(page.locator("#qualityValue")).toHaveText("1080p");
+  await expect(page.locator("#qualityButton")).toHaveAttribute("title", /30 fps/);
+  await expect(page.locator("#formatValue")).toHaveText(/\S+/);
   await button.click();
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#moreOptions")).toBeVisible();
+  // The sheet takes the place of the stage, dock and settings row; the shutter stays.
+  await expect(page.locator("#stage")).toBeHidden();
+  await expect(page.locator("#startButton")).toBeVisible();
   for (const id of ["#recordingName", "#countdown", "#resolution", "#frameRate", "#bitrate", "#recordingFormat", "#microphoneReminder", "#sourceAudioWarning", "#autoStopEnabled", "#controlBar"])
     await expect(page.locator(id)).toBeAttached();
-  await page.locator("#resolution").selectOption("720");
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#moreOptions")).toBeHidden();
-  await expect(page.locator("#moreOptionsSummary > span")).toHaveText(["720p", "30 fps", /\S+/]);
+  await openQuickPanel(page, "quality");
+  await page.locator("#resolution").selectOption("720");
+  await expect(page.locator("#qualityValue")).toHaveText("720p");
+  await button.focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#moreOptions")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#moreOptions")).toBeHidden();
+  await expect(page.locator("#moreOptionsButton")).toBeFocused();
   // App settings (appearance, all settings, feedback) stay behind the header button.
   await page.locator("#settingsButton").click();
   await expect(page.locator("#uiTheme")).toBeVisible();
   await expect(page.locator("#optionsButton")).toBeVisible();
 });
 
-test("Start shows the start shortcut as a key chip and the footer links open recordings and settings", async ({ page }) => {
+test("the shutter shows the start shortcut under it and the header buttons open recordings and settings", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null, commandShortcuts: [{ name: "start-recording", shortcut: "⌥⇧R" }] });
   await page.locator('input[name="source"][value="window"]').check();
-  await expect(page.locator("#startButton")).toHaveAttribute("data-shortcut", "⌥⇧R");
-  expect(await page.locator("#startButton").evaluate(element => getComputedStyle(element, "::after").content)).toBe('"⌥⇧R"');
-  // The chip is drawn, so the button's name stays the action.
+  await expect(page.locator("#shutterHint")).toBeVisible();
+  await expect(page.locator("#startShortcut")).toHaveText("⌥⇧R");
+  const shutter = await page.locator("#startButton").boundingBox(), hint = await page.locator("#shutterHint").boundingBox();
+  expect(hint.y).toBeGreaterThanOrEqual(shutter.y + shutter.height);
+  // The hint is drawn text, so the button's name stays the action and the hint describes it.
   await expect(page.locator("#startButton")).toHaveText("Aufnahme starten");
-  await page.locator("#footerOptionsButton").click();
+  await expect(page.locator("#startButton")).toHaveAccessibleName("Aufnahme starten");
+  await expect(page.locator("#startButton")).toHaveAccessibleDescription(/⌥⇧R/);
+  await page.locator("#settingsButton").click();
+  await page.locator("#optionsButton").click();
   await expect.poll(() => page.evaluate(() => window.__extensionMessages.some(message => message.type === "OPEN_OPTIONS"))).toBe(true);
-  await page.locator("#footerLibraryButton").click();
+  await page.locator("#closeSettingsButton").click();
+  await page.locator("#libraryButton").click();
   await expect(page.getByRole("heading", { name: "Browser-Aufnahmen" })).toBeVisible();
   await expect(page.locator("#appHeading")).toBeHidden();
 });
 
-test("opening More options on a short popup scrolls only the setup, never the header or Start away", async ({ page }) => {
+test("without a start shortcut the shutter shows no hint", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null });
+  await expect(page.locator("#shutterHint")).toBeHidden();
+});
+
+test("opening More options on a short popup shows the sheet at the top and never moves the header or Start away", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 420, height: 360 });
   await popup(page, { status: "idle", recordingId: null });
   await page.locator('input[name="source"][value="screen"]').check();
+  await page.locator("#settingsForm").evaluate(form => { form.scrollTop = form.scrollHeight; });
   const header = await page.locator("#appHeading").boundingBox();
   await page.locator("#moreOptionsButton").click();
-  await expect.poll(() => page.locator("#settingsForm").evaluate(form => form.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator("#settingsForm").evaluate(form => form.scrollTop)).toBe(0);
+  await expect(page.locator("#moreOptionsTitle")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => [document.scrollingElement.scrollTop, document.body.scrollTop, document.querySelector(".controller").scrollTop])).toEqual([0, 0, 0]);
   expect((await page.locator("#appHeading").boundingBox()).y).toBe(header.y);
   for (const id of ["#modeTabs", "#libraryButton", "#settingsButton", "#startButton"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#moreOptionsButton")).toBeInViewport();
 });
 
-// WCAG contrast ratio of two rgb() colors.
-function contrast(a, b) {
-  const luminance = color => { const [r, g, bl] = color.match(/[\d.]+/g).slice(0, 3).map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-}
-
 for (const scheme of ["light", "dark"]) {
-  test(`in ${scheme} the start shortcut chip has its own room beside a long label and readable text`, async ({ page }) => {
+  test(`in ${scheme} the start shortcut under the shutter is readable and leaves the shutter its room`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 420, height: 600 });
     await popup(page, { status: "idle", recordingId: null, commandShortcuts: [{ name: "start-recording", shortcut: "Alt+Shift+R" }] });
     await page.locator('input[name="source"][value="audio"]').check();
-    // A long translation, as in French.
+    // A long translation, as in French, stays the shutter's name and never widens it.
     await page.locator("#startButton .start-label").evaluate(label => { label.textContent = "Démarrer l’enregistrement audio"; });
-    const layout = await page.locator("#startButton").evaluate(button => {
-      const chip = getComputedStyle(button, "::after"), style = getComputedStyle(button), box = button.getBoundingClientRect();
-      const label = button.querySelector(".start-label").getBoundingClientRect(), icon = button.querySelector(".i").getBoundingClientRect();
-      return { chipPosition: chip.position, chipLeft: box.right - parseFloat(style.paddingRight) - parseFloat(chip.marginRight) - parseFloat(chip.width),
-        labelLeft: label.left, labelRight: label.right, iconLeft: icon.left, buttonLeft: box.left, buttonRight: box.right, chipColor: chip.color, chipBackground: chip.backgroundColor };
+    const shutter = await page.locator("#startButton").boundingBox(), hint = await page.locator("#shutterHint").boundingBox();
+    expect(Math.round(shutter.width)).toBe(Math.round(shutter.height));
+    expect(hint.y).toBeGreaterThanOrEqual(shutter.y + shutter.height);
+    expect(hint.x).toBeGreaterThanOrEqual(0);
+    expect(hint.x + hint.width).toBeLessThanOrEqual(420);
+    const colors = await page.evaluate(() => {
+      const style = element => getComputedStyle(element), area = document.getElementById("actionArea"), key = document.getElementById("startShortcut");
+      return { base: style(area).backgroundColor, text: style(document.getElementById("shutterHint")).color, keyText: style(key).color, keyBackground: style(key).backgroundColor };
     });
-    expect(layout.chipPosition).not.toBe("absolute");
-    expect(layout.labelRight).toBeLessThanOrEqual(layout.chipLeft);
-    expect(layout.iconLeft).toBeGreaterThanOrEqual(layout.buttonLeft);
-    expect(layout.chipLeft).toBeLessThan(layout.buttonRight);
-    expect(contrast(layout.chipColor, layout.chipBackground)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.text, colors.base)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.keyText, colors.keyBackground, colors.base)).toBeGreaterThanOrEqual(4.5);
   });
 }
 
-test("on a short display the header's Tab order follows the switch on the left, then the buttons", async ({ page }) => {
+test("at any height the header's Tab order follows the switch on the left, then the buttons", async ({ page }) => {
   const order = async () => {
-    await page.locator("body").evaluate(body => { document.activeElement?.blur(); body.focus(); });
+    // Clicking the name sets where the keyboard starts, right before the switch.
+    await page.locator(".brand-name").click();
     const ids = [];
     for (let step = 0; step < 3; step++) { await page.keyboard.press("Tab"); ids.push(await page.evaluate(() => document.activeElement.id)); }
     return ids;
@@ -1822,9 +1742,8 @@ test("on a short display the header's Tab order follows the switch on the left, 
   const [tabs, library] = [await page.locator("#modeTabs").boundingBox(), await page.locator("#libraryButton").boundingBox()];
   expect(tabs.x).toBeLessThan(library.x);
   expect(await order()).toEqual(["recordTab", "libraryButton", "settingsButton"]);
-  // On a tall display the buttons sit in the logo row above the switch, and come first.
   await page.setViewportSize({ width: 420, height: 600 });
-  await expect.poll(order).toEqual(["libraryButton", "settingsButton", "recordTab"]);
+  await expect.poll(order).toEqual(["recordTab", "libraryButton", "settingsButton"]);
 });
 
 test("a focused mode tab keeps focus when the header changes layout, and the arrows still switch modes", async ({ page }) => {
@@ -1840,13 +1759,14 @@ test("a focused mode tab keeps focus when the header changes layout, and the arr
   await expect(page.locator("#recordTab")).toBeFocused();
 });
 
-test("hovering Start darkens it, so its white label keeps AA contrast", async ({ page }) => {
+test("hovering the shutter grows it a little and darkens its red core", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null });
   await page.locator('input[name="source"][value="audio"]').check();
   await expect(page.locator("#startButton")).toBeEnabled();
   await page.locator("#startButton").hover();
-  await expect.poll(() => page.locator("#startButton").evaluate(button => getComputedStyle(button).filter)).toMatch(/brightness\(0\.\d+\)/);
+  await expect.poll(() => page.locator("#startButton").evaluate(button => new DOMMatrix(getComputedStyle(button).transform).a)).toBeGreaterThan(1);
+  await expect.poll(() => page.locator("#startButton .shutter-core").evaluate(core => getComputedStyle(core).filter)).toMatch(/brightness\(0\.\d+\)/);
 });
 
 for (const scheme of ["light", "dark"]) {
@@ -1858,21 +1778,22 @@ for (const scheme of ["light", "dark"]) {
     const token = name => page.evaluate(name => { const probe = document.createElement("i"); probe.style.color = `var(${name})`; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }, name);
     await expect(page.locator("body")).toHaveCSS("background-color", await token("--bg"));
     await expect(page.locator("body")).toHaveCSS("color", await token("--text"));
-    const selected = page.locator("label.tile").filter({ has: page.locator('input[value="screen"]') });
-    await expect(selected).toHaveCSS("border-top-color", await token("--accent"));
-    await expect(selected).toHaveCSS("background-color", await token("--accent-soft"));
-    await expect(page.locator("#microphoneControl .sw")).toHaveCSS("background-color", await token("--accent-bg"));
-    // Start: blue fill under a subtle gradient with a soft glow; never green.
-    await expect(page.locator("#startButton")).toHaveCSS("background-color", await token("--accent-bg"));
-    expect(await page.locator("#startButton").evaluate(element => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
+    const selected = page.locator(".dock-item").filter({ has: page.locator('input[value="screen"]') });
+    await expect(selected).toHaveCSS("background-color", await token("--dock-on-bg"));
+    await expect(selected).toHaveCSS("color", await token("--dock-on-text"));
+    await expect(selected.locator(".i")).toHaveCSS("background-color", await token("--dock-on-icon"));
+    await expect(page.locator("#microphoneControl .pill-ico")).toHaveCSS("background-color", await token("--pill-on-bg"));
+    // Shutter: a ring around a red core with a soft glow; never blue or green.
+    await expect(page.locator("#startButton")).toHaveCSS("border-top-color", await token("--shutter-ring"));
+    expect(await page.locator("#startButton .shutter-core").evaluate(element => getComputedStyle(element).backgroundImage)).toContain("radial-gradient");
     expect(await page.locator("#startButton").evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
-    expect(await page.locator("#modeTabs").evaluate(element => getComputedStyle(element).backgroundColor)).toBe(await token("--panel"));
+    expect(await page.locator("#modeTabs").evaluate(element => getComputedStyle(element).backgroundColor)).toBe(await token("--glass"));
   });
 }
 
 test("with reduced motion the menu switches without transitions", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await popup(page, { status: "idle", recordingId: null });
-  for (const selector of [".tile", "#startButton", "#moreOptionsButton .disclosure-chevron", "#microphoneControl .sw"])
+  for (const selector of [".dock-item", "#startButton", ".scene", "#microphoneControl .pill-ico", "#qualityButton .i"])
     expect(await page.locator(selector).first().evaluate(element => getComputedStyle(element).transitionDuration.split(",").every(value => parseFloat(value) === 0))).toBe(true);
 });
