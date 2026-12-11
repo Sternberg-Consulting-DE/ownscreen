@@ -19,7 +19,7 @@ export function mountVideoEditor(options) {
   const stage = document.createElement('div'); stage.className = 'video-stage'; video.replaceWith(stage); stage.append(video);
   const overlay = document.createElement('canvas');
   overlay.id = 'videoOverlayCanvas'; overlay.setAttribute('aria-label', 'Vorschau der Video-Bearbeitung'); stage.append(overlay);
-  const controls = document.createElement('div'); controls.className = 'video-edit-controls video-editor-layout'; controls.innerHTML = editorMarkup();
+  const controls = document.createElement('div'); controls.className = 'video-edit-controls video-editor-layout editor-layout'; controls.innerHTML = editorMarkup();
   host.append(controls);
   const saveBar = document.createElement('div'); saveBar.className = 'video-save-bar'; saveBar.innerHTML = saveBarMarkup();
   const $ = id => controls.querySelector('#' + id) || saveBar.querySelector('#' + id), status = message => { $('videoEditStatus').textContent = message; };
@@ -346,7 +346,7 @@ export function mountVideoEditor(options) {
   const layout = new ResizeObserver(drawPreview); layout.observe(video);
   function lockActions(locked) {
     controls.querySelector('.video-tool-nav').inert = locked;
-    // The player and timeline only: the save bar under them keeps "Abbrechen" usable.
+    // The player and timeline only: the save bar in the page bar keeps "Abbrechen" usable.
     for (const id of ['videoPlayerSlot', 'videoTrimmerSlot']) $(id).inert = locked;
     for (const id of ['videoExportFormat', 'downloadVideoButton', 'saveVideoButton', 'videoExportResult', 'videoChangeList']) {
       const element = $(id);

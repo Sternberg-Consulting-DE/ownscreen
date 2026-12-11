@@ -1,4 +1,5 @@
 import { DEFAULT_TEXT_SIZE, effects, fonts } from './video-text.js';
+import { railButton } from './editor-rail.js';
 
 const option = ([key, label]) => `<option value="${key}">${label}</option>`;
 const select = (id, label, options) => `<label>${label}<select id="${id}">${options.map(option).join('')}</select></label>`;
@@ -14,7 +15,7 @@ const weight = [['700', 'Fett'], ['400', 'Normal']];
 
 export const tools = [
   ['trim', 'Kürzen', 'scissors'], ['crop', 'Zuschneiden', 'crop'], ['audio', 'Ton', 'volume-x'],
-  ['text', 'Text', 'scan-text'], ['subs', 'Untertitel', 'message-square'], ['mark', 'Markieren', 'square'],
+  ['text', 'Text', 'type'], ['subs', 'Untertitel', 'message-square'], ['mark', 'Markieren', 'square'],
   ['transcript', 'Transkript', 'scan-text'], ['ai', 'KI', 'sparkles'], ['export', 'Exportieren', 'download']
 ];
 
@@ -76,18 +77,18 @@ const panels = {
 // Exportieren opens from the "…" menu, so the sidebar lists only the editing tools.
 const menuTools = new Set(['export']);
 
-// Always in view next to the "…" menu: saves the edited video as a new recording in the library.
+// In the page bar before the "…" menu: saves the edited video as a new recording in the library.
 export const saveBarMarkup = () => `<progress id="videoSaveProgress" max="1" value="0" hidden aria-label="Fortschritt beim Speichern"></progress>
   ${button('cancelVideoSaveButton', 'Abbrechen')}
   <button id="saveVideoButton" type="button" class="button primary"><span class="ico ico-save" aria-hidden="true"></span><span>Speichern</span></button>`;
 
 export function editorMarkup() {
-  return `<nav class="video-tool-nav" aria-label="Video-Werkzeuge">${tools.filter(([id]) => !menuTools.has(id)).map(([id, label, icon]) =>
-    `<button class="video-tool" type="button" data-video-tool="${id}" aria-controls="video-pane-${id}" aria-pressed="false"><span class="ico ico-${icon}" aria-hidden="true"></span>${label}</button>`).join('')}</nav>
-    <div class="video-tool-panel">${tools.map(([id, label]) => `<section hidden class="video-pane" id="video-pane-${id}" aria-labelledby="video-title-${id}">
+  return `<nav class="video-tool-nav tool-rail" aria-label="Video-Werkzeuge">${tools.filter(([id]) => !menuTools.has(id)).map(([id, label, icon]) =>
+    railButton({ className: 'video-tool', attributes: `data-video-tool="${id}" aria-controls="video-pane-${id}" aria-pressed="false"`, icon, label })).join('')}</nav>
+    <div class="video-tool-panel tool-panel">${tools.map(([id, label]) => `<section hidden class="video-pane" id="video-pane-${id}" aria-labelledby="video-title-${id}">
     <h2 id="video-title-${id}">${label}</h2>${panels[id]}</section>`).join('')}
     <p id="videoEditStatus" class="status" role="status"></p></div>
-    <div class="video-editor-main"><div id="videoPlayerSlot"></div><div id="videoTrimmerSlot"></div></div>`;
+    <div class="video-editor-main work-area"><div id="videoPlayerSlot"></div><div id="videoTrimmerSlot"></div></div>`;
 }
 
 export function styleValues($, prefix) {

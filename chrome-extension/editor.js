@@ -9,6 +9,7 @@ import { confirmingClick } from './confirm-button.js';
 import { configuredCloudProviders, connectCloudProvider, createCloudShare } from './cloud-share.js';
 import { askForStarAfterRecording } from './star-prompt.js';
 import { installGlobalErrorLogging } from './error-log.js';
+import { renderImageRail, toolById, toolByKey } from './editor-tools.js';
 installGlobalErrorLogging('editor');
 
 const $ = id => document.getElementById(id);
@@ -22,21 +23,11 @@ const canvas = $('editorCanvas'), context = canvas.getContext('2d');
 const overlay = $('overlayCanvas'), overlayContext = overlay.getContext('2d');
 const outputTypes = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' };
 const imageActions = ['downloadButton', 'copyImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'];
-const tools = new Set(['move', 'crop', 'pen', 'line', 'arrow', 'rectangle', 'ellipse', 'highlight', 'text', 'step', 'blur', 'pixelate', 'redact']);
 let recording, baseImage, baseUrl = '', recordingId = params.get('id');
 let tool = 'move', actions = [], redo = [], draft, pointerId, busy = false, dirty = false, savedCopy;
 let ocrBusy = false, ocrGeneration = 0, dragDepth = 0, resizeRatio = 1;
 let videoEditor, transcriptPanel;
-const hints = {
-  move: 'Wähle ein Werkzeug oder ziehe ein anderes Bild in dieses Fenster. Ein kopiertes Bild kannst du mit ⌘ / Strg + V einfügen.',
-  crop: 'Ziehe einen Rahmen um den gewünschten Ausschnitt. Rückgängig stellt den vorherigen Ausschnitt wieder her.',
-  pen: 'Zeichne direkt auf dem Screenshot.', line: 'Ziehe eine Linie vom Start- zum Endpunkt.', arrow: 'Ziehe vom Startpunkt bis zur Pfeilspitze.',
-  rectangle: 'Ziehe ein Rechteck um den gewünschten Bereich.', ellipse: 'Ziehe eine Ellipse um den gewünschten Bereich.',
-  highlight: 'Ziehe einen transparenten Farbmarker über den gewünschten Bereich.', text: 'Gib oben deinen Text ein und klicke auf die gewünschte Position.',
-  step: 'Klicke, um fortlaufend nummerierte Schritte einzufügen.', blur: 'Ziehe über den Bereich, den du weichzeichnen möchtest. Für vertrauliche Inhalte verwende Schwärzen.',
-  pixelate: 'Ziehe über den Bereich, den du verpixeln möchtest. Für vertrauliche Inhalte verwende Schwärzen.',
-  redact: 'Ziehe über vertrauliche Inhalte. Export und gespeicherte Kopie enthalten dort nur schwarze Bildpunkte.',
-};
+renderImageRail($('imageToolRail'));
 async function api(type, values = {}) {
   const response = await chrome.runtime.sendMessage({ target: 'background', type, ...values });
   if (!response || response.ok === false) throw new Error(response?.error || 'Die Erweiterung antwortet nicht.');
@@ -44,7 +35,7 @@ async function api(type, values = {}) {
 }
 // Parts become separate text nodes, so each one is translated on its own.
 function status(text, error = false) { $('editorStatus').replaceChildren(...[text].flat().flatMap((part, index) => index ? [' ', part] : [part])); $('editorStatus').classList.toggle('error', error); }
-// The date the recording was made, in the interface language, beside the "…" menu.
+// The date the recording was made, in the interface language, after the name in the page bar.
 let shownDate = null;
 function showRecordingDate(item) {
   shownDate = item;
@@ -80,14 +71,15 @@ function checkDimensions(width, height) {
     throw new Error('Wähle eine Bildgröße zwischen 1 und 32.767 Pixeln und insgesamt höchstens 64 Millionen Pixeln.');
 }
 function setTool(next) {
-  tool = tools.has(next) ? next : 'move'; draft = null; pointerId = null; preview();
+  tool = toolById[next] ? next : 'move'; draft = null; pointerId = null; preview();
   $('canvasStack').dataset.tool = tool;
   for (const button of document.querySelectorAll('button[data-tool]')) button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
   $('drawingOptions').hidden = !['pen', 'line', 'arrow', 'rectangle', 'ellipse', 'highlight', 'text', 'step', 'blur', 'pixelate'].includes(tool);
   $('textValueLabel').hidden = tool !== 'text'; $('textSizeLabel').hidden = !['text', 'step'].includes(tool);
   $('fillShapeLabel').hidden = !['rectangle', 'ellipse'].includes(tool);
   $('effectStrengthLabel').hidden = !['blur', 'pixelate'].includes(tool);
-  $('toolHint').textContent = hints[tool];
+  // The options panel beside the rail names the tool and explains it below its options.
+  $('toolPanelTitle').textContent = toolById[tool].name; $('toolHint').textContent = toolById[tool].hint;
   if (tool === 'highlight' && $('drawColor').value === '#ef4444') $('drawColor').value = '#ffdc40';
   if (tool === 'text') $('textValue').focus();
 }
@@ -181,7 +173,7 @@ overlay.addEventListener('pointerdown', event => {
   if (busy || tool === 'move' || event.button !== 0) return;
   const start = point(event), style = { color: $('drawColor').value, lineWidth: Number($('lineWidth').value), fill: $('fillShape').checked, strength: Number($('effectStrength').value) };
   if (tool === 'text') {
-    const text = $('textValue').value.trim(); if (!text) { status('Gib zuerst oben deinen Text ein.', true); $('textValue').focus(); return; }
+    const text = $('textValue').value.trim(); if (!text) { status('Gib zuerst deinen Text ein.', true); $('textValue').focus(); return; }
     commit({ type: 'text', ...start, ...style, text, fontSize: Number($('textSize').value) }); return;
   }
   if (tool === 'step') { commit({ type: 'step', ...start, ...style, number: actions.filter(action => action.type === 'step').length + 1, fontSize: Number($('textSize').value) }); return; }
@@ -257,24 +249,14 @@ async function showCloudShare(item, isVideo) {
     if (baseImage) render(); else showVideoPlace({ savedTo: provider });
   } }));
 }
-// A screenshot keeps only icons for copy and download and the share panel in the header;
-// the less used actions move into the "…" menu and the status line into the editor's footer.
+// A screenshot keeps undo, redo, copy, download and the share panel in the page bar;
+// the less used actions, with rotate, flip, size and Original, sit in the "…" menu, the status line in the footer.
 function placeImageActions() {
   if (document.body.classList.contains('image-page')) return;
   document.body.classList.add('image-page');
-  const list = $('moreMenu').querySelector('.more-list'), imageTools = ['rotateLeftButton', 'rotateRightButton', 'flipHorizontalButton', 'flipVerticalButton', 'resizeButton', 'resetButton'].map($);
+  const list = $('moreMenu').querySelector('.more-list');
   list.prepend(...['importImageButton', 'saveCopyButton', 'printButton', 'aiAssistantButton'].map($));
-  // Two rows only: the tools join the actions in the title row, rotate, flip, size and Original become
-  // menu items with their names, zoom and the image size move into the editor's footer.
-  for (const button of imageTools) { button.classList.remove('tool', 'text-tool'); button.querySelector('.sr-only')?.classList.remove('sr-only'); }
-  const rotateGroup = $('rotateLeftButton').parentElement;
-  list.append(...imageTools, $('deleteRecordingButton'));
-  rotateGroup.remove();
-  $('showOCRButton').before(document.querySelector('#imageEditor .zoom-controls'));
-  document.querySelector('.title-bar .export-actions').before(document.querySelector('#imageEditor .toolbox'));
-  // Undo and redo wrap together with the actions in a narrow window, not on a line of their own.
-  document.querySelector('.title-bar .export-actions').prepend(document.querySelector('.history-actions'));
-  $('recordingName').closest('label').after($('recordingInfo'));
+  list.append($('deleteRecordingButton'));
   $('moreImageButton').hidden = true;
   $('editorFooterStatus').replaceWith($('editorStatus'));
   updateShareMenu();
@@ -290,11 +272,7 @@ function closeVideoEditor() {
   const side = $('videoResult').querySelector('.side-col');
   side.append($('videoSidePanel'));
   side.hidden = false;
-  const actions = document.querySelector('.title-bar .export-actions');
-  document.querySelector('.title-bar').prepend(document.querySelector('.recording-heading'));
-  actions.append($('recordingDate'), $('moreMenu'));
-  $('recordingDate').before(...['downloadButton', 'aiAssistantButton', 'deleteRecordingButton'].map($));
-  document.querySelector('.video-meta')?.remove();
+  $('shareMenu').before(...['downloadButton', 'aiAssistantButton', 'deleteRecordingButton'].map($));
   videoEditor?.dispose(); videoEditor = null;
   $('moreExportButton').hidden = true;
   $('videoResult').classList.remove('has-video-editor');
@@ -470,8 +448,7 @@ document.addEventListener('keydown', event => {
   if (modifier && key === 'y') { event.preventDefault(); redoAction(); return; }
   if (modifier && key === 's' && baseImage) { event.preventDefault(); $('saveCopyButton').click(); return; }
   if (modifier || event.altKey) return;
-  const shortcuts = { v: 'move', c: 'crop', p: 'pen', l: 'line', a: 'arrow', r: 'rectangle', e: 'ellipse', h: 'highlight', t: 'text', n: 'step', b: 'blur', x: 'redact' };
-  if (shortcuts[key] && baseImage) { event.preventDefault(); setTool(shortcuts[key]); }
+  if (toolByKey[key] && baseImage) { event.preventDefault(); setTool(toolByKey[key]); }
   else if (key === 'escape') { setTool('move'); $('cancelResizeButton').click(); }
   else if (key === '0') { $('zoomSelect').value = 'fit'; applyZoom(); }
 });
@@ -523,13 +500,9 @@ try {
         $('video-pane-export').append(originalActions);
         $('videoResult').querySelector('.side-col').hidden = true;
         $('videoResult').classList.add('has-video-editor');
-        // The editor fills the page: the title, date and "…" menu sit directly under the player.
-        const meta = document.createElement('div'); meta.className = 'video-meta';
-        const details = document.createElement('div'); details.className = 'video-meta-actions';
+        // The page bar above the editor: Speichern rightmost before the "…" menu, as Share in the screenshot editor.
         $('moreExportButton').hidden = false;
-        details.append($('recordingDate'), videoEditor.saveBar, $('moreMenu'));
-        meta.append(document.querySelector('.recording-heading'), details);
-        $('videoResult').querySelector('.video-editor-main').append(meta);
+        $('moreMenu').before(videoEditor.saveBar);
       }
       // Without a readable duration there is nothing to trim.
       $('videoEditTile').hidden = !document.querySelector('.video-edit-controls:not([hidden])');

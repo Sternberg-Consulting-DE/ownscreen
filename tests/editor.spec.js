@@ -358,10 +358,10 @@ test('the video editor offers and adds a frame annotation', async ({ page }) => 
   await expect(page.locator('#videoShapeList')).toContainText('Rahmen');
 });
 
-test('a video page has one separator, under the app bar, and none under the title', async ({ page }) => {
+test('the video editor page bar spans the window with a line under it, like the screenshot editor page bar', async ({ page }) => {
   await editor(page, { video: true });
   const borders = await page.evaluate(() => ['.app-bar', '.topbar'].map(selector => getComputedStyle(document.querySelector(selector)).borderBottomStyle));
-  expect(borders).toEqual(['solid', 'none']);
+  expect(borders).toEqual(['solid', 'solid']);
   const [bar, shell] = await page.evaluate(() => ['.app-bar', '.editor-shell'].map(selector => document.querySelector(selector).getBoundingClientRect().width));
   expect(bar).toBeGreaterThan(shell - 60);
   // On a phone the header text lines up with the player's 16px gutter.
@@ -752,18 +752,22 @@ test('the header has the app bar with the extension pages and a title row with d
   await bar.getByRole('button', { name: 'Neue Aufnahme' }).click();
   await expect.poll(() => page.evaluate(() => window.__messages.some(message => message.type === 'SHOW_CONTROLS'))).toBe(true);
   await expect(page.locator('#recordingDate')).toHaveText(/2026/);
-  // The editor fills the page: no title row above it and no export shortcut there;
-  // the title and date sit directly under the player, aligned with its left edge.
-  await expect(page.locator('.title-bar')).toBeHidden();
+  // The page bar above the editor: the title, its pencil and the date on the left, Speichern and "…" on the right,
+  // all above the tool rail and the player; no export shortcut there.
+  await expect(page.locator('.title-bar')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toHaveCount(1);
-  const [title, video, date] = await Promise.all(['#recordingTitle', '#recordedVideo', '#recordingDate'].map(selector => page.locator(selector).boundingBox()));
-  expect(title.y).toBeGreaterThan(video.y + video.height);
-  expect(Math.abs(title.x - video.x)).toBeLessThan(2);
-  expect(Math.abs(date.y - title.y)).toBeLessThan(title.height);
+  for (const selector of ['#recordingTitle', '#renameButton', '#recordingDate', '#saveVideoButton', '#moreMenu']) await expect(page.locator('.title-bar ' + selector)).toBeVisible();
+  const [title, date, save, more, rail, video] = await Promise.all(['#recordingTitle', '#recordingDate', '#saveVideoButton', '#moreMenu > summary', '.video-tool-nav', '#recordedVideo'].map(selector => page.locator(selector).boundingBox()));
+  for (const box of [title, date, save, more]) expect(box.y + box.height).toBeLessThanOrEqual(Math.min(rail.y, video.y));
+  expect(Math.abs((date.y + date.height / 2) - (title.y + title.height / 2))).toBeLessThan(title.height / 2);
+  expect(date.x).toBeGreaterThan(title.x + title.width);
+  // Speichern is the rightmost action, the "…" menu after it.
+  expect(more.x).toBeGreaterThan(save.x + save.width);
+  expect(save.x).toBeGreaterThan(date.x + date.width);
   // On a large screen the title row is in view without scrolling.
   await page.setViewportSize({ width: 2000, height: 1000 });
-  const more = await page.getByLabel('Weitere Aktionen').boundingBox();
-  expect(more.y + more.height).toBeLessThanOrEqual(1000);
+  const wideMore = await page.getByLabel('Weitere Aktionen').boundingBox();
+  expect(wideMore.y + wideMore.height).toBeLessThanOrEqual(1000);
   await page.setViewportSize({ width: 1400, height: 900 });
   // The "…" menu opens fully on screen, runs its item and closes again.
   await page.getByLabel('Weitere Aktionen').click();
@@ -791,14 +795,15 @@ test('a screenshot shows copy, download and a share panel in the header and the 
   // Copy and download are icon buttons named by their tooltip text; sharing opens a panel.
   for (const id of ['copyImageButton', 'imageFormat', 'downloadButton']) await expect(page.locator('.title-bar #' + id)).toBeVisible();
   await expect(page.locator('.title-bar').getByRole('button', { name: 'Bild kopieren' })).toBeVisible();
-  // Two header rows: the tools share the title row with the actions; no big title, zoom and size sit in the footer.
-  await expect(page.locator('.title-bar button[data-tool="pen"]')).toBeVisible();
+  // The page bar holds the name field instead of a big title; the tools sit in the rail, zoom and size in the footer.
+  await expect(page.locator('.title-bar #recordingName')).toBeVisible();
   await expect(page.locator('#recordingTitle')).toBeHidden();
-  const [tool, share] = await Promise.all(['button[data-tool="pen"]', '#shareMenu > summary'].map(selector => page.locator(selector).boundingBox()));
-  expect(Math.abs((tool.y + tool.height / 2) - (share.y + share.height / 2))).toBeLessThan(2);
+  await expect(page.locator('.title-bar button[data-tool]')).toHaveCount(0);
+  const [name, share] = await Promise.all(['#recordingName', '#shareMenu > summary'].map(selector => page.locator(selector).boundingBox()));
+  expect(Math.abs((name.y + name.height / 2) - (share.y + share.height / 2))).toBeLessThan(2);
   for (const id of ['zoomSelect', 'recordingInfo']) await expect(page.locator('.editor-footer #' + id)).toBeVisible();
-  // Wide windows keep the hint row in "Ansehen", so the board keeps its height when a tool is picked.
-  await expect(page.locator('.context-bar #toolHint')).toHaveText(/Wähle ein Werkzeug oder ziehe ein anderes Bild/);
+  // The hint sits in the options panel beside the rail, also in "Ansehen", so the board keeps its height when a tool is picked.
+  await expect(page.locator('.tool-panel #toolHint')).toHaveText(/Wähle ein Werkzeug oder ziehe ein anderes Bild/);
   await menuAction(page, 'rotateRightButton');
   for (const name of ['90° rechts', 'Bildgröße', 'Original wiederherstellen']) await expect(page.locator('.more-list').getByRole('button', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -817,6 +822,93 @@ test('a screenshot shows copy, download and a share panel in the header and the 
   await expect(page.locator('#deleteRecordingButton')).toHaveText('Wirklich löschen?');
   await expect(page.locator('#deleteRecordingButton')).toBeVisible();
   await expect(page.locator('#videoSidePanel')).toBeHidden();
+});
+
+test('the screenshot tools sit in a vertical rail left of the canvas, with icon and name', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page);
+  const rail = page.locator('#imageToolRail');
+  await expect(rail.locator('button[data-tool]')).toHaveCount(13);
+  const boxes = await rail.locator('button[data-tool]').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
+  for (const [index, box] of boxes.entries()) {
+    expect(Math.abs(box.x - boxes[0].x)).toBeLessThan(1);
+    if (index) expect(box.y).toBeGreaterThanOrEqual(boxes[index - 1].y + boxes[index - 1].height);
+  }
+  await expect(rail.getByRole('button', { name: 'Stift', exact: true })).toHaveText('Stift');
+  await expect(rail.getByRole('button', { name: 'Stift', exact: true })).toHaveAttribute('title', 'Stift (P)');
+  const [railBox, panel, board] = await Promise.all(['#imageToolRail', '.tool-panel', '#canvasViewport'].map(selector => page.locator(selector).boundingBox()));
+  expect(railBox.x + railBox.width).toBeLessThanOrEqual(panel.x + 1);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(board.x + 1);
+  // Narrow windows show only the icons; the name stays the button's accessible name.
+  await page.setViewportSize({ width: 800, height: 900 });
+  const pen = rail.getByRole('button', { name: 'Stift', exact: true });
+  await expect(pen.locator('.rail-label')).toHaveCSS('position', 'absolute');
+  expect((await pen.boundingBox()).width).toBeLessThanOrEqual(48);
+  await pen.click(); await expect(pen).toHaveAttribute('aria-pressed', 'true');
+  // Phones put the rail in a row above the canvas and the options under it.
+  await page.setViewportSize({ width: 390, height: 900 });
+  const [row, canvas, options] = await Promise.all(['#imageToolRail', '#canvasViewport', '.tool-panel'].map(selector => page.locator(selector).boundingBox()));
+  expect(row.y + row.height).toBeLessThanOrEqual(canvas.y + 1);
+  expect(options.y).toBeGreaterThanOrEqual(canvas.y + canvas.height);
+  expect(await page.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the options panel beside the rail shows the options of the selected tool', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page);
+  const panel = page.locator('.tool-panel'), title = page.locator('#toolPanelTitle');
+  await expect(title).toHaveText('Ansehen'); await expect(page.locator('#drawingOptions')).toBeHidden();
+  const options = { pen: ['Stift', ['drawColor', 'lineWidth'], ['textValue', 'fillShape', 'effectStrength']],
+    rectangle: ['Rechteck', ['drawColor', 'lineWidth', 'fillShape'], ['textValue', 'effectStrength']],
+    text: ['Text', ['drawColor', 'textValue', 'textSize'], ['fillShape', 'effectStrength']],
+    step: ['Schritte', ['textSize'], ['textValue']],
+    blur: ['Weichzeichnen', ['effectStrength'], ['textValue', 'fillShape']] };
+  for (const [tool, [name, shown, hidden]] of Object.entries(options)) {
+    await page.locator(`button[data-tool="${tool}"]`).click();
+    await expect(title).toHaveText(name);
+    for (const id of shown) await expect(panel.locator('#' + id)).toBeVisible();
+    for (const id of hidden) await expect(panel.locator('#' + id)).toBeHidden();
+    await expect(panel.locator('#toolHint')).not.toBeEmpty();
+  }
+  await page.locator('button[data-tool="text"]').click();
+  await expect(page.locator('#textValue')).toBeFocused();
+  await expect(panel.locator('#toolHint')).toHaveText('Gib deinen Text ein und klicke auf die gewünschte Position.');
+  // "Bildgröße" from the "…" menu opens its form in the same panel.
+  await (await menuAction(page, 'resizeButton')).click();
+  await expect(panel.locator('#resizePanel')).toBeVisible();
+  await expect(panel.locator('#resizeWidth')).toHaveValue('800');
+  // The panel follows the interface language.
+  await page.evaluate(() => chrome.storage.local.set({ captureDeskLanguage: 'en' }));
+  await page.reload(); await page.locator('button[data-tool="pen"]').click();
+  await expect(title).toHaveText('Pen');
+});
+
+test('both editors keep the name, Share or Speichern and "…" in the page bar above the work area', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page);
+  const above = async (selectors, below) => {
+    const limit = Math.min(...await Promise.all(below.map(selector => page.locator(selector).boundingBox().then(box => box.y))));
+    for (const selector of selectors) {
+      await expect(page.locator('.title-bar ' + selector)).toBeVisible();
+      const box = await page.locator(selector).boundingBox();
+      expect(box.y + box.height).toBeLessThanOrEqual(limit);
+    }
+  };
+  await above(['#recordingName', '#undoButton', '#copyImageButton', '#downloadButton', '#shareMenu > summary', '#moreMenu > summary'], ['#canvasViewport', '#imageToolRail']);
+  const [share, more] = await Promise.all(['#shareMenu > summary', '#moreMenu > summary'].map(selector => page.locator(selector).boundingBox()));
+  expect(more.x).toBeGreaterThan(share.x + share.width);
+  const imageBar = await page.locator('.title-bar').boundingBox();
+  await editor(page, { video: true, recording: { createdAt: Date.UTC(2026, 10, 29, 9) } });
+  await above(['#recordingTitle', '#recordingDate', '#saveVideoButton', '#moreMenu > summary'], ['#recordedVideo', '.video-tool-nav']);
+  // The same page bar in both editors.
+  const videoBar = await page.locator('.title-bar').boundingBox();
+  expect(Math.abs(videoBar.y - imageBar.y)).toBeLessThan(1); expect(Math.abs(videoBar.x - imageBar.x)).toBeLessThan(1);
+  expect(Math.abs(videoBar.height - imageBar.height)).toBeLessThan(2);
+  // A narrow window shows the video rail as icons too, still named and selectable.
+  await page.setViewportSize({ width: 800, height: 900 });
+  const subtitles = page.locator('.video-tool-nav').getByRole('button', { name: 'Untertitel', exact: true });
+  expect((await subtitles.boundingBox()).width).toBeLessThanOrEqual(48);
+  await subtitles.click(); await expect(page.locator('#video-pane-subs')).toBeVisible();
 });
 
 test('the pencil after a video name renames it in place, and Escape keeps the old name', async ({ page }) => {
