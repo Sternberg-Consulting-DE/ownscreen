@@ -25,7 +25,7 @@
 .cd-assistant button { min-height: 40px; padding: 0 16px; border: 1px solid var(--cd-line); border-radius: 10px; background: var(--cd-soft); font-weight: 600; font-size: 14px; cursor: pointer; }
 .cd-assistant button:hover:enabled { border-color: var(--cd-accent); }
 .cd-assistant button:disabled { opacity: .6; cursor: wait; }
-.cd-assistant button:focus-visible, .cd-assistant a:focus-visible, .cd-assistant :is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cd-assistant button:focus-visible, .cd-assistant a:focus-visible, .cd-assistant select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cd-assistant .cd-primary { background: var(--cd-accent); border-color: var(--cd-accent); color: var(--cd-on-accent); }
 .cd-assistant [data-close] { width: 40px; padding: 0; border-color: transparent; background: transparent; font-size: 22px; line-height: 1; }
 .cd-assistant a { color: var(--accent); }

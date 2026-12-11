@@ -733,6 +733,11 @@ test('tags are added, picked from earlier ones and removed in a card panel', asy
   const panel = page.getByRole('dialog', { name: 'Tags' });
   const input = panel.getByRole('combobox', { name: 'Tag hinzufügen' });
   await expect(input).toBeFocused();
+  // A focused text field shows one thin accent border, no outline ring on top.
+  const accent = await page.evaluate(() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--accent)'; const color = getComputedStyle(probe).color; probe.remove(); return color; });
+  await expect(input).toHaveCSS('outline-style', 'none');
+  await expect(input).toHaveCSS('border-top-width', '1px');
+  await expect(input).toHaveCSS('border-top-color', accent);
   await input.fill('Kunde');
   await input.press('Enter');
   await expect.poll(() => chips(page, 'v1')).toEqual(['Kunde']);
