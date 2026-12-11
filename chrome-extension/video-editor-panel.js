@@ -103,9 +103,10 @@ export function mountVideoEditor(options) {
     try { await chrome.downloads.download({ url, filename, saveAs: true }); }
     finally { setTimeout(() => URL.revokeObjectURL(url), 60000); }
   }
-  const subs = initVideoSubtitles({ $, getTranscriptPanel, recording, stage, download, getEdit, onChange: changed });
+  const subs = initVideoSubtitles({ $, getTranscriptPanel, recording, stage, download, getEdit, onChange: changed, canBurn: !audioOnly });
   const ai = initVideoAI({ $, recording, getTranscript: () => getTranscriptPanel()?.transcript,
     openTranscript: () => switchTool('transcript'), video, onCut: item => trimmer.addCut(item),
+    onMute: audioOnly ? item => trimmer.addMute(item) : undefined,
     onChapters: items => { chapters = items; changed({ retainTracking: true }); }, onRedact: item => {
       const { plan } = getEdit();
       const covered = plan.filter(part => part.start < item.end && part.end > item.start);

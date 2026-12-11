@@ -20,7 +20,8 @@ const validProfiles = list => (Array.isArray(list) ? list : [])
 const custom = name => 'custom:' + name;
 const storage = () => globalThis.chrome?.storage?.local;
 
-export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, download, getEdit, onChange }) {
+// canBurn: false for a recording without a picture; it offers only the subtitle files.
+export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, download, getEdit, onChange, canBurn = true }) {
   let segments = getTranscriptPanel()?.transcript?.segments || [], controller, page = 0, drag, currentStyle, customized = false;
   const status = message => { $('videoSubsStatus').textContent = message; };
   const pane = $('video-pane-subs'), frame = document.createElement('div');
@@ -29,6 +30,7 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
   stage.append(frame);
   $('cancelVideoSubs').hidden = true;
   $('videoSubsBurn').checked = false;
+  $('videoSubsBurn').closest('label').hidden = !canBurn;
 
   const values = () => ({
     segments, burn: $('videoSubsBurn').checked, wordsPerLine: Number($('videoSubsWordsPerLine').value),
@@ -157,7 +159,7 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
   function load(transcript, burn = false, custom = false) {
     customized = custom;
     segments = (transcript?.segments || []).map(item => ({ ...item }));
-    $('videoSubsBurn').checked = burn && Boolean(segments.length);
+    $('videoSubsBurn').checked = canBurn && burn && Boolean(segments.length);
     page = 0; render(); onChange();
   }
   $('videoSubsPrevious').onclick = () => { page--; render(); };

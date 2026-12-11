@@ -667,6 +667,14 @@ test('an audio recording opens without a picture and saves an audio-only copy', 
   await expect(page.getByRole('button', { name: 'Vollbild' })).toBeHidden();
   for (const tool of ['crop', 'text', 'mark']) await expect(page.locator(`.video-tool[data-video-tool=${tool}]`)).toBeHidden();
   for (const tool of ['trim', 'audio', 'subs', 'transcript']) await expect(page.locator(`.video-tool[data-video-tool=${tool}]`)).toBeVisible();
+  // The timeline has no thumbnail strip, only the waveform.
+  await expect(page.locator('.trimmer-frames')).toBeHidden();
+  await expect(page.locator('.trimmer-wave')).toBeVisible();
+  // Subtitles can only be downloaded as files, not burned into a picture.
+  await page.locator('.video-tool[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsBurn')).toBeHidden();
+  await expect(page.locator('#videoSubsSrt')).toBeVisible();
+  await page.locator('.video-tool[data-video-tool=trim]').click();
   await page.locator('#videoTrimEnd').fill('1'); await page.locator('#videoTrimEnd').dispatchEvent('change');
   await page.locator('#saveVideoButton').click();
   await expect(page.locator('#videoEditStatus')).toHaveText('In „Meine Aufnahmen“ gespeichert. Das Original bleibt erhalten.', { timeout: 20000 });
@@ -681,6 +689,29 @@ test('an audio recording opens without a picture and saves an audio-only copy', 
   expect(copy.record.mimeType).toMatch(/^audio\//);
   expect(copy.video).toBe(false); expect(copy.audio).toBe(true);
   expect(copy.duration).toBeGreaterThan(.9); expect(copy.duration).toBeLessThan(1.1);
+});
+
+// The AI's proposed redactions mute the part of an audio recording, which has no picture to cover.
+test('a proposed part can be muted on the timeline, once', async ({ page }) => {
+  await editor(page, { video: true, recording: { withAudio: true, audioOnly: true, audioSeconds: 3, width: 0, height: 0 } });
+  const result = await page.evaluate(async () => {
+    const { createTrimmer } = await import('/extension-ui/video-trimmer.js');
+    const video = document.getElementById('recordedVideo');
+    let changes = 0;
+    const trimmer = createTrimmer({ video, duration: 3, recording: {}, objectUrl: video.src, onChange: () => changes++ });
+    trimmer.addMute({ start: 1, end: 2 });
+    let again = '';
+    try { trimmer.addMute({ start: 1.2, end: 1.8 }); } catch (error) { again = error.message; }
+    let outside = '';
+    try { trimmer.addMute({ start: 4, end: 5 }); } catch (error) { outside = error.message; }
+    const value = trimmer.value(); trimmer.dispose();
+    return { mutes: value.mutes, cuts: value.cuts, changes, again, outside };
+  });
+  expect(result.mutes).toEqual([{ start: 1, end: 2 }]);
+  expect(result.cuts).toEqual([]);
+  expect(result.changes).toBe(1);
+  expect(result.again).toBe('Dieser Abschnitt ist schon stummgeschaltet oder zu kurz.');
+  expect(result.outside).toBe('Der Vorschlag liegt außerhalb des Ausschnitts.');
 });
 
 // A speed change needs the real-time export; it also records sound only.

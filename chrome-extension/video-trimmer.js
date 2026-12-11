@@ -14,7 +14,9 @@ const MODES = {
 const WAVE_RATE = 8000;
 
 export function createTrimmer({ video, duration, recording, objectUrl, onChange }) {
-  const root = document.createElement('div'); root.className = 'trimmer';
+  // Without a picture (an audio recording) the timeline shows only the waveform.
+  const audioOnly = !video.videoWidth || !video.videoHeight;
+  const root = document.createElement('div'); root.className = audioOnly ? 'trimmer trimmer-audio-only' : 'trimmer';
   root.innerHTML = `
     <div class="trimmer-bar">
       <div class="trimmer-modes" role="group" aria-label="Werkzeug">
@@ -249,17 +251,20 @@ export function createTrimmer({ video, duration, recording, objectUrl, onChange 
   };
   const rulerResize = new ResizeObserver(drawRuler); rulerResize.observe(ruler);
 
-  render(); void loadThumbnails(); void loadWaveform();
+  render(); if (!audioOnly) void loadThumbnails(); void loadWaveform();
   window.addEventListener("pagehide", () => waveform.abort(), { once: true, signal: waveform.signal });
+  // A proposed part to cut out or to mute, in source seconds.
+  function addRange(kind, part) {
+    const ranges = mergeRanges([...value[kind], part], value.start, value.end);
+    if (kind === 'cuts' && segmentsLength(keptSegments(value.start, value.end, ranges)) < .1) throw new Error('Der Schnitt würde den ganzen Ausschnitt entfernen.');
+    if (part.end <= value.start || part.start >= value.end) throw new Error('Der Vorschlag liegt außerhalb des Ausschnitts.');
+    if (JSON.stringify(ranges) === JSON.stringify(value[kind])) throw new Error(kind === 'cuts' ? 'Dieser Abschnitt ist schon entfernt oder zu kurz.' : 'Dieser Abschnitt ist schon stummgeschaltet oder zu kurz.');
+    remember(); value = { ...value, [kind]: ranges }; render(); onChange();
+  }
   return {
     element: root, toolbar,
-    addCut(part) {
-      const cuts = mergeRanges([...value.cuts, part], value.start, value.end);
-      if (segmentsLength(keptSegments(value.start, value.end, cuts)) < .1) throw new Error('Der Schnitt würde den ganzen Ausschnitt entfernen.');
-      if (part.end <= value.start || part.start >= value.end) throw new Error('Der Vorschlag liegt außerhalb des Ausschnitts.');
-      if (JSON.stringify(cuts) === JSON.stringify(value.cuts)) throw new Error('Dieser Abschnitt ist schon entfernt oder zu kurz.');
-      remember(); value = { ...value, cuts }; render(); onChange();
-    },
+    addCut: part => addRange('cuts', part),
+    addMute: part => addRange('mutes', part),
     setEditable(editable) { root.dataset.editable = String(editable); if (!editable) drag = null; },
     value: () => structuredClone(value),
     segments: () => keptSegments(value.start, value.end, value.cuts),

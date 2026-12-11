@@ -151,6 +151,7 @@ export default [
   ["Der Schnitt würde den ganzen Ausschnitt entfernen.","The cut would remove the whole trimmed part.","La coupe supprimerait tout l’extrait.","El corte eliminaría todo el fragmento."],
   ["Der Vorschlag liegt außerhalb des Ausschnitts.","The suggestion is outside the trimmed part.","La suggestion est en dehors de l’extrait.","La sugerencia está fuera del fragmento."],
   ["Dieser Abschnitt ist schon entfernt oder zu kurz.","This section is already removed or too short.","Cet extrait est déjà supprimé ou trop court.","Este fragmento ya se eliminó o es demasiado corto."],
+  ["Dieser Abschnitt ist schon stummgeschaltet oder zu kurz.","This section is already muted or too short.","Cet extrait est déjà coupé ou trop court.","Este fragmento ya está silenciado o es demasiado corto."],
   ["Transkript für die Untertitel erstellt.","Transcript for the subtitles created.","Transcription des sous-titres créée.","Transcripción para los subtítulos creada."],
   ["Wähle für automatische Zusammenfassungen einen verfügbaren KI-Anbieter in den Einstellungen.","Choose an available AI provider in the settings for automatic summaries.","Choisissez un fournisseur d’IA disponible dans les paramètres pour les résumés automatiques.","Elige un proveedor de IA disponible en los ajustes para los resúmenes automáticos."],
   // Screenshot editor.
