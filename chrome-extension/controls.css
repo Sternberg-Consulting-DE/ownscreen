@@ -55,7 +55,8 @@ label:has(> input:checked) .when-off,label:has(> input:not(:checked)) .when-on{d
 /* The one big Start: gradient, soft glow, and the start shortcut as a key chip. */
 .main-action{position:relative;width:100%;min-height:48px;border-radius:14px;font-size:15px;font-weight:650;letter-spacing:-.005em}
 .btn.primary.main-action:enabled{background-image:var(--accent-gradient);box-shadow:var(--accent-glow)}
-.btn.primary.main-action:hover:enabled{filter:brightness(1.07)}
+/* Hover darkens, so the white label keeps AA contrast. */
+.btn.primary.main-action:hover:enabled{filter:brightness(.92)}
 /* The chip keeps its own room at the right; icon and label center in the rest, and a long label wraps. */
 .main-action>.start-label{min-width:0;overflow-wrap:anywhere}
 .main-action[data-shortcut]{padding-right:12px}

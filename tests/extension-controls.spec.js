@@ -1827,6 +1827,28 @@ test("on a short display the header's Tab order follows the switch on the left, 
   await expect.poll(order).toEqual(["libraryButton", "settingsButton", "recordTab"]);
 });
 
+test("a focused mode tab keeps focus when the header changes layout, and the arrows still switch modes", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 440 });
+  await popup(page, { status: "idle", recordingId: null });
+  await page.locator("#screenshotTab").click();
+  await expect(page.locator("#screenshotTab")).toBeFocused();
+  for (const height of [441, 440]) {
+    await page.setViewportSize({ width: 420, height });
+    await expect(page.locator("#screenshotTab")).toBeFocused();
+  }
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#recordTab")).toBeFocused();
+});
+
+test("hovering Start darkens it, so its white label keeps AA contrast", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 600 });
+  await popup(page, { status: "idle", recordingId: null });
+  await page.locator('input[name="source"][value="audio"]').check();
+  await expect(page.locator("#startButton")).toBeEnabled();
+  await page.locator("#startButton").hover();
+  await expect.poll(() => page.locator("#startButton").evaluate(button => getComputedStyle(button).filter)).toMatch(/brightness\(0\.\d+\)/);
+});
+
 for (const scheme of ["light", "dark"]) {
   test(`the ${scheme} menu takes its colors from the tokens`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });

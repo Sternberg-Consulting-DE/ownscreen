@@ -784,7 +784,12 @@ $("recordTab").onclick = () => setMode("record");
 $("screenshotTab").onclick = () => setMode("screenshot");
 // On a short display the switch sits left of the header buttons (controls.css), so it comes first in the Tab order there too.
 const compactHeader = matchMedia("(max-height: 440px)");
-const placeModeTabs = () => { if (compactHeader.matches) $("libraryButton").before($("modeTabs")); else $("appHeading").append($("modeTabs")); };
+const placeModeTabs = () => {
+  // Moving the switch drops focus; a focused tab keeps it.
+  const focused = $("modeTabs").contains(document.activeElement) ? document.activeElement : null;
+  if (compactHeader.matches) $("libraryButton").before($("modeTabs")); else $("appHeading").append($("modeTabs"));
+  focused?.focus();
+};
 compactHeader.addEventListener("change", placeModeTabs);
 placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
