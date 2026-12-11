@@ -1,12 +1,9 @@
 /* The on-page control bar: a dark pill that reads on light and dark pages alike.
    Messages above it follow the menu theme (light or dark). */
-:root{color-scheme:light;font:13px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:transparent;
+:root{font-size:13px;line-height:1.35;background:transparent;
   --pill:#1f2329;--pill-text:#e8ebf1;--pill-icon:#c9cfda;--pill-hover:#2c313a;--pill-on:#3a4252;--pill-line:#3a404b;--pill-muted:#7d8594;
-  --accent-bg:#3d6beb;--rec-bg:#d42c41;--rec-dot:#ff5468;--off:#ff8090;
-  --text:#1f2430;
-  --notice-bg:#edf2ff;--notice-text:#1f2430;--error-bg:#fdeef0;--error-text:#9b2335;--shadow:0 8px 24px rgba(0,0,0,.28);color:var(--text)}
-:root[data-theme=dark]{color-scheme:dark;--text:#e8ebf1;--notice-bg:#232f4d;--notice-text:#e8ebf1;--error-bg:#3a1f25;--error-text:#ffc1ca}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--text:#e8ebf1;--notice-bg:#232f4d;--notice-text:#e8ebf1;--error-bg:#3a1f25;--error-text:#ffc1ca}}
+  --rec-dot:#ff5468;--off:#ff8090;
+  --notice-bg:var(--accent-soft);--notice-text:var(--text);--error-bg:var(--error-soft);--bar-shadow:0 8px 24px rgba(0,0,0,.28);color:var(--text)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:transparent;width:max-content}
 button,select,input{font:inherit;color:inherit}button{cursor:pointer;border:0;padding:0}button:disabled{opacity:.4;cursor:not-allowed}
@@ -20,12 +17,12 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer;border:0;pa
 /* Messages and colour row; they scroll when the page is too short, so the pill stays visible. */
 .above{display:flex;flex-direction:column;align-items:center;gap:8px;overscroll-behavior:contain}
 .above:empty,.above:not(:has(>:not([hidden]))){display:none}
-.cbar{display:flex;align-items:center;gap:3px;padding:6px;border-radius:16px;background:var(--pill);color:var(--pill-text);box-shadow:var(--shadow)}
+.cbar{display:flex;align-items:center;gap:3px;padding:6px;border-radius:16px;background:var(--pill);color:var(--pill-text);box-shadow:var(--bar-shadow)}
 .bar-controls,.tools,.devices{display:flex;align-items:center;gap:3px}
 .cb{width:40px;height:40px;flex:0 0 auto;border-radius:11px;background:transparent;color:var(--pill-icon);display:flex;align-items:center;justify-content:center;transition:background .15s}
 .cb:hover:enabled{background:var(--pill-hover)}
 .cb[aria-pressed=true]{background:var(--pill-on);color:#fff}
-.cb.pause{background:var(--accent-bg);color:#fff}.cb.pause:hover:enabled{background:#3360dc}
+.cb.pause{background:var(--accent-bg);color:#fff}.cb.pause:hover:enabled{background:var(--accent-hover)}
 .cb.stop{background:var(--rec-bg);color:#fff}.cb.stop:hover:enabled{background:#b8233a}
 .cb.device[aria-pressed=false]{color:var(--off)}
 .cb.device[aria-pressed=true]{background:transparent;color:var(--pill-icon)}
@@ -42,7 +39,7 @@ body[data-status=paused] .timer::before{background:#f0c060}
 .cclose:hover,.cclose:focus-visible{opacity:1;background:#d42c41;color:#fff}
 
 /* Colour row above the bar while a drawing tool is active. */
-.cpop{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;background:var(--pill);color:var(--pill-text);box-shadow:var(--shadow)}
+.cpop{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;background:var(--pill);color:var(--pill-text);box-shadow:var(--bar-shadow)}
 .swatch{width:28px;height:28px;border-radius:50%;border:2px solid var(--pill);box-shadow:0 0 0 1px var(--pill-line);background:var(--swatch)}
 .swatch[aria-pressed=true]{box-shadow:0 0 0 2px #fff}
 .cpop .cb{color:var(--pill-icon)}
@@ -62,7 +59,7 @@ body[data-audio-only] .cbar{gap:6px;padding:6px 6px 6px 2px}
 .level i:nth-child(1),.level i:nth-child(5){--w:.45}.level i:nth-child(2),.level i:nth-child(4){--w:.75}.level i:nth-child(3){--w:1}
 .level[data-active=true] i{background:#3ccb7f}
 body[data-status=paused] .level i{height:4px;background:#5b6270}
-.name-card{display:flex;flex-direction:column;gap:8px;width:260px;padding:12px;border-radius:14px;background:var(--pill);color:var(--pill-text);box-shadow:var(--shadow)}
+.name-card{display:flex;flex-direction:column;gap:8px;width:260px;padding:12px;border-radius:14px;background:var(--pill);color:var(--pill-text);box-shadow:var(--bar-shadow)}
 .name-card label{font-size:12px;font-weight:600;color:#c9cfda}
 .name-card input{width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--pill-line);background:#14171c;color:#fff;outline:none}
 .name-card input:focus{border-color:#8fb0ff}
@@ -72,7 +69,7 @@ body[data-status=paused] .level i{height:4px;background:#5b6270}
 .name-button.save{background:var(--rec-bg);color:#fff}.name-button.save:hover:enabled{background:#b8233a}
 
 /* Messages follow the menu theme. */
-.message{max-width:min(420px,calc(var(--room,9999px) - 28px));margin:0;border-radius:12px;padding:8px 10px;background:var(--notice-bg);color:var(--notice-text);font-size:12px;line-height:1.45;overflow-wrap:anywhere;box-shadow:var(--shadow)}
+.message{max-width:min(420px,calc(var(--room,9999px) - 28px));margin:0;border-radius:12px;padding:8px 10px;background:var(--notice-bg);color:var(--notice-text);font-size:12px;line-height:1.45;overflow-wrap:anywhere;box-shadow:var(--bar-shadow)}
 .message.error{background:var(--error-bg);color:var(--error-text)}
 .message.error.audio-warning{font-weight:700;background:#d42c41;color:#fff}
 body[data-collapsed] .audio-warning{max-width:180px}

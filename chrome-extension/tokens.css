@@ -1,0 +1,117 @@
+/* OwnScreen design tokens: the one source of colors, fonts and shapes for the
+   extension, the web recorder and the portable recorder (docs/design-rules.md).
+   Pages use these variables and never define their own hex colors.
+   All selectors use :where() so a page can alias a token with a plain :root rule.
+   Dark values apply through theme.js (data-theme) or, before it runs, the browser scheme. */
+:where(:root) {
+  color-scheme: light;
+  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --radius-input: 6px;
+  --radius-button: 8px;
+  --radius-card: 12px;
+  --radius-dialog: 14px;
+
+  --bg: #ffffff;
+  --bg-muted: #f7f8fb;
+  --surface: #ffffff;
+  --panel: #f4f6fa;
+  --workspace: #e9ecf2;
+  --line: #e6e9f0;
+  --field: #c3c9d4;
+  --text: #1f2430;
+  --muted: #5e6675;
+  --accent: #2a62f0;
+  --accent-bg: #2a62f0;
+  --accent-hover: #2456d6;
+  --accent-soft: #edf2ff;
+  --on-accent: #ffffff;
+  --rec: #d42c41;
+  --rec-bg: #d42c41;
+  --rec-soft: #fdeef0;
+  --ok: #137a4b;
+  --ok-bg: #137a4b;
+  --ok-soft: #e8f6ef;
+  --ok-strong: #0e5c38;
+  --warn: #8a5300;
+  --warn-soft: #fff6e5;
+  --warn-line: #f1d9a8;
+  --warn-text: #5b4a1e;
+  --error-soft: #fdeef0;
+  --error-line: #f4c9d0;
+  --error-text: #9b2335;
+  --focus: var(--accent);
+  --shadow: 0 1px 2px rgba(31, 36, 48, 0.14);
+  --shadow-float: 0 8px 24px rgba(15, 20, 30, 0.12);
+  font-family: var(--font);
+}
+
+:where(:root[data-theme="dark"]) {
+  color-scheme: dark;
+  --bg: #16181d;
+  --bg-muted: #16181d;
+  --surface: #1e2128;
+  --panel: #262a33;
+  --workspace: #0f1115;
+  --line: #343946;
+  --field: #4a5162;
+  --text: #e8ebf1;
+  --muted: #a3abba;
+  --accent: #8fb0ff;
+  --accent-bg: #3d6beb;
+  --accent-hover: #2a5ad6;
+  --accent-soft: #232f4d;
+  --rec: #ff8090;
+  --rec-soft: #3a1f25;
+  --ok: #5fd39a;
+  --ok-soft: #17322a;
+  --ok-strong: #7fe0ae;
+  --warn: #f0c060;
+  --warn-soft: #3a2e14;
+  --warn-line: #5c4a1f;
+  --warn-text: #f0d9a0;
+  --error-soft: #3a1f25;
+  --error-line: #6e3a45;
+  --error-text: #ffc1ca;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #16181d;
+    --bg-muted: #16181d;
+    --surface: #1e2128;
+    --panel: #262a33;
+    --workspace: #0f1115;
+    --line: #343946;
+    --field: #4a5162;
+    --text: #e8ebf1;
+    --muted: #a3abba;
+    --accent: #8fb0ff;
+    --accent-bg: #3d6beb;
+    --accent-hover: #2a5ad6;
+    --accent-soft: #232f4d;
+    --rec: #ff8090;
+    --rec-soft: #3a1f25;
+    --ok: #5fd39a;
+    --ok-soft: #17322a;
+    --ok-strong: #7fe0ae;
+    --warn: #f0c060;
+    --warn-soft: #3a2e14;
+    --warn-line: #5c4a1f;
+    --warn-text: #f0d9a0;
+    --error-soft: #3a1f25;
+    --error-line: #6e3a45;
+    --error-text: #ffc1ca;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+}

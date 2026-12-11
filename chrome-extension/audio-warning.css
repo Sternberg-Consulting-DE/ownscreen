@@ -1,22 +1,18 @@
-:root{color-scheme:light;font:14px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--bg:#fff7f8;--text:#26343b;--muted:#566670;--danger:#c92f48;--line:#c92f4838}
-:root[data-theme=dark]{color-scheme:dark;--bg:#2a1b1f;--text:#f4f6f6;--muted:#cfd6da;--danger:#ff6b81;--line:#ff6b8155}
+/* Colors and fonts come from tokens.css. Warnings are red; the audio-only explanation is calm blue. */
+:root{font-size:14px;--bg:var(--rec-soft);--danger:var(--rec);--line:color-mix(in srgb,var(--rec) 25%,transparent)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--text)}
 main{display:flex;flex-direction:column;gap:10px;min-height:100vh;padding:22px 24px;border-top:6px solid var(--danger)}
-.mark{width:52px;height:52px;display:grid;place-items:center;border-radius:50%;background:var(--danger);position:relative}
+.mark{width:52px;height:52px;display:grid;place-items:center;border-radius:50%;background:var(--rec-bg);position:relative}
 .mark img{width:26px;height:26px;filter:brightness(0) invert(1)}
-.mark:after{content:"";position:absolute;width:38px;height:3px;border-radius:2px;background:#fff;transform:rotate(-45deg)}
+.mark:after{content:"";position:absolute;width:38px;height:3px;border-radius:2px;background:var(--on-accent);transform:rotate(-45deg)}
 h1{margin:4px 0 0;font-size:21px;line-height:1.25;color:var(--danger)}
 p{margin:0;line-height:1.5}ol{margin:0;padding-left:20px;line-height:1.55;color:var(--muted)}ol:empty{display:none}
 button{font:inherit;font-weight:600;border-radius:10px;padding:11px 14px;cursor:pointer;border:1px solid transparent}
-button:focus-visible{outline:2px solid #548fff;outline-offset:2px}
-.primary{margin-top:auto;background:#257a54;color:#fff}.danger{background:transparent;color:var(--danger);border-color:var(--line)}.quiet{background:transparent;color:var(--muted);font-weight:500}
+button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.primary{margin-top:auto;background:var(--accent-bg);color:var(--on-accent)}.danger{background:transparent;color:var(--danger);border-color:var(--line)}.quiet{background:transparent;color:var(--muted);font-weight:500}
 .reason{color:var(--muted)}
 .dont-show{display:flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer}.dont-show input{width:16px;height:16px;margin:0;accent-color:var(--danger)}
-/* The audio-only explanation: same window, calm instead of alarming. */
-/* OwnScreen blue, as in the menu and settings (controls.css --accent). */
-body[data-tone=info]{--bg:#f6f8fc;--danger:#2a62f0;--line:#2a62f038}
-:root[data-theme=dark] body[data-tone=info]{--bg:#16181d;--danger:#8fb0ff;--line:#8fb0ff55}
-body[data-tone=info] .mark,body[data-tone=info] .primary{background:#2a62f0}
-:root[data-theme=dark] body[data-tone=info] :is(.mark,.primary){background:#3d6beb}
+body[data-tone=info]{--bg:var(--bg-muted);--danger:var(--accent);--line:color-mix(in srgb,var(--accent) 25%,transparent)}
+body[data-tone=info] .mark{background:var(--accent-bg)}
 body[data-tone=info] .mark:after{display:none}
-.error{color:#c92f48;font-weight:600}:root[data-theme=dark] .error{color:#ff6b81}
+.error{color:var(--rec);font-weight:600}

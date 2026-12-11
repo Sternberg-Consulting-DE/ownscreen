@@ -107,8 +107,9 @@ const assets = new Map(
   ].map((p) => ["/" + p, join(webDir, p)]),
 );
 assets.set("/", join(webDir, "index.html"));
-// The web recorder shares the extension's customizable-select styles and icons.
+// The web recorder shares the extension's design tokens, customizable-select styles and icons.
 assets.set("/select.css", join(rootDir, "chrome-extension/select.css"));
+assets.set("/tokens.css", join(rootDir, "chrome-extension/tokens.css"));
 for (const icon of ["chevron-down", "check"]) assets.set(`/icons/${icon}.svg`, join(rootDir, `chrome-extension/icons/${icon}.svg`));
 assets.set("/downloads/screenrecorder-chrome.zip", join(rootDir, "artifacts/ScreenRecorder-Chrome.zip"));
 const contentTypes = {
@@ -185,15 +186,10 @@ const server = createServer(async (request, response) => {
       : { email: "local@localhost", name: "Local user" };
     if (await media.publicRoute(request, response, url, session)) return;
     if (
-      ["/styles.css", "/share.js", "/theme.js"].includes(url.pathname) &&
+      ["/tokens.css", "/styles.css", "/share.js", "/theme.js"].includes(url.pathname) &&
       ["GET", "HEAD"].includes(request.method)
     )
-      return await serveFile(
-        request,
-        response,
-        join(webDir, url.pathname.slice(1)),
-        contentTypes[extname(url.pathname)],
-      );
+      return await serveFile(request, response, assets.get(url.pathname), contentTypes[extname(url.pathname)]);
     if (!session) return handleUnauthenticatedRequest(request, url, response);
     if (url.pathname === "/api/users") await media.rememberUser(session);
     if (await media.route(request, response, url, session.email.toLowerCase()))
@@ -583,6 +579,7 @@ function sendSimpleHtml(response, statusCode, title, message) {
   <title>${escapeHtml(title)}</title>
   <meta name="color-scheme" content="light dark">
   <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/styles.css">
   <style>
     :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }

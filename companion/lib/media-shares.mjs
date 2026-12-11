@@ -262,7 +262,7 @@ export const shareMethods = {
     sendJson(res, 200, { ok: true });
   },
   sharePage(s, m, p, state, signedIn = "") {
-    const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Shared recording</title><meta name="color-scheme" content="light dark"><script src="/theme.js"></script><link rel="stylesheet" href="/styles.css"></head><body><main class="shared-page"><h1>Shared recording</h1>`;
+    const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Shared recording</title><meta name="color-scheme" content="light dark"><script src="/theme.js"></script><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/styles.css"></head><body><main class="shared-page"><h1>Shared recording</h1>`;
     let body;
     if (state === "identify")
       body = `<section class="shared-card" aria-labelledby="identifyTitle">
