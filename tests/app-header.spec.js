@@ -162,3 +162,29 @@ test("the web recorder uses the same header frame with its own pages", async ({ 
   });
   await expect(bar.getByRole("button", { name: "Settings" })).toHaveCSS("color", accent);
 });
+
+test("on a phone the header stays one 56 px row with icon buttons that keep their names", async ({ page }) => {
+  for (const name of ["library.html", "editor.html", "options.html"]) {
+    await openExtensionPage(page, name);
+    await page.setViewportSize({ width: 390, height: 800 });
+    const layout = await headerLayout(page);
+    expect(layout.height, name).toBe(56);
+    expect(layout.nav, name).toEqual(NAV);
+    expect(layout.buttonHeights, name).toEqual([36, 36, 36, 36]);
+    for (const label of NAV) await expect(page.locator(".app-nav").getByRole("button", { name: label }).or(page.locator(".app-nav").getByRole("link", { name: label }))).toBeVisible();
+  }
+});
+
+test("the permission page keeps the logo beside its title on a phone", async ({ page }) => {
+  await page.route("**/perm-ui/**", async route => {
+    const file = new URL(route.request().url()).pathname.slice("/perm-ui/".length);
+    const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png", svg: "image/svg+xml" }[file.split(".").pop()];
+    if (!type || file.includes("..")) return route.abort();
+    await route.fulfill({ contentType: type, body: await readFile(new URL(file, extension)) });
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/perm-ui/media-permission.html");
+  const [logo, title] = await Promise.all([page.locator(".setup-header .app-mark").boundingBox(), page.locator(".setup-header h1").boundingBox()]);
+  expect(title.x).toBeGreaterThan(logo.x + logo.width);
+  expect(Math.abs(title.y + title.height / 2 - (logo.y + logo.height / 2))).toBeLessThan(12);
+});

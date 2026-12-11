@@ -18,4 +18,7 @@
 .app-bar .ico-library{--icon:url(icons/library.svg)}.app-bar .ico-feedback{--icon:url(icons/message-square.svg)}.app-bar .ico-settings{--icon:url(icons/settings.svg)}.app-bar .ico-record{--icon:url(icons/circle-dot.svg)}
 /* The portable recorder's own entries. */
 .app-bar .ico-hard-drive{--icon:url(icons/hard-drive.svg)}.app-bar .ico-sparkles{--icon:url(icons/sparkles.svg)}
-@media(max-width:800px){.app-bar{--app-gutter:16px;flex-wrap:wrap;gap:8px}.app-bar .nav-button{padding:0 8px}}
+@media(max-width:800px){.app-bar{--app-gutter:16px;gap:8px}.app-bar .nav-button{padding:0 8px}}
+/* Phones: the header stays one 56 px row; the pages show as icons and keep their names for screen readers. */
+@media(max-width:600px){.app-bar{flex-wrap:nowrap}.app-bar .app-nav{flex-wrap:nowrap}.app-bar .nav-button{width:36px;padding:0;gap:0;font-size:0}.app-bar .nav-button .ico,.app-bar .nav-button svg{width:18px;height:18px}}
+.app-bar.setup-header{flex-wrap:nowrap}.app-bar.setup-header h1{min-width:0}

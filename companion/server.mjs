@@ -187,7 +187,7 @@ const server = createServer(async (request, response) => {
       : { email: "local@localhost", name: "Local user" };
     if (await media.publicRoute(request, response, url, session)) return;
     if (
-      ["/tokens.css", "/styles.css", "/share.js", "/theme.js"].includes(url.pathname) &&
+      ["/tokens.css", "/app-header.css", "/styles.css", "/share.js", "/theme.js"].includes(url.pathname) &&
       ["GET", "HEAD"].includes(request.method)
     )
       return await serveFile(request, response, assets.get(url.pathname), contentTypes[extname(url.pathname)]);
