@@ -35,9 +35,9 @@ function radio(name, value, label, sub) {
   wrap.append(input, text);
   return { wrap, input };
 }
-// What a provider cannot do for this account and choice, as one German sentence.
+// What a provider cannot do for this account and choice, as German sentences the page translates one by one.
 function missingFeatures(provider, features, people) {
-  if (features.account === "unknown") return "Ablaufdatum und Download-Sperre konnten für dieses Konto nicht geprüft werden.";
+  if (features.account === "unknown") return ["Ablaufdatum und Download-Sperre konnten für dieses Konto nicht geprüft werden."];
   const notes = [];
   if (provider === "onedrive") {
     if (features.account === "personal") notes.push("Ablaufdatum und Download-Sperre gibt es bei OneDrive nur mit Microsoft 365 Business.");
@@ -46,7 +46,7 @@ function missingFeatures(provider, features, people) {
     if (!people) notes.push("Google Drive kennt für Links kein Ablaufdatum, nur für eingeladene Personen.");
     notes.push("Die Download-Sperre gilt für alle, die die Datei sehen dürfen.");
   }
-  return notes.join(" ");
+  return notes;
 }
 // Safari allows the clipboard only inside the click, so the link may arrive later as a promise.
 function copyPendingLink(link) {
@@ -293,8 +293,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     peoplePanel.hidden = !people;
     expiryRow.hidden = !can.expiry;
     blockRow.hidden = !can.blockDownload;
-    note.textContent = missingFeatures(provider, features, people);
-    note.hidden = !note.textContent;
+    const notes = missingFeatures(provider, features, people);
+    note.replaceChildren(...notes.flatMap((text, index) => index ? [" ", element("span", "", text)] : [element("span", "", text)]));
+    note.hidden = !notes.length;
     inviteButton.hidden = !people;
     inviteButton.textContent = recipients.length ? `${plural(recipients.length, "Person", "Personen")} einladen` : "Einladen";
     copy.className = `button ${people ? "secondary" : "primary"}`;

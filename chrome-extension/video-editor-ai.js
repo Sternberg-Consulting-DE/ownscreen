@@ -1,5 +1,5 @@
 import { aiSetupFor, loadAISettings } from './ai-settings.js';
-import { aiHostPermission, runBrowserAI, usesHelper } from './ai-providers.js';
+import { aiHostPermission, runBrowserAI, unsupportedAnswer, usesHelper } from './ai-providers.js';
 import { hasAIDataConsent, requestAIAccess } from './ai-access.js';
 import { requestHelperPermission } from './ai-helper.js';
 import { mergeRanges } from './video-timeline.js';
@@ -81,7 +81,8 @@ export function initVideoAI({ $, recording, getTranscript, openTranscript, video
           output.append(jump);
         }
       } else {
-        output.replaceChildren(untranslated(result.answer));
+        // No passage supports an answer: OwnScreen says so as an interface text, in the interface language.
+        output.replaceChildren(result.answerGrounded === false ? Object.assign(document.createElement('p'), { textContent: unsupportedAnswer.de }) : untranslated(result.answer));
       }
       for (const item of result.edits || []) addProposal(item);
       status(allowVideoEdits && !proposalList.childElementCount ? 'Keine KI-Änderungsvorschläge.' : '');

@@ -24,7 +24,7 @@ export function chooseCloudFolder({ provider, name, api, doc = document }) {
     <h2 id="cloudFolderTitle"></h2>
     <p class="cloud-folder-hint">Hier speichert OwnScreen deine Videos. Du kannst den Ordner später jederzeit ändern.</p>
     <div class="cloud-folder-browser">
-      <div class="cloud-folder-path"><button type="button" data-action="up" aria-label="Übergeordneter Ordner" title="Übergeordneter Ordner"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><strong class="cloud-folder-current"></strong></div>
+      <div class="cloud-folder-path"><button type="button" data-action="up" aria-label="Übergeordneter Ordner" title="Übergeordneter Ordner"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><strong class="cloud-folder-current" translate="no"></strong></div>
       <ul class="cloud-folder-list" aria-label="Unterordner"></ul>
     </div>
     <button type="button" class="cloud-folder-suggest primary" data-action="suggest" hidden></button>

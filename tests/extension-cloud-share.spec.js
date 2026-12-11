@@ -356,6 +356,14 @@ test("the invitation message and the Invite button follow a change of the interf
   await expect(page.getByRole("status")).toHaveText("Google hat 1 Person eine Einladung geschickt. Achtung: Der frühere Link „Jeder mit dem Link“ funktioniert weiterhin.");
 });
 
+test("the Google Drive link note follows the interface language sentence by sentence", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE });
+  await page.evaluate(() => window.__setLanguage("en"));
+  await expect(page.locator(".cloud-share-note")).toHaveText("Google Drive has no expiry date for links, only for invited people. The download block applies to everyone who may view the file.");
+  await page.evaluate(() => window.__setLanguage("es"));
+  await expect(page.locator(".cloud-share-note")).toHaveText("Google Drive no tiene fecha de caducidad para enlaces, solo para personas invitadas. El bloqueo de descarga se aplica a todas las personas que pueden ver el archivo.");
+});
+
 test("a stored open link is remembered when the panel opens again", async ({ page }) => {
   await sharePanel(page, { features: BUSINESS, recording: { id: "rec1", cloud: { onedrive: { itemId: "item1", webUrl: "https://files.example/item1",
     shareUrl: "https://files.example/item1", scope: "people", openScope: "organization" } } } });

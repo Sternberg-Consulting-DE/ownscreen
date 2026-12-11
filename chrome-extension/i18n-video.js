@@ -126,6 +126,8 @@ export default [
   ["Gib einen Prompt ein.","Enter a prompt.","Saisissez un prompt.","Escribe un prompt."],
   ["KI arbeitet …","AI is working …","L’IA travaille …","La IA está trabajando …"],
   ["Keine KI-Änderungsvorschläge.","No AI suggestions.","Aucune suggestion de l’IA.","No hay sugerencias de la IA."],
+  ["Sprechpause","Speech pause","Pause de parole","Pausa al hablar"],
+  ["Diese Frage lässt sich aus der Quelle nicht belegen.","The source does not provide enough information to answer this question.","La source ne fournit pas assez d’informations pour répondre à cette question.","La fuente no ofrece información suficiente para responder a esta pregunta."],
   ["Erstelle ein Transkript für Sprechpausen oder automatische Musikabsenkung.","Create a transcript to use speech pauses or automatic music lowering.","Créez une transcription pour utiliser les pauses ou la baisse automatique de la musique.","Crea una transcripción para usar las pausas o la bajada automática de la música."],
   ["Für diese Aufnahme ist keine Videodauer verfügbar.","No video length is available for this recording.","Aucune durée vidéo n’est disponible pour cet enregistrement.","No hay duración de vídeo disponible para esta grabación."],
   ["Der Videoexport hat eine unerwartete Schreibposition erzeugt.","The video export wrote to an unexpected position.","L’export vidéo a écrit à une position inattendue.","La exportación del vídeo escribió en una posición inesperada."],

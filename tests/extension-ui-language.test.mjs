@@ -45,7 +45,8 @@ test("Trim and Crop have different names in every language", () => {
 });
 
 test("labels the video editor and sharing panel build in code follow the interface language", () => {
-  for (const text of ["Originalaufnahme", "Markierungen", "Kapitel", "Untertitel", "Einladen", "1 Person einladen", "3 Personen einladen"])
+  for (const text of ["Originalaufnahme", "Markierungen", "Kapitel", "Untertitel", "Einladen", "1 Person einladen", "3 Personen einladen",
+    "Sprechpause", "Diese Frage lässt sich aus der Quelle nicht belegen."])
     for (const language of ["en", "fr", "es"]) assert.notEqual(translateText(text, language), text, `${text} (${language})`);
   assert.equal(translateText("3 Personen einladen", "en"), "Invite 3 people");
 });
@@ -74,7 +75,7 @@ test("no extension style sheet writes visible words with CSS content", async () 
 test("the web recorder and German texts call the product OwnScreen", async () => {
   const html = await readFile(new URL("../companion/web/index.html", import.meta.url), "utf8");
   assert.match(html, /<title>OwnScreen<\/title>/);
-  assert.match(html, /<h1>OwnScreen<\/h1>/);
+  assert.match(html, /<h1[^>]*>OwnScreen<\/h1>/);
   assert.doesNotMatch(html, /Screen Recorder/);
   const editing = await readFile(new URL("../chrome-extension/i18n-editing.js", import.meta.url), "utf8");
   assert.doesNotMatch(editing, /Screen Recorder/);

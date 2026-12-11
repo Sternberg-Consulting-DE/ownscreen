@@ -73,6 +73,25 @@ for (const fixture of cases) {
   });
 }
 
+test("an answer the transcript does not support says so in the requested output language", async () => {
+  const config = { provider: "openai", key: "example-key", model: "fixture-model" };
+  const segment = { start: 1, end: 2, text: "Klassisch" };
+  const reply = async () => response({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ answer: "Unbelegt.", citations: [] }) } }] });
+  const answers = {};
+  for (const language of ["de", "en", "fr", "es", "it"]) {
+    const analysis = await runBrowserAI(config, { kind: "video", text: segment.text, segments: [segment] }, { action: "ask", question: "Wann?", language }, reply);
+    assert.equal(analysis.answerGrounded, false);
+    answers[language] = analysis.answer;
+  }
+  assert.deepEqual(answers, {
+    de: "Diese Frage lässt sich aus der Quelle nicht belegen.",
+    en: "The source does not provide enough information to answer this question.",
+    fr: "La source ne fournit pas assez d’informations pour répondre à cette question.",
+    es: "La fuente no ofrece información suficiente para responder a esta pregunta.",
+    it: "The source does not provide enough information to answer this question.",
+  });
+});
+
 test("Ollama browser adapter uses native loopback chat with no authorization and grounds answers in local segments", async () => {
   let request;
   const fixture = createServer(async (req, res) => {

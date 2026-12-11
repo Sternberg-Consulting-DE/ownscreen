@@ -1196,6 +1196,46 @@ test('a cut-off French subtitle choice shows its whole value as a tooltip', asyn
   await expect(trigger).toHaveAttribute('aria-label', 'Traduire en: Ne pas traduire');
 });
 
+// Switches the interface language as another tab saving the settings would.
+const switchLanguage = (page, language) => page.evaluate(language => {
+  const oldValue = localStorage.getItem('editorTestStore');
+  const newValue = JSON.stringify({ ...JSON.parse(oldValue || '{}'), captureDeskLanguage: language });
+  localStorage.setItem('editorTestStore', newValue);
+  dispatchEvent(new StorageEvent('storage', { key: 'editorTestStore', oldValue, newValue }));
+}, language);
+
+test('an open subtitle dropdown shows its choices in the new interface language', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en' })));
+  await editor(page, { video: true });
+  await page.locator('[data-video-tool=subs]').click();
+  await page.locator('#videoSubsTranslate + .video-select-trigger').click();
+  const menu = page.locator('#videoSubsTranslate-options');
+  await expect(menu.getByRole('button', { name: 'Don’t translate' })).toBeVisible();
+  await switchLanguage(page, 'fr');
+  await expect(menu.getByRole('button', { name: 'Ne pas traduire' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Ne pas traduire' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu).not.toContainText('Don’t translate');
+});
+
+test('speech pauses found here and an unsupported AI answer follow the interface language, the transcript stays as written', async ({ page }) => {
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', route => route.fulfill({ json: { choices: [{ finish_reason: 'stop',
+    message: { content: JSON.stringify({ answer: 'Keine Belege.', citations: [] }) } }] } }));
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en',
+    aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {} } })));
+  await editor(page, { video: true, recording: { withAudio: true, audioSeconds: 3,
+    transcript: { language: 'de', segments: [{ start: 0, end: .5, text: 'Klassisch' }, { start: 2, end: 2.5, text: 'Tschüss' }] } } });
+  await page.locator('[data-video-tool=ai]').click();
+  await page.getByRole('button', { name: 'Find filler words and pauses' }).click();
+  await expect(page.locator('#videoAIProposalList')).toContainText('Speech pause');
+  await expect(page.locator('#videoAIResult')).toHaveText('The source does not provide enough information to answer this question.');
+  await switchLanguage(page, 'es');
+  await expect(page.locator('#videoAIProposalList')).toContainText('Pausa al hablar');
+  await expect(page.locator('#videoAIResult')).toHaveText('La fuente no ofrece información suficiente para responder a esta pregunta.');
+  await page.locator('[data-video-tool=transcript]').click();
+  await expect(page.locator('#videoTranscript li').first()).toContainText('Klassisch');
+});
+
 test.describe('in Firefox', () => {
   test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:140.0) Gecko/20100101 Firefox/140.0' });
   test('the "…" menu leaves out the Chrome-only shortcuts page', async ({ page }) => {

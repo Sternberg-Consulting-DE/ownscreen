@@ -128,13 +128,13 @@ export function styleSelect(select) {
   select.addEventListener('change', sync);
   // The options changed elsewhere: an open menu would offer stale entries.
   select.addEventListener('sync', () => { sync(); if (menu.matches(':popover-open')) menu.hidePopover(); });
-  // Also after the page translates the label or the options to another interface language.
-  const observer = new MutationObserver(sync);
+  // Also after the page translates the label or the options to another interface language;
+  // an open menu then lists the options in the new language.
+  const observer = new MutationObserver(() => { sync(); if (menu.matches(':popover-open')) fill(); });
   observer.observe(select, { attributes: true, attributeFilter: ['disabled', 'aria-label'], subtree: true, characterData: true });
   for (const node of labelText) observer.observe(node, { characterData: true });
-  control.onclick = event => {
-    event.preventDefault();
-    if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
+  function fill() {
+    const focused = Array.from(menu.querySelectorAll('button')).indexOf(document.activeElement);
     menu.replaceChildren(...Array.from(select.options).flatMap(item => {
       const group = item.parentElement.tagName === 'OPTGROUP' && item === item.parentElement.firstElementChild
         ? [Object.assign(document.createElement('p'), { className: 'video-select-group', textContent: item.parentElement.label })] : [];
@@ -150,6 +150,12 @@ export function styleSelect(select) {
       };
       return [...group, entry];
     }));
+    if (focused >= 0) menu.querySelectorAll('button')[focused]?.focus();
+  }
+  control.onclick = event => {
+    event.preventDefault();
+    if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
+    fill();
     menu.showPopover();
     const rect = control.getBoundingClientRect();
     menu.style.minWidth = `${rect.width}px`;

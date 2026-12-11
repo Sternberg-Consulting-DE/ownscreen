@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 
 const extension = new URL("../chrome-extension/", import.meta.url);
 // A small OneDrive with Dokumente/Videos; the service worker is simulated.
-async function openOptions(page, { connected = false, folder = null, folderPicker = true, hash = "" } = {}) {
+async function openOptions(page, { connected = false, folder = null, folderPicker = true, hash = "", language = "de", picked = "Kunden" } = {}) {
   await page.route("**/cloud-folder/**", async route => {
     const name = new URL(route.request().url()).pathname.slice("/cloud-folder/".length);
     const type = { js: "text/javascript", html: "text/html", css: "text/css", png: "image/png", svg: "image/svg+xml" }[name.split(".").pop()];
     if (!type || !/^[a-z\d./-]+$/i.test(name) || name.includes("..")) return route.abort();
     await route.fulfill({ contentType: type, body: await readFile(new URL(name, extension)) });
   });
-  await page.addInitScript(({ connected, folder, folderPicker }) => {
+  await page.addInitScript(({ connected, folder, folderPicker, language, picked }) => {
     const drive = { root: { name: "OneDrive", path: "/", children: ["docs"] }, docs: { name: "Dokumente", path: "/Dokumente", children: ["videos"] }, videos: { name: "Videos", path: "/Dokumente/Videos", children: [] } };
     const providers = {
       onedrive: { name: "OneDrive", configured: true, connected, redirectUri: "https://x.chromiumapp.org/onedrive", folder },
@@ -18,7 +18,7 @@ async function openOptions(page, { connected = false, folder = null, folderPicke
     };
     const describe = id => ({ id, name: drive[id].name, path: drive[id].path });
     // Google Drive folders OwnScreen may see: the ones it made or the user picked.
-    const googleFolders = { kunden: "Kunden" };
+    const googleFolders = { kunden: picked };
     window.cancelGooglePicker = false;
     window.cloudMessages = [];
     window.cloudRequests = [];
@@ -45,7 +45,7 @@ async function openOptions(page, { connected = false, folder = null, folderPicke
       },
       CLOUD_PICK_FOLDER: ({ provider }) => {
         if (window.cancelGooglePicker) return { picked: null, providers };
-        providers[provider].folder = { id: "kunden", name: "Kunden", path: "Kunden" };
+        providers[provider].folder = { id: "kunden", name: picked, path: picked };
         return { picked: providers[provider].folder, providers };
       },
     };
@@ -58,11 +58,11 @@ async function openOptions(page, { connected = false, folder = null, folderPicke
       } },
       permissions: { request: async () => true },
       storage: { local: {
-        get: async () => ({ captureSettings: { saveDestination: "local", microphone: false } }),
+        get: async () => ({ captureSettings: { saveDestination: "local", microphone: false }, captureDeskLanguage: language }),
         set: async () => {},
       } },
     };
-  }, { connected, folder, folderPicker });
+  }, { connected, folder, folderPicker, language, picked });
   await page.goto("/cloud-folder/options.html" + hash);
   await expect(page.locator("#saveButton")).toBeEnabled();
 }
@@ -160,6 +160,14 @@ test("a new Google Drive folder is created inside the folder picked in Google's 
   const requests = await page.evaluate(() => window.cloudRequests);
   expect(requests.find(request => request.type === "CLOUD_CREATE_FOLDER")).toMatchObject({ provider: "gdrive", parentId: "kunden", name: "Videos 2026" });
   expect(requests.at(-1)).toMatchObject({ type: "CLOUD_SET_FOLDER", provider: "gdrive", folderId: "drive-kunden-videos 2026" });
+});
+
+test("a folder picked in Google's picker keeps its name in another interface language", async ({ page }) => {
+  await openOptions(page, { language: "en", picked: "Klassisch" });
+  await googleDrive(page).getByRole("button", { name: "Connect Google Drive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a folder in Google Drive" });
+  await dialog.getByRole("button", { name: "Choose another folder in Google Drive…" }).click();
+  await expect(dialog.locator(".cloud-folder-current")).toHaveText("Klassisch");
 });
 
 test("closing the dialog after a Google pick keeps the picked folder", async ({ page }) => {
