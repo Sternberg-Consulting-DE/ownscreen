@@ -166,6 +166,10 @@ test("a collection's download folder is named after it, without characters or do
   assert.equal(safeFolderName(".."), "collection");
   assert.equal(safeFolderName(""), "collection");
   assert.equal(safeFolderName(undefined), "collection");
+  // Windows device names cannot be folders; Chrome refuses them.
+  assert.equal(safeFolderName("CON"), "_CON");
+  assert.equal(safeFolderName("lpt1.alt"), "_lpt1.alt");
+  assert.equal(safeFolderName("Console"), "Console");
 });
 
 test("camera-only capture enables camera and never requests desktop source audio", () => {

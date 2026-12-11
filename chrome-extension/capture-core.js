@@ -357,6 +357,8 @@ export function captureTrackConstraints(options, { tabStream = false, mimeType =
   };
 }
 const UNSAFE_FILENAME_CHARACTERS = /[\\/:*?"<>|\x00-\x1f]/g;
+// Windows device names, which no folder or file may be called.
+export const RESERVED_FILENAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 export function safeFilename(record) {
   const extension = record.mimeType?.includes("png") ? "png" : record.mimeType?.includes("jpeg") ? "jpg" : record.mimeType?.includes("webp") ? "webp" : record.mimeType?.startsWith("audio/mp4") ? "m4a" : record.mimeType?.includes("mp4") ? "mp4" : "webm";
   return `${String(record.name || "recording").replace(UNSAFE_FILENAME_CHARACTERS, "-").slice(0, 120)}.${extension}`;
@@ -364,7 +366,8 @@ export function safeFilename(record) {
 // A folder inside Downloads, e.g. for a collection. Chrome refuses a path part
 // that starts or ends with a dot or a space.
 export function safeFolderName(name) {
-  return String(name || "").replace(UNSAFE_FILENAME_CHARACTERS, "-").slice(0, 120).replace(/^[\s.]+|[\s.]+$/g, "") || "collection";
+  const clean = String(name || "").replace(UNSAFE_FILENAME_CHARACTERS, "-").slice(0, 120).replace(/^[\s.]+|[\s.]+$/g, "") || "collection";
+  return RESERVED_FILENAME.test(clean) ? "_" + clean : clean;
 }
 
 // One link per recording, shared by every page that opens it. Pages opening it at

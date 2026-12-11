@@ -4,6 +4,7 @@
 import { confirmingClick } from "./confirm-button.js";
 import { deleteRecordings, deletionMessage } from "./library-cleanup.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
+import { safeFolderName } from "./capture-core.js";
 import { closePopover, openPopover, popoverOpen, popoverOpenFor } from "./library-popover.js";
 import { createTagEditor } from "./library-tags.js";
 import { createCollectionShare } from "./library-share-collection.js";
@@ -52,7 +53,11 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     let failed = 0;
     for (const id of ids) await api("DOWNLOAD_RECORDING", { id, folder: collection.name }).catch(() => failed++);
     if (failed) message(`${failed} von ${ids.length} Aufnahmen konnten nicht heruntergeladen werden.`, true);
-    else message(ids.length === 1 ? `1 Aufnahme wird in den Ordner „${collection.name}“ heruntergeladen.` : `${ids.length} Aufnahmen werden in den Ordner „${collection.name}“ heruntergeladen.`);
+    else {
+      // The folder as the service worker names it, which may differ from the collection's name.
+      const folder = safeFolderName(collection.name);
+      message(ids.length === 1 ? `1 Aufnahme wird in den Ordner „${folder}“ heruntergeladen.` : `${ids.length} Aufnahmen werden in den Ordner „${folder}“ heruntergeladen.`);
+    }
   }
 
   // Favorites: a star on every card and in the selection bar.

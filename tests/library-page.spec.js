@@ -1115,9 +1115,27 @@ test('a whole collection downloads into a folder named after it, and an empty on
   await expect.poll(() => page.evaluate(() => window.__messages.filter(m => m.type === 'DOWNLOAD_RECORDING').map(m => [m.id, m.folder])))
     .toEqual(expected.map(item => [item.id, 'Kunden']));
   await expect(page.locator('#libraryMessage')).toContainText(`${expected.length} Aufnahmen werden in den Ordner „Kunden“ heruntergeladen.`);
+  // The message names the folder as it is saved.
+  await page.evaluate(() => window.__storageChanged({ recordingCollections: { newValue: [{ id: 'kunden', name: 'Kunden: A/B' }, { id: 'leer', name: 'Leer' }] } }, 'local'));
+  await download.click();
+  await expect(page.locator('#libraryMessage')).toContainText('in den Ordner „Kunden- A-B“ heruntergeladen.');
   await page.locator('.collection-item[data-collection-id="leer"]').getByRole('button', { name: 'Sammlung herunterladen' }).click();
   await expect(page.locator('#libraryMessage')).toContainText('Diese Sammlung ist leer.');
-  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'DOWNLOAD_RECORDING').length)).toBe(expected.length);
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'DOWNLOAD_RECORDING').length)).toBe(2 * expected.length);
+});
+
+test('on a phone a collection chip keeps its name clickable beside its action buttons', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await libraryPage(page, filterRecordings.map(item => ({ ...item, collectionId: 'a' })), { recordingCollections: [{ id: 'a', name: 'A' }] });
+  const item = page.locator('.collection-item[data-collection-id="a"]');
+  await item.hover();
+  const name = await item.locator('.collection-name').boundingBox();
+  for (const button of await item.locator('.collection-action').all()) {
+    const box = await button.boundingBox();
+    expect(box.x >= name.x + name.width || box.x + box.width <= name.x).toBe(true);
+  }
+  await item.locator('.collection-name').click();
+  await expect(item.locator('.collection-open')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('sharing an empty collection says so', async ({ page }) => {

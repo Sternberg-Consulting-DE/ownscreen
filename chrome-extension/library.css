@@ -228,6 +228,9 @@
   .collections-title{display:none}
   .collection-open{white-space:nowrap}
   .collection-name{max-width:160px}
+  /* Chips are narrow: the actions sit beside the name instead of over it. */
+  .collection-actions{position:static;transform:none}
+  .collection-item:has(.collection-actions):is(:hover,:focus-within) .count{visibility:visible}
   .collection-new{flex:0 0 auto;white-space:nowrap}
   .query-tools{width:100%}.query-search{flex:1}.query-search input{width:100%}
 }
