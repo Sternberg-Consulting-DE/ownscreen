@@ -97,12 +97,18 @@ async function popup(page, values = {}, { host = false, bar = false, options = f
   else await expect(page.locator("#statusText")).toHaveText(/Aufnahme|Bereit/);
 }
 
-// The source-sound chip only exists for a tab region; the region switch is in the settings.
+// Recording options sit in the menu's "More options" disclosure; opening it twice keeps it open.
+async function openMoreOptions(page) {
+  const button = page.locator("#moreOptionsButton");
+  if (await button.getAttribute("aria-expanded") !== "true") await button.click();
+  await expect(page.locator("#moreOptions")).toBeVisible();
+}
+
+// The source-sound chip only exists for a tab region; the region switch is in More options.
 async function chooseTabRegion(page) {
   await page.locator('input[name="source"][value="tab"]').check();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await page.locator("#regionCapture").check();
-  await page.locator("#closeSettingsButton").click();
 }
 
 test("reopening the popup after a recording loads backups with the initialized session", async ({ page }) => {
@@ -117,17 +123,14 @@ test("region capture is a setting for window, screen and tab sources", async ({ 
   await popup(page, { status: "idle", recordingId: null });
   for (const source of ["window", "screen", "tab"]) {
     await page.locator(`input[name="source"][value="${source}"]`).check();
-    await page.locator("#settingsButton").click();
+    await openMoreOptions(page);
     await expect(page.locator("#regionCaptureSetting")).toBeVisible();
     await expect(page.locator("#regionCapture")).toBeEnabled();
-    await page.locator("#closeSettingsButton").click();
   }
-  await page.locator("#settingsButton").click();
   await page.locator("#regionCapture").check();
-  await page.locator("#closeSettingsButton").click();
   await expect(page.locator("#startButton")).toHaveText("Ausschnitt auswählen");
   await page.locator('input[name="source"][value="camera"]').check();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await expect(page.locator("#regionCaptureSetting")).toBeHidden();
 });
 
@@ -166,7 +169,7 @@ test("the desktop preview sends source-pixel coordinates and removes its image o
 });
 
 test("a recording setup message stays above Start inside the 600 px popup", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null });
   await page.evaluate(() => window.__setExtensionState({ error: "Die Aufnahme konnte nicht gestartet werden. Bitte wähle eine andere Quelle." }));
   await expect(page.locator("#message")).toBeVisible();
@@ -180,7 +183,8 @@ test("a recording setup message stays above Start inside the 600 px popup", asyn
 
 for (const host of [false, true]) {
   test(`the ${host ? "host" : "popup"} setup can scroll from a long error to Start on a small display`, async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 290 });
+    const width = host ? 320 : 420;
+    await page.setViewportSize({ width, height: 290 });
     await popup(page, { status: "idle", recordingId: null, error: "Quelle nicht verfügbar. ".repeat(100) }, { host });
     await page.locator('input[name="source"][value="tab"]').check();
     await page.mouse.move(160, 180);
@@ -191,7 +195,7 @@ for (const host of [false, true]) {
     })).toBe(true);
     await page.locator("#startButton").click();
     expect(await page.evaluate(() => window.__extensionMessages.some(message => message.type === "START_RECORDING"))).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
 
@@ -206,29 +210,33 @@ test("a paused window popup exposes the microphone but no system-sound switch th
   expect(await page.evaluate(() => window.__extensionMessages.some(message => message.type === "PAUSE_RECORDING"))).toBe(false);
 });
 
-test("sound chips share one row and the device menus and settings pass real capture options", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+test("sound rows stack with their switches and the device menus and settings pass real capture options", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null });
   await expect(page.locator("#systemAudioControl")).toBeHidden();
   const microphone = await page.locator("#microphoneControl").boundingBox();
   const camera = await page.locator("#cameraControl").boundingBox();
-  for (const chip of [microphone, camera]) {
-    expect(chip.height).toBeGreaterThanOrEqual(44);
-    expect(chip.height).toBeLessThanOrEqual(60);
-    expect(Math.abs(chip.y - microphone.y)).toBeLessThan(1);
+  for (const row of [microphone, camera]) {
+    expect(row.height).toBeGreaterThanOrEqual(44);
+    expect(row.height).toBeLessThanOrEqual(60);
+    expect(Math.abs(row.x - microphone.x)).toBeLessThan(1);
+    expect(Math.abs(row.width - microphone.width)).toBeLessThan(1);
   }
-  expect(microphone.x).toBeLessThan(camera.x);
+  expect(microphone.y + microphone.height).toBeLessThanOrEqual(camera.y);
+  // Each row names its device; the picker sits left of the switch.
+  await expect(page.locator("#microphoneDeviceName")).toHaveText("Standardmikrofon");
+  const picker = await page.locator("#microphoneDeviceButton").boundingBox(), track = await page.locator("#microphoneControl .sw").boundingBox();
+  expect(picker.x + picker.width).toBeLessThanOrEqual(track.x);
   await page.locator("#cameraDeviceButton").click();
   await page.locator("#cameraDevice").selectOption("camera-usb");
   await page.locator("#microphoneDeviceButton").click();
   await expect(page.locator("#cameraDeviceMenu")).toBeHidden();
   await page.locator("#microphoneDevice").selectOption("usb");
   await page.locator("#microphoneDeviceButton").click();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await page.locator("#resolution").selectOption("720");
   await page.locator("#recordingFormat").selectOption("webm");
   await page.locator("#controlBar").uncheck();
-  await page.locator("#closeSettingsButton").click();
   await page.getByRole("radio", { name: "Im Browser" }).check();
   await page.locator('input[name="source"][value="tab"]').check();
   await expect(page.locator("#startButton")).toHaveText("Aufnahme starten");
@@ -236,7 +244,7 @@ test("sound chips share one row and the device menus and settings pass real capt
   expect(start.y).toBeGreaterThanOrEqual(camera.y + camera.height);
   expect(start.height).toBeGreaterThanOrEqual(44);
   expect(start.y + start.height).toBeLessThanOrEqual(600);
-  expect(await page.locator(".controller").evaluate(element => element.getBoundingClientRect().width)).toBe(320);
+  expect(await page.locator(".controller").evaluate(element => element.getBoundingClientRect().width)).toBe(420);
   await page.screenshot({ path: "test-results/compact-menu-popup.png" });
   await page.locator("#startButton").click();
   const started = await page.evaluate(() => window.__extensionMessages.find(message => message.type === "START_RECORDING"));
@@ -244,7 +252,7 @@ test("sound chips share one row and the device menus and settings pass real capt
 });
 
 test("microphone, source sound and camera show crossed-out icons only while off in both themes", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null });
   await chooseTabRegion(page);
   for (const theme of ["light", "dark"]) {
@@ -267,15 +275,15 @@ test("microphone, source sound and camera show crossed-out icons only while off 
 test("Control Bar stays optional across reopen", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
   await expect(page.locator("#microphone")).toBeChecked();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await expect(page.locator("#controlBar")).toBeChecked();
   await page.locator("#controlBar").uncheck();
   await page.reload();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await expect(page.locator("#controlBar")).not.toBeChecked();
   await page.locator("#controlBar").check();
   await page.reload();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await expect(page.locator("#controlBar")).toBeChecked();
 });
 
@@ -565,7 +573,7 @@ test("the recording menu is visible during a full-screen recording", async ({ pa
 });
 
 test("screen setup explains how to end Chrome sharing and shows the assigned shortcut", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 430 });
+  await page.setViewportSize({ width: 420, height: 430 });
   await popup(page, { status: "idle", recordingId: null, commandShortcuts: [{ name: "stop-recording", shortcut: "⌘⇧8" }] });
   await page.locator('input[name="source"][value="screen"]').check();
   await expect(page.locator("#actionHint")).toContainText("Warte auf REC.");
@@ -576,7 +584,7 @@ test("screen setup explains how to end Chrome sharing and shows the assigned sho
 
 test("ending a paused screen recording opens local recordings and displays the saving result", async ({ page }) => {
   const result = { id: "fixture", message: "Im Aufnahmeordner gespeichert: Besprechung.webm" };
-  await page.setViewportSize({ width: 320, height: 440 });
+  await page.setViewportSize({ width: 420, height: 440 });
   await popup(page, {
     status: "paused", sourceMode: "screen", popupHidden: false, warning: "Frühere Warnung",
     stopResult: { status: "idle", lastRecordingResult: result },
@@ -811,7 +819,7 @@ test("a camera recording cannot draw on the tab", async ({ page }) => {
 });
 
 test("all screenshot shortcuts send capture options and fit the smaller popup", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 430 });
+  await page.setViewportSize({ width: 420, height: 430 });
   await popup(page, { status: "idle", recordingId: null });
   await page.locator("#screenshotTab").click();
   await expect(page.locator("#screenshotButton")).toBeHidden();
@@ -858,7 +866,7 @@ test("microphone-off reminder requires a choice and can enable the microphone", 
 test("Settings preserve countdown, auto-stop and custom-tab settings through reopen", async ({ page }) => {
   await popup(page, { status: "idle", recordingId: null });
   await page.locator('input[name="source"][value="tab"]').check();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await page.locator("#regionCapture").check();
   await page.locator("#microphoneReminder").uncheck();
   await page.locator("#sourceAudioWarning").uncheck();
@@ -868,14 +876,13 @@ test("Settings preserve countdown, auto-stop and custom-tab settings through reo
   await page.locator("#autoStopMinutes").press("Tab");
   await page.reload();
   await page.locator('input[name="source"][value="tab"]').check();
-  await page.locator("#settingsButton").click();
+  await openMoreOptions(page);
   await expect(page.locator("#regionCapture")).toBeChecked();
   await expect(page.locator("#microphoneReminder")).not.toBeChecked();
   await expect(page.locator("#sourceAudioWarning")).not.toBeChecked();
   await expect(page.locator("#countdown")).toHaveValue("10");
   await expect(page.locator("#autoStopEnabled")).toBeChecked();
   await expect(page.locator("#autoStopMinutes")).toHaveValue("2.5");
-  await page.locator("#closeSettingsButton").click();
   await page.locator("#startButton").click();
   const started = await page.evaluate(() => window.__extensionMessages.find(message => message.type === "START_RECORDING"));
   expect(started.options).toMatchObject({ countdown: 10, autoStopSeconds: 150, microphoneReminder: false, sourceAudioWarning: false, regionCapture: true });
@@ -898,12 +905,12 @@ test("camera-only capture and general preferences stay reachable", async ({ page
   await expect.poll(() => page.evaluate(() => window.__extensionMessages.some(message => message.type === "OPEN_OPTIONS"))).toBe(true);
 });
 
-test("compact popup remains narrower than the reference and readable in light and dark themes", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 430 });
+test("the 420 px popup stays readable in light and dark themes", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 430 });
   await popup(page, { status: "idle", recordingId: null });
   await page.locator('input[name="source"][value="window"]').check();
   const width = await page.locator(".controller").evaluate(element => element.getBoundingClientRect().width);
-  expect(width).toBe(320);
+  expect(width).toBe(420);
   expect(await page.locator(".label").first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(12);
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });
@@ -990,7 +997,7 @@ const cloudStatus = (gdrive = false, onedrive = false) => ({
 });
 
 test("the start menu groups screen sources, other sources, sound and save locations with tooltips", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest });
   const screen = page.getByRole("radiogroup", { name: "Bildschirm aufnehmen" });
   await expect(screen.getByRole("radio")).toHaveCount(3);
@@ -1014,7 +1021,7 @@ test("the start menu groups screen sources, other sources, sound and save locati
 });
 
 test("Google Drive without a connection warns, blocks Start and signs in from the menu", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(false, true), cloudFolderOnConnect: chosenFolder,
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await expect(page.getByRole("radio", { name: "Google Drive" })).toBeChecked();
@@ -1095,7 +1102,7 @@ test("a running sign-in to another cloud does not block the folder choice", asyn
 });
 
 test("reopening the menu with a cloud that is not connected keeps the screen sources in view", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, cloud: cloudStatus(),
     captureSettings: { source: "", microphone: true, systemAudio: true, saveDestination: "onedrive" } });
   await expect(page.locator("#destinationNoteTitle")).toHaveText("OneDrive ist nicht verbunden");
@@ -1127,7 +1134,7 @@ test("a connected cloud without a chosen folder blocks Start and opens the folde
 });
 
 test("cloud tiles show the chosen folder as typed, beside the badge, and refresh on focus", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   const folder = { id: "folder2", name: "Ordner", path: "/Ordner" };
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest,
     cloud: { onedrive: { name: "OneDrive", configured: true, connected: true, folder }, gdrive: { name: "Google Drive", configured: true, connected: true, folder } },
@@ -1171,7 +1178,7 @@ test("cloud tiles show the chosen folder as typed, beside the badge, and refresh
 });
 
 test("arrow keys from a cloud to the browser keep the focused tile in view on a short display", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 300 });
+  await page.setViewportSize({ width: 420, height: 300 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(true, true),
     captureSettings: { microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await page.getByRole("radio", { name: "Google Drive" }).focus();
@@ -1186,7 +1193,7 @@ test("arrow keys from a cloud to the browser keep the focused tile in view on a 
 });
 
 test("switching from a connected cloud to the browser shows the whole note above Start", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(true, true),
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await expect(page.locator("#destinationNote")).toBeHidden();
@@ -1490,7 +1497,7 @@ test("the appearance choice shows a monitor, sun and moon icon", async ({ page }
 });
 
 test("a blocked Start says why in one line in a red box right above Start", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, settings: { source: "" } });
   const blocker = page.locator("#startBlocker");
   await expect(blocker).toBeVisible();
@@ -1516,7 +1523,7 @@ test("a blocked Start says why in one line in a red box right above Start", asyn
 });
 
 test("a mouse press on a button at the bottom edge does not scroll it away, so the click lands", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null });
   await page.locator("#settingsButton").click();
   const button = page.locator("#optionsButton");
@@ -1539,7 +1546,7 @@ test("a mouse press on a button at the bottom edge does not scroll it away, so t
 });
 
 test("a focused save location is scrolled above the red box and Start", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+  await page.setViewportSize({ width: 420, height: 600 });
   await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(false, true),
     captureSettings: { source: "tab", microphone: true, systemAudio: true, saveDestination: "gdrive" } });
   await page.getByRole("radio", { name: "Chrome-Tab" }).check();
@@ -1607,8 +1614,8 @@ test("a folder without write access blocks Start until access is allowed from th
   await expect(page.locator("#startButton")).toBeEnabled();
 });
 
-test("at 320 px the delete confirmation leaves the recording name readable", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 600 });
+test("in the 420 px popup the delete confirmation leaves the recording name readable", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 600 });
   await openLibrary(page);
   const row = libraryRow(page, "Besprechung");
   await row.hover();
@@ -1676,4 +1683,114 @@ test("a paused controller in a minimized window confirms hiding without waiting 
   }));
   expect(response).toEqual({ ok: true });
   await expect(page.locator("body")).toHaveCSS("visibility", "hidden");
+});
+
+// Menu redesign: 420 px popup, fixed header and Start, segmented controls and More options.
+test("the 420 px menu never scrolls sideways and keeps header and Start in place while its body scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 600 });
+  await popup(page, { status: "idle", recordingId: null, manifest: googleManifest, cloud: cloudStatus(true, true) });
+  await page.locator('input[name="source"][value="screen"]').check();
+  await page.locator("#moreOptionsButton").click();
+  for (const selector of ["html", "#settingsForm", "#setupBody"])
+    expect(await page.locator(selector).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(420);
+  await expect(page.locator("#startButton")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#modeTabs")).toBeInViewport({ ratio: 1 });
+  const header = await page.locator("#appHeading").boundingBox();
+  await page.locator("#settingsForm").evaluate(form => { form.scrollTop = form.scrollHeight; });
+  expect(await page.locator("#settingsForm").evaluate(form => form.scrollTop)).toBeGreaterThan(0);
+  expect((await page.locator("#appHeading").boundingBox()).y).toBe(header.y);
+  await expect(page.locator("#startButton")).toBeInViewport({ ratio: 1 });
+  const start = await page.locator("#startButton").boundingBox();
+  expect(start.height).toBeGreaterThanOrEqual(44);
+  expect(start.y + start.height).toBeLessThanOrEqual(600);
+});
+
+test("the record and screenshot switch is a keyboard-operable segmented control", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null });
+  await expect(page.getByRole("tablist", { name: "Aufnahmeart" })).toBeVisible();
+  await page.locator("#recordTab").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#screenshotTab")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#screenshotTab")).toBeFocused();
+  await expect(page.locator("#screenshotPanel")).toBeVisible();
+  // Screenshot tiles capture at once; the footer keeps its links, without Start.
+  await expect(page.locator("#startButton")).toBeHidden();
+  await expect(page.locator("#footerLibraryButton")).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(page.locator("#recordTab")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#recordTab")).toBeFocused();
+  await expect(page.locator("#recordPanel")).toBeVisible();
+  // The source and save choices are radio groups: arrow keys move the choice.
+  await page.locator('input[name="source"][value="screen"]').check();
+  await page.locator('input[name="source"][value="screen"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('input[name="source"][value="window"]')).toBeChecked();
+});
+
+test("More options opens and closes with mouse and keyboard and summarizes the video settings while closed", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null });
+  const button = page.locator("#moreOptionsButton");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#moreOptions")).toBeHidden();
+  await expect(page.locator("#moreOptionsSummary > span")).toHaveText(["1080p", "30 fps", /\S+/]);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#moreOptions")).toBeVisible();
+  for (const id of ["#recordingName", "#countdown", "#resolution", "#frameRate", "#bitrate", "#recordingFormat", "#microphoneReminder", "#sourceAudioWarning", "#autoStopEnabled", "#controlBar"])
+    await expect(page.locator(id)).toBeAttached();
+  await page.locator("#resolution").selectOption("720");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#moreOptions")).toBeHidden();
+  await expect(page.locator("#moreOptionsSummary > span")).toHaveText(["720p", "30 fps", /\S+/]);
+  await page.keyboard.press("Space");
+  await expect(page.locator("#moreOptions")).toBeVisible();
+  // App settings (appearance, all settings, feedback) stay behind the header button.
+  await page.locator("#settingsButton").click();
+  await expect(page.locator("#uiTheme")).toBeVisible();
+  await expect(page.locator("#optionsButton")).toBeVisible();
+});
+
+test("Start shows the start shortcut as a key chip and the footer links open recordings and settings", async ({ page }) => {
+  await popup(page, { status: "idle", recordingId: null, commandShortcuts: [{ name: "start-recording", shortcut: "⌥⇧R" }] });
+  await page.locator('input[name="source"][value="window"]').check();
+  await expect(page.locator("#startButton")).toHaveAttribute("data-shortcut", "⌥⇧R");
+  expect(await page.locator("#startButton").evaluate(element => getComputedStyle(element, "::after").content)).toBe('"⌥⇧R"');
+  // The chip is drawn, so the button's name stays the action.
+  await expect(page.locator("#startButton")).toHaveText("Aufnahme starten");
+  await page.locator("#footerOptionsButton").click();
+  await expect.poll(() => page.evaluate(() => window.__extensionMessages.some(message => message.type === "OPEN_OPTIONS"))).toBe(true);
+  await page.locator("#footerLibraryButton").click();
+  await expect(page.getByRole("heading", { name: "Browser-Aufnahmen" })).toBeVisible();
+  await expect(page.locator("#appHeading")).toBeHidden();
+});
+
+for (const scheme of ["light", "dark"]) {
+  test(`the ${scheme} menu takes its colors from the tokens`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await popup(page, { status: "idle", recordingId: null });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    await page.locator('input[name="source"][value="screen"]').check();
+    const token = name => page.evaluate(name => { const probe = document.createElement("i"); probe.style.color = `var(${name})`; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }, name);
+    await expect(page.locator("body")).toHaveCSS("background-color", await token("--bg"));
+    await expect(page.locator("body")).toHaveCSS("color", await token("--text"));
+    const selected = page.locator("label.tile").filter({ has: page.locator('input[value="screen"]') });
+    await expect(selected).toHaveCSS("border-top-color", await token("--accent"));
+    await expect(selected).toHaveCSS("background-color", await token("--accent-soft"));
+    await expect(page.locator("#microphoneControl .sw")).toHaveCSS("background-color", await token("--accent-bg"));
+    // Start: blue fill under a subtle gradient with a soft glow; never green.
+    await expect(page.locator("#startButton")).toHaveCSS("background-color", await token("--accent-bg"));
+    expect(await page.locator("#startButton").evaluate(element => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
+    expect(await page.locator("#startButton").evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
+    expect(await page.locator("#modeTabs").evaluate(element => getComputedStyle(element).backgroundColor)).toBe(await token("--panel"));
+  });
+}
+
+test("with reduced motion the menu switches without transitions", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await popup(page, { status: "idle", recordingId: null });
+  for (const selector of [".tile", "#startButton", "#moreOptionsButton .disclosure-chevron", "#microphoneControl .sw"])
+    expect(await page.locator(selector).first().evaluate(element => getComputedStyle(element).transitionDuration.split(",").every(value => parseFloat(value) === 0))).toBe(true);
 });

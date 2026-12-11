@@ -49,6 +49,12 @@
   --focus: var(--accent);
   --shadow: 0 1px 2px rgba(31, 36, 48, 0.14);
   --shadow-float: 0 8px 24px rgba(15, 20, 30, 0.12);
+  /* Raised cards and selected segments: two soft layers instead of one hard edge. */
+  --shadow-card: 0 1px 2px rgba(31, 36, 48, 0.08), 0 2px 8px rgba(31, 36, 48, 0.06);
+  /* The one big primary action (extension menu Start): a subtle blue gradient with a soft glow. */
+  --accent-gradient: linear-gradient(180deg, #356cf4 0%, #2456d6 100%);
+  --accent-glow: 0 1px 2px rgba(31, 36, 48, 0.12), 0 6px 16px -4px rgba(42, 98, 240, 0.45);
+  --rec-glow: 0 1px 2px rgba(31, 36, 48, 0.12), 0 6px 16px -4px rgba(212, 44, 65, 0.4);
   font-family: var(--font);
 }
 
@@ -81,6 +87,10 @@
   --error-text: #ffc1ca;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --accent-gradient: linear-gradient(180deg, #4773ee 0%, #3460e0 100%);
+  --accent-glow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px -4px rgba(61, 107, 235, 0.55);
+  --rec-glow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px -4px rgba(212, 44, 65, 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -113,6 +123,10 @@
     --error-text: #ffc1ca;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
     --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+    --accent-gradient: linear-gradient(180deg, #4773ee 0%, #3460e0 100%);
+    --accent-glow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px -4px rgba(61, 107, 235, 0.55);
+    --rec-glow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px -4px rgba(212, 44, 65, 0.5);
   }
 }
 

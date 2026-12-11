@@ -100,9 +100,9 @@ try{
   // stay in this disposable profile; the product defaults remain microphone on.
   await controls.locator("#microphone").uncheck();
   await controls.locator('input[name="saveDestination"][value="cloud"]').check();
-  await controls.locator("#settingsButton").click();
+  // Recording options sit in the menu's "More options" section.
+  { const more = controls.locator("#moreOptionsButton"); if (await more.getAttribute("aria-expanded") !== "true") await more.click(); }
   await controls.locator("#resolution").selectOption("720");
-  await controls.locator("#closeSettingsButton").click();
   await controls.waitForFunction(()=>!document.getElementById("startButton").disabled);
   await new Promise(resolve=>setTimeout(resolve,200)); // Let the 150 ms selection transition settle for the reference image.
   await writeFile(join(project,"artifacts","ScreenRecorder-Menu.png"),await controls.screenshot());
@@ -142,12 +142,11 @@ try{
   await controls.locator('input[name="source"][value="tab"]').check();
   await controls.locator("#microphone").uncheck();
   await controls.locator('input[name="saveDestination"][value="local"]').check();
-  await controls.locator("#settingsButton").click();
+  { const more = controls.locator("#moreOptionsButton"); if (await more.getAttribute("aria-expanded") !== "true") await more.click(); }
   await controls.locator("#recordingFormat").selectOption("webm");
   await controls.locator("#microphoneReminder").uncheck();
   await controls.locator("#recordingName").fill("Native extension verification");
   await controls.locator("#countdown").selectOption("0");
-  await controls.locator("#closeSettingsButton").click();
   // Visually mark the controls with a color absent from the source. Frame pixel
   // checks below ensure this separate window did not enter tab capture.
   await controls.evaluate(()=>document.body.style.background="#ff00ff");

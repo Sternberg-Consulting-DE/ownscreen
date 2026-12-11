@@ -81,11 +81,10 @@ try {
     await menu.locator('input[name="source"][value="audio"]').check();
     await new Promise(done => setTimeout(done, 250));
     await writeFile(join(shots, "meeting-menu-audio-only.png"), await menu.screenshot());
-    assert.equal(await menu.evaluate(() => document.querySelector("#startButton span:last-child").textContent), "Tonaufnahme starten");
+    assert.equal(await menu.evaluate(() => document.querySelector("#startButton .start-label").textContent), "Tonaufnahme starten");
     await menu.locator(`input[name="source"][value="${source}"]`).check();
-    await menu.locator("#settingsButton").click();
+    { const more = menu.locator("#moreOptionsButton"); if (await more.getAttribute("aria-expanded") !== "true") await more.click(); }
     await menu.locator("#countdown").selectOption("0");
-    await menu.locator("#closeSettingsButton").click();
     await menu.locator("#startButton").click();
     // Chrome's test chooser may return a tab without its sound. The recorder
     // must then ask instead of silently recording the microphone alone.
