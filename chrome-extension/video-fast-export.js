@@ -27,21 +27,22 @@ export async function exportVideoFast({ objectUrl, edit, recordId, signal, music
   let output;
   try {
     const track = await input.getPrimaryVideoTrack(), sound = await input.getPrimaryAudioTrack();
-    if (!track || track.rotation || !await track.canDecode() || sound && !await sound.canDecode()) return null;
+    // Without a picture track (an audio recording) the copy is sound only.
+    if (!track && !sound || track && (track.rotation || !await track.canDecode()) || sound && !await sound.canDecode()) return null;
     const format = container === 'mp4' ? new mb.Mp4OutputFormat({ fastStart: 'fragmented' }) : new mb.WebMOutputFormat({ appendOnly: true });
     const pick = (wanted, supported) => wanted.filter(codec => supported.includes(codec));
-    const size = outputSize(edit, { width: track.displayWidth, height: track.displayHeight });
-    const width = even(size.width), height = even(size.height);
-    const videoCodec = await mb.getFirstEncodableVideoCodec(pick(CODECS[container].video, format.getSupportedVideoCodecs()), { width, height, bitrate: VIDEO_BITRATE });
+    const size = track ? outputSize(edit, { width: track.displayWidth, height: track.displayHeight }) : null;
+    const width = size ? even(size.width) : 0, height = size ? even(size.height) : 0;
+    const videoCodec = track && await mb.getFirstEncodableVideoCodec(pick(CODECS[container].video, format.getSupportedVideoCodecs()), { width, height, bitrate: VIDEO_BITRATE });
     const audioCodec = await mb.getFirstEncodableAudioCodec(pick(CODECS[container].audio, format.getSupportedAudioCodecs()), { numberOfChannels: CHANNELS, sampleRate: RATE, bitrate: AUDIO_BITRATE });
-    if (!videoCodec || !audioCodec) return null;
+    if (track && !videoCodec || !audioCodec) return null;
     signal?.throwIfAborted();
 
     const music = musicFile ? await readMusic(new OfflineAudioContext(CHANNELS, 1, RATE), musicFile) : null;
     const first = Math.min(0, await input.getFirstTimestamp());
     const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
-    const context = canvas.getContext('2d', { alpha: false });
-    const area = edit.crop || { x: 0, y: 0, width: track.displayWidth, height: track.displayHeight };
+    const context = track && canvas.getContext('2d', { alpha: false });
+    const area = track && (edit.crop || { x: 0, y: 0, width: track.displayWidth, height: track.displayHeight });
     const fade = edit.transitions || {}, blur = edit.shapes.some(shape => shape.type === 'blur');
     const animated = edit.captions.length || edit.shapes.length || edit.subtitles || fade.in || fade.out || fade.cuts && edit.joins.length;
     const segments = edit.segments, plan = edit.plan, options = edit.audio, mutes = edit.mutes || [];
@@ -55,12 +56,13 @@ export async function exportVideoFast({ objectUrl, edit, recordId, signal, music
       },
     }), { chunked: true, chunkSize: 4 * 1024 * 1024 });
     output = new mb.Output({ format, target });
-    const videoSource = new mb.CanvasSource(canvas, { codec: videoCodec, bitrate: VIDEO_BITRATE });
+    const videoSource = track && new mb.CanvasSource(canvas, { codec: videoCodec, bitrate: VIDEO_BITRATE });
     const audioSource = new mb.AudioBufferSource({ codec: audioCodec, bitrate: AUDIO_BITRATE });
-    output.addVideoTrack(videoSource); output.addAudioTrack(audioSource);
+    if (track) output.addVideoTrack(videoSource);
+    output.addAudioTrack(audioSource);
     await output.start();
 
-    const videoSink = new mb.VideoSampleSink(track), audioSink = sound && new mb.AudioBufferSink(sound);
+    const videoSink = track && new mb.VideoSampleSink(track), audioSink = sound && new mb.AudioBufferSink(sound);
     // The source's sound between two source times, as one buffer at its own rate.
     const readSound = async (from, to) => {
       const rate = sound.sampleRate, length = Math.max(1, Math.ceil((to - from) * rate));
@@ -119,14 +121,15 @@ export async function exportVideoFast({ objectUrl, edit, recordId, signal, music
 
     for (const segment of segments) {
       signal?.throwIfAborted();
-      const frames = videoSink.samples(segment.start + first, segment.end + first);
-      const pull = async () => (await frames.next()).value;
+      const frames = videoSink?.samples(segment.start + first, segment.end + first);
+      const pull = async () => frames && (await frames.next()).value;
       let current = await pull(), next = current && await pull();
       try {
         // Sound and pictures advance together, window by window, so the file stays interleaved.
         for (let from = segment.start; from < segment.end;) {
           const to = Math.min(segment.end, from + WINDOW), at = editedTime(from, plan);
           await renderSound(segment, from, to, at);
+          if (!track) onProgress(Math.min(1, (at + to - from) / edit.duration));
           while (current && current.timestamp - first < to) {
             signal?.throwIfAborted();
             const start = Math.max(current.timestamp - first, segment.start);
@@ -136,14 +139,14 @@ export async function exportVideoFast({ objectUrl, edit, recordId, signal, music
           }
           from = to;
         }
-      } finally { current?.close(); next?.close(); await frames.return(); }
+      } finally { current?.close(); next?.close(); await frames?.return(); }
     }
     signal?.throwIfAborted();
     await output.finalize();
     signal?.throwIfAborted();
     if (!written) throw new Error('Der Browser hat keine Videodaten erzeugt. Das Original ist weiterhin verfügbar.');
     onProgress(1);
-    return { mimeType: await output.getMimeType(), width, height, durationMs: Math.round(edit.duration * 1000) };
+    return { mimeType: await output.getMimeType(), width, height, durationMs: Math.round(edit.duration * 1000), ...(track ? {} : { audioOnly: true }) };
   } catch (error) {
     if (output && output.state !== 'finalized') await output.cancel().catch(() => {});
     throw error;

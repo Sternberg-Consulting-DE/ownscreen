@@ -657,6 +657,56 @@ for (const format of ['webm', 'mp4']) test(`saving a ${format} edit is faster th
   expect(result.muted).toBeLessThan(.01);
 });
 
+// An audio recording has no picture: the editor shows no player area and no
+// picture tools, and saving keeps it a sound file without a video track.
+test('an audio recording opens without a picture and saves an audio-only copy', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await editor(page, { video: true, recording: { withAudio: true, audioOnly: true, audioSeconds: 2, width: 0, height: 0 } });
+  await expect(page.locator('.video-stage')).toBeHidden();
+  await expect(page.locator('#videoPlayerSlot')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Vollbild' })).toBeHidden();
+  for (const tool of ['crop', 'text', 'mark']) await expect(page.locator(`.video-tool[data-video-tool=${tool}]`)).toBeHidden();
+  for (const tool of ['trim', 'audio', 'subs', 'transcript']) await expect(page.locator(`.video-tool[data-video-tool=${tool}]`)).toBeVisible();
+  await page.locator('#videoTrimEnd').fill('1'); await page.locator('#videoTrimEnd').dispatchEvent('change');
+  await page.locator('#saveVideoButton').click();
+  await expect(page.locator('#videoEditStatus')).toHaveText('In „Meine Aufnahmen“ gespeichert. Das Original bleibt erhalten.', { timeout: 20000 });
+  const copy = await page.evaluate(async () => {
+    const { ExtensionStore } = await import('/extension-ui/capture-core.js');
+    const record = (await ExtensionStore.list()).find(item => item.name.endsWith('– bearbeitet'));
+    const mb = await import('/extension-ui/vendor/mediabunny/mediabunny.min.mjs');
+    const input = new mb.Input({ source: new mb.BlobSource(await ExtensionStore.blob(record.id)), formats: mb.ALL_FORMATS });
+    return { record, video: Boolean(await input.getPrimaryVideoTrack()), audio: Boolean(await input.getPrimaryAudioTrack()), duration: await input.computeDuration() };
+  });
+  expect(copy.record).toMatchObject({ audioOnly: true, width: 0, height: 0, durationMs: 1000 });
+  expect(copy.record.mimeType).toMatch(/^audio\//);
+  expect(copy.video).toBe(false); expect(copy.audio).toBe(true);
+  expect(copy.duration).toBeGreaterThan(.9); expect(copy.duration).toBeLessThan(1.1);
+});
+
+// A speed change needs the real-time export; it also records sound only.
+test('an audio recording with a speed change saves in real time as sound only', async ({ page }) => {
+  await editor(page);
+  const result = await page.evaluate(async () => {
+    const audio = new AudioContext(), tone = audio.createOscillator(), sink = audio.createMediaStreamDestination();
+    tone.connect(sink); tone.start();
+    const recorder = new MediaRecorder(sink.stream, { mimeType: 'audio/webm;codecs=opus' }), chunks = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+    recorder.start(); await new Promise(resolve => setTimeout(resolve, 2000)); recorder.stop(); await stopped; await audio.close();
+    const { ExtensionStore } = await import('/extension-ui/capture-core.js');
+    const { exportVideoEdit, normalizeVideoEdit } = await import('/extension-ui/video-editor.js');
+    const edit = normalizeVideoEdit({ start: 0, end: 1.5, audio: { speed: 1.5 } }, 2);
+    const copy = await ExtensionStore.begin({ name: 'Copy', kind: 'video', status: 'exporting' });
+    const saved = await exportVideoEdit({ objectUrl: URL.createObjectURL(new Blob(chunks, { type: 'audio/webm' })), edit, recordId: copy.id });
+    const mb = await import('/extension-ui/vendor/mediabunny/mediabunny.min.mjs');
+    const input = new mb.Input({ source: new mb.BlobSource(await ExtensionStore.blob(copy.id)), formats: mb.ALL_FORMATS });
+    return { saved, video: Boolean(await input.getPrimaryVideoTrack()), audio: Boolean(await input.getPrimaryAudioTrack()) };
+  });
+  expect(result.saved).toMatchObject({ width: 0, height: 0, audioOnly: true, durationMs: 1000 });
+  expect(result.saved.mimeType).toMatch(/^audio\//);
+  expect(result.video).toBe(false); expect(result.audio).toBe(true);
+});
+
 test('a saved text overlay moved into the list stays saved', async ({ page }) => {
   await editor(page, { video: true });
   await expect.poll(() => page.locator('#videoTrimEnd').inputValue().then(Number)).toBeGreaterThan(.1);

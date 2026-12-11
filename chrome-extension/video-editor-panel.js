@@ -26,6 +26,9 @@ export function mountVideoEditor(options) {
   const $ = id => controls.querySelector('#' + id) || saveBar.querySelector('#' + id), status = message => { $('videoEditStatus').textContent = message; };
   $('videoPlayerSlot').append(player);
   const size = video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null;
+  // An audio recording has no picture: no player area and no tools that draw on it.
+  const audioOnly = !size;
+  $('videoPlayerSlot').hidden = audioOnly;
   const trimmer = createTrimmer({ video, duration, recording, objectUrl, onChange: () => changed() });
   $('videoTrimmerSlot').append(trimmer.element);
   const playButton = trimmer.toolbar.querySelector('#previewVideoEditButton');
@@ -37,7 +40,7 @@ export function mountVideoEditor(options) {
   fullscreen.innerHTML = '<span class="ico ico-maximize" aria-hidden="true"></span>';
   fullscreen.setAttribute('aria-label', 'Vollbild');
   fullscreen.title = 'Vollbild';
-  fullscreen.hidden = !stage.requestFullscreen || !document.fullscreenEnabled;
+  fullscreen.hidden = audioOnly || !stage.requestFullscreen || !document.fullscreenEnabled;
   const syncMute = () => {
     audioControl.setAttribute('aria-label', 'Vorschau stummschalten');
     audioControl.setAttribute('aria-pressed', String(video.muted));
@@ -57,7 +60,7 @@ export function mountVideoEditor(options) {
     cropper.element.open = false;
     cropper.element.querySelector('summary').hidden = true;
     $('videoCropSlot').append(cropper.element);
-  } else controls.querySelector('[data-video-tool=crop]').hidden = true;
+  } else for (const tool of ['crop', 'text', 'mark']) controls.querySelector(`[data-video-tool=${tool}]`).hidden = true;
   for (const format of supportedRecordingFormats()) $('videoExportFormat').append(new Option(format.toUpperCase(), format));
   $('cancelVideoSaveButton').hidden = true;
   $('videoCaptionSize').value = $('videoSubsSize').value = String(DEFAULT_TEXT_SIZE);
