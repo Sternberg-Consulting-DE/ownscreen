@@ -29,6 +29,11 @@ export async function popup(page, values = {}, { host = false, bar = false, opti
       localStorage.setItem("fixtureCaptureSettings", JSON.stringify(captureSettings));
       for (const listener of storageListeners) listener({ captureSettings: { newValue: captureSettings } }, "local");
     };
+    // Switches the interface language the way the options page does.
+    window.__setLanguage = language => {
+      localStorage.setItem("fixtureExtra", JSON.stringify({ ...JSON.parse(localStorage.getItem("fixtureExtra") || "{}"), captureDeskLanguage: language }));
+      for (const listener of storageListeners) listener({ captureDeskLanguage: { newValue: language } }, "local");
+    };
     window.__extensionMessages = [];
     window.__permissionRequests = [];
     // The stage asks the browser only whether microphone and camera are already allowed.
@@ -40,7 +45,14 @@ export async function popup(page, values = {}, { host = false, bar = false, opti
       return ["microphone", "camera"].includes(descriptor?.name) ? { state: values.mediaPermissions?.[descriptor.name] || "prompt" } : query(descriptor);
     };
     const getUserMedia = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
-    if (getUserMedia) navigator.mediaDevices.getUserMedia = constraints => { window.__mediaRequests.push(constraints); return getUserMedia(constraints); };
+    // Every stream is kept, so a test can check that the stage stopped it.
+    window.__mediaStreams = [];
+    if (getUserMedia) navigator.mediaDevices.getUserMedia = async constraints => {
+      window.__mediaRequests.push(constraints);
+      const stream = await getUserMedia(constraints);
+      window.__mediaStreams.push(stream);
+      return stream;
+    };
     const cloud = structuredClone(values.cloud || {});
     window.__setCloud = providers => Object.assign(cloud, structuredClone(providers));
     window.__extensionEvent = (message, sender, respond = () => {}) => { for (const listener of listeners) listener(message, sender, respond); };
@@ -85,6 +97,8 @@ export async function popup(page, values = {}, { host = false, bar = false, opti
           if (message.type === "UPLOAD_TO_CLOUD") return { ok: true, item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
           if (message.type === "CREATE_CLOUD_LINK") return { ok: true, url: "https://example.test/link", item: { itemId: `item-${message.id}`, webUrl: "https://example.test/item" } };
           if (message.type === "CLOUD_SHARING_FEATURES") return { ok: true, features: { account: "business", domain: "firma.de", organization: true, link: { expiry: true, blockDownload: true }, people: { expiry: false, blockDownload: false } } };
+          // A start that waits until the test calls __finishStart, like a Chrome dialog still open.
+          if (message.type === "START_RECORDING" && values.startWaits) await new Promise(resolve => { window.__finishStart = resolve; });
           if (message.type === "STOP_RECORDING" && values.stopResult) window.__setExtensionState(values.stopResult);
           if (message.type === "PAUSE_RECORDING" && values.pauseResult) window.__setExtensionState(values.pauseResult);
           if (message.type === "RESUME_RECORDING" && values.resumeResult) window.__setExtensionState(values.resumeResult);

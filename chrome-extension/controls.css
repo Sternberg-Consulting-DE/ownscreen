@@ -24,14 +24,13 @@ label:has(> input:checked) .when-off,label:has(> input:not(:checked)) .when-on{d
 /* Layout */
 .controller{height:100vh;min-height:150px;max-width:460px;margin:auto;display:flex;flex-direction:column;overflow:hidden}
 .setup-view,.settings-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
-.settings-form{overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(var(--action-height,70px) + 14px)}
-.setup-body{flex:0 0 auto;padding:6px 18px 12px}
+/* Only the setup scrolls, and it ends where the Start area begins, so nothing hides behind it. */
+.settings-form{overflow:hidden}
+.setup-body{flex:1 1 auto;min-height:0;padding:6px 18px 12px;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:12px}
 .sub-view{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 .view-title{flex:0 0 auto;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:10px 16px 8px 10px;background:var(--bg)}
 .view-title h1{font-size:var(--text-lg);font-weight:650;letter-spacing:-.01em}
-.sub-body{flex:1 1 auto;min-height:0;padding:6px 16px 16px}
-#libraryPanel .sub-body{overflow-y:auto;overscroll-behavior:contain}
-.settings-form>.sub-view,.settings-form .sub-body{flex:0 0 auto}
+.sub-body{flex:1 1 auto;min-height:0;padding:6px 16px 16px;overflow-y:auto;overscroll-behavior:contain}
 .fields{align-items:end}
 
 /* Buttons */
@@ -147,16 +146,6 @@ label:has(> input:checked)>.sw::after{transform:translateX(16px)}
 .live-toggle{color:var(--muted)}.live-toggle:has(> input:checked),.live-toggle[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .capture-summary{font-size:12px;font-weight:500;color:var(--muted);overflow-wrap:anywhere}
 .active-hint{font-size:12px;line-height:1.4;color:var(--muted)}
-.transport{display:flex;gap:8px}
-.transport>.btn{min-height:50px;padding:0 12px;gap:6px;font-size:14px;white-space:nowrap;border-radius:14px}.transport>.btn.rec{flex:1 1 auto}
-.transport>#pauseButton{background:var(--glass);border:1px solid var(--glass-line)}
-.transport>#resumeButton:enabled{background-image:var(--accent-gradient);box-shadow:var(--accent-glow)}
-.transport>#stopButton{flex:1 1 0;min-width:0}
-.transport>#pauseButton,.transport>#resumeButton{flex:0 1 auto}
-.transport>.btn.discard{width:50px;padding:0;flex:0 0 auto;background:var(--surface);border:1px solid var(--line);color:var(--rec)}.transport>.btn.discard[data-armed]{flex:1 1 auto;width:auto;padding:0 12px;background:var(--rec-soft);color:var(--rec)}
-/* While the trash asks for confirmation it has the row to itself. */
-.transport:has(> .discard[data-armed])>:not(.discard){display:none}
-.transport>.btn:only-child,.transport>#stopButton[hidden]~*{flex:1 1 0}
 
 @media(prefers-reduced-motion:reduce){
   *,::before,::after{transition-duration:0s!important;animation:none!important}

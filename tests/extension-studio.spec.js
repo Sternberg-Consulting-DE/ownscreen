@@ -235,3 +235,224 @@ test("while recording the menu shows a big timer with a pulsing dot, Pause and a
   expect(red[0]).toBeGreaterThan(red[1] + 80);
   await expect(page.locator("#stage")).toBeHidden();
 });
+
+const liveStreams = page => page.evaluate(() => window.__mediaStreams.filter(stream => stream.getTracks().some(track => track.readyState === "live")).length);
+
+test("the sound preview opens the microphone only while Mic is on", async ({ page }) => {
+  await popup(page, { ...idle, mediaPermissions: { microphone: "granted", camera: "granted" }, captureSettings: { source: "tab", microphone: false, systemAudio: true } });
+  await page.getByRole("radio", { name: "Nur Ton" }).check();
+  await expect(page.locator("#stage")).toHaveAttribute("data-scene", "audio");
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__mediaRequests)).toEqual([]);
+  await expect(page.locator("#stage")).not.toHaveAttribute("data-live", /.+/);
+  await page.locator("#microphone").check();
+  await expect(page.locator("#stage")).toHaveAttribute("data-live", "microphone");
+  expect(await page.evaluate(() => window.__mediaRequests)).toEqual([{ audio: true }]);
+  await page.locator("#microphone").uncheck();
+  await expect(page.locator("#stage")).not.toHaveAttribute("data-live", /.+/);
+  expect(await liveStreams(page)).toBe(0);
+});
+
+test("while Start is pending no preview stream is open or asked for", async ({ page }) => {
+  await popup(page, { ...idle, startWaits: true, mediaPermissions: { microphone: "granted", camera: "granted" }, captureSettings: { source: "screen", microphone: true, systemAudio: true, camera: true } });
+  await page.getByRole("radio", { name: "Nur Kamera" }).check();
+  await expect(page.locator("#stage")).toHaveAttribute("data-live", "camera");
+  const asked = await page.evaluate(() => window.__mediaRequests.length);
+  await page.locator("#startButton").click();
+  await expect.poll(() => page.evaluate(() => window.__extensionMessages.some(message => message.type === "START_RECORDING"))).toBe(true);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__mediaRequests.length)).toBe(asked);
+  expect(await liveStreams(page)).toBe(0);
+  await expect(page.locator("#stage")).not.toHaveAttribute("data-live", /.+/);
+  await page.evaluate(() => window.__finishStart());
+});
+
+// Parts of the setup that show through the footer: their box, cut by every scrolling ancestor, meets the footer.
+const coveredByFooter = page => page.evaluate(() => {
+  const footer = document.getElementById("actionArea").getBoundingClientRect();
+  const visiblePart = element => {
+    let { top, bottom } = element.getBoundingClientRect();
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).overflowY === "visible") continue;
+      const box = node.getBoundingClientRect();
+      top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom);
+    }
+    return { top, bottom };
+  };
+  return [...document.querySelectorAll("#setupBody *")]
+    .filter(element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && element.getClientRects().length)
+    .filter(element => { const { top, bottom } = visiblePart(element); return bottom - top > 0.5 && bottom > footer.top + 0.5; })
+    .map(element => element.id || element.className || element.tagName);
+});
+
+for (const height of [600, 440, 360]) {
+  test(`at 420×${height} the footer never covers the setup or More options`, async ({ page }) => {
+    await page.setViewportSize({ width: 420, height });
+    await popup(page, { ...idle, captureSettings: { source: "screen", microphone: true, systemAudio: true } });
+    await page.getByRole("radio", { name: "Gesamter Bildschirm" }).check();
+    await expect(page.locator("#echoHint")).toBeVisible();
+    for (const more of [false, true]) {
+      if (more) await openMoreOptions(page);
+      for (const end of [false, true]) {
+        await page.evaluate(end => { for (const id of ["settingsForm", "setupBody"]) document.getElementById(id).scrollTop = end ? 1e6 : 0; }, end);
+        expect(await coveredByFooter(page), `${more ? "More options" : "setup"}, scrolled to the ${end ? "end" : "start"}`).toEqual([]);
+      }
+    }
+  });
+}
+
+for (const height of [600, 360]) {
+  test(`at 420×${height} the microphone picker leaves the shutter free`, async ({ page }) => {
+    await page.setViewportSize({ width: 420, height });
+    await popup(page, { ...idle, captureSettings: { source: "screen", microphone: true, systemAudio: true } });
+    await page.locator("#microphoneDeviceButton").click();
+    const picker = await page.locator("#microphoneDeviceMenu").boundingBox(), shutter = await page.locator("#startButton").boundingBox();
+    const header = await page.locator("#appHeading").boundingBox();
+    expect(picker.y + picker.height).toBeLessThanOrEqual(shutter.y);
+    expect(picker.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(await page.evaluate(({ x, y }) => document.getElementById("startButton").contains(document.elementFromPoint(x, y)), { x: shutter.x + shutter.width / 2, y: shutter.y + shutter.height / 2 })).toBe(true);
+    await expect(page.locator("#microphoneDevice")).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("More options takes the focus into its first field and gives it back to More when it closes", async ({ page }) => {
+  await popup(page, idle);
+  await page.locator("#moreOptionsButton").click();
+  await expect(page.locator("#recordingName")).toBeFocused();
+  // Tab goes through the sheet and on to the footer, never to the hidden setup or out of the menu.
+  const order = [];
+  while (order.length < 20 && order.at(-1)?.id !== "moreOptionsButton") {
+    await page.keyboard.press("Tab");
+    order.push(await page.evaluate(() => {
+      const element = document.activeElement;
+      return { id: element.id, inMore: Boolean(element.closest("#moreOptions")), inFooter: Boolean(element.closest("#actionArea")), visible: element.checkVisibility() };
+    }));
+  }
+  expect(order.at(-1).id).toBe("moreOptionsButton");
+  expect(order.filter(step => !step.visible || !(step.inMore || step.inFooter))).toEqual([]);
+  expect(order.findIndex(step => step.inFooter)).toBeGreaterThan(order.findIndex(step => step.inMore));
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#moreOptions")).toBeHidden();
+  await expect(page.locator("#moreOptionsButton")).toBeFocused();
+  await page.locator("#moreOptionsButton").click();
+  await expect(page.locator("#recordingName")).toBeFocused();
+  await page.locator("#closeMoreOptions").click();
+  await expect(page.locator("#moreOptionsButton")).toBeFocused();
+});
+
+test("Quality, Format and the device pickers give the focus back to their button when they close", async ({ page }) => {
+  await popup(page, idle);
+  for (const [button, panel, field] of [["#qualityButton", "#qualityPanel", "#frameRate"], ["#formatButton", "#formatPanel", "#recordingFormat"], ["#microphoneDeviceButton", "#microphoneDeviceMenu", "#microphoneDevice"]]) {
+    // Escape
+    await page.locator(button).click();
+    await page.locator(field).focus();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(panel)).toBeHidden();
+    await expect(page.locator(button)).toBeFocused();
+    // A click outside, on nothing that takes the focus
+    await page.locator(button).click();
+    await page.locator(field).focus();
+    await page.locator(".brand-name").click();
+    await expect(page.locator(panel)).toBeHidden();
+    await expect(page.locator(button)).toBeFocused();
+    await expect(page.locator(button)).toHaveAttribute("aria-expanded", "false");
+  }
+});
+
+const tipInside = async (page, item) => {
+  await item.hover();
+  const tip = item.locator(".dock-tip");
+  await expect(tip).toHaveCSS("opacity", "1");
+  // The tip settles after its short transition.
+  await page.waitForTimeout(250);
+  const box = await tip.boundingBox(), area = await page.locator("#setupBody").boundingBox();
+  const width = await page.evaluate(() => document.documentElement.clientWidth), height = await page.evaluate(() => innerHeight);
+  return { left: box.x >= 0, right: box.x + box.width <= width, top: box.y >= Math.max(0, area.y), bottom: box.y + box.height <= Math.min(height, area.y + area.height) };
+};
+const inside = { left: true, right: true, top: true, bottom: true };
+
+test("at 420×360 in French every dock tooltip stays inside the scroll area, below its button when there is no room above", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 360 });
+  await popup(page, idle);
+  await page.evaluate(() => window.__setLanguage("fr"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  for (const position of ["start", "end"]) {
+    await page.locator("#sourceDock").evaluate((dock, block) => dock.scrollIntoView({ block }), position);
+    for (const value of ["screen", "window", "tab", "area", "audio", "camera"])
+      expect(await tipInside(page, dockItem(page, value)), `${value}, dock at the ${position}`).toEqual(inside);
+  }
+});
+
+test("in the 320 px controls view every dock tooltip stays inside the window", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await popup(page, idle, { host: true });
+  for (const value of ["screen", "window", "tab", "area", "audio", "camera"])
+    expect(await tipInside(page, dockItem(page, value)), value).toEqual(inside);
+});
+
+test("at 420×360 the start shortcut shows beside the shutter without crowding the footer", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 360 });
+  await popup(page, { ...idle, commandShortcuts: [{ name: "start-recording", shortcut: "Alt+Shift+R" }] });
+  // The widest footer: the tab region adds the source-sound pill.
+  await page.getByRole("radio", { name: "Ausgewählter Bereich" }).check();
+  await expect(page.locator("#systemAudioControl")).toBeVisible();
+  const shortcut = page.locator("#startShortcut");
+  await expect(shortcut).toBeVisible();
+  await expect(shortcut).toBeInViewport({ ratio: 1 });
+  const key = await shortcut.boundingBox(), shutter = await page.locator("#startButton").boundingBox();
+  expect(key.y + key.height / 2).toBeGreaterThan(shutter.y);
+  expect(key.y + key.height / 2).toBeLessThan(shutter.y + shutter.height);
+  for (const id of ["#microphoneControl", "#systemAudioControl", "#cameraControl", "#moreOptionsButton"]) {
+    const pill = await page.locator(id).boundingBox();
+    expect(pill.x >= key.x + key.width || pill.x + pill.width <= key.x, id).toBe(true);
+  }
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.getElementById("actionArea").scrollWidth <= document.getElementById("actionArea").clientWidth])).toEqual([420, true]);
+});
+
+for (const scheme of ["light", "dark"]) {
+  test(`the ${scheme} recording view: a live stage with timer and REC, then Pause, a round Stop and a small Delete`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await popup(page, { status: "recording", sourceMode: "screen", cameraAvailable: true, settings: { source: "screen", microphone: true, systemAudio: true } });
+    const panel = page.locator("#recPanel");
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate(element => getComputedStyle(element).backgroundImage)).toContain("gradient");
+    const box = await panel.boundingBox(), timer = await page.locator("#timer").boundingBox();
+    expect(Math.abs(timer.x + timer.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+    expect(Math.abs(timer.y + timer.height / 2 - (box.y + box.height / 2))).toBeLessThan(12);
+    const tag = panel.locator(".rec-tag");
+    await expect(tag).toHaveText("REC");
+    await expect(tag.locator("#recordingIndicator")).toBeVisible();
+    expect(await page.locator("#recordingIndicator").evaluate(element => getComputedStyle(element).animationName)).not.toBe("none");
+    // The live microphone and camera switches and their pickers stay.
+    for (const id of ["#liveMicrophone", "#liveCamera", "#liveMicrophoneDevice", "#liveCameraDevice"]) await expect(page.locator(id)).toBeAttached();
+    await expect(page.locator("#liveAudioPanel")).toBeVisible();
+    const pause = page.locator("#pauseButton"), stop = page.locator("#stopButton"), discard = page.locator("#discardButton");
+    for (const button of [pause, stop, discard]) expect((await button.boundingBox()).y).toBeGreaterThanOrEqual(box.y + box.height);
+    const glass = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.color = "var(--glass)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; });
+    await expect(pause).toHaveCSS("background-color", glass);
+    const round = await stop.boundingBox();
+    expect(round.width).toBeGreaterThanOrEqual(64);
+    expect(Math.abs(round.width - round.height)).toBeLessThan(1);
+    await expect(stop).toHaveCSS("border-radius", "50%");
+    expect(Math.abs(round.x + round.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+    const square = await stop.locator(".stop-square").boundingBox();
+    expect(Math.abs(square.width - square.height)).toBeLessThan(1);
+    await expect(stop).toHaveAccessibleName("Beenden und speichern");
+    expect((await discard.boundingBox()).width).toBeLessThanOrEqual(44);
+    await expect(discard).toHaveAccessibleName("Aufnahme verwerfen");
+    await page.evaluate(() => window.__setExtensionState({ status: "paused" }));
+    await expect(page.locator("#resumeButton")).toBeVisible();
+    await expect(pause).toBeHidden();
+  });
+}
+
+test("More options ends with a Feedback link that opens the feedback page", async ({ page }) => {
+  await popup(page, idle);
+  await openMoreOptions(page);
+  const link = page.locator("#moreOptions a[data-feedback]");
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "feedback.html");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link.locator(".i")).toHaveCount(1);
+  expect(await link.evaluate(element => [...document.querySelectorAll("#moreOptions a, #moreOptions button, #moreOptions input, #moreOptions select")].filter(node => node.checkVisibility()).at(-1) === element)).toBe(true);
+});

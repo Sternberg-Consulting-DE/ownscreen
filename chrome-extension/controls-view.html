@@ -88,6 +88,7 @@
                 </div>
                 </div>
               </div>
+              <a class="more-link" data-feedback href="#"><span class="i i16" data-icon="message-square"></span><span>Feedback geben</span></a>
             </div>
             <p id="storageNotice" class="message error" role="status" hidden></p>
             <p id="message" class="message" role="status" aria-live="polite" hidden></p>
@@ -203,16 +204,19 @@
         </div>
         <button id="controlBarButton" class="ib soft live-toggle tip tr" type="button" aria-pressed="false" aria-label="Steuerleiste anzeigen" data-tip="Steuerleiste anzeigen" hidden><span class="i i22" data-icon="toggles"></span></button>
       </div>
+      <!-- The live stage: a big timer over the stage gradient, REC with a pulsing dot while it records. -->
       <div id="recPanel" class="recpanel">
-        <span class="rec-clock"><span id="recordingIndicator" class="recdot" aria-hidden="true"></span><span id="timer" class="timer" aria-label="Aufnahmedauer">00:00</span></span>
+        <span class="rec-tag" translate="no"><span id="recordingIndicator" class="recdot" aria-hidden="true"></span>REC</span>
+        <span id="timer" class="timer" aria-label="Aufnahmedauer">00:00</span>
         <span id="captureSummary" class="capture-summary">Keine Quelle ausgewählt</span>
       </div>
       <p id="activeHint" class="active-hint">Bestätige die gewünschte Quelle im Chrome-Dialog.</p>
+      <!-- Pause, the round Stop in the middle like the shutter, and a small Delete. -->
       <div class="transport">
-        <button id="discardButton" class="btn discard" type="button" aria-label="Aufnahme verwerfen" title="Aufnahme verwerfen" hidden><span class="i i18" data-icon="trash-2"></span></button>
-        <button id="pauseButton" class="btn" type="button" hidden><span class="i i18" data-icon="pause-filled"></span><span>Pause</span></button>
-        <button id="resumeButton" class="btn primary" type="button" hidden><span class="i i18" data-icon="play-filled"></span><span>Fortsetzen</span></button>
-        <button id="stopButton" class="btn rec" type="button" aria-label="Beenden und speichern" hidden><span class="i i16" data-icon="square-filled"></span><span>Beenden</span></button>
+        <button id="pauseButton" class="transport-glass" type="button" hidden><span class="i i18" data-icon="pause-filled"></span><span>Pause</span></button>
+        <button id="resumeButton" class="transport-glass resume" type="button" hidden><span class="i i18" data-icon="play-filled"></span><span>Fortsetzen</span></button>
+        <button id="stopButton" class="stop-shutter" type="button" aria-label="Beenden und speichern" title="Beenden und speichern" hidden><span class="stop-square" aria-hidden="true"></span></button>
+        <button id="discardButton" class="transport-icon discard" type="button" aria-label="Aufnahme verwerfen" title="Aufnahme verwerfen" hidden><span class="i i18" data-icon="trash-2"></span></button>
       </div>
       <p id="activeMessage" class="message" role="status" aria-live="polite" hidden></p>
       <span id="liveMicrophoneHint" class="sr-only">Deine Stimme aufnehmen</span>

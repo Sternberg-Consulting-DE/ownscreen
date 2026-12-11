@@ -13,7 +13,14 @@ async function permitted(name) {
   catch { return false; } // Firefox may not know the name; then the illustration stays.
 }
 
-export function createStudio({ $, isPopup }) {
+// A closed picker hands the focus back to its button, unless a click put it elsewhere.
+function returnFocus(opener, now) {
+  if (now) opener.focus();
+  else requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) opener.focus(); });
+}
+
+// onDeviceMenu: a device picker opened; onLayout: a picker opened or closed.
+export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = () => {} }) {
   const stage = $("stage"), snapshotImage = $("stageSnapshot"), cameraVideo = $("stageCamera");
   const bars = WAVE.map((height, index) => {
     const bar = document.createElement("i");
@@ -101,25 +108,43 @@ export function createStudio({ $, isPopup }) {
     const bubble = $("stageBubble");
     bubble.hidden = !settings.camera || !REGION_SOURCES.includes(scene);
     bubble.dataset.position = settings.cameraPosition || "bottom-right";
-    if (visible && scene === "audio") void startLive("microphone", settings.microphoneDeviceId || "");
+    // The sound level needs the microphone, so it runs only while Mic is on.
+    if (visible && scene === "audio" && settings.microphone) void startLive("microphone", settings.microphoneDeviceId || "");
     else if (visible && scene === "camera") void startLive("camera", settings.cameraDeviceId || "");
     else stopLive();
   }
 
-  // Quality and format open their pickers below the settings row, one at a time.
-  const panels = [["qualityButton", "qualityPanel"], ["formatButton", "formatPanel"]];
-  function closePanels(except = "") {
-    for (const [button, panel] of panels) if (panel !== except) {
+  // Quality and format open below the settings row, the device pickers above
+  // the footer. One at a time; Escape or a click outside closes it.
+  const pickers = [["qualityButton", "qualityPanel"], ["formatButton", "formatPanel"],
+    ["microphoneDeviceButton", "microphoneDeviceMenu"], ["cameraDeviceButton", "cameraDeviceMenu"]];
+  const openPicker = () => pickers.find(([, panel]) => !$(panel).hidden);
+  // Returns the button of the picker it closed.
+  function closePanels({ except = "", focus = false } = {}) {
+    const open = openPicker();
+    for (const [button, panel] of pickers) if (panel !== except) {
       $(panel).hidden = true;
       $(button).setAttribute("aria-expanded", "false");
     }
+    if (!open || open[1] === except) return null;
+    if (focus) returnFocus($(open[0]), true);
+    onLayout();
+    return $(open[0]);
   }
-  for (const [button, panel] of panels) $(button).addEventListener("click", () => {
+  for (const [button, panel] of pickers) $(button).addEventListener("click", () => {
     const open = $(panel).hidden;
-    closePanels(panel);
+    closePanels({ except: panel });
     $(panel).hidden = !open;
     $(button).setAttribute("aria-expanded", String(open));
-    if (open) requestAnimationFrame(() => $(panel).scrollIntoView({ block: "nearest" }));
+    if (open && panel.endsWith("DeviceMenu")) onDeviceMenu();
+    if (open && !panel.endsWith("DeviceMenu")) requestAnimationFrame(() => $(panel).scrollIntoView({ block: "nearest" }));
+    onLayout();
+  });
+  document.addEventListener("pointerdown", event => {
+    const open = openPicker();
+    if (!open || open.some(id => $(id).contains(event.target))) return;
+    const opener = closePanels();
+    if (opener) returnFocus(opener, false);
   });
 
   // A long press on the microphone or camera pill opens its device picker
@@ -142,6 +167,27 @@ export function createStudio({ $, isPopup }) {
     $("startShortcut").textContent = shortcut || "";
     $("shutterHint").hidden = !shortcut;
   }
+
+  // Dock tooltips stay inside the scroll area: below their button when there is
+  // no room above, and moved sideways at the edges. Measured from the layout
+  // boxes, so a running magnification does not change the result.
+  const dock = $("sourceDock"), scroller = dock.closest(".scroll") || document.documentElement;
+  function placeTip(item) {
+    const tip = item?.querySelector(".dock-tip");
+    if (!tip || item.closest("[hidden]")) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches, grow = still ? 1 : 1.4, lift = still ? 0 : 4;
+    const bounds = dock.getBoundingClientRect(), area = scroller.getBoundingClientRect();
+    const left = bounds.left + dock.clientLeft + item.offsetLeft, bottom = bounds.top + dock.clientTop + item.offsetTop + item.offsetHeight - lift;
+    // The margin covers the overshoot of the dock's springy magnification.
+    const margin = 12, top = Math.max(0, area.top), right = Math.min(document.documentElement.clientWidth, area.right) - margin;
+    const above = bottom - (item.offsetHeight + 6) * grow - tip.offsetHeight >= top + margin;
+    item.dataset.tipSide = above ? "above" : "below";
+    const center = left + item.offsetWidth / 2, width = tip.offsetWidth;
+    const start = Math.min(Math.max(center - width / 2, Math.max(0, area.left) + margin), right - width);
+    item.style.setProperty("--tip-shift", `${(start - (center - width / 2)) / grow}px`);
+  }
+  dock.addEventListener("pointerover", event => placeTip(event.target.closest?.(".dock-item")));
+  dock.addEventListener("focusin", event => placeTip(event.target.closest(".dock-item")));
 
   addEventListener("pagehide", stopLive);
   if (!isPopup) snapshot = "failed";

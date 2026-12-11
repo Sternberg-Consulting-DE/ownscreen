@@ -1600,8 +1600,9 @@ test("the 420 px menu never scrolls sideways and keeps header and Start in place
   await expect(page.locator("#startButton")).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#modeTabs")).toBeInViewport({ ratio: 1 });
   const header = await page.locator("#appHeading").boundingBox();
-  await page.locator("#settingsForm").evaluate(form => { form.scrollTop = form.scrollHeight; });
-  expect(await page.locator("#settingsForm").evaluate(form => form.scrollTop)).toBeGreaterThan(0);
+  // Only the setup between header and footer scrolls.
+  await page.locator("#setupBody").evaluate(body => { body.scrollTop = body.scrollHeight; });
+  expect(await page.locator("#setupBody").evaluate(body => body.scrollTop)).toBeGreaterThan(0);
   expect((await page.locator("#appHeading").boundingBox()).y).toBe(header.y);
   await expect(page.locator("#startButton")).toBeInViewport({ ratio: 1 });
   const start = await page.locator("#startButton").boundingBox();

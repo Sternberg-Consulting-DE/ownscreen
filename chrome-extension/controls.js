@@ -23,7 +23,7 @@ document.body.insertAdjacentHTML("afterbegin", await view.text());
 const $ = id => document.getElementById(id);
 const form = $("settingsForm");
 showIcons();
-const studio = createStudio({ $, isPopup });
+const studio = createStudio({ $, isPopup, onDeviceMenu: () => refreshAudioDevices(), onLayout: () => resize() });
 // Radio groups are set by value; a group with one radio is not a RadioNodeList.
 const choices = name => form.querySelectorAll(`input[name="${name}"]`);
 const choiceTile = (name, value) => form.querySelector(`input[name="${name}"][value="${value}"]`)?.closest("label");
@@ -76,7 +76,7 @@ function message(text = "", error = false) {
     $(id).classList.toggle("error", error);
   }
   if (isPopup) resize();
-  // A message below the fold would hide behind the sticky Start button.
+  // A message below the fold scrolls into view.
   if (text && changed) for (const id of ["message", "screenshotMessage"]) if ($(id).offsetParent) $(id).scrollIntoView({ block: "nearest" });
 }
 async function refreshStorageNotice() {
@@ -300,8 +300,10 @@ function updateSummary() {
   $("startButton").querySelector(".start-label").textContent = current.captureSetup ? "Chrome-Freigabe öffnen"
     : settings.regionCapture ? "Ausschnitt auswählen" : settings.audioOnly ? "Tonaufnahme starten" : "Aufnahme starten";
   updateStopHint(settings.source);
+  // A pending Start suspends the stage's own microphone or camera picture, so
+  // no second stream opens while the recording takes them.
   studio.render({ picked: form.elements.namedItem("source")?.value || "", settings,
-    visible: mode === "record" && !settingsOpen && !libraryOpen && !microphoneWarningOpen && $("moreOptions").hidden && !activeStatuses.includes(current.status),
+    visible: mode === "record" && !busy && !settingsOpen && !libraryOpen && !microphoneWarningOpen && $("moreOptions").hidden && !activeStatuses.includes(current.status),
     canSnapshot: isPopup && popupReady && Number.isInteger(current.targetTabId) });
   resize();
 }
@@ -315,16 +317,18 @@ function renderOptionDetails() {
   $("qualityButton").title = ["resolution", "frameRate", "bitrate"].map(chosen).join(" · ");
 }
 // More options replaces the stage, dock and settings row until it is closed; Start stays.
+// The focus moves into its first field and back to More when it closes.
 function showMoreOptions(open) {
   $("moreOptions").hidden = !open;
   $("studioMain").hidden = open;
   $("moreOptionsButton").setAttribute("aria-expanded", String(open));
   studio.closePanels();
-  form.scrollTop = 0;
+  $("setupBody").scrollTop = 0;
   updateSummary();
+  $(open ? "recordingName" : "moreOptionsButton").focus();
 }
 $("moreOptionsButton").onclick = () => showMoreOptions($("moreOptions").hidden);
-$("closeMoreOptions").onclick = () => { showMoreOptions(false); $("moreOptionsButton").focus(); };
+$("closeMoreOptions").onclick = () => showMoreOptions(false);
 // Shows the chosen save location in the note below it, with the sign-in or
 // other fix as a button there. Returns why Start is blocked, if it is.
 function renderDestination(settings) {
@@ -440,7 +444,7 @@ window.addEventListener("focus", () => {
   // Every cloud tile shows its badge and folder, so refresh even when another location is chosen.
   if ((!isPopup || popupReady) && !cloudConnecting) refreshCloudStatus();
 });
-// Focused fields scroll above the sticky Start area, whose height changes with the red box.
+// The setup scrolls above the Start area, whose height changes with the red box.
 // When the red box appears or grows, the focused field moves back into view. Firefox
 // scrolls only a tile's hidden input into view on keyboard focus, so the whole tile
 // follows here. Not during a mouse press: moving the target away would lose the click.
@@ -452,10 +456,7 @@ let pointerPressed = false;
 form.addEventListener("pointerdown", () => { pointerPressed = true; });
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => { pointerPressed = false; });
 form.addEventListener("focusin", () => { if (!pointerPressed) requestAnimationFrame(keepFocusedInView); });
-new ResizeObserver(([entry]) => {
-  document.documentElement.style.setProperty("--action-height", `${Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight)}px`);
-  keepFocusedInView();
-}).observe($("actionArea"));
+new ResizeObserver(keepFocusedInView).observe($("actionArea"));
 function resize() {
   if (isPopup) {
     // Measure the natural height of the visible view, keep scroll positions,
@@ -509,7 +510,7 @@ function renderLayout() {
   resize();
 }
 function drawer(which) {
-  closeDeviceMenus();
+  studio.closePanels();
   settingsOpen = which === "settings";
   libraryOpen = which === "library";
   updateSummary();
@@ -725,36 +726,13 @@ async function refreshAudioDevices() {
   } catch { /* The default device remains selectable before permission is granted. */ }
 }
 for (const id of ["microphoneDevice", "liveMicrophoneDevice", "cameraDevice", "liveCameraDevice"]) $(id).addEventListener("focus", refreshAudioDevices);
-function closeDeviceMenus(except = "") {
-  for (const device of ["camera", "microphone"]) {
-    if (device === except) continue;
-    $(`${device}DeviceMenu`).hidden = true;
-    $(`${device}DeviceButton`).setAttribute("aria-expanded", "false");
-  }
-}
-for (const device of ["camera", "microphone"]) {
-  $(`${device}DeviceButton`).onclick = () => {
-    const menu = $(`${device}DeviceMenu`), open = menu.hidden;
-    closeDeviceMenus();
-    menu.hidden = !open;
-    $(`${device}DeviceButton`).setAttribute("aria-expanded", String(open));
-    if (open) refreshAudioDevices();
-    resize();
-  };
-}
-document.addEventListener("pointerdown", event => {
-  if (!$("soundControls").contains(event.target) && ![$("cameraDeviceMenu"), $("microphoneDeviceMenu")].every(menu => menu.hidden)) {
-    closeDeviceMenus();
-    resize();
-  }
-});
 document.addEventListener("keydown", event => {
+  // Escape closes the topmost layer and gives the focus back to what opened it.
   if (event.key === "Escape") {
     if (regionPreview) { event.preventDefault(); $("cancelCaptureRegion").click(); return; }
-    closeDeviceMenus();
+    if (studio.closePanels({ focus: true })) return;
     if (microphoneWarningOpen) { microphoneWarningOpen = false; renderLayout(); $("startButton").focus(); }
     else if (!$("moreOptions").hidden) $("closeMoreOptions").click();
-    studio.closePanels();
   }
   if (microphoneWarningOpen && event.key === "Tab") {
     const buttons = [$("enableMicrophoneButton"), $("continueMicrophoneButton"), $("cancelMicrophoneButton")];
