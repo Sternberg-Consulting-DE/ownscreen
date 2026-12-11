@@ -1179,7 +1179,7 @@ test('the video tool rail keeps every label inside its button in French and Span
     await page.locator('[data-video-tool=transcript]').click();
     await expect(page.locator('[data-video-tool=transcript]')).toContainText(language === 'fr' ? 'Transcription' : 'Transcripción');
     const outside = await page.locator('.video-tool:not([hidden])').evaluateAll(buttons => buttons.flatMap(button => {
-      const box = button.getBoundingClientRect(), label = button.querySelector('.video-tool-label').getBoundingClientRect();
+      const box = button.getBoundingClientRect(), label = button.querySelector('.rail-label').getBoundingClientRect();
       return label.left < box.left || label.right > box.right || label.top < box.top || label.bottom > box.bottom ? [button.textContent] : [];
     }));
     expect(outside, language).toEqual([]);
