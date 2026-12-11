@@ -408,7 +408,7 @@ async function publish(patch) {
   await chrome.action.setBadgeText({ text: badge });
   await chrome.action.setBadgeBackgroundColor({ color: state.status === "paused" || (state.status === "recording" && state.storageWarning) ? "#b7791f" : "#cf304a" });
   const title = ["recording", "paused"].includes(state.status) ? state.storageWarning || "Aufnahme beenden" : state.status === "stopping" ? "Aufnahme wird gespeichert" : "";
-  await chrome.action.setTitle({ title: title ? `OwnScreen · ${title}` : "OwnScreen" });
+  await chrome.action.setTitle({ title: title ? `OwnScreen · ${translateText(title, await uiLanguage())}` : "OwnScreen" });
   chrome.runtime.sendMessage({ type: "STATE_CHANGED", state }).catch(() => {});
   return state;
 }
@@ -874,7 +874,7 @@ async function startFromPopup(input = {}, { invoked = false, savedAudioOnly } = 
   try {
     if (finishingCapture) await finishingCapture;
     await syncState();
-    if (["selecting", "preparing", "recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop the current recording first");
+    if (["selecting", "preparing", "recording", "paused", "stopping"].includes(state.status)) throw new Error("Beende zuerst die laufende Aufnahme.");
     if (!['tab', 'window', 'screen', 'camera'].includes(input.source)) throw new Error("Wähle zuerst eine Aufnahmequelle aus.");
     // A new start: an earlier cancel no longer counts, also for the idle states before the picker.
     if (state.startAbandoned) await publish({ startAbandoned: false });
@@ -1172,7 +1172,7 @@ async function startRecording(input = {}, { anchored = false } = {}) {
   } finally { operation = false; }
 }
 async function pauseRecording({ anchored = false } = {}) {
-  if (operation || queuedPopupStart || openingMenu || openingBar) throw new Error("Finish the current capture operation first");
+  if (operation || queuedPopupStart || openingMenu || openingBar) throw new Error("Warte, bis die laufende Aufnahme oder der Screenshot fertig ist.");
   operation = true; beginStep();
   try {
     const result = await engine("PAUSE");
@@ -1184,7 +1184,7 @@ async function pauseRecording({ anchored = false } = {}) {
   } finally { operation = false; }
 }
 async function stopRecording({ discard = false, name = "" } = {}) {
-  if (operation || queuedPopupStart) throw new Error("Finish the current capture operation first");
+  if (operation || queuedPopupStart) throw new Error("Warte, bis die laufende Aufnahme oder der Screenshot fertig ist.");
   operation = true; beginStep();
   stopStep = step;
   try {
@@ -1710,7 +1710,7 @@ async function handle(message, sender) {
     case "SET_TAGS": return collections().tags(message);
     case "EDIT_COLLECTIONS": return collections().edit(message.edit);
     case "DELETE_RECORDING":
-      if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Stop this recording before removing it");
+      if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Beende diese Aufnahme, bevor du sie löschst.");
       await forgetRecordingLinks([message.id]);
       await trashCloudCopies(message.id);
       await ExtensionStore.remove(message.id); return {};
@@ -1882,8 +1882,9 @@ function updateContextMenus() {
       await chrome.contextMenus.removeAll();
       return;
     }
+    const language = await uiLanguage();
     for (const [id, title] of [["visible", "Sichtbaren Bereich aufnehmen"], ["fullpage", "Ganze Seite aufnehmen"], ["region", "Bereich auswählen"], ["screen", "Bildschirm oder Fenster aufnehmen"], ["edit", "Bild bearbeiten"], ["record", "Aufnahmemenü öffnen"]]) {
-      await createContextMenu("recorder-" + id, { title: "OwnScreen · " + title, contexts: ["page", "image", "selection", "video"], documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"] });
+      await createContextMenu("recorder-" + id, { title: "OwnScreen · " + translateText(title, language), contexts: ["page", "image", "selection", "video"], documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"] });
     }
   }).catch(error => console.error("Could not update the OwnScreen context menu", error));
 }
@@ -1906,6 +1907,8 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   const preference = changes.recorderPreferences;
   if (preference && normalizePreferences(preference.oldValue).showContextMenu !== normalizePreferences(preference.newValue).showContextMenu)
     updateContextMenus();
+  // The menu entries follow the interface language.
+  else if (changes.captureDeskLanguage) updateContextMenus();
   if (changes[RECORDING_RETENTION_KEY])
     ready.then(updateRetentionAlarm).then(cleanExpiredRecordings).catch(() => {});
 });

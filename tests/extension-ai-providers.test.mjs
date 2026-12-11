@@ -112,7 +112,7 @@ test("browser adapters validate locally and keep provider errors and key text ou
   await assert.rejects(runBrowserAI({ provider: "ollama", baseUrl: "http://secret@localhost:11434" }, source, {}, neverFetch), /loopback/i);
   await assert.rejects(runBrowserAI({ provider: "ollama", model: "gpt-oss:cloud" }, source, {}, neverFetch), /model/i);
   await assert.rejects(runBrowserAI({ provider: "ollama" }, { kind: "video" }, {}, neverFetch), /transcript/i);
-  await assert.rejects(runBrowserAI({ provider: "openai" }, source, {}, neverFetch), /API key/i);
+  await assert.rejects(runBrowserAI({ provider: "openai" }, source, {}, neverFetch), /API-Schlüssel/);
   await assert.rejects(runBrowserAI(config, source, {}, async () => Response.json({ error: "provider printed example-key" }, { status: 401 })),
     error => /API key/.test(error.message) && !/provider printed|example-key/.test(error.message));
   await assert.rejects(runBrowserAI(config, source, {}, async () => response({ choices: [{ finish_reason: "length", message: { content: JSON.stringify(result) } }] })),

@@ -133,7 +133,7 @@ test("OpenAI transcription uses the transcription endpoint, with speakers for th
   const diarized = await transcribeCloud({ provider: "openai", key: "k", model: "gpt-4o-transcribe-diarize" }, samples, [[0, rate]], { speakers: true, fetcher });
   assert.equal(forms[1].get("response_format"), "diarized_json");
   assert.equal(diarized.segments[0].speaker, "Speaker A");
-  await assert.rejects(transcribeCloud({ provider: "openai" }, samples, [[0, rate]], { fetcher }), /API key/);
+  await assert.rejects(transcribeCloud({ provider: "openai" }, samples, [[0, rate]], { fetcher }), /API-Schlüssel/);
 });
 
 test("the AI assistant gets the transcript as speaker-labelled passages that fit one request", async () => {

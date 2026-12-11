@@ -245,7 +245,7 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   const model = aiModel(provider, config.model);
   if (!model) throw new Error("Choose a valid model for this provider.");
   const key = provider !== "ollama" && !helper ? clean(config.key, 2000) : "";
-  if (provider !== "ollama" && !helper && !key) throw new Error("Enter your own API key for the selected provider.");
+  if (provider !== "ollama" && !helper && !key) throw new Error("Gib deinen eigenen API-Schlüssel für den gewählten Anbieter ein.");
   const { action = "analyze", language = "de", signal } = options;
   if (!actions.has(action)) throw new Error("Choose analysis, question, or translation.");
   if (typeof language !== "string" || !/^[a-z]{2,3}(?:-[a-zA-Z]{2,4})?$/.test(language)) throw new Error("Choose a valid output language.");

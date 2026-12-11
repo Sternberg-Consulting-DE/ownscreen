@@ -2,6 +2,7 @@
 // share link. Used by the editor and by the recordings list in the menu.
 import { CLOUD_PROVIDERS, INVITE_MESSAGE_MAX, configuredCloudProviderIds, requestCloudPermissions } from "./cloud-storage.js";
 import { contactOptions, isEmail, isExternal, loadContacts, normalizeEmail, rememberContacts } from "./share-contacts.js";
+import { translateText } from "./i18n.js";
 
 const ACCESS = [["anyone", "Jeder mit dem Link", "Ohne Anmeldung"], ["organization", "Nur meine Organisation", "Kollegen melden sich an"], ["people", "Bestimmte Personen", "Per Einladung"]];
 const EXPIRY_DAYS = [[0, "Nie"], [1, "1 Tag"], [7, "7 Tage"], [30, "30 Tage"]];
@@ -211,7 +212,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   const stored = () => recording.cloud?.[provider] || {};
   // An invitation does not remove an open link made before.
   const openScope = () => stored().openScope || (["anyone", "organization"].includes(stored().scope) ? stored().scope : null);
-  const openLinkWarning = () => openScope() ? ` Achtung: Der frühere Link „${ACCESS.find(([value]) => value === openScope())[1]}“ funktioniert weiterhin.` : "";
+  // Messages joined from several sentences are translated sentence by sentence.
+  const openLinkWarning = () => openScope() ? translateText(`Achtung: Der frühere Link „${translateText(ACCESS.find(([value]) => value === openScope())[1])}“ funktioniert weiterhin.`) : "";
   // Google's download block applies to the whole file, OneDrive's to each link.
   // A null block is unknown: a refused invitation may have changed it.
   const blockUnknown = () => stored().blockDownload === null;
@@ -414,7 +416,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   }
   copy.onclick = () => run(async () => {
     if (mode() === "people") {
-      await navigator.clipboard.writeText(item.webUrl).then(() => say(`Link kopiert.${openLinkWarning() || " Nur Personen, die du eingeladen hast, können ihn öffnen."}`),
+      await navigator.clipboard.writeText(item.webUrl).then(() => say(`${translateText("Link kopiert.")} ${openLinkWarning() || translateText("Nur Personen, die du eingeladen hast, können ihn öffnen.")}`),
         () => { peopleLink ||= item.webUrl; showResult(); link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); });
       return;
     }
@@ -455,8 +457,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     try { if (contacts) await rememberContacts(contacts, invited); } catch { /* The invitation counts even if the contacts cannot be saved. */ }
     recipients = recipients.filter(email => failed.includes(email));
     message.value = "";
-    say(`${COMPANY[provider]} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.${failed.length
-      ? ` Nicht eingeladen: ${failed.join(", ")}.` : ""}${openLinkWarning() || (failed.length ? "" : " Nur sie können den Link öffnen.")}`);
+    say([`${COMPANY[provider]} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.`,
+      failed.length && `Nicht eingeladen: ${failed.join(", ")}.`].filter(Boolean).map(text => translateText(text))
+      .concat(openLinkWarning() || (failed.length ? [] : translateText("Nur sie können den Link öffnen."))).join(" "));
     await refreshContacts();
   });
   for (const entry of providers) {

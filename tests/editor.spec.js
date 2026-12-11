@@ -466,7 +466,8 @@ test('dark import, errors and video controls use the UI palette without filterin
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.locator('#importPanel').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
   await page.evaluate(() => document.body.classList.add('dragging'));
-  expect(await page.locator('body').evaluate(element => getComputedStyle(element, '::after').color)).toBe('rgb(143, 176, 255)');
+  await expect(page.locator('.drop-overlay')).toBeVisible();
+  expect(await page.locator('.drop-overlay').evaluate(element => getComputedStyle(element).color)).toBe('rgb(143, 176, 255)');
   await page.evaluate(() => document.body.classList.remove('dragging'));
   await page.screenshot({ path: 'artifacts/ScreenRecorder-Import-Dark.png' });
   const errorPage = await page.context().newPage(); await errorPage.emulateMedia({ colorScheme: 'dark' }); await editor(errorPage, { unavailable: true });

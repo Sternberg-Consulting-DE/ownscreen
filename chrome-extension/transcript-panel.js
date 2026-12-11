@@ -8,6 +8,7 @@ import { normalizeTranscript, speakerLabel, timestamp, transcriptAISource, trans
 import { transcribe } from "./transcriber.js";
 import { resultText, resultWords } from "./assist-panel.js";
 import { recordDiagnostic } from "./error-log.js";
+import { translateText } from "./i18n.js";
 
 // The transcript of a video below the editor: create it (Whisper on this computer
 // or the cloud provider from the settings), read it with speakers, jump to a
@@ -172,7 +173,7 @@ export function initTranscriptPanel({ host, recording, video, onChange = () => {
   }
 
   element("create").onclick = () => create();
-  element("redo").onclick = () => { if (window.confirm("Das Transkript neu erstellen? Das bisherige wird ersetzt.")) create(); };
+  element("redo").onclick = () => { if (window.confirm(translateText("Das Transkript neu erstellen? Das bisherige wird ersetzt."))) create(); };
   // The summary after an automatic transcript, by the assistant's provider from the settings.
   async function summarize(settings) {
     if (!settings.configured && usesHelper(settings.provider))
@@ -209,7 +210,7 @@ export function initTranscriptPanel({ host, recording, video, onChange = () => {
   };
   for (const button of panel.querySelectorAll("[data-format]")) button.onclick = () => download(button.dataset.format);
   element("delete").onclick = async () => {
-    if (!window.confirm("Das Transkript dieser Aufnahme löschen?")) return;
+    if (!window.confirm(translateText("Das Transkript dieser Aufnahme löschen?"))) return;
     transcript = null;
     await ExtensionStore.update(recording.id, { transcript: null });
     recording.transcript = null;

@@ -65,8 +65,8 @@ async function openAIClip(settings, wav, { language, speakers }, signal, fetcher
 export async function transcribeCloud(config, samples, ranges, { language = "auto", speakers = false, signal, onProgress, fetcher = fetch, known = new Map() } = {}) {
   const { provider } = config;
   const model = transcriptionModel(provider, config.model);
-  if (!model) throw new Error("Choose a valid transcription model for this provider.");
-  if (!config.key?.trim()) throw new Error("Enter your own API key for the selected provider.");
+  if (!model) throw new Error("Wähle ein gültiges Transkriptionsmodell für diesen Anbieter.");
+  if (!config.key?.trim()) throw new Error("Gib deinen eigenen API-Schlüssel für den gewählten Anbieter ein.");
   const settings = { provider, model, key: config.key.trim(), endpoint: transcriptionEndpoint(provider), browser: true, reasoning: config.reasoning };
   const segments = [];
   for (const [index, [start, end]] of ranges.entries()) {
