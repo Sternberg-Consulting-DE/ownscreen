@@ -4,7 +4,7 @@
 import { confirmingClick } from "./confirm-button.js";
 import { deleteRecordings, deletionMessage } from "./library-cleanup.js";
 import { collectionOf, loadCollections, normalizeCollections } from "./recording-collections.js";
-import { closePopover, openPopover, popoverOpenFor } from "./library-popover.js";
+import { closePopover, openPopover, popoverOpen, popoverOpenFor } from "./library-popover.js";
 import { createTagEditor } from "./library-tags.js";
 import { createCollectionShare } from "./library-share-collection.js";
 import { cloudErrorText, connectCloudProvider } from "./cloud-share.js";
@@ -234,7 +234,9 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
   }
   function selectAllKey(event) {
     if (event.key.toLowerCase() !== "a" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !shown.length) return;
-    if (event.target.closest?.("input,textarea,select,[contenteditable]") || document.querySelector("dialog[open],[role=dialog]")) return;
+    // Text fields keep their own Ctrl+A; a card's checkbox does not count as one.
+    const typing = event.target.closest?.("textarea,select,[contenteditable],input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset])");
+    if (typing || popoverOpen() || document.querySelector("dialog[open],[role=dialog]")) return;
     event.preventDefault();
     selectAll();
   }

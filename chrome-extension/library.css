@@ -231,3 +231,5 @@
   .collection-new{flex:0 0 auto;white-space:nowrap}
   .query-tools{width:100%}.query-search{flex:1}.query-search input{width:100%}
 }
+/* Phones: "Alle auswählen" keeps only its icon, so it fits beside Filter and Sortieren. */
+@media(max-width:560px){#selectAllButton .query-label{display:none}}

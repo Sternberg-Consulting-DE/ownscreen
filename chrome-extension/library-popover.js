@@ -13,6 +13,7 @@ export function closePopover() {
   done?.(anchor);
 }
 
+export const popoverOpen = () => Boolean(cleanup);
 export const popoverOpenFor = anchor => Boolean(cleanup) && openAnchor === anchor;
 
 export function retargetPopover(anchor) {

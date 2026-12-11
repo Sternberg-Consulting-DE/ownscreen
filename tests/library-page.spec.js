@@ -436,9 +436,21 @@ test('"Alle auswählen" and Ctrl+A select only the recordings shown, not those f
   await search.press('ControlOrMeta+a');
   await expect(page.locator('.selection-bar')).toBeHidden();
   await search.fill('');
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  // Nor while a menu is open.
+  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(page.locator('.selection-bar')).toBeHidden();
+  await page.keyboard.press('Escape');
+  // A focused card checkbox is no text field: Ctrl+A selects all there.
+  await page.locator('.recording-item[data-id="v2"] .select-box input').focus();
   await page.keyboard.press('ControlOrMeta+a');
   await expect.poll(checked).toEqual(['v1', 'i1', 'v2']);
+  // On a phone the button keeps only its icon and stays on the search row.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await expect(page.locator('#selectAllButton .query-label')).toBeHidden();
+  const [row, button] = await Promise.all([search.boundingBox(), selectAll.boundingBox()]);
+  expect(Math.abs(button.y + button.height / 2 - (row.y + row.height / 2))).toBeLessThan(4);
   // With no cards shown there is nothing to select.
   await search.fill('nichts passt');
   await expect(selectAll).toBeHidden();
