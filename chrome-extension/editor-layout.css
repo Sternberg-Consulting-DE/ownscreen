@@ -13,8 +13,9 @@
 /* A screenshot names its copy in a field that looks like the title; a video renames with the pencil button. */
 .name-field{display:none}
 .image-page .title-bar #recordingTitle{display:none}
-.image-page .title-bar .name-field{display:inline-flex;align-items:center;gap:2px;min-width:0;color:var(--muted);cursor:text}
-.title-bar .name-field input{width:min(420px,50vw);min-width:6ch;max-width:min(520px,50vw);min-height:36px;margin-left:-9px;padding:2px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text);font-size:20px;font-weight:650;letter-spacing:-.01em}
+.image-page.recording-deleted .title-bar #recordingTitle{display:block}
+.image-page:not(.recording-deleted) .title-bar .name-field{display:inline-flex;align-items:center;gap:2px;min-width:0;color:var(--muted);cursor:text}
+.title-bar .name-field input{width:min(420px,50vw);text-overflow:ellipsis;min-width:6ch;max-width:min(520px,50vw);min-height:36px;margin-left:-9px;padding:2px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text);font-size:20px;font-weight:650;letter-spacing:-.01em}
 @supports (field-sizing:content){.title-bar .name-field input{width:auto;field-sizing:content}}
 .title-bar .name-field input:hover{border-color:var(--line)}
 .title-bar .name-field input:focus{border-color:var(--field);background:var(--surface)}
@@ -27,7 +28,9 @@
 /* The editors fill the page below the page bar: no card, no frame around the tools. */
 .editor-body:has(> #imageEditor:not([hidden])),.editor-body:has(.has-video-editor){padding:0;max-width:none}
 .video-result.workspace.has-video-editor{display:block;max-width:none;margin:0;align-items:stretch}
-.editor-layout{display:grid;grid-template-columns:126px minmax(240px,310px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+/* Rail, options and work area. The screenshot's options are short, so its panel is narrower and the image keeps the room it had before the rail. */
+.editor-layout{--rail-width:144px;--panel-width:minmax(240px,310px);display:grid;grid-template-columns:var(--rail-width) var(--panel-width) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.image-editor{--panel-width:minmax(200px,232px)}
 .video-editor-layout.video-edit-controls{padding:0;border:0;border-radius:0;background:transparent;overflow:visible}
 .image-editor{background:var(--surface)}
 
@@ -39,7 +42,7 @@
 .rail-tool:hover{color:var(--text);background:var(--raised)}
 .rail-tool[aria-pressed=true]{color:var(--selected-text);background:var(--selected-bg);border-color:var(--selected-border)}
 .rail-tool .ico{flex-shrink:0;width:16px;height:16px}
-.rail-label{min-width:0;overflow-wrap:anywhere}
+.rail-label{min-width:0;overflow-wrap:break-word;hyphens:auto}
 
 /* Options of the selected tool, beside the rail */
 .tool-panel{min-width:0;padding:16px;border-inline-end:1px solid var(--line);overflow-y:auto}
@@ -58,6 +61,7 @@
 /* Work area: canvas or player, the footer under the canvas */
 .work-area{min-width:0;display:flex;flex-direction:column}
 .image-editor .editor-workspace{flex:1}
+@media(min-width:801px){.image-editor .canvas-viewport{padding:16px}}
 .video-editor-main{display:grid;align-content:start;gap:12px;padding:16px 24px;background:transparent}
 .has-video-editor .recorded-player video{max-height:max(240px,calc(100vh - 350px))}
 
@@ -77,24 +81,36 @@
   .video-editor-layout{flex:1;min-height:480px}
   .video-editor-layout>*{contain:size;overflow-y:auto}
 }
+/* Up to 800px the text recognition panel sits under the image, so the work area grows with it and the footer
+   follows the panel instead of covering it; the board keeps a fixed height then. */
+@media screen and (min-width:651px) and (max-width:800px){
+  .image-editor .editor-workspace:has(>.ocr-panel:not([hidden])){flex:none;contain:none}
+  .image-editor .editor-workspace:has(>.ocr-panel:not([hidden])) .canvas-viewport{flex:none;height:60vh}
+}
 /* Narrow windows: the rail shows only the icons, the names stay as accessible names and tooltips. */
 @media(max-width:920px){
-  .editor-layout{grid-template-columns:60px minmax(220px,265px) minmax(0,1fr)}
+  .editor-layout{--rail-width:60px;--panel-width:minmax(220px,265px)}
+  .image-editor{--panel-width:200px}
   .tool-rail{align-items:center;padding:10px 6px}
-  .rail-tool{justify-content:center;width:44px;min-height:40px;padding:0}
+  .rail-tool{position:relative;justify-content:center;width:44px;min-height:40px;padding:0}
   .rail-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
   .rail-sep{align-self:stretch}
-  .editor-body:has(.has-video-editor){padding-bottom:72px}
 }
-/* Phones: the rail is a row of icons above the work area, the options sit below it. */
+/* Phones: the rail is one row of icons above the work area that scrolls sideways, the options sit below it.
+   The name in the page bar takes the row's width and ends with "…" when it is longer. */
 @media(max-width:650px){
   .editor-layout{grid-template-columns:minmax(0,1fr)}
-  .tool-rail,.rail-group{flex-direction:row;flex-wrap:wrap}
-  .tool-rail{padding:6px 16px;border-inline-end:0;border-bottom:1px solid var(--line)}
+  .tool-rail,.rail-group{flex-direction:row;flex-wrap:nowrap}
+  .tool-rail{padding:6px 16px;border-inline-end:0;border-bottom:1px solid var(--line);overflow:auto hidden;scrollbar-width:thin}
+  .rail-tool{width:40px}
+  .title-bar .recording-heading,.image-page .title-bar .name-field{max-width:100%}
+  .title-bar .name-field input{max-width:calc(100vw - 2 * var(--header-gutter) - 14px)}
   .rail-sep{width:1px;height:24px;margin:auto 4px}
   .tool-panel{grid-row:3;border-inline-end:0;border-top:1px solid var(--line)}
   .video-editor-main{padding:12px 16px;gap:8px}
   .video-editor-main .recorded-player{min-height:0}
   .video-tool[data-video-tool]{margin-top:0}
 }
+/* Toasts: bottom centre, one at a time (design rules §1). */
+.status.toast{position:fixed;left:50%;bottom:24px;z-index:50;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100vw - 32px));margin:0;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:var(--text-sm);line-height:18px;box-shadow:var(--shadow-float)}
 @media print{.tool-rail,.tool-panel{display:none!important}.editor-layout{display:block}}

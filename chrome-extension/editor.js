@@ -35,6 +35,13 @@ async function api(type, values = {}) {
 }
 // Parts become separate text nodes, so each one is translated on its own.
 function status(text, error = false) { $('editorStatus').replaceChildren(...[text].flat().flatMap((part, index) => index ? [' ', part] : [part])); $('editorStatus').classList.toggle('error', error); }
+// A message about the whole page, such as a deleted recording, shows as a toast at the bottom centre for 4 seconds.
+let toastTimer;
+function toast(text) {
+  const element = $('editorStatus');
+  document.body.append(element); element.classList.add('toast'); element.hidden = false; status(text);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { element.hidden = true; }, 4000);
+}
 // The date the recording was made, in the interface language, after the name in the page bar.
 let shownDate = null;
 function showRecordingDate(item) {
@@ -195,7 +202,8 @@ function redoAction() { if (!redo.length) return; actions.push(redo.pop()); dirt
 $('undoButton').onclick = undoAction; $('redoButton').onclick = redoAction;
 $('resetButton').onclick = () => { actions = []; redo = []; dirty = true; savedCopy = null; render(); status('Original wiederhergestellt.'); };
 for (const [id, action] of [['rotateLeftButton', { type: 'rotate', direction: -1 }], ['rotateRightButton', { type: 'rotate', direction: 1 }], ['flipHorizontalButton', { type: 'flip', horizontal: true }], ['flipVerticalButton', { type: 'flip', horizontal: false }]]) $(id).onclick = () => commit(action);
-$('resizeButton').onclick = () => { $('resizePanel').hidden = !$('resizePanel').hidden; $('resizeButton').setAttribute('aria-expanded', String(!$('resizePanel').hidden)); };
+// The form opens in the options panel, which phones show under the image: its first field takes the focus, so it scrolls into view.
+$('resizeButton').onclick = () => { $('resizePanel').hidden = !$('resizePanel').hidden; $('resizeButton').setAttribute('aria-expanded', String(!$('resizePanel').hidden)); if (!$('resizePanel').hidden) $('resizeWidth').focus(); };
 $('cancelResizeButton').onclick = () => { $('resizePanel').hidden = true; $('resizeButton').setAttribute('aria-expanded', 'false'); };
 for (const dimension of ['Width', 'Height']) $('resize' + dimension).oninput = () => { if (!$('lockAspectRatio').checked) return; const number = Number($('resize' + dimension).value); $('resize' + (dimension === 'Width' ? 'Height' : 'Width')).value = Math.max(1, Math.round(dimension === 'Width' ? number / resizeRatio : number * resizeRatio)); };
 $('resizePanel').onsubmit = event => { event.preventDefault(); try { const width = Math.round(Number($('resizeWidth').value)), height = Math.round(Number($('resizeHeight').value)); checkDimensions(width, height); commit({ type: 'resize', width, height }); $('cancelResizeButton').click(); } catch (error) { status(error.message, true); } };
@@ -287,8 +295,10 @@ $('deleteRecordingButton').onclick = confirmingClick($('deleteRecordingButton'),
   closeVideoEditor();
   $('recordedVideo').removeAttribute('src');
   for (const id of ['imageEditor', 'videoResult', 'deleteRecordingButton', 'renameButton']) $(id).hidden = true;
+  // The page bar shows "Aufnahme gelöscht" instead of the screenshot's name field.
+  document.body.classList.add('recording-deleted');
   setRecordingTitle('Aufnahme gelöscht'); setInfo(); showRecordingDate(null);
-  status('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
+  toast('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
 }));
 $('aiAssistantButton').onclick = async () => {
   if (baseImage) return doAction(async () => openAssistant({ name: recording?.name, image: await canvasBlob(), openSettings: openAISettings }));

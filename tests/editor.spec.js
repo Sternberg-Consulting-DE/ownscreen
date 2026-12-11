@@ -911,6 +911,83 @@ test('both editors keep the name, Share or Speichern and "…" in the page bar a
   await subtitles.click(); await expect(page.locator('#video-pane-subs')).toBeVisible();
 });
 
+// Nothing covers a control: the topmost element at its centre is the control or inside it.
+const uncovered = locator => locator.evaluate(element => {
+  const box = element.getBoundingClientRect(), top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  return element.contains(top);
+});
+
+test('up to 800 px the text recognition panel sits under the image and the footer follows it', async ({ page }) => {
+  for (const width of [768, 651]) {
+    await page.setViewportSize({ width, height: 768 });
+    await editor(page); await page.locator('#showOCRButton').click();
+    await expect(page.locator('#ocrPanel')).toBeVisible();
+    const [board, panel, footer] = await Promise.all(['#canvasViewport', '#ocrPanel', '.editor-footer'].map(selector => page.locator(selector).boundingBox()));
+    expect(panel.y).toBeGreaterThanOrEqual(board.y + board.height - 1);
+    expect(footer.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1);
+    for (const selector of ['#ocrLanguage', '#runOCRButton']) {
+      await page.locator(selector).scrollIntoViewIfNeeded();
+      expect(await uncovered(page.locator(selector))).toBe(true);
+    }
+  }
+});
+
+test('on a phone the tools are one scrolling row, the name ends with "…" and "Bildgröße" opens in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor(page);
+  const rail = page.locator('#imageToolRail'), name = page.locator('#recordingName');
+  const [first, last] = await Promise.all([rail.locator('button[data-tool]').first(), rail.locator('button[data-tool]').last()].map(button => button.boundingBox()));
+  expect(Math.abs(last.y - first.y)).toBeLessThan(1);
+  expect((await rail.boundingBox()).height).toBeLessThan(60);
+  expect(await rail.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  await rail.locator('button[data-tool="redact"]').click();
+  await expect(rail.locator('button[data-tool="redact"]')).toHaveAttribute('aria-pressed', 'true');
+  // A long name stays inside the page bar and ends with "…".
+  await name.fill('A very long screenshot name that does not fit on a phone');
+  await name.blur();
+  const field = await name.boundingBox();
+  expect(field.x + field.width).toBeLessThanOrEqual(390 - 16 + 1);
+  await expect(name).toHaveCSS('text-overflow', 'ellipsis');
+  expect(await page.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // "Bildgröße" from the "…" menu opens its form in view, with the width field focused.
+  await (await menuAction(page, 'resizeButton')).click();
+  await expect(page.locator('#resizeWidth')).toBeFocused();
+  await expect(page.locator('#resizeWidth')).toBeInViewport();
+});
+
+test('on a phone Speichern stays in the video page bar and nothing covers the export options', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor(page, { video: true });
+  await expect(page.locator('.title-bar #saveVideoButton')).toBeVisible();
+  await expect(page.locator('.video-save-bar')).not.toHaveCSS('position', 'fixed');
+  await openExport(page);
+  const focused = page.locator(':focus');
+  await expect(focused).toHaveCount(1);
+  await focused.scrollIntoViewIfNeeded();
+  expect(await uncovered(focused)).toBe(true);
+  await page.locator('#downloadVideoButton').scrollIntoViewIfNeeded();
+  expect(await uncovered(page.locator('#downloadVideoButton'))).toBe(true);
+});
+
+test('deleting a screenshot shows a toast at the bottom centre and "Aufnahme gelöscht" as the title', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor(page);
+  await (await menuAction(page, 'deleteRecordingButton')).click();
+  await page.locator('#deleteRecordingButton').click();
+  const toast = page.locator('#editorStatus');
+  await expect(toast).toHaveText('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
+  await expect(toast).toBeInViewport();
+  const box = await toast.boundingBox();
+  expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThan(2);
+  expect(box.y + box.height).toBeGreaterThan(844 - 60);
+  await expect(page.locator('#recordingName')).toBeHidden();
+  await expect(page.locator('#renameButton')).toBeHidden();
+  await expect(page.locator('#recordingTitle')).toHaveText('Aufnahme gelöscht');
+  await expect(page.locator('#recordingTitle')).toBeVisible();
+  // Like every toast it goes after 4 seconds.
+  await expect(toast).toBeHidden({ timeout: 6000 });
+});
+
 test('the pencil after a video name renames it in place, and Escape keeps the old name', async ({ page }) => {
   await editor(page, { video: true });
   const title = page.locator('#recordingTitle'), pencil = page.getByRole('button', { name: 'Namen ändern' });
