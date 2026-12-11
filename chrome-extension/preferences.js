@@ -1,4 +1,4 @@
-import { COUNTDOWN_SECONDS, DEFAULT_COUNTDOWN } from "./capture-core.js";
+import { COUNTDOWN_SECONDS, DEFAULT_COUNTDOWN, RESERVED_FILENAME } from "./capture-core.js";
 
 export const defaultPreferences = Object.freeze({
   screenshotDelaySeconds: 3,
@@ -32,7 +32,7 @@ export function safeDownloadDirectory(value = "") {
   const parts = path.split("/");
   if (parts.some(part => !part.trim() || /^\.{1,2}$/.test(part.trim()))) return "";
   const clean = parts.map(part => part.replace(/[<>:"|?*\u0000-\u001f\u007f]/g, "-").trim().replace(/[. ]+$/g, ""));
-  if (clean.some(part => !part || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) return "";
+  if (clean.some(part => !part || RESERVED_FILENAME.test(part))) return "";
   return clean.join("/");
 }
 
