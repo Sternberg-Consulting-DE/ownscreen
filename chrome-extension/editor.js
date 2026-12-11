@@ -37,9 +37,15 @@ async function api(type, values = {}) {
 function status(text, error = false) { $('editorStatus').replaceChildren(...[text].flat().flatMap((part, index) => index ? [' ', part] : [part])); $('editorStatus').classList.toggle('error', error); }
 // A message about the whole page, such as a deleted recording, shows as a toast at the bottom centre for 4 seconds.
 let toastTimer;
+// Its own element, so the footer status stays in place for the next image opened in this tab.
 function toast(text) {
-  const element = $('editorStatus');
-  document.body.append(element); element.classList.add('toast'); element.hidden = false; status(text);
+  let element = $('editorToast');
+  if (!element) {
+    element = Object.assign(document.createElement('p'), { id: 'editorToast', className: 'status toast' });
+    element.setAttribute('role', 'status'); element.setAttribute('aria-live', 'polite');
+    document.body.append(element);
+  }
+  element.textContent = text; element.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { element.hidden = true; }, 4000);
 }
 // The date the recording was made, in the interface language, after the name in the page bar.
@@ -350,6 +356,8 @@ async function showImage(blob, name, existing) {
   // Only once the image is valid: a rejected image keeps the video and its pencil.
   // Close the rename field first: moving the title back would blur it and save the draft name.
   editName(false); $('renameButton').hidden = true;
+  // A new image after a deletion: the page bar shows its name field again.
+  document.body.classList.remove('recording-deleted'); if ($('editorToast')) $('editorToast').hidden = true;
   if (!$('videoResult').hidden) closeVideoEditor();
   if (baseUrl.startsWith('blob:')) URL.revokeObjectURL(baseUrl); baseUrl = url; baseImage = image;
   actions = []; redo = []; savedCopy = null; draft = null; dirty = false;

@@ -106,6 +106,7 @@
   .title-bar .recording-heading,.image-page .title-bar .name-field{max-width:100%}
   .title-bar .name-field input{max-width:calc(100vw - 2 * var(--header-gutter) - 14px)}
   .rail-sep{width:1px;height:24px;margin:auto 4px}
+  .image-page .title-bar .export-actions{flex-wrap:nowrap;gap:4px;margin-left:auto;max-width:100%}
   .tool-panel{grid-row:3;border-inline-end:0;border-top:1px solid var(--line)}
   .video-editor-main{padding:12px 16px;gap:8px}
   .video-editor-main .recorded-player{min-height:0}

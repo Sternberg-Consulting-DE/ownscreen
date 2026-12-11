@@ -974,7 +974,7 @@ test('deleting a screenshot shows a toast at the bottom centre and "Aufnahme gel
   await editor(page);
   await (await menuAction(page, 'deleteRecordingButton')).click();
   await page.locator('#deleteRecordingButton').click();
-  const toast = page.locator('#editorStatus');
+  const toast = page.locator('#editorToast');
   await expect(toast).toHaveText('Die Aufnahme wurde gelöscht. Du kannst diesen Tab schließen.');
   await expect(toast).toBeInViewport();
   const box = await toast.boundingBox();
@@ -986,6 +986,29 @@ test('deleting a screenshot shows a toast at the bottom centre and "Aufnahme gel
   await expect(page.locator('#recordingTitle')).toBeVisible();
   // Like every toast it goes after 4 seconds.
   await expect(toast).toBeHidden({ timeout: 6000 });
+});
+
+test('an image opened after a deletion shows its name field and the footer status again', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor(page);
+  await (await menuAction(page, 'deleteRecordingButton')).click();
+  await page.locator('#deleteRecordingButton').click();
+  await expect(page.locator('#editorToast')).toBeVisible();
+  const data = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 300; canvas.getContext('2d').fillRect(0, 0, 400, 300); return canvas.toDataURL().split(',')[1]; });
+  await page.locator('#imageFile').setInputFiles({ name: 'Next.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
+  await expect(page.locator('#imageEditor')).toBeVisible();
+  await expect(page.locator('#recordingName')).toBeVisible();
+  await expect(page.locator('#editorToast')).toBeHidden();
+  await expect(page.locator('.editor-footer #editorStatus')).toHaveCount(1);
+});
+
+test('on a phone the screenshot actions and ⋯ stay on one row at the right', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await editor(page);
+  const share = await page.locator('#shareMenu > summary').boundingBox(), more = await page.locator('#moreMenu > summary').boundingBox();
+  expect(Math.abs((share.y + share.height / 2) - (more.y + more.height / 2))).toBeLessThan(2);
+  expect(more.x).toBeGreaterThan(share.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('the pencil after a video name renames it in place, and Escape keeps the old name', async ({ page }) => {
