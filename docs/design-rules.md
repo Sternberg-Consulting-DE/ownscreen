@@ -23,10 +23,10 @@ Every full page uses the same frame:
 
 | Element | Position | Rule |
 |---|---|---|
-| **App header** | Top, full width, 56 px, logo at the left page edge | Same on every full page: logo + "OwnScreen", then right-aligned **My recordings · Feedback · Settings · New recording**. The current page is shown with the selected pill. The header never changes between pages. |
+| **App header** | Top, full width, 56 px, logo at the left page edge | Same on every full page in all three apps: logo + "OwnScreen", then right-aligned **My recordings · Feedback · Settings · New recording**. The current page is shown with the selected pill. The header never changes between pages. Page-specific links (for example AI assistant and Keyboard shortcuts on Settings) go into that page's page bar; "Report a bug" is part of Feedback. |
 | **Page bar** | Directly under the header | Page or file title on the left (editable names sit here, with the pencil icon). Actions on the right, primary action rightmost, `⋯` more menu after it. |
 | **Side navigation** | Left, 220 px | Library collections, settings sections, onboarding steps. |
-| **Tool rail** | Left, vertical, icon + label | Image editor and video editor use the same rail. Options of the selected tool open in a panel next to the rail. |
+| **Tool rail** | Left, vertical, icon + label | Image editor and video editor use the same rail (the video editor's current layout). Options of the selected tool open in a panel next to the rail. Name, date, Save/Share and `⋯` sit in the page bar above the work area in both editors. |
 | **`⋯` more menu** | Rightmost in the page bar | Opens downwards, right-aligned. All less-used actions (duplicate, export variants, delete). Delete is last and red. |
 | **Filter, sort, view** | Toolbar above the content, left-aligned | Popovers open under their button, left-aligned. |
 | **Status / hint text** | Footer bar at the bottom of the work area | Name, size, save state, zoom. Never above the canvas. |
@@ -122,7 +122,9 @@ Meaning of color, without exceptions:
 
 ## 7. Extension menu
 
-Proposal: open the extension menu as a **side panel on the right** (Chrome `sidePanel`, Firefox `sidebar_action`) instead of the 320 px popup.
+The extension menu opens as a **side panel on the right** by default (Chrome `sidePanel`, Firefox `sidebar_action`). A setting under Settings → Appearance switches back to the classic 320 px popup. Both show the same options in the same order and follow the same rules.
+
+In the side panel, "Chrome tab" recording records the tab the panel was opened on. After switching tabs, clicking the OwnScreen icon again grants access to the new tab (a Chrome rule).
 
 ```
 ┌──────── 400 px, resizable ────────┐
