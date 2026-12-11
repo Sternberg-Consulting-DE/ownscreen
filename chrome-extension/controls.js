@@ -674,6 +674,8 @@ $("startButton").onclick = () => {
       : "Der Ton der Quelle ist ausgeschaltet. Bei einer Besprechung sind die anderen Teilnehmer dann nicht zu hören.";
     $("enableMicrophoneButton").textContent = both ? "Ton einschalten" : voice ? "Mikrofon einschalten" : "Ton der Quelle einschalten";
     $("continueMicrophoneButton").textContent = both ? "Ohne Ton fortfahren" : voice ? "Ohne Mikrofon fortfahren" : "Ohne Ton der Quelle fortfahren";
+    // A picker left open would take the first Escape, hidden behind the warning.
+    studio.closePanels();
     microphoneWarningOpen = true;
     renderLayout();
     $("enableMicrophoneButton").focus();
@@ -684,7 +686,9 @@ $("startButton").onclick = () => {
 $("continueMicrophoneButton").onclick = () => { microphoneWarningOpen = false; renderLayout(); return startRecording(); };
 // The source-sound switch is only active (and only asked about) for a tab region.
 $("enableMicrophoneButton").onclick = () => { $("microphone").checked = true; if (!$("systemAudio").disabled) $("systemAudio").checked = true; microphoneWarningOpen = false; renderLayout(); return startRecording(); };
-$("cancelMicrophoneButton").onclick = () => { microphoneWarningOpen = false; renderLayout(); $("startButton").focus(); };
+// Cancelling returns to the setup as it was: Start focused, the stage's live picture back on.
+function cancelMicrophoneWarning() { microphoneWarningOpen = false; renderLayout(); updateSummary(); $("startButton").focus(); }
+$("cancelMicrophoneButton").onclick = cancelMicrophoneWarning;
 $("pauseButton").onclick = () => action(async () => { const result = await api("PAUSE_RECORDING"); if (result.state) applyState(result.state); });
 $("resumeButton").onclick = () => action(async () => { drawer(null); const result = await api("RESUME_RECORDING"); if (result.state) applyState(result.state); });
 $("stopButton").onclick = () => action(async () => { const result = await api("STOP_RECORDING"); if (result.state) applyState(result.state); await loadLibrary(); drawer("library"); });
@@ -731,7 +735,7 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     if (regionPreview) { event.preventDefault(); $("cancelCaptureRegion").click(); return; }
     if (studio.closePanels({ focus: true })) return;
-    if (microphoneWarningOpen) { microphoneWarningOpen = false; renderLayout(); $("startButton").focus(); }
+    if (microphoneWarningOpen) cancelMicrophoneWarning();
     else if (!$("moreOptions").hidden) $("closeMoreOptions").click();
   }
   if (microphoneWarningOpen && event.key === "Tab") {

@@ -456,3 +456,115 @@ test("More options ends with a Feedback link that opens the feedback page", asyn
   await expect(link.locator(".i")).toHaveCount(1);
   expect(await link.evaluate(element => [...document.querySelectorAll("#moreOptions a, #moreOptions button, #moreOptions input, #moreOptions select")].filter(node => node.checkVisibility()).at(-1) === element)).toBe(true);
 });
+
+// Review fixes: long shortcut, warning focus and previews, hidden tooltips, REC contrast, Save to.
+const clipped = page => page.evaluate(() => {
+  const footer = document.getElementById("actionArea").getBoundingClientRect(), width = document.documentElement.clientWidth;
+  const parts = ["#microphoneControl .pill-name", "#systemAudioControl .pill-name", "#cameraControl .pill-name", "#moreOptionsButton .pill-name", "#startButton", "#startShortcut"];
+  return parts.flatMap(selector => {
+    const element = document.querySelector(selector);
+    if (!element?.checkVisibility()) return [];
+    const box = element.getBoundingClientRect();
+    const out = box.left < Math.max(0, footer.left) - 0.5 || box.right > Math.min(width, footer.right) + 0.5;
+    const cut = element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).textOverflow !== "ellipsis";
+    return out || cut ? [selector] : [];
+  });
+});
+
+for (const height of [360, 440]) {
+  test(`at 420×${height} a long start shortcut never clips the footer, in every language`, async ({ page }) => {
+    await page.setViewportSize({ width: 420, height });
+    await popup(page, { ...idle, commandShortcuts: [{ name: "start-recording", shortcut: "Ctrl+Shift+PageDown" }] });
+    await page.getByRole("radio", { name: "Ausgewählter Bereich" }).check();
+    await expect(page.locator("#systemAudioControl")).toBeVisible();
+    for (const language of ["de", "en", "fr", "es"]) {
+      await page.evaluate(language => window.__setLanguage(language), language);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      expect(await clipped(page), language).toEqual([]);
+      // The key's full text stays readable on hover and to screen readers.
+      await expect(page.locator("#startShortcut")).toHaveAttribute("title", "Ctrl+Shift+PageDown");
+      const [key, shutter] = [await page.locator("#startShortcut").boundingBox(), await page.locator("#startButton").boundingBox()];
+      expect(key.x >= shutter.x + shutter.width || key.y >= shutter.y + shutter.height, language).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), language).toBe(420);
+    }
+  });
+}
+
+test("the sound warning closes an open picker, so one Escape returns to Start, and cancelling restores the camera picture", async ({ page }) => {
+  await popup(page, { ...idle, mediaPermissions: { microphone: "granted", camera: "granted" },
+    captureSettings: { source: "camera", microphone: false, systemAudio: true, microphoneReminder: true } });
+  await page.getByRole("radio", { name: "Nur Kamera" }).check();
+  await expect(page.locator("#stage")).toHaveAttribute("data-live", "camera");
+  await page.locator("#cameraDeviceButton").click();
+  await expect(page.locator("#cameraDeviceMenu")).toBeVisible();
+  await page.locator("#startButton").focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#microphoneReminderPanel")).toBeVisible();
+  await expect(page.locator("#cameraDeviceMenu")).toBeHidden();
+  await expect(page.locator("#cameraDeviceButton")).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#microphoneReminderPanel")).toBeHidden();
+  await expect(page.locator("#startButton")).toBeFocused();
+  await expect(page.locator("#stage")).toHaveAttribute("data-live", "camera");
+  expect(await liveStreams(page)).toBe(1);
+  // The Cancel button restores it the same way.
+  await page.keyboard.press("Space");
+  await expect(page.locator("#microphoneReminderPanel")).toBeVisible();
+  await expect(page.locator("#stage")).not.toHaveAttribute("data-live", /.+/);
+  await page.locator("#cancelMicrophoneButton").click();
+  await expect(page.locator("#startButton")).toBeFocused();
+  await expect(page.locator("#stage")).toHaveAttribute("data-live", "camera");
+  expect(await liveStreams(page)).toBe(1);
+  expect(await page.evaluate(() => window.__extensionMessages.some(message => message.type === "START_RECORDING"))).toBe(false);
+});
+
+for (const [width, host] of [[320, true], [420, false]]) {
+  test(`at ${width} px a hidden dock tooltip never makes the setup scroll sideways, in every language`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 360 });
+    await popup(page, idle, { host });
+    const wide = () => page.evaluate(() => [...document.querySelectorAll(".scroll, #setupBody, #settingsForm, html")]
+      .filter(element => element.scrollWidth > element.clientWidth).map(element => element.id || element.className || element.tagName));
+    for (const language of ["de", "en", "fr", "es"]) {
+      await page.evaluate(language => window.__setLanguage(language), language);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      // Before any hover, and again after the tooltips were shown and hidden.
+      await expect.poll(wide, { message: `${language}, untouched` }).toEqual([]);
+      for (const value of ["screen", "camera"]) await dockItem(page, value).hover();
+      await page.locator(".brand-name").hover();
+      await page.waitForTimeout(250);
+      expect(await wide(), `${language}, after a hover`).toEqual([]);
+    }
+  });
+}
+
+test("the light REC label keeps AA contrast", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await popup(page, { status: "recording", sourceMode: "screen", settings: { source: "screen", microphone: true, systemAudio: true } });
+  const { text, layers } = await colorsBehind(page.locator(".rec-tag"));
+  expect(contrast(text, ...layers)).toBeGreaterThanOrEqual(4.5);
+});
+
+for (const width of [420, 320]) {
+  test(`at ${width} px all four save places fit in Save to, each with its tooltip, in every language`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 600 });
+    await popup(page, { ...idle, manifest: googleManifest, cloud: cloudStatus(true, true) }, { host: width === 320 });
+    for (const language of ["de", "en", "fr", "es"]) {
+      await page.evaluate(language => window.__setLanguage(language), language);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      const card = await page.locator(".save-card").boundingBox();
+      const tiles = page.locator("#saveDestinations .dest:not([hidden])");
+      await expect(tiles).toHaveCount(4);
+      for (const tile of await tiles.all()) {
+        const icon = await tile.locator("img, .i").first().boundingBox();
+        expect(icon.x >= card.x && icon.x + icon.width <= card.x + card.width, language).toBe(true);
+        await expect(tile.locator(".dest-tip b")).not.toBeEmpty();
+      }
+    }
+  });
+}
+
+test("without a Google client, Save to leaves Google Drive out, as before", async ({ page }) => {
+  await popup(page, { ...idle, cloud: cloudStatus(false, true) });
+  await expect(page.locator('input[name="saveDestination"][value="gdrive"]').locator("xpath=..")).toBeHidden();
+  await expect(page.locator('input[name="saveDestination"][value="onedrive"]').locator("xpath=..")).toBeVisible();
+});

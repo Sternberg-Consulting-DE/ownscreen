@@ -165,6 +165,8 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
 
   function showShortcut(shortcut) {
     $("startShortcut").textContent = shortcut || "";
+    // A long shortcut may end in an ellipsis beside the shutter; the title keeps it whole.
+    if (shortcut) $("startShortcut").title = shortcut; else $("startShortcut").removeAttribute("title");
     $("shutterHint").hidden = !shortcut;
   }
 
@@ -188,6 +190,14 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
   }
   dock.addEventListener("pointerover", event => placeTip(event.target.closest?.(".dock-item")));
   dock.addEventListener("focusin", event => placeTip(event.target.closest(".dock-item")));
+  // Hidden tips are placed too, whenever a tip or the window changes size (a new
+  // language, a shown dock), so none sticks out of the scroll area unseen.
+  const items = [...dock.querySelectorAll(".dock-item")], placeAll = () => items.forEach(placeTip);
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(placeAll);
+    for (const item of items) { const tip = item.querySelector(".dock-tip"); if (tip) observer.observe(tip); }
+  }
+  addEventListener("resize", placeAll);
 
   addEventListener("pagehide", stopLive);
   if (!isPopup) snapshot = "failed";
