@@ -115,3 +115,12 @@
     --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
 }
+
+/* Text fields show focus with one thin accent border, not the outline ring on
+   top of their own border (docs/design-rules.md). !important: page rules for
+   fields and the pages' general :focus-visible ring must not bring it back. */
+input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button], [type=submit], [type=reset], [type=image]):focus-visible,
+textarea:focus-visible {
+  outline: none !important;
+  border-color: var(--accent) !important;
+}

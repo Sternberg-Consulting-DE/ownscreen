@@ -37,7 +37,7 @@
 @media(hover:none){.thumb-play{opacity:1}}
 .recording-duration{position:absolute;right:8px;bottom:8px;padding:1px 6px;border-radius:5px;background:rgba(15,17,21,.78);color:#fff;font-size:12px;font-variant-numeric:tabular-nums}
 .recording-text{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px 4px}
-.rename-field{position:absolute;z-index:2;height:28px;padding:0 6px;border:1px solid var(--accent);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:15px;font-weight:600;outline:0;box-shadow:0 0 0 3px var(--accent-soft)}
+.rename-field{position:absolute;z-index:2;height:28px;padding:0 6px;border:1px solid var(--accent);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:15px;font-weight:600;outline:0}
 .recording-title{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The card's text opens the editor like its preview; the pen right after the title renames. */
 .recording-row>.recording-text{cursor:pointer}

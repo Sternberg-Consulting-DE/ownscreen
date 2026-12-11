@@ -16,7 +16,7 @@
 .cloud-people,.cloud-message{display:flex;flex-direction:column;gap:6px}
 .share-combo{position:relative}
 .share-token-field{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:38px;padding:4px 6px;border:1px solid var(--field,var(--line));border-radius:9px;background:var(--panel);cursor:text}
-.share-token-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.share-token-field:focus-within{border-color:var(--accent)}
 .share-chips{display:contents}
 .share-search{flex:1;min-width:140px;min-height:28px!important;border:0!important;padding:2px 4px!important;background:transparent!important;color:var(--text);font-size:12px;outline:none}
 .share-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:2px 2px 2px 3px;border:1px solid var(--line);border-radius:999px;background:var(--share-chip-bg);color:var(--text);font-size:12px}

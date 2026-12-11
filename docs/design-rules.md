@@ -96,7 +96,7 @@ Meaning of color, without exceptions:
 - 4 px grid. Common gaps: 4, 8, 12, 16, 24, 32.
 - Radius: inputs 6 px, buttons 8 px, cards / panels / menus 12 px, dialogs 14 px, chips and toggles fully round.
 - Borders 1 px `--line`. Shadows only on floating things (menus, dialogs, floating bar): `0 8px 24px rgba(15,20,30,.12)` light, `rgba(0,0,0,.5)` dark.
-- Focus: `outline: 2px solid var(--accent); outline-offset: 2px` on every interactive element.
+- Focus: `outline: 2px solid var(--accent); outline-offset: 2px` on every interactive element, except text fields: they only turn their 1px border `var(--accent)` (shared rule in `tokens.css`), never border plus ring.
 
 ## 5. Components
 
