@@ -284,11 +284,33 @@ function updateSummary() {
   if (!settings.source) $("startButton").title = "Wähle zuerst eine Aufnahmequelle aus.";
   else if (blocker) $("startButton").title = blocker;
   else $("startButton").removeAttribute("title");
-  $("startButton").querySelector("span:last-child").textContent = current.captureSetup ? "Chrome-Freigabe öffnen"
+  renderOptionDetails();
+  $("startButton").querySelector(".start-label").textContent = current.captureSetup ? "Chrome-Freigabe öffnen"
     : settings.regionCapture ? "Ausschnitt auswählen" : settings.audioOnly ? "Tonaufnahme starten" : "Aufnahme starten";
   updateStopHint(settings.source);
   resize();
 }
+// The device rows name the chosen device; the closed "More options" names the video format.
+let optionSummary = "";
+function renderOptionDetails() {
+  const chosen = id => $(id).selectedOptions[0]?.textContent || "";
+  $("microphoneDeviceName").textContent = chosen("microphoneDevice");
+  $("cameraDeviceName").textContent = chosen("cameraDevice");
+  const parts = ["resolution", "frameRate", "recordingFormat"].map(chosen).filter(Boolean);
+  if (parts.join("|") === optionSummary) return;
+  optionSummary = parts.join("|");
+  // One span per part, so each is translated on its own.
+  $("moreOptionsSummary").replaceChildren(...parts.map(text => Object.assign(document.createElement("span"), { textContent: text })));
+}
+$("moreOptionsButton").onclick = () => {
+  const button = $("moreOptionsButton"), open = $("moreOptions").hidden;
+  $("moreOptions").hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+  resize();
+  // Only the setup scrolls; scrollIntoView would also move the page under the fixed header and Start.
+  if (open) requestAnimationFrame(() => form.scrollTo({ top: form.scrollTop + button.getBoundingClientRect().top - form.getBoundingClientRect().top,
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+};
 // Shows the chosen save location in the note below it, with the sign-in or
 // other fix as a button there. Returns why Start is blocked, if it is.
 function renderDestination(settings) {
@@ -450,7 +472,8 @@ function renderLayout() {
   $("microphoneReminderPanel").hidden = !microphoneWarningOpen;
   $("setupBody").hidden = settingsOpen;
   $("settingsPanel").hidden = !settingsOpen;
-  $("actionArea").hidden = settingsOpen || mode === "screenshot";
+  // In screenshot mode the tiles capture at once; the footer keeps only its links.
+  $("actionArea").hidden = settingsOpen;
   $("libraryPanel").hidden = !libraryOpen;
   $("activePanel").hidden = !active || choosingRegion;
   $("controlBarButton").hidden = !["recording", "paused"].includes(current.status);
@@ -538,7 +561,7 @@ function applyState(state) {
   if (visibleOnly) for (const button of form.querySelectorAll("[data-page-script]")) button.disabled = true;
   for (const id of ["pauseButton", "resumeButton", "stopButton", "controlBarButton", "discardButton"]) $(id).disabled = busy || ["selecting", "preparing", "stopping"].includes(current.status);
   for (const id of ["libraryButton", "settingsButton", "recordTab", "screenshotTab"]) $(id).disabled = active || busy;
-  $("libraryButton").hidden = !isPopup && Boolean(current.hostOnly);
+  $("libraryButton").hidden = $("footerLibraryButton").hidden = !isPopup && Boolean(current.hostOnly);
   if (!isPopup && hostPreflight) $("activeHint").textContent = "Bestätige die Quelle und die angefragten Freigaben in Chrome.";
   else if (!isPopup && current.hostOnly && ["recording", "paused"].includes(current.status))
     $("activeHint").textContent = "Dieser Tab hält die Aufnahme am Laufen. Bitte nicht schließen. Du kannst jederzeit zu anderen Tabs wechseln.";
@@ -680,6 +703,7 @@ async function refreshAudioDevices() {
     $("cameraDevice").options[0].textContent = "Standardkamera";
     fillMicrophoneDevices($("liveCameraDevice"), cameraDevices, current.cameraDeviceId ?? current.settings?.cameraDeviceId ?? result.cameraDeviceId ?? "");
     $("liveCameraDevice").options[0].textContent = "Standardkamera";
+    renderOptionDetails();
   } catch { /* The default device remains selectable before permission is granted. */ }
 }
 for (const id of ["microphoneDevice", "liveMicrophoneDevice", "cameraDevice", "liveCameraDevice"]) $(id).addEventListener("focus", refreshAudioDevices);
@@ -758,6 +782,16 @@ $("saveDestinations").addEventListener("change", event => {
 });
 $("recordTab").onclick = () => setMode("record");
 $("screenshotTab").onclick = () => setMode("screenshot");
+// On a short display the switch sits left of the header buttons (controls.css), so it comes first in the Tab order there too.
+const compactHeader = matchMedia("(max-height: 440px)");
+const placeModeTabs = () => {
+  // Moving the switch drops focus; a focused tab keeps it.
+  const focused = $("modeTabs").contains(document.activeElement) ? document.activeElement : null;
+  if (compactHeader.matches) $("libraryButton").before($("modeTabs")); else $("appHeading").append($("modeTabs"));
+  focused?.focus();
+};
+compactHeader.addEventListener("change", placeModeTabs);
+placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
@@ -768,7 +802,8 @@ $("settingsButton").onclick = () => drawer("settings");
 $("optionsButton").onclick = () => action(() => api("OPEN_OPTIONS"));
 $("closeSettingsButton").onclick = () => drawer(null);
 async function showLibrary() { drawer("library"); await loadLibrary().catch(error => message(error.message, true)); }
-$("libraryButton").onclick = showLibrary;
+$("libraryButton").onclick = $("footerLibraryButton").onclick = showLibrary;
+$("footerOptionsButton").onclick = () => action(() => api("OPEN_OPTIONS"));
 wireFeedbackLinks();
 {
   const manifest = globalThis.chrome?.runtime?.getManifest?.();
@@ -864,6 +899,9 @@ try {
   const commands = await chrome.commands.getAll();
   const pause = commands.find(command => command.name === "pause-resume"), stop = commands.find(command => command.name === "stop-recording");
   stopShortcut = stop?.shortcut || "";
+  // The start shortcut shows as a key chip on Start; it starts with the saved settings, as here.
+  const start = commands.find(command => command.name === "start-recording");
+  if (isPopup && start?.shortcut) $("startButton").dataset.shortcut = start.shortcut;
   const shortcuts = [pause?.shortcut ? `Pause: ${pause.shortcut}` : "", stop?.shortcut ? `Beenden: ${stop.shortcut}` : ""].filter(Boolean);
   if (shortcuts.length) $("shortcutKeys").textContent = shortcuts.join(" · ");
   updateStopHint(readSettings().source);

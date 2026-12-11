@@ -1,51 +1,52 @@
 <main class="controller">
     <header id="appHeading" class="app-heading">
-      <img class="brand-logo" src="icons/recorder-32.png" alt="OwnScreen" width="26" height="26">
+      <div class="brand-row">
+        <img class="brand-logo" src="icons/recorder-32.png" alt="" width="24" height="24">
+        <span class="brand-name" translate="no">OwnScreen</span>
+        <button id="libraryButton" class="ib" type="button" aria-label="Browser-Aufnahmen anzeigen" title="Browser-Aufnahmen"><span class="i" data-icon="library"></span></button>
+        <button id="settingsButton" class="ib" type="button" aria-label="Einstellungen anzeigen" aria-expanded="false" title="Einstellungen"><span class="i" data-icon="sliders-horizontal"></span></button>
+      </div>
       <nav id="modeTabs" class="seg mode-tabs" role="tablist" aria-label="Aufnahmeart">
-        <button id="recordTab" type="button" role="tab" aria-controls="recordPanel" aria-selected="true">Aufnahme</button>
-        <button id="screenshotTab" type="button" role="tab" aria-controls="screenshotPanel" aria-selected="false" tabindex="-1">Screenshot</button>
+        <button id="recordTab" type="button" role="tab" aria-controls="recordPanel" aria-selected="true"><span class="i i18" data-icon="video"></span><span>Aufnahme</span></button>
+        <button id="screenshotTab" type="button" role="tab" aria-controls="screenshotPanel" aria-selected="false" tabindex="-1"><span class="i i18" data-icon="camera"></span><span>Screenshot</span></button>
       </nav>
-      <button id="libraryButton" class="ib" type="button" aria-label="Browser-Aufnahmen anzeigen" title="Browser-Aufnahmen"><span class="i" data-icon="library"></span></button>
-      <button id="settingsButton" class="ib" type="button" aria-label="Einstellungen anzeigen" aria-expanded="false" title="Einstellungen"><span class="i" data-icon="sliders-horizontal"></span></button>
     </header>
     <div id="setupView" class="setup-view">
       <form id="settingsForm" class="settings-form">
         <div id="setupBody" class="setup-body scroll">
           <section id="recordPanel" class="stack" role="tabpanel" aria-labelledby="recordTab">
-            <div class="group">
+            <div class="group sources">
               <h2 id="screenSourcesLabel" class="label">Bildschirm aufnehmen</h2>
-              <div class="grid3" role="radiogroup" aria-labelledby="screenSourcesLabel">
+              <div class="grid3 source-tiles" role="radiogroup" aria-labelledby="screenSourcesLabel">
                 <label class="tile tip tl" data-tip="Alles, was auf einem Bildschirm zu sehen ist"><input type="radio" name="source" value="screen"><span class="i i22" data-icon="monitor"></span><span>Gesamter Bildschirm</span></label>
                 <label class="tile tip" data-tip="Ein einzelnes Programmfenster"><input type="radio" name="source" value="window"><span class="i i22" data-icon="app-window"></span><span>Fenster</span></label>
                 <label class="tile tip tr" data-tip="Eine Webseite, mit ihrem Ton" data-needs="tabCapture"><input type="radio" name="source" value="tab"><span class="i i22" data-icon="panels-top-left"></span><span>Chrome-Tab</span></label>
               </div>
-            </div>
-            <div class="group">
-              <h2 id="otherSourcesLabel" class="label">Oder ohne Bildschirm</h2>
-              <div class="grid2" role="radiogroup" aria-labelledby="otherSourcesLabel">
+              <h2 id="otherSourcesLabel" class="sr-only">Oder ohne Bildschirm</h2>
+              <div class="grid2 source-tiles" role="radiogroup" aria-labelledby="otherSourcesLabel">
                 <label class="tile wide center tip tl" data-tip="Nur Ton ohne Bild, zum Beispiel eine Besprechung"><input type="radio" name="source" value="audio"><span class="i i18" data-icon="audio-lines"></span><span>Nur Ton</span></label>
                 <label class="tile wide center tip tr" data-tip="Nur deine Kamera"><input type="radio" name="source" value="camera"><span class="i i18" data-icon="webcam"></span><span>Nur Kamera</span></label>
               </div>
+              <p id="sourceHint" class="source-hint">Wähle zuerst eine Aufnahmequelle.</p>
             </div>
-            <p id="sourceHint" class="source-hint">Wähle zuerst eine Aufnahmequelle.</p>
             <div id="soundControls" class="group">
               <h2 class="label">Ton und Kamera</h2>
-              <div class="grid3">
+              <div class="device-list">
                 <div id="microphoneControl" class="chip-control">
-                  <label class="chip tip tl" data-tip="Deine eigene Stimme"><input id="microphone" name="microphone" type="checkbox" role="switch" aria-label="Mikrofon" checked><span class="i i18 when-on" data-icon="mic"></span><span class="i i18 when-off" data-icon="mic-off"></span><span>Mikrofon</span></label>
+                  <label class="chip tip tl" data-tip="Deine eigene Stimme"><input id="microphone" name="microphone" type="checkbox" role="switch" aria-label="Mikrofon" checked><span class="chip-ico"><span class="i i18 when-on" data-icon="mic"></span><span class="i i18 when-off" data-icon="mic-off"></span></span><span class="chip-text"><span>Mikrofon</span><small id="microphoneDeviceName"></small></span><span class="sw" aria-hidden="true"></span></label>
                   <button id="microphoneDeviceButton" class="chip-more" type="button" aria-label="Mikrofon auswählen" title="Mikrofon auswählen" aria-expanded="false" aria-controls="microphoneDeviceMenu"><span class="i" data-icon="chevron-down"></span></button>
                 </div>
+                <div id="microphoneDeviceMenu" class="device-panel" role="group" aria-label="Mikrofoneinstellungen" hidden><label class="field"><span class="label">Mikrofon auswählen</span><select id="microphoneDevice" name="microphoneDeviceId"><option value="">Standardmikrofon</option></select></label></div>
                 <div id="systemAudioControl" class="chip-control">
-                  <label id="systemAudioChip" class="chip tip" data-tip="Was du von der Quelle hörst, zum Beispiel die anderen in einer Besprechung"><input id="systemAudio" name="tabRegionAudio" type="checkbox" role="switch" aria-label="Ton der Quelle" checked><span class="i i18 when-on" data-icon="volume-2"></span><span class="i i18 when-off" data-icon="volume-x"></span><span>Ton der Quelle</span></label>
+                  <label id="systemAudioChip" class="chip tip" data-tip="Was du von der Quelle hörst, zum Beispiel die anderen in einer Besprechung"><input id="systemAudio" name="tabRegionAudio" type="checkbox" role="switch" aria-label="Ton der Quelle" checked><span class="chip-ico"><span class="i i18 when-on" data-icon="volume-2"></span><span class="i i18 when-off" data-icon="volume-x"></span></span><span class="chip-text"><span>Ton der Quelle</span></span><span class="sw" aria-hidden="true"></span></label>
                 </div>
                 <div id="cameraControl" class="chip-control">
-                  <label class="chip tip tr" data-tip="Deine Kamera als kleines Bild in der Ecke"><input id="camera" name="camera" type="checkbox" role="switch" aria-label="Kamera"><span class="i i18 when-on" data-icon="video"></span><span class="i i18 when-off" data-icon="video-off"></span><span>Kamera</span></label>
+                  <label class="chip tip tr" data-tip="Deine Kamera als kleines Bild in der Ecke"><input id="camera" name="camera" type="checkbox" role="switch" aria-label="Kamera"><span class="chip-ico"><span class="i i18 when-on" data-icon="video"></span><span class="i i18 when-off" data-icon="video-off"></span></span><span class="chip-text"><span>Kamera</span><small id="cameraDeviceName"></small></span><span class="sw" aria-hidden="true"></span></label>
                   <button id="cameraDeviceButton" class="chip-more" type="button" aria-label="Kamera auswählen" title="Kamera auswählen" aria-expanded="false" aria-controls="cameraDeviceMenu"><span class="i" data-icon="chevron-down"></span></button>
                 </div>
+                <div id="cameraDeviceMenu" class="device-panel" role="group" aria-label="Kameraeinstellungen" hidden><label class="field"><span class="label">Kamera auswählen</span><select id="cameraDevice" name="cameraDeviceId"><option value="">Standardkamera</option></select></label></div>
               </div>
               <p id="echoHint" class="hint echo-hint" hidden></p>
-              <div id="microphoneDeviceMenu" class="device-panel" role="group" aria-label="Mikrofoneinstellungen" hidden><label class="field"><span class="label">Mikrofon auswählen</span><select id="microphoneDevice" name="microphoneDeviceId"><option value="">Standardmikrofon</option></select></label></div>
-              <div id="cameraDeviceMenu" class="device-panel" role="group" aria-label="Kameraeinstellungen" hidden><label class="field"><span class="label">Kamera auswählen</span><select id="cameraDevice" name="cameraDeviceId"><option value="">Standardkamera</option></select></label></div>
             </div>
             <div class="group">
               <h2 id="saveDestinationLabel" class="label">Speichern in</h2>
@@ -58,6 +59,37 @@
               <div id="destinationNote" class="note" role="status" aria-live="polite" hidden>
                 <span class="note-text"><strong id="destinationNoteTitle"></strong><span id="destinationNoteText"></span></span>
                 <button id="destinationAction" class="btn sm line" type="button" hidden><img id="destinationActionLogo" src="icons/logo-microsoft.svg" alt="" width="16" height="16" hidden><span id="destinationActionText">Anmelden</span></button>
+              </div>
+            </div>
+            <div class="more-options">
+              <button id="moreOptionsButton" class="disclosure" type="button" aria-expanded="false" aria-controls="moreOptions"><span class="i i16 disclosure-chevron" data-icon="chevron-right"></span><span class="disclosure-title">Weitere Optionen</span><span id="moreOptionsSummary" class="disclosure-summary" aria-hidden="true"></span></button>
+              <div id="moreOptions" class="more-body" role="group" aria-labelledby="moreOptionsButton" hidden>
+                <div class="group">
+                  <h2 class="label">Video</h2>
+                  <label class="field"><span class="label">Name der Aufnahme</span><input id="recordingName" name="name" type="text" maxlength="90" placeholder="Meine Aufnahme" autocomplete="off"></label>
+                  <div class="grid2 fields">
+                    <label class="field"><span class="label">Countdown</span><select id="countdown" name="countdown"><option value="0">Keiner</option><option value="3">3 Sekunden</option><option value="4" selected>4 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
+                    <label class="field"><span class="label">Auflösung</span><select id="resolution" name="resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option value="source">Original</option></select></label>
+                    <label class="field"><span class="label">Bildrate</span><select id="frameRate" name="frameRate"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
+                    <label class="field"><span class="label">Videoqualität</span><select id="bitrate" name="bitrate"><option value="2500000">Kompakt · 2,5 Mbps</option><option value="4000000" selected>Standard · 4 Mbps</option><option value="8000000">Hoch · 8 Mbps</option></select></label>
+                    <label class="field"><span class="label">Videoformat</span><select id="recordingFormat" name="format"><option value="auto">Auto</option></select></label>
+                  </div>
+                  <div id="cameraOptions" hidden><label class="field"><span class="label">Kameraposition</span><select id="cameraPosition" name="cameraPosition"><option value="bottom-right">Unten rechts</option><option value="bottom-left">Unten links</option><option value="top-right">Oben rechts</option><option value="top-left">Oben links</option></select></label></div>
+                </div>
+                <div class="group">
+                  <h2 class="label">Während der Aufnahme</h2>
+                  <div class="rows">
+                  <label class="setrow"><span class="i i18" data-icon="mic-off"></span><span class="grow">Erinnern, wenn der Ton aus ist</span><input id="microphoneReminder" name="microphoneReminder" type="checkbox" role="switch" checked><span class="sw" aria-hidden="true"></span></label>
+                  <label class="setrow"><span class="i i18" data-icon="volume-x"></span><span class="grow">Bei fehlendem Ton der Quelle warnen</span><input id="sourceAudioWarning" name="sourceAudioWarning" type="checkbox" role="switch" checked><span class="sw" aria-hidden="true"></span></label>
+                  <label id="regionCaptureSetting" class="setrow"><span class="i i18" data-icon="crop"></span><span class="grow">Nur einen Ausschnitt aufnehmen</span><input id="regionCapture" name="regionCapture" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span></label>
+                  <label class="setrow"><span class="i i18" data-icon="clock"></span><span class="grow">Automatisch beenden</span><input id="autoStopEnabled" name="autoStopEnabled" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span></label>
+                  <label id="autoStopField" class="setrow inline-field" hidden><span class="grow">Beenden nach</span><input id="autoStopMinutes" name="autoStopMinutes" type="number" min="0.1" max="360" step="0.1" value="5" aria-label="Automatisch beenden nach Minuten"><span>Minuten</span></label>
+                  <div id="controlBarSetting">
+                    <label class="setrow"><span class="i i18" data-icon="panels-top-left"></span><span class="grow">Schwebende Leiste</span><input id="controlBar" name="controlBar" type="checkbox" role="switch" checked aria-describedby="controlBarHint"><span class="sw" aria-hidden="true"></span></label>
+                    <p id="controlBarHint" class="hint">Pause, Stopp und Einstellungen in einer verschiebbaren Leiste direkt auf der Seite. Sie ist im Video sichtbar, wenn diese Seite oder der Bildschirm aufgenommen wird. Ohne Leiste öffnet ein Klick auf REC das Menü zum Beenden.</p>
+                  </div>
+                  </div>
+                </div>
               </div>
             </div>
             <p id="actionHint" class="action-hint">Die Aufnahme startet erst nach deiner Quellenauswahl.</p>
@@ -98,27 +130,7 @@
                 <label><input type="radio" name="uiTheme" value="dark"><span class="i i14" data-icon="moon"></span><span>Dunkel</span></label>
               </div>
             </div>
-            <label class="field"><span class="label">Name der Aufnahme</span><input id="recordingName" name="name" type="text" maxlength="90" placeholder="Meine Aufnahme" autocomplete="off"></label>
-            <div class="grid2 fields">
-              <label class="field"><span class="label">Countdown</span><select id="countdown" name="countdown"><option value="0">Keiner</option><option value="3">3 Sekunden</option><option value="4" selected>4 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
-              <label class="field"><span class="label">Auflösung</span><select id="resolution" name="resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option value="source">Original</option></select></label>
-              <label class="field"><span class="label">Bildrate</span><select id="frameRate" name="frameRate"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
-              <label class="field"><span class="label">Videoqualität</span><select id="bitrate" name="bitrate"><option value="2500000">Kompakt · 2,5 Mbps</option><option value="4000000" selected>Standard · 4 Mbps</option><option value="8000000">Hoch · 8 Mbps</option></select></label>
-              <label class="field"><span class="label">Videoformat</span><select id="recordingFormat" name="format"><option value="auto">Auto</option></select></label>
-              <label class="field"><span class="label">Screenshot-Verzögerung</span><select id="screenshotDelay" name="screenshotDelaySeconds"><option value="3" selected>3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
-            </div>
-            <div id="cameraOptions" hidden><label class="field"><span class="label">Kameraposition</span><select id="cameraPosition" name="cameraPosition"><option value="bottom-right">Unten rechts</option><option value="bottom-left">Unten links</option><option value="top-right">Oben rechts</option><option value="top-left">Oben links</option></select></label></div>
-            <div class="rows">
-              <label class="setrow"><span class="i i18" data-icon="mic-off"></span><span class="grow">Erinnern, wenn der Ton aus ist</span><input id="microphoneReminder" name="microphoneReminder" type="checkbox" role="switch" checked><span class="sw" aria-hidden="true"></span></label>
-              <label class="setrow"><span class="i i18" data-icon="volume-x"></span><span class="grow">Bei fehlendem Ton der Quelle warnen</span><input id="sourceAudioWarning" name="sourceAudioWarning" type="checkbox" role="switch" checked><span class="sw" aria-hidden="true"></span></label>
-              <label id="regionCaptureSetting" class="setrow"><span class="i i18" data-icon="crop"></span><span class="grow">Nur einen Ausschnitt aufnehmen</span><input id="regionCapture" name="regionCapture" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span></label>
-              <label class="setrow"><span class="i i18" data-icon="clock"></span><span class="grow">Automatisch beenden</span><input id="autoStopEnabled" name="autoStopEnabled" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span></label>
-              <label id="autoStopField" class="setrow inline-field" hidden><span class="grow">Beenden nach</span><input id="autoStopMinutes" name="autoStopMinutes" type="number" min="0.1" max="360" step="0.1" value="5" aria-label="Automatisch beenden nach Minuten"><span>Minuten</span></label>
-              <div id="controlBarSetting">
-                <label class="setrow"><span class="i i18" data-icon="panels-top-left"></span><span class="grow">Schwebende Leiste</span><input id="controlBar" name="controlBar" type="checkbox" role="switch" checked aria-describedby="controlBarHint"><span class="sw" aria-hidden="true"></span></label>
-                <p id="controlBarHint" class="hint">Pause, Stopp und Einstellungen in einer verschiebbaren Leiste direkt auf der Seite. Sie ist im Video sichtbar, wenn diese Seite oder der Bildschirm aufgenommen wird. Ohne Leiste öffnet ein Klick auf REC das Menü zum Beenden.</p>
-              </div>
-            </div>
+            <label class="field"><span class="label">Screenshot-Verzögerung</span><select id="screenshotDelay" name="screenshotDelaySeconds"><option value="3" selected>3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
             <p id="shortcutKeys" class="hint">Tastenkürzel unter chrome://extensions/shortcuts</p>
             <div class="list">
               <button id="optionsButton" class="listrow" type="button"><span class="i i18" data-icon="sliders-horizontal"></span><span class="grow">Alle Einstellungen</span><span class="i i16" data-icon="external-link"></span></button>
@@ -129,8 +141,13 @@
         </section>
         <div id="actionArea" class="action-area">
           <p id="startBlocker" class="start-blocker" role="status" aria-live="polite" hidden><span class="i i18" data-icon="circle-alert" aria-hidden="true"></span><strong id="startBlockerTitle"></strong></p>
-          <button id="startButton" class="btn primary main-action" type="button" disabled><span class="i i18" data-icon="circle-dot"></span><span>Aufnahme starten</span></button>
+          <button id="startButton" class="btn primary main-action" type="button" disabled><span class="i i18" data-icon="circle-dot"></span><span class="start-label">Aufnahme starten</span></button>
           <button id="screenshotButton" class="btn primary main-action" type="button" hidden><span class="i i18" data-icon="camera"></span><span>Screenshot erstellen</span></button>
+          <nav class="footer-links" aria-label="Weitere Seiten">
+            <button id="footerLibraryButton" class="footer-link" type="button">Meine Aufnahmen</button>
+            <button id="footerOptionsButton" class="footer-link" type="button">Alle Einstellungen</button>
+            <a class="footer-link" data-feedback href="#">Feedback</a>
+          </nav>
         </div>
       </form>
     </div>

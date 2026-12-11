@@ -148,4 +148,6 @@ export default [
   ["30 Tage","30 days","30 jours","30 días"],
   ["Ablaufdatum","Expiry date","Date d’expiration","Fecha de caducidad"],
   ["Nur Personen, die du eingeladen hast, können ihn öffnen.","Only people you invited can open it.","Seules les personnes que vous avez invitées peuvent l’ouvrir.","Solo las personas que invitaste pueden abrirlo."],
+  // Extension menu: footer links.
+  ["Weitere Seiten","More pages","Autres pages","Más páginas"],
 ];
