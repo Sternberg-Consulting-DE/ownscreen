@@ -80,7 +80,7 @@ try{
     const controls=await attachActionPopup(cdp,extensionId);
     await controls.waitForLoadState();
     await controls.waitForFunction(()=>document.body.style.visibility==="visible");
-    if(!headless)await controls.waitForFunction(() => innerWidth === 320 && innerHeight >= Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--popup-height")));
+    if(!headless)await controls.waitForFunction(() => innerWidth === 420 && innerHeight >= Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--popup-height")));
     const popups=await worker.evaluate(()=>chrome.runtime.getContexts({contextTypes:["POPUP"]}));
     assert.ok(popups.some(item=>item.documentUrl.endsWith("/popup.html")),"Chrome reports a real toolbar POPUP context");
     return controls;
@@ -88,7 +88,7 @@ try{
   let controls=await action();
   await controls.waitForFunction(()=>document.getElementById("statusText").textContent==="Bereit");
   const initial=await controls.evaluate(()=>({width:innerWidth,height:innerHeight,microphone:document.getElementById("microphone").checked,tabRegionAudio:document.getElementById("systemAudio").checked,buttonBottom:document.getElementById("startButton").getBoundingClientRect().bottom}));
-  if(!headless){assert.equal(initial.width,320);assert.ok(initial.height<=600);}
+  if(!headless){assert.equal(initial.width,420);assert.ok(initial.height<=600);}
   assert.equal(initial.microphone,true);
   // Source sound is always requested now. The switch left is the one for a tab area, which keeps an old saved "off".
   assert.equal(initial.tabRegionAudio,false);
@@ -99,9 +99,10 @@ try{
   // Reference preview uses the supplied menu's selected state. These choices
   // stay in this disposable profile; the product defaults remain microphone on.
   await controls.locator("#microphone").uncheck();
-  await controls.locator('input[name="saveDestination"][value="cloud"]').check();
+  await controls.locator('input[name="saveDestination"][value="local"]').check();
   // Recording options sit in the menu's "More options" section.
-  { const more = controls.locator("#moreOptionsButton"); if (await more.getAttribute("aria-expanded") !== "true") await more.click(); }
+  // The native popup driver has no getAttribute; read the state in the page.
+  if (!(await controls.evaluate(() => document.getElementById("moreOptionsButton").getAttribute("aria-expanded") === "true"))) await controls.locator("#moreOptionsButton").click();
   await controls.locator("#resolution").selectOption("720");
   await controls.waitForFunction(()=>!document.getElementById("startButton").disabled);
   await new Promise(resolve=>setTimeout(resolve,200)); // Let the 150 ms selection transition settle for the reference image.
@@ -142,7 +143,8 @@ try{
   await controls.locator('input[name="source"][value="tab"]').check();
   await controls.locator("#microphone").uncheck();
   await controls.locator('input[name="saveDestination"][value="local"]').check();
-  { const more = controls.locator("#moreOptionsButton"); if (await more.getAttribute("aria-expanded") !== "true") await more.click(); }
+  // The native popup driver has no getAttribute; read the state in the page.
+  if (!(await controls.evaluate(() => document.getElementById("moreOptionsButton").getAttribute("aria-expanded") === "true"))) await controls.locator("#moreOptionsButton").click();
   await controls.locator("#recordingFormat").selectOption("webm");
   await controls.locator("#microphoneReminder").uncheck();
   await controls.locator("#recordingName").fill("Native extension verification");

@@ -1767,6 +1767,66 @@ test("Start shows the start shortcut as a key chip and the footer links open rec
   await expect(page.locator("#appHeading")).toBeHidden();
 });
 
+test("opening More options on a short popup scrolls only the setup, never the header or Start away", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 420, height: 360 });
+  await popup(page, { status: "idle", recordingId: null });
+  await page.locator('input[name="source"][value="screen"]').check();
+  const header = await page.locator("#appHeading").boundingBox();
+  await page.locator("#moreOptionsButton").click();
+  await expect.poll(() => page.locator("#settingsForm").evaluate(form => form.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => [document.scrollingElement.scrollTop, document.body.scrollTop, document.querySelector(".controller").scrollTop])).toEqual([0, 0, 0]);
+  expect((await page.locator("#appHeading").boundingBox()).y).toBe(header.y);
+  for (const id of ["#modeTabs", "#libraryButton", "#settingsButton", "#startButton"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#moreOptionsButton")).toBeInViewport();
+});
+
+// WCAG contrast ratio of two rgb() colors.
+function contrast(a, b) {
+  const luminance = color => { const [r, g, bl] = color.match(/[\d.]+/g).slice(0, 3).map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+for (const scheme of ["light", "dark"]) {
+  test(`in ${scheme} the start shortcut chip has its own room beside a long label and readable text`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 420, height: 600 });
+    await popup(page, { status: "idle", recordingId: null, commandShortcuts: [{ name: "start-recording", shortcut: "Alt+Shift+R" }] });
+    await page.locator('input[name="source"][value="audio"]').check();
+    // A long translation, as in French.
+    await page.locator("#startButton .start-label").evaluate(label => { label.textContent = "Démarrer l’enregistrement audio"; });
+    const layout = await page.locator("#startButton").evaluate(button => {
+      const chip = getComputedStyle(button, "::after"), style = getComputedStyle(button), box = button.getBoundingClientRect();
+      const label = button.querySelector(".start-label").getBoundingClientRect(), icon = button.querySelector(".i").getBoundingClientRect();
+      return { chipPosition: chip.position, chipLeft: box.right - parseFloat(style.paddingRight) - parseFloat(chip.marginRight) - parseFloat(chip.width),
+        labelLeft: label.left, labelRight: label.right, iconLeft: icon.left, buttonLeft: box.left, buttonRight: box.right, chipColor: chip.color, chipBackground: chip.backgroundColor };
+    });
+    expect(layout.chipPosition).not.toBe("absolute");
+    expect(layout.labelRight).toBeLessThanOrEqual(layout.chipLeft);
+    expect(layout.iconLeft).toBeGreaterThanOrEqual(layout.buttonLeft);
+    expect(layout.chipLeft).toBeLessThan(layout.buttonRight);
+    expect(contrast(layout.chipColor, layout.chipBackground)).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+test("on a short display the header's Tab order follows the switch on the left, then the buttons", async ({ page }) => {
+  const order = async () => {
+    await page.locator("body").evaluate(body => { document.activeElement?.blur(); body.focus(); });
+    const ids = [];
+    for (let step = 0; step < 3; step++) { await page.keyboard.press("Tab"); ids.push(await page.evaluate(() => document.activeElement.id)); }
+    return ids;
+  };
+  await page.setViewportSize({ width: 420, height: 400 });
+  await popup(page, { status: "idle", recordingId: null });
+  const [tabs, library] = [await page.locator("#modeTabs").boundingBox(), await page.locator("#libraryButton").boundingBox()];
+  expect(tabs.x).toBeLessThan(library.x);
+  expect(await order()).toEqual(["recordTab", "libraryButton", "settingsButton"]);
+  // On a tall display the buttons sit in the logo row above the switch, and come first.
+  await page.setViewportSize({ width: 420, height: 600 });
+  await expect.poll(order).toEqual(["libraryButton", "settingsButton", "recordTab"]);
+});
+
 for (const scheme of ["light", "dark"]) {
   test(`the ${scheme} menu takes its colors from the tokens`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });

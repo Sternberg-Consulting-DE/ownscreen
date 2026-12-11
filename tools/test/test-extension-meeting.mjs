@@ -83,7 +83,8 @@ try {
     await writeFile(join(shots, "meeting-menu-audio-only.png"), await menu.screenshot());
     assert.equal(await menu.evaluate(() => document.querySelector("#startButton .start-label").textContent), "Tonaufnahme starten");
     await menu.locator(`input[name="source"][value="${source}"]`).check();
-    { const more = menu.locator("#moreOptionsButton"); if (await more.getAttribute("aria-expanded") !== "true") await more.click(); }
+    // The native popup driver has no getAttribute; read the state in the page.
+    if (!(await menu.evaluate(() => document.getElementById("moreOptionsButton").getAttribute("aria-expanded") === "true"))) await menu.locator("#moreOptionsButton").click();
     await menu.locator("#countdown").selectOption("0");
     await menu.locator("#startButton").click();
     // Chrome's test chooser may return a tab without its sound. The recorder

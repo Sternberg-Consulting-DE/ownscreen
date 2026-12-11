@@ -307,7 +307,9 @@ $("moreOptionsButton").onclick = () => {
   $("moreOptions").hidden = !open;
   button.setAttribute("aria-expanded", String(open));
   resize();
-  if (open) requestAnimationFrame(() => button.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  // Only the setup scrolls; scrollIntoView would also move the page under the fixed header and Start.
+  if (open) requestAnimationFrame(() => form.scrollTo({ top: form.scrollTop + button.getBoundingClientRect().top - form.getBoundingClientRect().top,
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
 };
 // Shows the chosen save location in the note below it, with the sign-in or
 // other fix as a button there. Returns why Start is blocked, if it is.
@@ -780,6 +782,11 @@ $("saveDestinations").addEventListener("change", event => {
 });
 $("recordTab").onclick = () => setMode("record");
 $("screenshotTab").onclick = () => setMode("screenshot");
+// On a short display the switch sits left of the header buttons (controls.css), so it comes first in the Tab order there too.
+const compactHeader = matchMedia("(max-height: 440px)");
+const placeModeTabs = () => { if (compactHeader.matches) $("libraryButton").before($("modeTabs")); else $("appHeading").append($("modeTabs")); };
+compactHeader.addEventListener("change", placeModeTabs);
+placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();

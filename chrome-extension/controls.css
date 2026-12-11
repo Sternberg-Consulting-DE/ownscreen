@@ -56,7 +56,12 @@ label:has(> input:checked) .when-off,label:has(> input:not(:checked)) .when-on{d
 .main-action{position:relative;width:100%;min-height:48px;border-radius:14px;font-size:15px;font-weight:650;letter-spacing:-.005em}
 .btn.primary.main-action:enabled{background-image:var(--accent-gradient);box-shadow:var(--accent-glow)}
 .btn.primary.main-action:hover:enabled{filter:brightness(1.07)}
-.main-action[data-shortcut]::after{content:attr(data-shortcut);position:absolute;right:12px;top:50%;transform:translateY(-50%);padding:2px 7px;border-radius:6px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);background:color-mix(in srgb,currentColor 14%,transparent);font-size:11.5px;font-weight:600;line-height:16px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+/* The chip keeps its own room at the right; icon and label center in the rest, and a long label wraps. */
+.main-action>.start-label{min-width:0;overflow-wrap:anywhere}
+.main-action[data-shortcut]{padding-right:12px}
+.main-action[data-shortcut]>.i:first-child{margin-left:auto}
+.main-action[data-shortcut]::after{content:attr(data-shortcut);flex:0 0 auto;margin-left:auto;padding:2px 7px;border-radius:6px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);background:var(--accent-chip);font-size:11.5px;font-weight:600;line-height:16px;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.main-action[data-shortcut]:disabled::after{background:transparent}
 .footer-links{display:flex;justify-content:center;flex-wrap:wrap;gap:2px 6px;margin-top:8px}
 body[data-mode=screenshot] .footer-links{margin-top:0}
 .footer-link{display:inline-flex;align-items:center;min-height:28px;padding:0 8px;border:0;border-radius:var(--radius-button);background:transparent;color:var(--muted);font-size:12px;font-weight:500;text-decoration:none;transition:background-color var(--quick),color var(--quick)}
@@ -68,6 +73,8 @@ body[data-mode=screenshot] .footer-links{margin-top:0}
 .mode-tabs{grid-template-columns:1fr 1fr;margin-right:4px;border-radius:14px}
 .seg>button,.seg>label{position:relative;min-width:0;height:36px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;transition:background-color var(--quick),color var(--quick),box-shadow var(--quick)}
 .mode-tabs>button{height:38px;border-radius:10px}
+/* A long translated label ends in an ellipsis instead of being cut off. */
+.mode-tabs>button>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .seg>button:hover:enabled,.seg>label:hover{color:var(--text)}
 .seg>button[aria-selected=true],.seg>label:has(input:checked){background:var(--surface);color:var(--text);box-shadow:var(--shadow-card)}
 .mode-tabs>button[aria-selected=true]>.i{color:var(--accent)}
@@ -244,9 +251,9 @@ body[data-status=paused] .recpanel,body[data-status=selecting] .recpanel,body[da
   .app-heading{flex-direction:row;align-items:center;gap:6px;padding:6px 8px 8px 14px}
   .brand-row{display:contents}
   .brand-name{display:none}
-  .mode-tabs{order:1;flex:1 1 auto;margin:0;padding:3px;border-radius:12px}
-  .mode-tabs>button{height:32px;border-radius:9px}
-  .brand-row>.ib{order:2}
+  /* controls.js moves the switch before the buttons here, so the Tab order matches. */
+  .mode-tabs{flex:1 1 auto;margin:0;padding:3px;border-radius:12px}
+  .mode-tabs>button{height:32px;border-radius:9px;gap:6px}
   .footer-links{display:none}
   body[data-mode=screenshot] .action-area{display:none}
   .action-area{padding-top:8px}
