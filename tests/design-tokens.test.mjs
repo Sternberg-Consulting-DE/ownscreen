@@ -51,3 +51,10 @@ test("primary buttons are blue, green only means success", async () => {
   assert.match(warning, /\.primary\{[^}]*background:var\(--accent-bg\)/);
   for (const path of pageStyles) assert.doesNotMatch(await read(path), /\.primary\s*\{[^}]*background:\s*var\(--ok/, path);
 });
+
+test("server-rendered share and login pages load the tokens, which are public", async () => {
+  const server = await read("companion/server.mjs");
+  assert.match(server, /\["\/tokens\.css", "\/styles\.css", "\/share\.js", "\/theme\.js"\]\.includes\(url\.pathname\)/);
+  assert.match(server, /<link rel="stylesheet" href="\/tokens\.css">\s*<link rel="stylesheet" href="\/styles\.css">/);
+  assert.match(await read("companion/lib/media-shares.mjs"), /<link rel="stylesheet" href="\/tokens\.css"><link rel="stylesheet" href="\/styles\.css">/);
+});
