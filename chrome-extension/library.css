@@ -1,8 +1,6 @@
-/* "Meine Aufnahmen": the editor's app bar (editor.css) above a grid of recording cards. */
-.library-shell .app-bar,.library-page{max-width:1200px;margin:0 auto}
-.library-shell .topbar{padding-left:0;padding-right:0}
-.library-shell .app-bar{border-bottom:0}
-.nav-button[aria-current=page]{background:var(--panel);color:var(--text)}
+/* "Meine Aufnahmen": the shared app bar (app-header.css) above a grid of recording cards. */
+.library-page{max-width:1200px;margin:0 auto}
+.library-shell .topbar{padding:0;border-bottom:0}
 .library-page{padding:24px 28px 48px}
 .library-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:8px}
 .library-head h1{font-size:26px;margin:0}
@@ -223,7 +221,7 @@
 .query-remove{height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:13px}
 .query-remove:hover{background:var(--panel);color:var(--error)}
 @media(max-width:800px){
-  .library-page{padding:16px}.library-shell .topbar{padding:10px 16px}
+  .library-page{padding:16px}
   .library-body{grid-template-columns:minmax(0,1fr);gap:12px}
   .collections{position:static;flex-direction:row;overflow-x:auto;padding:4px 0}
   .collection-list{flex-direction:row}

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OwnScreen · Bild bearbeiten</title>
-  <link rel="icon" type="image/png" href="icons/recorder-32.png"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="cloud-share.css">
+  <link rel="icon" type="image/png" href="icons/recorder-32.png"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app-header.css"><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="cloud-share.css">
   <script src="vendor/ocr/tesseract.min.js" defer></script><script type="module" src="editor.js"></script><script type="module" src="editor-clipboard.js"></script><script type="module" src="page-bar.js"></script>
 </head>
 <body>
@@ -11,18 +11,7 @@
     <!-- Two rows like the web app: the app bar with the brand and the extension's pages,
          then the recording's title with its date, a "…" menu and the screenshot actions. -->
     <header class="topbar">
-      <div class="app-bar">
-        <div class="brand-block">
-          <div class="app-mark" aria-hidden="true"><img src="icons/recorder-32.png" alt="" width="30" height="30"></div>
-          <strong class="brand-name">OwnScreen</strong>
-        </div>
-        <nav class="app-nav" aria-label="OwnScreen">
-          <button id="navLibraryButton" class="nav-button" type="button"><span class="ico ico-library" aria-hidden="true"></span>Meine Aufnahmen</button>
-          <a class="nav-button" data-feedback href="#" title="Idee vorschlagen oder Rückmeldung geben"><span class="ico ico-feedback" aria-hidden="true"></span>Feedback</a>
-          <button id="navSettingsButton" class="nav-button" type="button"><span class="ico ico-settings" aria-hidden="true"></span>Einstellungen</button>
-          <button id="newRecordingButton" class="button primary" type="button"><span class="ico ico-record" aria-hidden="true"></span>Neue Aufnahme</button>
-        </nav>
-      </div>
+      <div class="app-bar" data-app-bar=""></div>
       <div class="title-bar">
       <div class="recording-heading"><div class="title-row"><h1 id="recordingTitle">Bild bearbeiten</h1><input id="renameField" type="text" maxlength="120" aria-label="Name der Aufnahme" hidden><button id="renameButton" class="rename-button" type="button" aria-label="Namen ändern" title="Namen ändern" hidden><span class="ico ico-pencil" aria-hidden="true"></span></button></div><p id="recordingInfo"></p></div>
       <div class="export-actions">

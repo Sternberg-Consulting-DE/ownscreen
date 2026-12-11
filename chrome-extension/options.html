@@ -6,17 +6,15 @@
   <title>Einstellungen · OwnScreen</title>
   <link rel="icon" type="image/png" href="icons/recorder-32.png">
   <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app-header.css">
   <link rel="stylesheet" href="options.css">
   <link rel="stylesheet" href="select.css">
   <script type="module" src="options.js"></script><script type="module" src="page-bar.js"></script>
 </head>
 <body>
-  <header class="page-header">
-    <a class="brand" href="options.html"><img src="icons/recorder-32.png" width="28" height="28" alt=""><span>OwnScreen</span></a>
-    <nav aria-label="Weitere Funktionen"><button id="libraryButton" type="button"><span class="i" data-icon="library" aria-hidden="true"></span>Meine Aufnahmen</button><button id="assistantButton" type="button"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</button><button id="shortcutsButton" type="button"><span class="i" data-icon="keyboard" aria-hidden="true"></span>Tastenkürzel</button><a class="nav-link" data-feedback="bug" href="#"><span class="i" data-icon="bug" aria-hidden="true"></span>Fehler melden</a><a class="nav-link" data-feedback href="#" title="Idee vorschlagen oder Rückmeldung geben"><span class="i" data-icon="message-square" aria-hidden="true"></span>Feedback</a></nav>
-  </header>
+  <header class="app-bar" data-app-bar="settings"></header>
   <main>
-    <div class="page-intro"><h1>Einstellungen</h1><p>Speichern, Aufnehmen und das Menü anpassen.</p></div>
+    <div class="page-intro page-bar"><div class="page-title"><h1>Einstellungen</h1><p>Speichern, Aufnehmen und das Menü anpassen.</p></div><div class="page-actions"><button id="assistantButton" type="button"><span class="i" data-icon="sparkles" aria-hidden="true"></span>KI-Assistent</button><button id="shortcutsButton" type="button"><span class="i" data-icon="keyboard" aria-hidden="true"></span>Tastenkürzel</button><a class="nav-link" data-feedback="bug" href="#"><span class="i" data-icon="bug" aria-hidden="true"></span>Fehler melden</a></div></div>
     <form id="preferencesForm">
       <section class="settings-section" aria-labelledby="captureHeading">
         <div class="section-heading"><h2 id="captureHeading"><span class="i" data-icon="camera" aria-hidden="true"></span>Screenshots</h2><p>Aufnahme und Bearbeitung</p></div>

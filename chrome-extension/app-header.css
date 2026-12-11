@@ -1,0 +1,24 @@
+/* The app header of every full page (docs/design-rules.md §1): full width, 56 px,
+   logo at the left page edge, the pages right-aligned and the current one as a
+   selected pill. Used by the extension (app-bar.js fills it), the setup pages
+   (brand only), the web recorder and the portable recorder. Tokens only. */
+.app-bar{--app-gutter:24px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:none;min-height:56px;margin:0;padding:8px var(--app-gutter);background:var(--surface);border-bottom:1px solid var(--line);color:var(--text);font-family:var(--font)}
+.app-bar .brand-block{display:flex;align-items:center;gap:10px;min-width:0;margin:0;color:var(--text);text-decoration:none}
+.app-bar .app-mark,.app-bar .app-mark img{display:block;width:30px;height:30px;flex:0 0 auto}
+.app-bar .brand-name{margin:0;font-size:var(--text-lg);line-height:22px;font-weight:650;letter-spacing:0;color:var(--text);white-space:nowrap}
+.app-bar .app-nav{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;margin:0}
+.app-bar .nav-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;height:36px;margin:0;padding:0 12px;border:1px solid transparent;border-radius:var(--radius-button);background:transparent;box-shadow:none;color:var(--muted);font:600 var(--text-sm)/18px var(--font);text-decoration:none;white-space:nowrap;cursor:pointer}
+.app-bar .nav-button:hover{background:var(--panel);border-color:transparent;color:var(--text)}
+.app-bar .nav-button[aria-current=page],.app-bar .nav-button[aria-current=true]{background:var(--accent-soft);color:var(--accent)}
+.app-bar .nav-primary,.app-bar .nav-primary:hover{background:var(--accent-bg);border-color:var(--accent-bg);color:var(--on-accent)}
+.app-bar .nav-primary:hover{background:var(--accent-hover)}
+.app-bar .nav-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app-bar .nav-button .ico,.app-bar .nav-button svg{display:inline-block;width:16px;height:16px;flex:0 0 auto}
+.app-bar .ico{background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+.app-bar .ico-library{--icon:url(icons/library.svg)}.app-bar .ico-feedback{--icon:url(icons/message-square.svg)}.app-bar .ico-settings{--icon:url(icons/settings.svg)}.app-bar .ico-record{--icon:url(icons/circle-dot.svg)}
+/* The portable recorder's own entries. */
+.app-bar .ico-hard-drive{--icon:url(icons/hard-drive.svg)}.app-bar .ico-sparkles{--icon:url(icons/sparkles.svg)}
+@media(max-width:800px){.app-bar{--app-gutter:16px;gap:8px}.app-bar .nav-button{padding:0 8px}}
+/* Phones: the header stays one 56 px row; the pages show as icons and keep their names for screen readers. */
+@media(max-width:600px){.app-bar{flex-wrap:nowrap}.app-bar .app-nav{flex-wrap:nowrap}.app-bar .nav-button{width:36px;padding:0;gap:0;font-size:0}.app-bar .nav-button .ico,.app-bar .nav-button svg{width:18px;height:18px}}
+.app-bar.setup-header{flex-wrap:nowrap}.app-bar.setup-header h1{min-width:0}

@@ -7,22 +7,23 @@
   <title>OwnScreen</title>
   <link rel="stylesheet" href="../chrome-extension/tokens.css">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="../chrome-extension/app-header.css">
   <script src="./locales.js" defer></script>
   <script src="./recording-store.js" defer></script>
   <script src="./recorder.js" defer></script>
 </head>
 <body>
-  <header class="masthead">
-    <a class="brand" href="./" aria-label="OwnScreen"><span class="brand-icon" aria-hidden="true"></span>OwnScreen</a>
-    <div class="toolbar">
+  <header class="masthead app-bar">
+    <a class="brand-block" href="./" aria-label="OwnScreen"><img class="app-mark" src="../chrome-extension/icons/recorder.svg" alt="" width="30" height="30"><span class="brand-name">OwnScreen</span></a>
+    <div class="toolbar app-nav">
       <label class="language"><span data-copy="language">Language</span>
         <select id="locale">
           <option value="en">English</option><option value="de">Deutsch</option>
           <option value="fr">Français</option><option value="es">Español</option>
         </select>
       </label>
-      <button id="showBackups" type="button" data-copy="backups">Browser backups</button>
-      <button id="assistant" type="button" data-copy="ai">AI assistant</button>
+      <button id="showBackups" class="nav-button" type="button"><span class="ico ico-hard-drive" aria-hidden="true"></span><span data-copy="backups">Browser backups</span></button>
+      <button id="assistant" class="nav-button" type="button"><span class="ico ico-sparkles" aria-hidden="true"></span><span data-copy="ai">AI assistant</span></button>
     </div>
   </header>
   <main>

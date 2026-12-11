@@ -33,11 +33,9 @@ button:not(:disabled):hover, .button:hover { border-color: var(--accent); }
 .primary { background: var(--accent-bg); color: var(--accent-ink); border-color: var(--accent-bg); font-weight: 650; }
 .danger { color: var(--danger); border-color: var(--danger); font-weight: 650; }
 .toolbar, .masthead, .transport, .section-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.masthead { padding: 14px max(24px, calc((100% - 1160px) / 2)); background: var(--card); border-bottom: 1px solid var(--line); justify-content: space-between; }
-.brand { color: var(--ink); font-size: 1.1rem; font-weight: 750; display: inline-flex; align-items: center; gap: 9px; text-decoration: none; }
-.brand-icon { width: 23px; height: 18px; border: 2px solid var(--accent); border-radius: 5px; position: relative; }
-.brand-icon::before { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); inset: 4px 6px; }
-.language { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .84rem; }
+/* The masthead is the shared app bar (chrome-extension/app-header.css, loaded after this file): logo at the edge, items right. */
+.language { display: flex; align-items: center; gap: 6px; margin-right: 4px; color: var(--muted); font-size: var(--text-sm); }
+.language select { min-height: 36px; }
 main { width: min(1160px, 100% - 40px); margin: 30px auto 48px; }
 .site-footer { width: min(1160px, 100% - 40px); margin: 0 auto 24px; font-size: .875rem; }
 .site-footer a { color: var(--accent); }

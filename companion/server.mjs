@@ -107,9 +107,10 @@ const assets = new Map(
   ].map((p) => ["/" + p, join(webDir, p)]),
 );
 assets.set("/", join(webDir, "index.html"));
-// The web recorder shares the extension's design tokens, customizable-select styles and icons.
+// The web recorder shares the extension's design tokens, app header, customizable-select styles and icons.
 assets.set("/select.css", join(rootDir, "chrome-extension/select.css"));
 assets.set("/tokens.css", join(rootDir, "chrome-extension/tokens.css"));
+assets.set("/app-header.css", join(rootDir, "chrome-extension/app-header.css"));
 for (const icon of ["chevron-down", "check"]) assets.set(`/icons/${icon}.svg`, join(rootDir, `chrome-extension/icons/${icon}.svg`));
 assets.set("/downloads/screenrecorder-chrome.zip", join(rootDir, "artifacts/ScreenRecorder-Chrome.zip"));
 const contentTypes = {
@@ -186,7 +187,7 @@ const server = createServer(async (request, response) => {
       : { email: "local@localhost", name: "Local user" };
     if (await media.publicRoute(request, response, url, session)) return;
     if (
-      ["/tokens.css", "/styles.css", "/share.js", "/theme.js"].includes(url.pathname) &&
+      ["/tokens.css", "/app-header.css", "/styles.css", "/share.js", "/theme.js"].includes(url.pathname) &&
       ["GET", "HEAD"].includes(request.method)
     )
       return await serveFile(request, response, assets.get(url.pathname), contentTypes[extname(url.pathname)]);

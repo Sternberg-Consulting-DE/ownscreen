@@ -9,6 +9,7 @@ import { enableLanguagePicker } from "./i18n.js";
 import { initTranscriptSettings } from "./transcript-settings.js";
 import { CLOUD_PROVIDERS, requestCloudPermissions } from "./cloud-storage.js";
 import { wireFeedbackLinks } from "./feedback.js";
+import { wireAppBar } from "./app-bar.js";
 import { installGlobalErrorLogging } from "./error-log.js";
 installGlobalErrorLogging("options");
 import { cloudErrorText } from "./cloud-share.js";
@@ -247,7 +248,8 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 });
 $("resetButton").addEventListener("click", () => save(defaultPreferences, { countdown: DEFAULT_COUNTDOWN, autoStopSeconds: 0, microphoneReminder: true, sourceAudioWarning: true }, true));
 $("shortcutsButton").addEventListener("click", () => api("OPEN_SHORTCUTS").catch(error => status(error.message, true)));
-$("libraryButton").addEventListener("click", () => api("OPEN_LIBRARY").catch(error => status(error.message, true)));
+// The shared app header: My recordings, Feedback, Settings (this page) and a new recording.
+wireAppBar({ api, status });
 
 const ACCOUNT_PERMISSIONS = {
   gdrive: { name: "Google", links: [{ href: "https://myaccount.google.com/permissions", text: "Kontoberechtigungen öffnen" }] },
