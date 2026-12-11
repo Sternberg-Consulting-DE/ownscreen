@@ -58,7 +58,8 @@ export function initVideoSubtitles({ $, getTranscriptPanel, recording, stage, do
   preset.append(profileGroup);
   const showDelete = () => { $('deleteVideoSubsProfile').hidden = !preset.value.startsWith('custom:'); };
   const showProfiles = () => {
-    profileGroup.replaceChildren(...profiles.map(({ name }) => new Option(name, custom(name))));
+    // The user's template names are shown as written.
+    profileGroup.replaceChildren(...profiles.map(({ name }) => Object.assign(new Option(name, custom(name)), { translate: false })));
     profileGroup.hidden = !profiles.length;
     showDelete();
   };

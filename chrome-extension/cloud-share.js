@@ -2,6 +2,7 @@
 // share link. Used by the editor and by the recordings list in the menu.
 import { CLOUD_PROVIDERS, INVITE_MESSAGE_MAX, configuredCloudProviderIds, requestCloudPermissions } from "./cloud-storage.js";
 import { contactOptions, isEmail, isExternal, loadContacts, normalizeEmail, rememberContacts } from "./share-contacts.js";
+import { translateText } from "./i18n.js";
 
 const ACCESS = [["anyone", "Jeder mit dem Link", "Ohne Anmeldung"], ["organization", "Nur meine Organisation", "Kollegen melden sich an"], ["people", "Bestimmte Personen", "Per Einladung"]];
 const EXPIRY_DAYS = [[0, "Nie"], [1, "1 Tag"], [7, "7 Tage"], [30, "30 Tage"]];
@@ -34,9 +35,9 @@ function radio(name, value, label, sub) {
   wrap.append(input, text);
   return { wrap, input };
 }
-// What a provider cannot do for this account and choice, as one German sentence.
+// What a provider cannot do for this account and choice, as German sentences the page translates one by one.
 function missingFeatures(provider, features, people) {
-  if (features.account === "unknown") return "Ablaufdatum und Download-Sperre konnten für dieses Konto nicht geprüft werden.";
+  if (features.account === "unknown") return ["Ablaufdatum und Download-Sperre konnten für dieses Konto nicht geprüft werden."];
   const notes = [];
   if (provider === "onedrive") {
     if (features.account === "personal") notes.push("Ablaufdatum und Download-Sperre gibt es bei OneDrive nur mit Microsoft 365 Business.");
@@ -45,7 +46,7 @@ function missingFeatures(provider, features, people) {
     if (!people) notes.push("Google Drive kennt für Links kein Ablaufdatum, nur für eingeladene Personen.");
     notes.push("Die Download-Sperre gilt für alle, die die Datei sehen dürfen.");
   }
-  return notes.join(" ");
+  return notes;
 }
 // Safari allows the clipboard only inside the click, so the link may arrive later as a promise.
 function copyPendingLink(link) {
@@ -187,7 +188,13 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   // openLink: the open link and what it really has (days -1: an expiry the choices cannot show).
   // peopleLink: the file link invited people open.
   let openLink = null, peopleLink = null;
-  const say = (text, error = false) => { status.textContent = text; status.hidden = !text; status.classList.toggle("error", error); };
+  // text: a German message, which the page translates, or a function that builds the
+  // message in the current language from several sentences: built again after a language change.
+  let said = "";
+  const show = () => { status.textContent = typeof said === "function" ? said() : said; };
+  const say = (text, error = false) => { said = text; show(); status.hidden = !text; status.classList.toggle("error", error); };
+  new MutationObserver(() => { if (typeof said === "function") show(); })
+    .observe(status.ownerDocument.documentElement, { attributes: true, attributeFilter: ["lang"] });
   const mode = () => Object.entries(accessRadios).find(([, { input }]) => input.checked)?.[0] || "anyone";
   const allowed = () => features[mode() === "people" ? "people" : "link"];
   const days = () => allowed().expiry ? Number(expiry.querySelector("input:checked")?.value || 0) : 0;
@@ -211,7 +218,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   const stored = () => recording.cloud?.[provider] || {};
   // An invitation does not remove an open link made before.
   const openScope = () => stored().openScope || (["anyone", "organization"].includes(stored().scope) ? stored().scope : null);
-  const openLinkWarning = () => openScope() ? ` Achtung: Der frühere Link „${ACCESS.find(([value]) => value === openScope())[1]}“ funktioniert weiterhin.` : "";
+  // Messages joined from several sentences are translated sentence by sentence.
+  const openLinkWarning = () => openScope() ? translateText(`Achtung: Der frühere Link „${translateText(ACCESS.find(([value]) => value === openScope())[1])}“ funktioniert weiterhin.`) : "";
   // Google's download block applies to the whole file, OneDrive's to each link.
   // A null block is unknown: a refused invitation may have changed it.
   const blockUnknown = () => stored().blockDownload === null;
@@ -285,8 +293,9 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     peoplePanel.hidden = !people;
     expiryRow.hidden = !can.expiry;
     blockRow.hidden = !can.blockDownload;
-    note.textContent = missingFeatures(provider, features, people);
-    note.hidden = !note.textContent;
+    const notes = missingFeatures(provider, features, people);
+    note.replaceChildren(...notes.flatMap((text, index) => index ? [" ", element("span", "", text)] : [element("span", "", text)]));
+    note.hidden = !notes.length;
     inviteButton.hidden = !people;
     inviteButton.textContent = recipients.length ? `${plural(recipients.length, "Person", "Personen")} einladen` : "Einladen";
     copy.className = `button ${people ? "secondary" : "primary"}`;
@@ -414,7 +423,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   }
   copy.onclick = () => run(async () => {
     if (mode() === "people") {
-      await navigator.clipboard.writeText(item.webUrl).then(() => say(`Link kopiert.${openLinkWarning() || " Nur Personen, die du eingeladen hast, können ihn öffnen."}`),
+      await navigator.clipboard.writeText(item.webUrl).then(() => say(() => `${translateText("Link kopiert.")} ${openLinkWarning() || translateText("Nur Personen, die du eingeladen hast, können ihn öffnen.")}`),
         () => { peopleLink ||= item.webUrl; showResult(); link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); });
       return;
     }
@@ -455,8 +464,10 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     try { if (contacts) await rememberContacts(contacts, invited); } catch { /* The invitation counts even if the contacts cannot be saved. */ }
     recipients = recipients.filter(email => failed.includes(email));
     message.value = "";
-    say(`${COMPANY[provider]} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.${failed.length
-      ? ` Nicht eingeladen: ${failed.join(", ")}.` : ""}${openLinkWarning() || (failed.length ? "" : " Nur sie können den Link öffnen.")}`);
+    const company = COMPANY[provider];
+    say(() => [`${company} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.`,
+      failed.length && `Nicht eingeladen: ${failed.join(", ")}.`].filter(Boolean).map(text => translateText(text))
+      .concat(openLinkWarning() || (failed.length ? [] : translateText("Nur sie können den Link öffnen."))).join(" "));
     await refreshContacts();
   });
   for (const entry of providers) {

@@ -4,7 +4,7 @@ import { initVideoEditor } from './video-editor.js';
 import { wireAppBar } from './app-bar.js';
 import { openAssistant } from './assist-panel.js';
 import { initTranscriptPanel } from './transcript-panel.js';
-import './i18n.js';
+import { translateText } from './i18n.js';
 import { confirmingClick } from './confirm-button.js';
 import { configuredCloudProviders, connectCloudProvider, createCloudShare } from './cloud-share.js';
 import { askForStarAfterRecording } from './star-prompt.js';
@@ -374,7 +374,7 @@ async function importFile(file) {
   if (!file) return;
   if (!file.type.startsWith('image/')) { status('Wähle eine Bilddatei, zum Beispiel PNG, JPEG oder WebP.', true); return; }
   if (file.size > 100 * 1024 * 1024) { status('Dieses Bild ist größer als 100 MB. Wähle eine kleinere Datei.', true); return; }
-  if (dirty && !confirm('Ungespeicherte Änderungen verwerfen und ein anderes Bild öffnen?')) return;
+  if (dirty && !confirm(translateText('Ungespeicherte Änderungen verwerfen und ein anderes Bild öffnen?'))) return;
   await doAction(() => showImage(file, file.name || 'Bild aus der Zwischenablage'));
 }
 $('importImageButton').onclick = () => $('imageFile').click(); $('chooseImageButton').onclick = () => $('imageFile').click();

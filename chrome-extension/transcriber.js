@@ -107,7 +107,7 @@ export async function transcribe({ video, tracks = {} }, settings, { onProgress 
     if (settings.engine !== "cloud") {
       support = await whisperSupport();
       const plan = whisperPlan(settings.localModel, support);
-      if (!plan) throw new Error("This Whisper model needs WebGPU, which this browser or computer does not offer. Choose a smaller model.");
+      if (!plan) throw new Error("Dieses Whisper-Modell braucht WebGPU, das dieser Browser oder Computer nicht bietet. Wähle ein kleineres Modell.");
       model = plan.model.split("/").pop();
       job = whisperJob(plan, signal);
       if (!await whisperInstalled(plan)) {

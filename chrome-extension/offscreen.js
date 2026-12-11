@@ -859,7 +859,7 @@ async function image(message) {
     const tileHeight = panel ? Math.round((panel.y + panel.height) * scale) - cropY : first.height;
     width = panel ? Math.round((panel.x + panel.width) * horizontalScale) - cropX : first.width;
     height = Math.round(message.totalHeight * scale);
-    if (width * height > 64000000 || height > 32760) throw new Error("This page is too large for one image. Capture a smaller section.");
+    if (width * height > 64000000 || height > 32760) throw new Error("Diese Seite ist zu groß für ein einzelnes Bild. Nimm einen kleineren Ausschnitt auf.");
     const output = new OffscreenCanvas(width, height), context = output.getContext("2d");
     for (let i = 0; i < message.tiles.length; i++) {
       const tile = i === 0 ? first : await createImageBitmap(await (await fetch(message.tiles[i].dataUrl)).blob());

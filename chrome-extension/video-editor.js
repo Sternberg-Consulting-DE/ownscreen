@@ -138,7 +138,7 @@ export async function exportVideoEdit(options) {
   return exportVideoRealtime(options);
 }
 async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFile, onProgress = () => {} }) {
-  if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Dieser Browser unterstützt den lokalen Videoexport nicht. Öffne das Video im Screen Recorder.');
+  if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Dieser Browser unterstützt den lokalen Videoexport nicht. Öffne das Video in OwnScreen.');
   if (signal?.aborted) throw new DOMException('Export abgebrochen', 'AbortError');
   const video = document.createElement('video'); video.playsInline = true; video.preload = 'auto'; video.src = objectUrl;
   video.style.cssText = 'position:fixed;left:-10000px;width:1px;height:1px;pointer-events:none'; document.body.append(video);
@@ -150,7 +150,7 @@ async function exportVideoRealtime({ objectUrl, edit, recordId, signal, musicFil
   const audioStart = audio.resume();
   try {
     if (video.readyState < 2) await waitFor(video, 'loadeddata');
-    if (!video.videoWidth || !video.videoHeight || video.videoWidth * video.videoHeight > 33554432) throw new Error('Die Videoauflösung ist für den lokalen Export zu groß. Öffne es im Screen Recorder.');
+    if (!video.videoWidth || !video.videoHeight || video.videoWidth * video.videoHeight > 33554432) throw new Error('Die Videoauflösung ist für den lokalen Export zu groß. Öffne es in OwnScreen.');
     const segments = edit.segments?.length ? edit.segments : [{ start: edit.start, end: edit.end }], mutes = edit.mutes || [];
     if (Math.abs(video.currentTime - segments[0].start) > .001) { const seeked = waitFor(video, 'seeked'); video.currentTime = segments[0].start; await seeked; }
     const output = document.createElement('canvas'), size = outputSize(edit, { width: video.videoWidth, height: video.videoHeight }); output.width = size.width; output.height = size.height;

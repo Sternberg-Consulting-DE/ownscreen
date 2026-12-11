@@ -23,6 +23,13 @@ export const FIREFOX_AI_DATA_PERMISSIONS = Object.freeze([
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 const actions = new Set(["analyze", "ask", "translate"]);
 const maxSourceLength = 80000;
+// The answer when no transcript passage supports it, in the requested output language.
+export const unsupportedAnswer = Object.freeze({
+  de: "Diese Frage lässt sich aus der Quelle nicht belegen.",
+  en: "The source does not provide enough information to answer this question.",
+  fr: "La source ne fournit pas assez d’informations pour répondre à cette question.",
+  es: "La fuente no ofrece información suficiente para responder a esta pregunta.",
+});
 const incompleteResponse = () => new Error("The AI provider could not complete the request. Check the selected model and try again.");
 
 const clean = (value, limit = 20000) => typeof value === "string"
@@ -245,7 +252,7 @@ export async function runBrowserAI(config, input, options = {}, fetcher = fetch)
   const model = aiModel(provider, config.model);
   if (!model) throw new Error("Choose a valid model for this provider.");
   const key = provider !== "ollama" && !helper ? clean(config.key, 2000) : "";
-  if (provider !== "ollama" && !helper && !key) throw new Error("Enter your own API key for the selected provider.");
+  if (provider !== "ollama" && !helper && !key) throw new Error("Gib deinen eigenen API-Schlüssel für den gewählten Anbieter ein.");
   const { action = "analyze", language = "de", signal } = options;
   if (!actions.has(action)) throw new Error("Choose analysis, question, or translation.");
   if (typeof language !== "string" || !/^[a-z]{2,3}(?:-[a-zA-Z]{2,4})?$/.test(language)) throw new Error("Choose a valid output language.");
@@ -281,8 +288,8 @@ export function normalizeAIResult(raw, source, options, { provider, model }) {
   } else if (options.action === "ask") {
     if (!clean(raw.answer)) throw incompleteResponse();
     const supported = source.kind === "image" || source.kind === "text" || citations.length > 0;
-    Object.assign(result, { question: options.question, answer: supported ? clean(raw.answer) : options.language.startsWith("de")
-      ? "Diese Frage lässt sich aus der Quelle nicht belegen." : "The source does not provide enough information to answer this question.", citations, answerGrounded: supported });
+    Object.assign(result, { question: options.question, answer: supported ? clean(raw.answer) : unsupportedAnswer[options.language.split("-")[0]] || unsupportedAnswer.en,
+      citations, answerGrounded: supported });
     if (options.allowVideoEdits && source.kind === "video") {
       const seen = new Set();
       result.edits = (Array.isArray(raw.edits) ? raw.edits : []).slice(0, 40).flatMap(item => {

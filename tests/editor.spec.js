@@ -466,7 +466,8 @@ test('dark import, errors and video controls use the UI palette without filterin
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.locator('#importPanel').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 33, 40)');
   await page.evaluate(() => document.body.classList.add('dragging'));
-  expect(await page.locator('body').evaluate(element => getComputedStyle(element, '::after').color)).toBe('rgb(143, 176, 255)');
+  await expect(page.locator('.drop-overlay')).toBeVisible();
+  expect(await page.locator('.drop-overlay').evaluate(element => getComputedStyle(element).color)).toBe('rgb(143, 176, 255)');
   await page.evaluate(() => document.body.classList.remove('dragging'));
   await page.screenshot({ path: 'artifacts/ScreenRecorder-Import-Dark.png' });
   const errorPage = await page.context().newPage(); await errorPage.emulateMedia({ colorScheme: 'dark' }); await editor(errorPage, { unavailable: true });
@@ -566,7 +567,8 @@ async function openExport(page) {
 
 async function openOriginalActions(page) {
   await openExport(page);
-  await page.locator('#video-pane-export summary').filter({ hasText: 'Originalaufnahme' }).click();
+  // The heading reads "Originalaufnahme" in German and follows the interface language.
+  await page.locator('#video-pane-export details.video-advanced:has(#videoSidePanel) > summary').click();
 }
 
 // Saving keeps the edited video as a new recording in the library; the original stays.
@@ -1109,6 +1111,129 @@ test('the recording date follows a change of the interface language', async ({ p
   await expect(page.locator('#recordingDate')).toHaveText('May 19, 2026');
   await page.evaluate(() => { document.documentElement.lang = 'fr'; });
   await expect(page.locator('#recordingDate')).toHaveText('19 mai 2026');
+});
+
+test('a transcript, text overlays and template names stay as written in another interface language', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en',
+    subtitleProfiles: [{ name: 'Klassisch', values: { FontSize: '40' } }] })));
+  await editor(page, { video: true, recording: { transcript: { language: 'de', segments: [{ start: 0, end: .4, text: 'Klassisch' }] } } });
+  await page.locator('[data-video-tool=transcript]').click();
+  const segment = page.locator('#videoTranscript li');
+  await expect(segment).toContainText('Klassisch');
+  await page.locator('#videoTranscript input[type=search]').fill('Klassisch');
+  await expect(segment).toHaveCount(1);
+  await expect(segment).toContainText('Klassisch');
+  await page.locator('[data-video-tool=text]').click();
+  await page.locator('#videoCaptionText').fill('Klassisch');
+  await page.locator('#addVideoCaption').click();
+  await expect(page.locator('#videoCaptionList')).toContainText('Klassisch');
+  await expect(page.locator('#videoCaptionList')).not.toContainText('Classic');
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsPreset option[translate=no]')).toHaveText('Klassisch');
+});
+
+// German left in another language shows as a source text from the tables or as an umlaut.
+async function untranslatedTexts(page, root, language) {
+  return page.evaluate(async ({ root, language }) => {
+    const { translateText } = await import('/extension-ui/i18n.js');
+    const found = new Set();
+    const check = text => {
+      const value = text?.trim();
+      if (value && (/[äöüßÄÖÜ]/.test(value) || translateText(value, language) !== value)) found.add(value);
+    };
+    for (const node of document.querySelectorAll(root)) {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      for (let item = walker.currentNode; item; item = walker.nextNode()) {
+        const element = item.nodeType === Node.TEXT_NODE ? item.parentElement : item;
+        if (element.closest('[translate=no],[data-user-title],script,style,textarea')) continue;
+        if (item.nodeType === Node.TEXT_NODE) check(item.data);
+        else for (const name of ['aria-label', 'title', 'placeholder']) check(item.getAttribute(name));
+      }
+    }
+    return [...found];
+  }, { root, language });
+}
+
+for (const [language, original] of [['en', 'Original recording'], ['fr', 'Enregistrement d’origine'], ['es', 'Grabación original']]) {
+  test(`the video editor in ${language} leaves no German in texts or accessible names`, async ({ page }) => {
+    await page.addInitScript(language => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: language })), language);
+    await editor(page, { video: true, recording: { transcript: { language: 'de', segments: [{ start: 0, end: .4, text: 'Hallo' }] } } });
+    const tools = await page.locator('[data-video-tool]').evaluateAll(nodes => nodes.filter(node => !node.hidden).map(node => node.dataset.videoTool));
+    for (const tool of tools) {
+      await page.locator(`[data-video-tool=${tool}]`).click();
+      expect(await untranslatedTexts(page, '.video-editor-layout, .video-save-bar', language), tool).toEqual([]);
+    }
+    // Export and the original recording's actions open from the "…" menu.
+    await openExport(page);
+    await page.locator('#video-pane-export summary').filter({ hasText: original }).click();
+    expect(await untranslatedTexts(page, '.video-editor-layout, .video-save-bar', language), 'export').toEqual([]);
+    if (language === 'en') await expect(page.locator('#videoSubsTranslate + .video-select-trigger')).toHaveAttribute('aria-label', 'Translate into: Don’t translate');
+  });
+}
+
+test('the video tool rail keeps every label inside its button in French and Spanish', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const language of ['fr', 'es']) {
+    await page.addInitScript(language => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: language })), language);
+    await editor(page, { video: true });
+    await page.locator('[data-video-tool=transcript]').click();
+    await expect(page.locator('[data-video-tool=transcript]')).toContainText(language === 'fr' ? 'Transcription' : 'Transcripción');
+    const outside = await page.locator('.video-tool:not([hidden])').evaluateAll(buttons => buttons.flatMap(button => {
+      const box = button.getBoundingClientRect(), label = button.querySelector('.rail-label').getBoundingClientRect();
+      return label.left < box.left || label.right > box.right || label.top < box.top || label.bottom > box.bottom ? [button.textContent] : [];
+    }));
+    expect(outside, language).toEqual([]);
+  }
+});
+
+test('a cut-off French subtitle choice shows its whole value as a tooltip', async ({ page }) => {
+  await page.setViewportSize({ width: 850, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'fr' })));
+  await editor(page, { video: true });
+  await page.locator('[data-video-tool=subs]').click();
+  const trigger = page.locator('#videoSubsTranslate + .video-select-trigger');
+  await expect(trigger).toHaveAttribute('title', 'Ne pas traduire');
+  await expect(trigger).toHaveAttribute('aria-label', 'Traduire en: Ne pas traduire');
+});
+
+// Switches the interface language as another tab saving the settings would.
+const switchLanguage = (page, language) => page.evaluate(language => {
+  const oldValue = localStorage.getItem('editorTestStore');
+  const newValue = JSON.stringify({ ...JSON.parse(oldValue || '{}'), captureDeskLanguage: language });
+  localStorage.setItem('editorTestStore', newValue);
+  dispatchEvent(new StorageEvent('storage', { key: 'editorTestStore', oldValue, newValue }));
+}, language);
+
+test('an open subtitle dropdown shows its choices in the new interface language', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en' })));
+  await editor(page, { video: true });
+  await page.locator('[data-video-tool=subs]').click();
+  await page.locator('#videoSubsTranslate + .video-select-trigger').click();
+  const menu = page.locator('#videoSubsTranslate-options');
+  await expect(menu.getByRole('button', { name: 'Don’t translate' })).toBeVisible();
+  await switchLanguage(page, 'fr');
+  await expect(menu.getByRole('button', { name: 'Ne pas traduire' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Ne pas traduire' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu).not.toContainText('Don’t translate');
+});
+
+test('speech pauses found here and an unsupported AI answer follow the interface language, the transcript stays as written', async ({ page }) => {
+  await page.route('https://openrouter.ai/api/v1/models', route => route.fulfill({ json: { data: [] } }));
+  await page.route('https://openrouter.ai/api/v1/chat/completions', route => route.fulfill({ json: { choices: [{ finish_reason: 'stop',
+    message: { content: JSON.stringify({ answer: 'Keine Belege.', citations: [] }) } }] } }));
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en',
+    aiSettings: { provider: 'openrouter', keys: { openrouter: 'router-key' }, models: {} } })));
+  await editor(page, { video: true, recording: { withAudio: true, audioSeconds: 3,
+    transcript: { language: 'de', segments: [{ start: 0, end: .5, text: 'Klassisch' }, { start: 2, end: 2.5, text: 'Tschüss' }] } } });
+  await page.locator('[data-video-tool=ai]').click();
+  await page.getByRole('button', { name: 'Find filler words and pauses' }).click();
+  await expect(page.locator('#videoAIProposalList')).toContainText('Speech pause');
+  await expect(page.locator('#videoAIResult')).toHaveText('The source does not provide enough information to answer this question.');
+  await switchLanguage(page, 'es');
+  await expect(page.locator('#videoAIProposalList')).toContainText('Pausa al hablar');
+  await expect(page.locator('#videoAIResult')).toHaveText('La fuente no ofrece información suficiente para responder a esta pregunta.');
+  await page.locator('[data-video-tool=transcript]').click();
+  await expect(page.locator('#videoTranscript li').first()).toContainText('Klassisch');
 });
 
 test.describe('in Firefox', () => {

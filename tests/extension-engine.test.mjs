@@ -7,6 +7,7 @@ import { normalizePreferences } from "../chrome-extension/preferences.js";
 import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
 import { CLOUD_PROVIDERS } from "../chrome-extension/cloud-storage.js";
 import { renameRecording } from "../chrome-extension/names.js";
+import { translateText } from "../chrome-extension/i18n.js";
 import { removeRecordingCountdown, renderRecordingCountdown } from "../chrome-extension/recording-countdown.js";
 import { showClipboardNotice } from "../chrome-extension/screenshot-clipboard.js";
 import * as recordingLinks from "../chrome-extension/recording-links.js";
@@ -276,7 +277,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       folderExports.push({ id: recording.id, blob });
       return recording.name + (blob.type.includes("mp4") ? ".mp4" : ".webm");
     },
-    normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", translateText: source => source, crypto: webcrypto, URL, URLSearchParams,
+    normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", translateText, crypto: webcrypto, URL, URLSearchParams,
     removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording, ...recordingLinks,
     installGlobalErrorLogging, recordDiagnostic,
     createBackgroundCloud, createBackgroundScreenshots, createBackgroundRetention,
@@ -393,6 +394,56 @@ test("restored context menus survive worker wakes and a queued disable removes a
   setPreference(true);
   await run.menusSettled();
   assert.deepEqual([...menus.keys()], ids);
+});
+
+test("context menu entries follow the interface language", async () => {
+  const menus = new Map();
+  let language = "en", onInstalled, onChanged;
+  const run = await background({}, {}, chrome => {
+    chrome.runtime.onInstalled = { addListener(listener) { onInstalled = listener; } };
+    chrome.storage.onChanged = { addListener(listener) { onChanged = listener; } };
+    chrome.storage.local.get = async () => ({ recorderPreferences: { showContextMenu: true }, captureDeskLanguage: language });
+    chrome.scripting.unregisterContentScripts = async () => {};
+    chrome.contextMenus = {
+      onClicked: { addListener() {} },
+      create({ id, ...properties }, callback) {
+        setImmediate(() => {
+          if (menus.has(id)) chrome.runtime.lastError = { message: `Cannot create item with duplicate id ${id}` };
+          else menus.set(id, properties);
+          callback();
+          delete chrome.runtime.lastError;
+        });
+      },
+      update: async (id, properties) => { menus.set(id, properties); },
+      removeAll: async () => { menus.clear(); },
+    };
+  });
+  onInstalled({ reason: "update" });
+  await run.menusSettled();
+  assert.equal(menus.get("recorder-region").title, "OwnScreen · Select an area");
+  assert.equal(menus.get("recorder-screen").title, "OwnScreen · Record a screen or window");
+  language = "de";
+  onChanged({ captureDeskLanguage: { oldValue: "en", newValue: "de" } }, "local");
+  await run.menusSettled();
+  assert.equal(menus.get("recorder-region").title, "OwnScreen · Bereich auswählen");
+});
+
+test("the toolbar tooltip of a running recording follows the interface language", async () => {
+  const titles = [];
+  let language = "en", onChanged;
+  await background({ status: "recording" }, {}, chrome => {
+    chrome.storage.onChanged = { addListener(listener) { onChanged = listener; } };
+    const get = chrome.storage.local.get;
+    chrome.storage.local.get = async keys => ({ ...await get(keys), captureDeskLanguage: language });
+    chrome.action.setTitle = async ({ title }) => { titles.push(title); };
+  });
+  onChanged({ captureDeskLanguage: { oldValue: "de", newValue: "en" } }, "local");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(titles.at(-1), "OwnScreen · Stop recording");
+  language = "fr";
+  onChanged({ captureDeskLanguage: { oldValue: "en", newValue: "fr" } }, "local");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(titles.at(-1), "OwnScreen · Arrêter l’enregistrement");
 });
 
 test("the countdown appears on an available tab before the recorder starts", async () => {
@@ -1250,7 +1301,7 @@ test("desktop resume stays paused if controller hiding is not acknowledged", asy
 });
 test("duplicate start and resume commands never stop or relabel an active recorder", async () => {
   const run = await background({ status: "recording", sourceMode: "screen", recordingId: "video" });
-  await assert.rejects(run.start({ source: "screen" }), /Stop the current/);
+  await assert.rejects(run.start({ source: "screen" }), /Beende zuerst die laufende Aufnahme/);
   await assert.rejects(run.api("RESUME_RECORDING"), /not paused/);
   assert.ok(!run.events.includes("STOP")); assert.ok(!run.events.includes("HIDE_FOR_CAPTURE"));
   assert.equal(run.state().status, "recording");

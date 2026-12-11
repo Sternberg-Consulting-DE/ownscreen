@@ -1,9 +1,10 @@
 import { aiSetupFor, loadAISettings } from './ai-settings.js';
-import { aiHostPermission, runBrowserAI, usesHelper } from './ai-providers.js';
+import { aiHostPermission, runBrowserAI, unsupportedAnswer, usesHelper } from './ai-providers.js';
 import { hasAIDataConsent, requestAIAccess } from './ai-access.js';
 import { requestHelperPermission } from './ai-helper.js';
 import { mergeRanges } from './video-timeline.js';
 import { clock } from './video-trimmer.js';
+import { untranslated } from './i18n.js';
 
 export async function askVideoAI(getSource, { signal, ...request }) {
   const settings = await loadAISettings();
@@ -27,9 +28,12 @@ export function initVideoAI({ $, recording, getTranscript, openTranscript, video
   let controller;
   const status = message => { $('videoAIStatus').textContent = message; };
   const proposalList = $('videoAIProposalList');
-  function addProposal(item) {
+  // own: a proposal made here, whose reason is a German interface text; the AI's reasons and quotes stay as written.
+  function addProposal(item, own = false) {
     const row = document.createElement('div');
-    const description = Object.assign(document.createElement('p'), { textContent: `${clock(item.start)}–${clock(item.end)} · ${item.reason}${item.text ? ' · „' + item.text + '“' : ''}` });
+    const description = document.createElement('p');
+    description.append(`${clock(item.start)}–${clock(item.end)} · `, own ? item.reason : untranslated(item.reason));
+    if (item.text) description.append(' · „', untranslated(item.text), '“');
     const preview = Object.assign(document.createElement('button'), { type: 'button', className: 'button secondary', textContent: 'Ansehen' });
     preview.onclick = () => { video.pause(); video.currentTime = item.start; };
     const apply = Object.assign(document.createElement('button'), { type: 'button', className: 'button secondary',
@@ -53,7 +57,7 @@ export function initVideoAI({ $, recording, getTranscript, openTranscript, video
     const speech = question === prompts[0][1] ? mergeRanges(transcript.segments, 0, video.duration) : [];
     for (let index = 1, count = 0; index < speech.length && count < 15; index++) {
       const start = speech[index - 1].end + .2, end = speech[index].start - .2;
-      if (end - start >= .7) { addProposal({ start, end, kind: 'cut', reason: 'Sprechpause' }); count++; }
+      if (end - start >= .7) { addProposal({ start, end, kind: 'cut', reason: 'Sprechpause' }, true); count++; }
     }
     status('KI arbeitet …');
     try {
@@ -62,24 +66,23 @@ export function initVideoAI({ $, recording, getTranscript, openTranscript, video
       controller.signal.throwIfAborted();
       const output = $('videoAIResult');
       if (result.action === 'analyze') {
-        output.append(Object.assign(document.createElement('strong'), { textContent: result.title }),
-          Object.assign(document.createElement('p'), { textContent: result.summary }));
+        output.append(untranslated(result.title, 'strong'), untranslated(result.summary, 'p'));
         if (question === 'chapters') onChapters(result.chapters);
         for (const [heading, values] of [['Kernaussagen', result.keyPoints], ['Aufgaben', result.actionItems]]) {
           if (!values.length || question === 'chapters') continue;
           const list = document.createElement('ul');
-          list.append(...values.map(value => Object.assign(document.createElement('li'), { textContent: value })));
+          list.append(...values.map(value => untranslated(value, 'li')));
           output.append(Object.assign(document.createElement('strong'), { textContent: heading }), list);
         }
         for (const chapter of result.chapters) {
-          const jump = Object.assign(document.createElement('button'), {
-            className: 'button secondary', type: 'button', textContent: `${clock(chapter.start)} · ${chapter.title}`
-          });
+          const jump = Object.assign(document.createElement('button'), { className: 'button secondary', type: 'button' });
+          jump.append(`${clock(chapter.start)} · `, untranslated(chapter.title));
           jump.onclick = () => { video.currentTime = chapter.start; };
           output.append(jump);
         }
       } else {
-        output.textContent = result.answer;
+        // No passage supports an answer: OwnScreen says so as an interface text, in the interface language.
+        output.replaceChildren(result.answerGrounded === false ? Object.assign(document.createElement('p'), { textContent: unsupportedAnswer.de }) : untranslated(result.answer));
       }
       for (const item of result.edits || []) addProposal(item);
       status(allowVideoEdits && !proposalList.childElementCount ? 'Keine KI-Änderungsvorschläge.' : '');

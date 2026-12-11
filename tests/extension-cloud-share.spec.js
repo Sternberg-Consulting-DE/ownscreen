@@ -58,10 +58,16 @@ async function sharePanel(page, { provider = "onedrive", features = BUSINESS, co
       if (!handlers[type]) throw new Error(`Unerwartet: ${type}`);
       return structuredClone(await handlers[type](values));
     };
+    // window.__setLanguage switches the interface language, as the settings do.
+    const storageListeners = [];
+    window.__setLanguage = value => {
+      store.captureDeskLanguage = value;
+      for (const listener of storageListeners) listener({ captureDeskLanguage: { newValue: value } }, "local");
+    };
     window.chrome = { permissions: { request: async () => true }, storage: { local: {
       get: async key => ({ [key]: structuredClone(store[key]) }),
       set: async values => { Object.assign(store, structuredClone(values)); },
-    } } };
+    }, onChanged: { addListener: listener => storageListeners.push(listener) } } };
     // Records both clipboard paths; Safari only accepts the ClipboardItem one inside the click.
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
       writeText: async text => { window.__clipboard.push({ via: "writeText", text }); },
@@ -331,6 +337,31 @@ test("switching to selected people hides the earlier open link and warns that it
   await expect(page.getByRole("status")).toHaveText("Google hat 1 Person eine Einladung geschickt. Achtung: Der frühere Link „Jeder mit dem Link“ funktioniert weiterhin.");
   await page.getByRole("button", { name: "Link kopieren" }).click();
   await expect(page.getByRole("status")).toHaveText("Link kopiert. Achtung: Der frühere Link „Jeder mit dem Link“ funktioniert weiterhin.");
+});
+
+test("the invitation message and the Invite button follow a change of the interface language", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE });
+  await page.getByRole("button", { name: "Link kopieren" }).click();
+  await page.getByRole("radio", { name: /Bestimmte Personen/ }).check();
+  await page.evaluate(() => window.__setLanguage("en"));
+  await expect(page.getByRole("button", { name: "Invite", exact: true })).toBeVisible();
+  const addPeople = page.getByRole("combobox", { name: "Add people" });
+  await addPeople.fill("klaus@gmail.com");
+  await addPeople.press("Enter");
+  await page.getByRole("button", { name: "Invite 1 person" }).click();
+  await expect(page.getByRole("status")).toHaveText("Google sent an invitation to 1 person. Note: the earlier link “Anyone with the link” still works.");
+  await page.evaluate(() => window.__setLanguage("fr"));
+  await expect(page.getByRole("status")).toHaveText("Google a envoyé une invitation à 1 personne. Attention : l’ancien lien « Toute personne disposant du lien » fonctionne toujours.");
+  await page.evaluate(() => window.__setLanguage("de"));
+  await expect(page.getByRole("status")).toHaveText("Google hat 1 Person eine Einladung geschickt. Achtung: Der frühere Link „Jeder mit dem Link“ funktioniert weiterhin.");
+});
+
+test("the Google Drive link note follows the interface language sentence by sentence", async ({ page }) => {
+  await sharePanel(page, { provider: "gdrive", features: WORKSPACE });
+  await page.evaluate(() => window.__setLanguage("en"));
+  await expect(page.locator(".cloud-share-note")).toHaveText("Google Drive has no expiry date for links, only for invited people. The download block applies to everyone who may view the file.");
+  await page.evaluate(() => window.__setLanguage("es"));
+  await expect(page.locator(".cloud-share-note")).toHaveText("Google Drive no tiene fecha de caducidad para enlaces, solo para personas invitadas. El bloqueo de descarga se aplica a todas las personas que pueden ver el archivo.");
 });
 
 test("a stored open link is remembered when the panel opens again", async ({ page }) => {

@@ -1,6 +1,8 @@
 import capture from "./i18n-capture.js";
 import editing from "./i18n-editing.js";
 import transcript from "./i18n-transcript.js";
+import video from "./i18n-video.js";
+import messages from "./i18n-messages.js";
 
 const languages = ["de", "en", "fr", "es"];
 const labels = [
@@ -180,7 +182,7 @@ const labels = [
   ["Kopieren hat nicht geklappt. Lade stattdessen die Log-Datei herunter.", "Copying failed. Download the log file instead.", "La copie a échoué. Téléchargez plutôt le fichier journal.", "No se pudo copiar. Descarga el archivo de registro en su lugar."],
   ["Bitte beschreibe kurz, was passiert ist.", "Please briefly describe what happened.", "Veuillez décrire brièvement ce qui s’est passé.", "Describe brevemente qué ocurrió."],
 ];
-const rows = [...capture, ...editing, ...transcript, ...labels];
+const rows = [...capture, ...editing, ...transcript, ...labels, ...video, ...messages];
 const key = value => value.replace(/\s+/g, " ").trim();
 const exact = new Map(rows.map(row => [key(row[0]), row]));
 const patterns = rows.filter(row => /\{\d+\}/.test(row[0])).map(row => {
@@ -193,7 +195,8 @@ const translatedNodes = new WeakMap();
 const translatedAttributes = new WeakMap();
 const documents = new Map();
 const attributes = ["aria-label", "title", "placeholder", "alt", "data-tip"];
-const ignored = "script,style,code,pre,.cd-assistant,.recording-card strong,.recording-card small,[data-user-title]";
+// User content is shown as written: mark it with translate="no" (see untranslated) or data-user-title.
+const ignored = "script,style,code,pre,.cd-assistant,.recording-card strong,.recording-card small,[data-user-title],[translate=no]";
 const initialLanguage = typeof document !== "undefined" ? document.documentElement.lang : "de";
 let locale = "de";
 const storageKey = "captureDeskLanguage";
@@ -209,6 +212,13 @@ function preferredLocale(preference) {
 const browser = typeof navigator !== "undefined" && /Firefox\//.test(navigator.userAgent) ? "Firefox" : "Chrome";
 export function nameBrowser(text, name = browser) {
   return name === "Chrome" || !text ? text : text.replace(/\bChrome\b(?! Web Store)/g, name);
+}
+// A transcript, name, folder or AI answer: never translated, so it reads and searches as written.
+export function untranslated(text, tag = "span", doc = document) {
+  const node = doc.createElement(tag);
+  node.textContent = text;
+  node.setAttribute("translate", "no");
+  return node;
 }
 export function translateText(original, language = locale) {
   return nameBrowser(translatedText(original, language));
