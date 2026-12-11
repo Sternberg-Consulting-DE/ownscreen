@@ -584,6 +584,15 @@ test('Reset clears the search and every rule and shows all recordings again', as
 // Renaming on the card, without opening the editor.
 const renames = page => page.evaluate(() => window.__messages.filter(message => message.type === 'RENAME_RECORDING').map(({ id, name }) => ({ id, name })));
 
+// A focused text field shows one thin accent border: no outline ring or shadow on top.
+async function expectOneFocusLine(page, field) {
+  const accent = await page.evaluate(() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--accent)'; const color = getComputedStyle(probe).color; probe.remove(); return color; });
+  await expect(field).toHaveCSS('outline-style', 'none');
+  await expect(field).toHaveCSS('box-shadow', 'none');
+  await expect(field).toHaveCSS('border-top-width', '1px');
+  await expect(field).toHaveCSS('border-top-color', accent);
+}
+
 test('the pen button renames a recording in its card and the search finds the new name at once', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await libraryPage(page, filterRecordings);
@@ -591,6 +600,7 @@ test('the pen button renames a recording in its card and the search finds the ne
   await card.getByRole('button', { name: 'Umbenennen' }).click();
   const field = card.getByRole('textbox', { name: 'Name der Aufnahme' });
   await expect(field).toBeFocused();
+  await expectOneFocusLine(page, field);
   await expect(field).toHaveValue('Kundendemo');
   // The whole name is selected, so typing replaces it.
   await page.keyboard.type('Onboarding Teil 1');
@@ -733,11 +743,7 @@ test('tags are added, picked from earlier ones and removed in a card panel', asy
   const panel = page.getByRole('dialog', { name: 'Tags' });
   const input = panel.getByRole('combobox', { name: 'Tag hinzufügen' });
   await expect(input).toBeFocused();
-  // A focused text field shows one thin accent border, no outline ring on top.
-  const accent = await page.evaluate(() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--accent)'; const color = getComputedStyle(probe).color; probe.remove(); return color; });
-  await expect(input).toHaveCSS('outline-style', 'none');
-  await expect(input).toHaveCSS('border-top-width', '1px');
-  await expect(input).toHaveCSS('border-top-color', accent);
+  await expectOneFocusLine(page, input);
   await input.fill('Kunde');
   await input.press('Enter');
   await expect.poll(() => chips(page, 'v1')).toEqual(['Kunde']);
