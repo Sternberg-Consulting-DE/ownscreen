@@ -1112,6 +1112,89 @@ test('the recording date follows a change of the interface language', async ({ p
   await expect(page.locator('#recordingDate')).toHaveText('19 mai 2026');
 });
 
+test('a transcript, text overlays and template names stay as written in another interface language', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'en',
+    subtitleProfiles: [{ name: 'Klassisch', values: { FontSize: '40' } }] })));
+  await editor(page, { video: true, recording: { transcript: { language: 'de', segments: [{ start: 0, end: .4, text: 'Klassisch' }] } } });
+  await page.locator('[data-video-tool=transcript]').click();
+  const segment = page.locator('#videoTranscript li');
+  await expect(segment).toContainText('Klassisch');
+  await page.locator('#videoTranscript input[type=search]').fill('Klassisch');
+  await expect(segment).toHaveCount(1);
+  await expect(segment).toContainText('Klassisch');
+  await page.locator('[data-video-tool=text]').click();
+  await page.locator('#videoCaptionText').fill('Klassisch');
+  await page.locator('#addVideoCaption').click();
+  await expect(page.locator('#videoCaptionList')).toContainText('Klassisch');
+  await expect(page.locator('#videoCaptionList')).not.toContainText('Classic');
+  await page.locator('[data-video-tool=subs]').click();
+  await expect(page.locator('#videoSubsPreset option[translate=no]')).toHaveText('Klassisch');
+});
+
+// German left in another language shows as a source text from the tables or as an umlaut.
+async function untranslatedTexts(page, root, language) {
+  return page.evaluate(async ({ root, language }) => {
+    const { translateText } = await import('/extension-ui/i18n.js');
+    const found = new Set();
+    const check = text => {
+      const value = text?.trim();
+      if (value && (/[äöüßÄÖÜ]/.test(value) || translateText(value, language) !== value)) found.add(value);
+    };
+    for (const node of document.querySelectorAll(root)) {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      for (let item = walker.currentNode; item; item = walker.nextNode()) {
+        const element = item.nodeType === Node.TEXT_NODE ? item.parentElement : item;
+        if (element.closest('[translate=no],[data-user-title],script,style,textarea')) continue;
+        if (item.nodeType === Node.TEXT_NODE) check(item.data);
+        else for (const name of ['aria-label', 'title', 'placeholder']) check(item.getAttribute(name));
+      }
+    }
+    return [...found];
+  }, { root, language });
+}
+
+for (const [language, original] of [['en', 'Original recording'], ['fr', 'Enregistrement d’origine'], ['es', 'Grabación original']]) {
+  test(`the video editor in ${language} leaves no German in texts or accessible names`, async ({ page }) => {
+    await page.addInitScript(language => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: language })), language);
+    await editor(page, { video: true, recording: { transcript: { language: 'de', segments: [{ start: 0, end: .4, text: 'Hallo' }] } } });
+    const tools = await page.locator('[data-video-tool]').evaluateAll(nodes => nodes.filter(node => !node.hidden).map(node => node.dataset.videoTool));
+    for (const tool of tools) {
+      await page.locator(`[data-video-tool=${tool}]`).click();
+      expect(await untranslatedTexts(page, '.video-editor-layout, .video-save-bar', language), tool).toEqual([]);
+    }
+    // Export and the original recording's actions open from the "…" menu.
+    await openExport(page);
+    await page.locator('#video-pane-export summary').filter({ hasText: original }).click();
+    expect(await untranslatedTexts(page, '.video-editor-layout, .video-save-bar', language), 'export').toEqual([]);
+    if (language === 'en') await expect(page.locator('#videoSubsTranslate + .video-select-trigger')).toHaveAttribute('aria-label', 'Translate into: Don’t translate');
+  });
+}
+
+test('the video tool rail keeps every label inside its button in French and Spanish', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const language of ['fr', 'es']) {
+    await page.addInitScript(language => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: language })), language);
+    await editor(page, { video: true });
+    await page.locator('[data-video-tool=transcript]').click();
+    await expect(page.locator('[data-video-tool=transcript]')).toContainText(language === 'fr' ? 'Transcription' : 'Transcripción');
+    const outside = await page.locator('.video-tool:not([hidden])').evaluateAll(buttons => buttons.flatMap(button => {
+      const box = button.getBoundingClientRect(), label = button.querySelector('.video-tool-label').getBoundingClientRect();
+      return label.left < box.left || label.right > box.right || label.top < box.top || label.bottom > box.bottom ? [button.textContent] : [];
+    }));
+    expect(outside, language).toEqual([]);
+  }
+});
+
+test('a cut-off French subtitle choice shows its whole value as a tooltip', async ({ page }) => {
+  await page.setViewportSize({ width: 850, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('editorTestStore', JSON.stringify({ captureDeskLanguage: 'fr' })));
+  await editor(page, { video: true });
+  await page.locator('[data-video-tool=subs]').click();
+  const trigger = page.locator('#videoSubsTranslate + .video-select-trigger');
+  await expect(trigger).toHaveAttribute('title', 'Ne pas traduire');
+  await expect(trigger).toHaveAttribute('aria-label', 'Traduire en: Ne pas traduire');
+});
+
 test.describe('in Firefox', () => {
   test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:140.0) Gecko/20100101 Firefox/140.0' });
   test('the "…" menu leaves out the Chrome-only shortcuts page', async ({ page }) => {

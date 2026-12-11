@@ -188,7 +188,13 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   // openLink: the open link and what it really has (days -1: an expiry the choices cannot show).
   // peopleLink: the file link invited people open.
   let openLink = null, peopleLink = null;
-  const say = (text, error = false) => { status.textContent = text; status.hidden = !text; status.classList.toggle("error", error); };
+  // text: a German message, which the page translates, or a function that builds the
+  // message in the current language from several sentences: built again after a language change.
+  let said = "";
+  const show = () => { status.textContent = typeof said === "function" ? said() : said; };
+  const say = (text, error = false) => { said = text; show(); status.hidden = !text; status.classList.toggle("error", error); };
+  new MutationObserver(() => { if (typeof said === "function") show(); })
+    .observe(status.ownerDocument.documentElement, { attributes: true, attributeFilter: ["lang"] });
   const mode = () => Object.entries(accessRadios).find(([, { input }]) => input.checked)?.[0] || "anyone";
   const allowed = () => features[mode() === "people" ? "people" : "link"];
   const days = () => allowed().expiry ? Number(expiry.querySelector("input:checked")?.value || 0) : 0;
@@ -416,7 +422,7 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
   }
   copy.onclick = () => run(async () => {
     if (mode() === "people") {
-      await navigator.clipboard.writeText(item.webUrl).then(() => say(`${translateText("Link kopiert.")} ${openLinkWarning() || translateText("Nur Personen, die du eingeladen hast, können ihn öffnen.")}`),
+      await navigator.clipboard.writeText(item.webUrl).then(() => say(() => `${translateText("Link kopiert.")} ${openLinkWarning() || translateText("Nur Personen, die du eingeladen hast, können ihn öffnen.")}`),
         () => { peopleLink ||= item.webUrl; showResult(); link.select(); say("Drücke ⌘ / Strg + C, um den markierten Link zu kopieren."); });
       return;
     }
@@ -457,7 +463,8 @@ export function createCloudShare({ recording, providers, api, autoProvider = nul
     try { if (contacts) await rememberContacts(contacts, invited); } catch { /* The invitation counts even if the contacts cannot be saved. */ }
     recipients = recipients.filter(email => failed.includes(email));
     message.value = "";
-    say([`${COMPANY[provider]} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.`,
+    const company = COMPANY[provider];
+    say(() => [`${company} hat ${plural(invited.length, "Person", "Personen")} eine Einladung geschickt.`,
       failed.length && `Nicht eingeladen: ${failed.join(", ")}.`].filter(Boolean).map(text => translateText(text))
       .concat(openLinkWarning() || (failed.length ? [] : translateText("Nur sie können den Link öffnen."))).join(" "));
     await refreshContacts();

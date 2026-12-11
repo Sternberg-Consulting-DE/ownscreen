@@ -195,7 +195,8 @@ const translatedNodes = new WeakMap();
 const translatedAttributes = new WeakMap();
 const documents = new Map();
 const attributes = ["aria-label", "title", "placeholder", "alt", "data-tip"];
-const ignored = "script,style,code,pre,.cd-assistant,.recording-card strong,.recording-card small,[data-user-title]";
+// User content is shown as written: mark it with translate="no" (see untranslated) or data-user-title.
+const ignored = "script,style,code,pre,.cd-assistant,.recording-card strong,.recording-card small,[data-user-title],[translate=no]";
 const initialLanguage = typeof document !== "undefined" ? document.documentElement.lang : "de";
 let locale = "de";
 const storageKey = "captureDeskLanguage";
@@ -211,6 +212,13 @@ function preferredLocale(preference) {
 const browser = typeof navigator !== "undefined" && /Firefox\//.test(navigator.userAgent) ? "Firefox" : "Chrome";
 export function nameBrowser(text, name = browser) {
   return name === "Chrome" || !text ? text : text.replace(/\bChrome\b(?! Web Store)/g, name);
+}
+// A transcript, name, folder or AI answer: never translated, so it reads and searches as written.
+export function untranslated(text, tag = "span", doc = document) {
+  const node = doc.createElement(tag);
+  node.textContent = text;
+  node.setAttribute("translate", "no");
+  return node;
 }
 export function translateText(original, language = locale) {
   return nameBrowser(translatedText(original, language));

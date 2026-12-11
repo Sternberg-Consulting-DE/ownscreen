@@ -428,6 +428,24 @@ test("context menu entries follow the interface language", async () => {
   assert.equal(menus.get("recorder-region").title, "OwnScreen · Bereich auswählen");
 });
 
+test("the toolbar tooltip of a running recording follows the interface language", async () => {
+  const titles = [];
+  let language = "en", onChanged;
+  await background({ status: "recording" }, {}, chrome => {
+    chrome.storage.onChanged = { addListener(listener) { onChanged = listener; } };
+    const get = chrome.storage.local.get;
+    chrome.storage.local.get = async keys => ({ ...await get(keys), captureDeskLanguage: language });
+    chrome.action.setTitle = async ({ title }) => { titles.push(title); };
+  });
+  onChanged({ captureDeskLanguage: { oldValue: "de", newValue: "en" } }, "local");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(titles.at(-1), "OwnScreen · Stop recording");
+  language = "fr";
+  onChanged({ captureDeskLanguage: { oldValue: "en", newValue: "fr" } }, "local");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(titles.at(-1), "OwnScreen · Arrêter l’enregistrement");
+});
+
 test("the countdown appears on an available tab before the recorder starts", async () => {
   const run = await background();
   run.useCountdown();

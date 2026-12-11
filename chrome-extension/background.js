@@ -395,6 +395,11 @@ async function closeMeetingPrompts() {
   for (const tab of await chrome.tabs.query({ url: MEETING_ORIGINS }))
     chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => globalThis.__ownscreenMeetingPrompt?.close() }).catch(() => {});
 }
+// The toolbar button's tooltip, in the interface language: again after a language change.
+async function updateActionTitle() {
+  const title = ["recording", "paused"].includes(state.status) ? state.storageWarning || "Aufnahme beenden" : state.status === "stopping" ? "Aufnahme wird gespeichert" : "";
+  await chrome.action.setTitle({ title: title ? `OwnScreen · ${translateText(title, await uiLanguage())}` : "OwnScreen" });
+}
 async function publish(patch) {
   if (patch?.error) void recordDiagnostic({ source: "background", level: "error", message: patch.error });
   const started = state.status !== "recording" && state.status !== "paused" && patch.status === "recording";
@@ -407,8 +412,7 @@ async function publish(patch) {
   const badge = state.status === "recording" ? recordingBadge() : state.status === "paused" ? "Ⅱ" : saving ? "…" : state.status === "error" ? "!" : "";
   await chrome.action.setBadgeText({ text: badge });
   await chrome.action.setBadgeBackgroundColor({ color: state.status === "paused" || (state.status === "recording" && state.storageWarning) ? "#b7791f" : "#cf304a" });
-  const title = ["recording", "paused"].includes(state.status) ? state.storageWarning || "Aufnahme beenden" : state.status === "stopping" ? "Aufnahme wird gespeichert" : "";
-  await chrome.action.setTitle({ title: title ? `OwnScreen · ${translateText(title, await uiLanguage())}` : "OwnScreen" });
+  await updateActionTitle();
   chrome.runtime.sendMessage({ type: "STATE_CHANGED", state }).catch(() => {});
   return state;
 }
@@ -1907,8 +1911,9 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   const preference = changes.recorderPreferences;
   if (preference && normalizePreferences(preference.oldValue).showContextMenu !== normalizePreferences(preference.newValue).showContextMenu)
     updateContextMenus();
-  // The menu entries follow the interface language.
+  // The menu entries and the toolbar tooltip follow the interface language.
   else if (changes.captureDeskLanguage) updateContextMenus();
+  if (changes.captureDeskLanguage) ready.then(updateActionTitle).catch(() => {});
   if (changes[RECORDING_RETENTION_KEY])
     ready.then(updateRetentionAlarm).then(cleanExpiredRecordings).catch(() => {});
 });

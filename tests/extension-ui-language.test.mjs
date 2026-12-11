@@ -37,6 +37,20 @@ test("the video editor tool rail reads English in English and German in German",
   assert.equal(translateText("Übergänge", "en"), "Transitions");
 });
 
+test("Trim and Crop have different names in every language", () => {
+  for (const language of ["de", "en", "fr", "es"])
+    assert.notEqual(translateText("Kürzen", language), translateText("Zuschneiden", language), language);
+  assert.equal(translateText("Kürzen", "es"), "Acortar");
+  assert.equal(translateText("Zuschneiden", "es"), "Recortar");
+});
+
+test("labels the video editor and sharing panel build in code follow the interface language", () => {
+  for (const text of ["Originalaufnahme", "Markierungen", "Kapitel", "Untertitel", "Einladen", "1 Person einladen", "3 Personen einladen"])
+    for (const language of ["en", "fr", "es"]) assert.notEqual(translateText(text, language), text, `${text} (${language})`);
+  assert.equal(translateText("3 Personen einladen", "en"), "Invite 3 people");
+});
+
+
 test("video editor messages follow the interface language", () => {
   const messages = [
     "Warte, bis die Untertitel fertig sind.", "Ton wird transkribiert …", "Untertitel werden übersetzt …",

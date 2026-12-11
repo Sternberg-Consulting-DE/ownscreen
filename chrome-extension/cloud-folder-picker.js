@@ -62,6 +62,7 @@ export function chooseCloudFolder({ provider, name, api, doc = document }) {
       const button = doc.createElement("button");
       button.type = "button";
       button.textContent = child.name;
+      button.setAttribute("translate", "no");
       button.onclick = () => run(() => browse(child.id));
       item.append(button);
       return item;

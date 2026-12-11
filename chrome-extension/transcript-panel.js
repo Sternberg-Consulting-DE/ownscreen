@@ -8,7 +8,7 @@ import { normalizeTranscript, speakerLabel, timestamp, transcriptAISource, trans
 import { transcribe } from "./transcriber.js";
 import { resultText, resultWords } from "./assist-panel.js";
 import { recordDiagnostic } from "./error-log.js";
-import { translateText } from "./i18n.js";
+import { translateText, untranslated } from "./i18n.js";
 
 // The transcript of a video below the editor: create it (Whisper on this computer
 // or the cloud provider from the settings), read it with speakers, jump to a
@@ -84,7 +84,7 @@ export function initTranscriptPanel({ host, recording, video, onChange = () => {
       time.onclick = () => { video.currentTime = item.start; void video.play().catch(() => {}); };
       row.append(time);
       if (item.speaker) row.append(Object.assign(document.createElement("strong"), { textContent: speakerLabel(item.speaker, locale()) + ": " }));
-      row.append(document.createTextNode(item.text));
+      row.append(untranslated(item.text));
       return row;
     });
     element("segments").replaceChildren(...items);

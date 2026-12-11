@@ -8,6 +8,7 @@ import { initVideoSubtitles } from './video-subtitles.js';
 import { DEFAULT_TEXT_SIZE } from './video-text.js';
 import { trackBlur } from './video-motion.js';
 import { initVideoAI } from './video-editor-ai.js';
+import { untranslated } from './i18n.js';
 
 const shapeNames = { rectangle: 'Rahmen', arrow: 'Pfeil', redact: 'Schwärzung', blur: 'Unschärfe' };
 
@@ -248,12 +249,13 @@ export function mountVideoEditor(options) {
       demoFrame = requestAnimationFrame(frame);
     } catch (error) { status(error.message); }
   };
-  function renderList(id, items, describe) {
+  // user: the descriptions are the user's own texts, shown as written.
+  function renderList(id, items, describe, user = false) {
     $(id).replaceChildren(...items.map((item, index) => {
       const row = document.createElement('div'); row.className = 'video-shape-row';
-      const description = Object.assign(document.createElement('span'), { textContent: describe(item) });
+      const description = user ? untranslated(describe(item)) : Object.assign(document.createElement('span'), { textContent: describe(item) });
       const remove = Object.assign(document.createElement('button'), { className: 'tool', type: 'button', textContent: 'Entfernen' });
-      remove.onclick = () => { items.splice(index, 1); renderList(id, items, describe); changed(); };
+      remove.onclick = () => { items.splice(index, 1); renderList(id, items, describe, user); changed(); };
       row.append(description, remove); return row;
     }));
   }
@@ -263,7 +265,7 @@ export function mountVideoEditor(options) {
       if (!draft.text.trim()) throw new Error('Gib zuerst einen Text ein.');
       if (captions.length >= 20) throw new Error('Du kannst bis zu 20 Texte hinzufügen.');
       getEdit(); captions.push(draft); $('videoCaptionText').value = '';
-      renderList('videoCaptionList', captions, item => item.text); changed();
+      renderList('videoCaptionList', captions, item => item.text, true); changed();
     } catch (error) { status(error.message); }
   };
   const shapeType = $('videoShapeType');
