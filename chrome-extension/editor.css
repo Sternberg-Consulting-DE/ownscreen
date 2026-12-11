@@ -31,7 +31,6 @@ select,input[type=text],input[type=number],textarea{min-height:36px;border:1px s
 .format-select select{min-height:40px;border-radius:12px;background:var(--panel);border-color:transparent}
 input[type=checkbox]{accent-color:var(--accent-bg)}
 .status{font-size:13px;margin:0 0 12px}
-.toolbox{padding:8px 10px;gap:6px;border-radius:14px 14px 0 0;background:var(--surface)}
 .tool{min-height:34px;border-radius:9px;padding:0 8px;font-size:12px;font-weight:500}
 .tool:hover:not(:disabled){background:var(--panel)}
 .tool[aria-pressed=true]{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
@@ -41,7 +40,6 @@ input[type=checkbox]{accent-color:var(--accent-bg)}
 .drawing-options input[type=color],.video-shape-fields input[type=color]{border-color:var(--field);border-radius:8px;background:var(--surface)}
 .tool-hint{font-size:12px}
 .canvas-viewport{background:var(--workspace)}
-@media(min-width:1101px){.canvas-viewport{height:calc(100vh - 360px)}}
 .editor-footer{border-radius:0 0 14px 14px;font-size:12px}
 .ocr-panel{padding:18px}
 .panel-heading h2{font-size:15px;font-weight:600}
@@ -237,19 +235,8 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 @media(max-width:600px){.crop-actions .button{flex:1}}
 
 /* Video editing workspace */
-.video-result.workspace.has-video-editor{display:block;max-width:1500px}
-.video-editor-layout{display:grid;grid-template-columns:126px minmax(240px,310px) minmax(0,1fr);gap:0;padding:0;min-height:570px;background:var(--surface);overflow:clip}
-.video-tool-nav,.video-tool-panel{border-inline-end:1px solid var(--line);padding:12px;min-width:0}
-.video-tool-nav{display:flex;flex-direction:column;gap:4px}
-.video-tool{min-height:40px;display:flex;align-items:center;gap:8px;padding:7px 8px;color:var(--muted);background:none;border:1px solid transparent;border-radius:8px;text-align:start;font-size:12px;font-weight:650}
-.video-tool:hover{color:var(--text);background:var(--raised)}
-.video-tool[aria-pressed=true]{color:var(--selected-text);background:var(--selected-bg);border-color:var(--selected-border)}
-.video-tool .ico{flex-shrink:0;width:16px;height:16px}
 .video-tool[data-video-tool=transcript]{margin-top:10px}
-.video-tool-panel{padding:16px}
 .video-pane{display:grid;gap:10px;align-content:start}
-.video-pane h2{margin:0 0 3px;font-size:16px;font-weight:650;line-height:1.4}
-.video-editor-main{min-width:0;display:grid;align-content:start;gap:12px;padding:14px;background:var(--workspace)}
 .video-editor-main .recorded-player{min-height:170px;display:grid;align-items:center}
 .video-editor-layout .video-stage{width:100%}
 .video-editor-layout .video-pane label{display:grid;align-items:start;gap:4px;min-width:0;color:var(--text)}
@@ -309,27 +296,9 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-select-menu button:hover,.video-select-menu button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text)}
 .video-select-menu button[aria-pressed=true]::after{content:" ✓";float:right;margin-left:10px}
 .ico-scan-text{--icon:url(icons/scan-text.svg)}.ico-message-square{--icon:url(icons/message-square.svg)}.ico-square{--icon:url(icons/square.svg)}
-@media(max-width:920px){
-  .video-editor-layout{grid-template-columns:minmax(220px,265px) minmax(0,1fr);min-height:0}
-  .video-tool-nav{grid-column:1/-1;flex-direction:row;overflow:auto;border-inline-end:0;border-bottom:1px solid var(--line);padding:7px}
-  .video-tool{white-space:nowrap}
-  .video-tool[data-video-tool]{margin-top:0}
-}
-@media(max-width:650px){
-  .video-editor-layout{grid-template-columns:minmax(0,1fr)}
-  .video-tool-panel{grid-row:3;border-inline-end:0}
-  .video-editor-main{padding:8px;gap:8px}
-  .video-editor-main .recorded-player{min-height:0}
-}
 #videoBlurFields:not([hidden]){display:grid;gap:8px}
 .video-overlay-track i{background:var(--accent);opacity:.5}
-.video-tool-nav{padding-inline:8px}
 
-@media(max-width:650px){
-  .video-tool-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow:visible}
-  .video-tool{min-height:33px;gap:5px;padding:4px;font-size:11px}
-  .video-tool .ico{width:13px;height:13px}
-}
 #videoEditStatus:empty,#videoSubsStatus:empty,#videoAIStatus:empty{margin:0;min-height:0}
 .ico-volume-2{--icon:url(icons/volume-2.svg)}.ico-maximize{--icon:url(icons/maximize.svg)}.ico-pause{--icon:url(icons/pause-filled.svg)}
 .video-playback span:not(.ico){flex:1}
@@ -337,41 +306,22 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .video-editor-layout .video-stage:fullscreen video{width:100%;height:100%;max-height:none}
 .video-preview-volume{width:clamp(48px,10vw,100px);accent-color:var(--accent)}
 
-/* The video editor fills the page like the main window, not a card inside it:
-   no title row above, no frame around the tools; the title sits under the player. */
-.editor-shell:has(.has-video-editor) .title-bar{display:none}
-.video-result.workspace.has-video-editor{max-width:none;margin:0}
-.editor-body:has(.has-video-editor){padding:0;max-width:none}
-.video-editor-layout.video-edit-controls{border:0;border-radius:0;background:transparent;padding:0;overflow:visible;min-height:calc(100vh - 61px)}
-.video-editor-main{background:transparent;padding:16px 24px}
-.video-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:4px}
-.video-meta .recording-heading{max-width:none;min-width:0}
-.video-meta h1{font-size:20px;font-weight:650;letter-spacing:-.01em;margin:0}
-.video-meta-actions{display:flex;align-items:center;gap:7px}
-.video-meta .recording-date{padding-right:0;border-right:0}
-.video-meta .more-list{right:0;top:auto;bottom:calc(100% + 6px)}
-/* Speichern stays in view: beside the "…" menu under the player, and in a bar along the bottom edge on narrow screens. */
+/* Speichern sits in the page bar before the "…" menu, on every window width. */
 .ico-save{--icon:url(icons/save.svg)}
 .video-save-bar{display:flex;align-items:center;gap:7px}
 .video-save-bar .button{white-space:nowrap}
 .video-save-bar progress{width:90px;height:8px;accent-color:var(--accent)}
-@media(max-width:920px){.video-save-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line);background:var(--surface);box-shadow:0 -4px 18px rgba(0,0,0,.12)}.video-save-bar progress{flex:1;width:auto;min-width:0}.editor-body:has(.has-video-editor){padding-bottom:72px}}
+@media(max-width:650px){.video-save-bar progress{width:60px}}
 /* Room under the player for its controls, timeline and the title row, so the title shows on load. */
 .has-video-editor .recorded-player video{max-height:max(240px,calc(100vh - 330px))}
 @media(max-width:920px){.video-editor-layout.video-edit-controls{min-height:0}}
 @media(max-width:650px){.video-editor-main{padding:12px 16px}}
 .editor-body:has(.has-video-editor)>#editorStatus{margin:10px var(--header-gutter,24px) 0}
-/* ===== Image editor: one card with an icon toolbar, a context row, the canvas and a footer ===== */
+/* ===== Image editor: tool rail, options panel, canvas and footer (layout in editor-layout.css) ===== */
 .ico-pointer{--icon:url(icons/mouse-pointer-2.svg)}.ico-pen{--icon:url(icons/pen.svg)}.ico-line{--icon:url(icons/line.svg)}.ico-arrow{--icon:url(icons/arrow-up-right.svg)}.ico-square{--icon:url(icons/square.svg)}.ico-circle{--icon:url(icons/circle.svg)}.ico-highlighter{--icon:url(icons/highlighter.svg)}.ico-type{--icon:url(icons/type.svg)}.ico-steps{--icon:url(icons/list-ordered.svg)}.ico-droplet{--icon:url(icons/droplet.svg)}.ico-grid{--icon:url(icons/grid-3x3.svg)}.ico-redact{--icon:url(icons/redact.svg)}
 .ico-rotate-left{--icon:url(icons/rotate-ccw.svg)}.ico-rotate-right{--icon:url(icons/rotate-cw.svg)}.ico-flip-h{--icon:url(icons/flip-horizontal-2.svg)}.ico-flip-v{--icon:url(icons/flip-vertical-2.svg)}.ico-resize{--icon:url(icons/scaling.svg)}
 .ico-undo{--icon:url(icons/undo-2.svg)}.ico-redo{--icon:url(icons/redo-2.svg)}.ico-history{--icon:url(icons/history.svg)}.ico-minus{--icon:url(icons/minus.svg)}.ico-plus{--icon:url(icons/plus.svg)}.ico-scan-text{--icon:url(icons/scan-text.svg)}.ico-x{--icon:url(icons/x.svg)}
-.image-editor{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow-sm)}
-.image-editor :is(.toolbox,.context-bar,.canvas-viewport,.ocr-panel,.editor-footer,.tool-hint,.drawing-options,.resize-panel){border:0;border-radius:0}
-.image-page .toolbox{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
-.image-page .tool-group{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel);flex-wrap:wrap}
-.toolbox-end{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
-.image-page .history-actions{border-left:0;padding-left:3px}
-.tool-sep{width:1px;height:20px;margin:0 4px;background:var(--field);opacity:.6}
+.image-editor :is(.canvas-viewport,.ocr-panel,.editor-footer,.tool-hint,.drawing-options,.resize-panel){border:0;border-radius:0}
 .image-page .tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;min-height:34px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
 .image-page .tool .ico{width:18px;height:18px}
 .image-page .tool:hover:not(:disabled){background:var(--line);color:var(--text)}
@@ -380,11 +330,6 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .image-page .zoom-controls{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--panel)}
 .image-page .zoom-controls select{min-height:34px;border:0;border-radius:9px;background:transparent;font-size:13px;font-weight:600;padding:0 6px;cursor:pointer}
 .image-page .zoom-controls select:hover{background:var(--line)}
-.context-bar{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;min-height:52px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
-.context-bar .drawing-options,.context-bar .resize-panel{padding:0;gap:14px;background:transparent}
-.context-bar .tool-hint{flex:1 1 240px;padding:0;background:transparent;font-size:12px;color:var(--muted)}
-.context-bar label{gap:8px;font-size:12px;font-weight:500;color:var(--muted)}
-.context-bar select,.context-bar input[type=number]{min-height:34px}
 .color-field input[type=color]{width:34px!important;height:34px!important;padding:3px!important;border:1px solid var(--field);border-radius:10px;background:var(--surface);cursor:pointer}
 .color-field input[type=color]::-webkit-color-swatch-wrapper{padding:0}.color-field input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
 .button.small{min-height:34px;border-radius:10px;font-size:12px}
@@ -393,15 +338,10 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .image-editor .ocr-panel{border-left:1px solid var(--line)}
 .panel-heading .tool{min-width:32px;min-height:32px}
 .image-editor .editor-footer{gap:14px;padding:8px 10px 8px 14px;border-top:1px solid var(--line);background:var(--surface);font-size:12px}
-.editor-footer .name-field{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:500}
-.editor-footer .name-field input{width:220px;min-height:32px}
 .footer-note{flex:1;min-width:0;color:var(--muted)}
 .image-editor .editor-footer .text-tool{background:var(--panel);color:var(--text)}
-/* Wide windows: the page is exactly one window high and the card fills what the header leaves, so the board ends just above the bottom edge.
-   Short windows keep a 360px board and scroll the page, so the footer stays reachable. */
-@media screen and (min-width:1101px){.editor-shell:has(#imageEditor:not([hidden])){display:flex;flex-direction:column;min-height:100vh}.editor-shell:has(#imageEditor:not([hidden])) .editor-body{flex:1;min-height:min-content;width:100%;display:flex;flex-direction:column;padding-bottom:16px}.image-editor{flex:1;min-height:min-content}.image-editor .editor-workspace{flex:1;min-height:360px;contain:size}.image-editor .canvas-viewport{height:auto;min-height:360px}.image-editor .ocr-panel{overflow-y:auto}}
 @media print{.image-editor .canvas-viewport{height:auto;min-height:0}}
-@media(max-width:800px){.toolbox-end{margin-left:0}.footer-note{display:none}.editor-footer .name-field input{width:150px}.image-editor .editor-footer{align-items:center}.image-editor .ocr-panel{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:800px){.footer-note{display:none}.image-editor .editor-footer{align-items:center}.image-editor .ocr-panel{border-left:0;border-top:1px solid var(--line)}}
 @media print{.image-editor{border:0;box-shadow:none;border-radius:0}.image-editor .canvas-viewport{background:#fff!important;padding:0}}
 
 /* ===== Screenshot page: icons for copy and download, a share panel, the rest in the "…" menu ===== */
@@ -422,14 +362,10 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .more-list>#deleteRecordingButton::before{content:"";position:absolute;left:6px;right:6px;top:-4px;height:1px;background:var(--line)}
 .more-list>#deleteRecordingButton .ico{color:currentColor}
 .more-list>#deleteRecordingButton[data-armed=true]{background:var(--rec-bg);color:#fff}
-.image-page .editor-body{padding-top:20px}
 .editor-footer .status{margin:0;flex:1;min-width:0;font-size:12px;color:var(--muted)}
 .editor-footer .status.error{color:var(--error)}
 .editor-footer .status:not(:empty)+.footer-note{display:none}
-/* Two header rows on a screenshot: the app bar, then the tools with the actions. The name and size sit in the footer. */
-.image-page .title-bar{padding-block:10px}
-.image-page .title-bar .recording-heading{display:none}
-.image-page .title-bar .toolbox{flex:1 1 auto;min-width:0;padding:0;border:0;background:transparent}
+/* Size and status sit in the footer on a screenshot; the page bar is in editor-layout.css. */
 .image-page .editor-footer .zoom-controls{margin-left:auto}
 .editor-footer #recordingInfo{margin:0;color:var(--muted);white-space:nowrap}
 /* A narrow footer wraps: the status gets its own line instead of shrinking to nothing. */
@@ -438,6 +374,3 @@ body.dragging:after{border:3px dashed var(--accent);border-radius:16px;font-weig
 .more-list>#rotateLeftButton{position:relative;margin-top:7px}
 .more-list>#rotateLeftButton::before{content:"";position:absolute;left:6px;right:6px;top:-4px;height:1px;background:var(--line)}
 .more-list>#resetButton:disabled{opacity:.5;cursor:default}
-/* Narrow windows show the hint row only while a tool or the size form is open. Wide windows keep it,
-   so the board, which fills the window there, keeps its height and the image does not jump when a tool is picked. */
-@media(max-width:1100px){.image-editor:has(#canvasStack[data-tool=move]) .context-bar:has(#resizePanel[hidden]){display:none}}
