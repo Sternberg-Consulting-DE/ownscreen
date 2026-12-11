@@ -303,7 +303,7 @@ function updateSummary() {
   // A pending Start suspends the stage's own microphone or camera picture, so
   // no second stream opens while the recording takes them.
   studio.render({ picked: form.elements.namedItem("source")?.value || "", settings,
-    visible: mode === "record" && !busy && !settingsOpen && !libraryOpen && !microphoneWarningOpen && $("moreOptions").hidden && !activeStatuses.includes(current.status),
+    visible: mode === "record" && !busy && !settingsOpen && !setupHidden() && $("moreOptions").hidden,
     canSnapshot: isPopup && popupReady && Number.isInteger(current.targetTabId) });
   resize();
 }
@@ -479,11 +479,15 @@ function resize() {
   lastSize = size;
   api("RESIZE_CONTROLS", { width: 460, height }).catch(() => { try { window.resizeTo(460, height); } catch {} });
 }
+// The setup is hidden while recording, behind the sound warning or the library,
+// and in a capture host that only keeps a recording running.
+const setupHidden = () => microphoneWarningOpen || activeStatuses.includes(current.status) || libraryOpen
+  || (!isPopup && Boolean(current.hostOnly) && !current.captureSetup);
 function renderLayout() {
   document.body.dataset.mode = mode;
   const active = activeStatuses.includes(current.status);
   const choosingRegion = renderRegionSelection(!isPopup && current.choosingRegion && current.status === "preparing" && !current.controlsHidden);
-  $("setupView").hidden = microphoneWarningOpen || active || libraryOpen || (!isPopup && Boolean(current.hostOnly) && !current.captureSetup);
+  $("setupView").hidden = setupHidden();
   $("appHeading").hidden = $("setupView").hidden || settingsOpen;
   $("microphoneReminderPanel").hidden = !microphoneWarningOpen;
   $("setupBody").hidden = settingsOpen;
@@ -784,6 +788,16 @@ $("saveDestinations").addEventListener("change", event => {
 });
 $("recordTab").onclick = () => setMode("record");
 $("screenshotTab").onclick = () => setMode("screenshot");
+// In a narrow window the switch has its own row below the header buttons (studio.css), so it comes after them in the Tab order too.
+const narrowHeader = matchMedia("(max-width: 399px)");
+const placeModeTabs = () => {
+  // Moving the switch drops focus; a focused tab keeps it.
+  const focused = $("modeTabs").contains(document.activeElement) ? document.activeElement : null;
+  if (narrowHeader.matches) $("appHeading").append($("modeTabs")); else $("libraryButton").before($("modeTabs"));
+  focused?.focus();
+};
+narrowHeader.addEventListener("change", placeModeTabs);
+placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();

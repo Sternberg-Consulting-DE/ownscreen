@@ -137,6 +137,8 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
     $(panel).hidden = !open;
     $(button).setAttribute("aria-expanded", String(open));
     if (open && panel.endsWith("DeviceMenu")) onDeviceMenu();
+    // The panel sits elsewhere in the Tab order, so its first field takes the focus.
+    if (open) $(panel).querySelector("select, input, button")?.focus({ preventScroll: true });
     if (open && !panel.endsWith("DeviceMenu")) requestAnimationFrame(() => $(panel).scrollIntoView({ block: "nearest" }));
     onLayout();
   });
@@ -170,34 +172,43 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
     $("shutterHint").hidden = !shortcut;
   }
 
-  // Dock tooltips stay inside the scroll area: below their button when there is
-  // no room above, and moved sideways at the edges. Measured from the layout
-  // boxes, so a running magnification does not change the result.
-  const dock = $("sourceDock"), scroller = dock.closest(".scroll") || document.documentElement;
-  function placeTip(item) {
-    const tip = item?.querySelector(".dock-tip");
-    if (!tip || item.closest("[hidden]")) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches, grow = still ? 1 : 1.4, lift = still ? 0 : 4;
-    const bounds = dock.getBoundingClientRect(), area = scroller.getBoundingClientRect();
-    const left = bounds.left + dock.clientLeft + item.offsetLeft, bottom = bounds.top + dock.clientTop + item.offsetTop + item.offsetHeight - lift;
-    // The margin covers the overshoot of the dock's springy magnification.
-    const margin = 12, top = Math.max(0, area.top), right = Math.min(document.documentElement.clientWidth, area.right) - margin;
-    const above = bottom - (item.offsetHeight + 6) * grow - tip.offsetHeight >= top + margin;
-    item.dataset.tipSide = above ? "above" : "below";
-    const center = left + item.offsetWidth / 2, width = tip.offsetWidth;
-    const start = Math.min(Math.max(center - width / 2, Math.max(0, area.left) + margin), right - width);
-    item.style.setProperty("--tip-shift", `${(start - (center - width / 2)) / grow}px`);
+  // Dock and Save to tooltips stay inside the scroll area: below their button when
+  // there is no room above, and moved in from the edges (also up or down, over their
+  // own button, where the area is too short for either side). Measured from the
+  // layout boxes, so a running magnification of the dock does not change the result.
+  function keepTipsInside(group, itemSelector, tipSelector, magnified) {
+    const scroller = group.closest(".scroll") || document.documentElement;
+    function placeTip(item) {
+      const tip = item?.querySelector(tipSelector);
+      if (!tip || item.closest("[hidden]")) return;
+      const still = !magnified || matchMedia("(prefers-reduced-motion: reduce)").matches, grow = still ? 1 : 1.4, lift = still ? 0 : 4;
+      const parent = item.offsetParent, bounds = parent.getBoundingClientRect(), area = scroller.getBoundingClientRect();
+      const left = bounds.left + parent.clientLeft + item.offsetLeft, bottom = bounds.top + parent.clientTop + item.offsetTop + item.offsetHeight - lift;
+      // The margin covers the overshoot of the dock's springy magnification.
+      const margin = 12, top = Math.max(0, area.top) + margin, end = Math.min(innerHeight, area.bottom) - margin;
+      const right = Math.min(document.documentElement.clientWidth, area.right) - margin, height = tip.offsetHeight;
+      const aboveTop = bottom - (item.offsetHeight + 6) * grow - height, belowTop = bottom + 6 * grow;
+      const above = aboveTop >= top || belowTop + height > end && aboveTop - top > end - belowTop - height;
+      item.dataset.tipSide = above ? "above" : "below";
+      const tipTop = above ? aboveTop : belowTop, settled = Math.max(top, Math.min(tipTop, end - height));
+      const center = left + item.offsetWidth / 2, width = tip.offsetWidth;
+      const start = Math.min(Math.max(center - width / 2, Math.max(0, area.left) + margin), right - width);
+      item.style.setProperty("--tip-shift", `${(start - (center - width / 2)) / grow}px`);
+      item.style.setProperty("--tip-rise", `${(settled - tipTop) / grow}px`);
+    }
+    group.addEventListener("pointerover", event => placeTip(event.target.closest?.(itemSelector)));
+    group.addEventListener("focusin", event => placeTip(event.target.closest(itemSelector)));
+    // Hidden tips are placed too, whenever a tip or the window changes size (a new
+    // language, a shown dock), so none sticks out of the scroll area unseen.
+    const items = [...group.querySelectorAll(itemSelector)], placeAll = () => items.forEach(placeTip);
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver(placeAll);
+      for (const item of items) { const tip = item.querySelector(tipSelector); if (tip) observer.observe(tip); }
+    }
+    addEventListener("resize", placeAll);
   }
-  dock.addEventListener("pointerover", event => placeTip(event.target.closest?.(".dock-item")));
-  dock.addEventListener("focusin", event => placeTip(event.target.closest(".dock-item")));
-  // Hidden tips are placed too, whenever a tip or the window changes size (a new
-  // language, a shown dock), so none sticks out of the scroll area unseen.
-  const items = [...dock.querySelectorAll(".dock-item")], placeAll = () => items.forEach(placeTip);
-  if (typeof ResizeObserver === "function") {
-    const observer = new ResizeObserver(placeAll);
-    for (const item of items) { const tip = item.querySelector(".dock-tip"); if (tip) observer.observe(tip); }
-  }
-  addEventListener("resize", placeAll);
+  keepTipsInside($("sourceDock"), ".dock-item", ".dock-tip", true);
+  keepTipsInside($("saveDestinations"), ".dest", ".dest-tip", false);
 
   addEventListener("pagehide", stopLive);
   if (!isPopup) snapshot = "failed";

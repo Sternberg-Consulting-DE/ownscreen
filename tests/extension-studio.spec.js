@@ -568,3 +568,90 @@ test("without a Google client, Save to leaves Google Drive out, as before", asyn
   await expect(page.locator('input[name="saveDestination"][value="gdrive"]').locator("xpath=..")).toBeHidden();
   await expect(page.locator('input[name="saveDestination"][value="onedrive"]').locator("xpath=..")).toBeVisible();
 });
+
+// Second review: hidden host previews, the 320 px header and Save to tips, picker focus, Delete confirmation.
+for (const [name, source] of [["camera-only", "camera"], ["audio-only", "audio"]]) {
+  test(`after a ${name} recording the hidden capture host opens no microphone or camera preview`, async ({ page }) => {
+    await popup(page, { status: "recording", sourceMode: source, hostOnly: true, controlsHidden: true, mediaPermissions: { microphone: "granted", camera: "granted" },
+      settings: { source, audioOnly: source === "audio", microphone: true, systemAudio: true }, captureSettings: { source, audioOnly: source === "audio", microphone: true, systemAudio: true } }, { host: true });
+    await page.evaluate(() => window.__setExtensionState({ status: "idle", hostOnly: true, controlsHidden: true, recordingId: null }));
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__mediaRequests)).toEqual([]);
+    expect(await liveStreams(page)).toBe(0);
+  });
+}
+
+// Overlapping boxes, or text cut off without an ellipsis that shows all of it.
+const crowdedHeader = page => page.evaluate(() => {
+  const box = id => document.querySelector(id).getBoundingClientRect();
+  const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const parts = [".brand-name", "#modeTabs", "#libraryButton", "#settingsButton"];
+  const overlaps = parts.flatMap((a, index) => parts.slice(index + 1).filter(b => overlap(box(a), box(b))).map(b => `${a} × ${b}`));
+  const cut = ["#recordTab > span:last-child", "#screenshotTab > span:last-child", "#qualityValue", "#formatValue", ".brand-name"]
+    .filter(id => { const element = document.querySelector(id); return element.scrollWidth > element.clientWidth + 0.5; });
+  return [...overlaps, ...cut];
+});
+
+test("in the 320 px controls view the header and settings row fit without overlap or cut text, in every language", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await popup(page, idle, { host: true });
+  await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
+  for (const language of ["de", "en", "fr", "es"]) {
+    await page.evaluate(language => window.__setLanguage(language), language);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await expect(page.locator("#qualityValue")).toHaveText("1080p");
+    expect(await crowdedHeader(page), language).toEqual([]);
+  }
+  // The switch below the logo row comes after the header buttons, as it is seen.
+  await page.locator("#settingsButton").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#recordTab")).toBeFocused();
+});
+
+const destTipInside = async (page, tile) => {
+  await tile.hover();
+  const tip = tile.locator(".dest-tip");
+  await expect(tip).toHaveCSS("opacity", "1");
+  await page.waitForTimeout(250);
+  const box = await tip.boundingBox(), area = await page.locator("#setupBody").boundingBox();
+  const width = await page.evaluate(() => document.documentElement.clientWidth), height = await page.evaluate(() => innerHeight);
+  return { left: box.x >= 0, right: box.x + box.width <= width, top: box.y >= Math.max(0, area.y), bottom: box.y + box.height <= Math.min(height, area.y + area.height) };
+};
+
+for (const [height, languages] of [[600, ["de", "en", "fr", "es"]], [360, ["de"]]]) {
+  test(`in the 320×${height} controls view every Save to tooltip stays inside the scroll area`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height });
+    await popup(page, { ...idle, manifest: googleManifest, cloud: cloudStatus(true, true) }, { host: true });
+    for (const language of languages) {
+      await page.evaluate(language => window.__setLanguage(language), language);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      await page.locator(".save-card").scrollIntoViewIfNeeded();
+      for (const tile of await page.locator("#saveDestinations .dest:not([hidden])").all())
+        expect(await destTipInside(page, tile), `${language}, ${await tile.locator("input").getAttribute("value")}`).toEqual(inside);
+    }
+  });
+}
+
+test("a picker opened from the keyboard takes the focus to its first field next, and Escape returns it", async ({ page }) => {
+  await popup(page, idle);
+  for (const [button, field] of [["#microphoneDeviceButton", "#microphoneDevice"], ["#cameraDeviceButton", "#cameraDevice"], ["#qualityButton", "#resolution"], ["#formatButton", "#recordingFormat"]]) {
+    await page.locator(button).focus();
+    await page.keyboard.press("Enter");
+    // Either the focus moves into the picker at once, or Tab from its button leads there.
+    if (await page.locator(button).evaluate(element => element === document.activeElement)) await page.keyboard.press("Tab");
+    await expect(page.locator(field), button).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(button)).toBeFocused();
+  }
+});
+
+test("in the 320 px controls view the Delete confirmation has the transport row to itself", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await popup(page, { status: "paused", sourceMode: "tab", settings: { source: "tab", microphone: true, systemAudio: true } }, { host: true });
+  await page.locator("#discardButton").click();
+  const discard = page.locator("#discardButton");
+  await expect(discard).toHaveAttribute("data-armed", "true");
+  const box = await discard.boundingBox(), row = await page.locator(".transport").boundingBox();
+  expect(box.width).toBeGreaterThan(row.width - 2);
+  expect(await discard.evaluate(element => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().height <= 50.5)).toBe(true);
+});
