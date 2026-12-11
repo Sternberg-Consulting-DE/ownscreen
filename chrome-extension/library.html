@@ -3,24 +3,13 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OwnScreen · Meine Aufnahmen</title>
-  <link rel="icon" type="image/png" href="icons/recorder-32.png"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="cloud-share.css"><link rel="stylesheet" href="library.css">
+  <link rel="icon" type="image/png" href="icons/recorder-32.png"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app-header.css"><link rel="stylesheet" href="editor.css"><link rel="stylesheet" href="cloud-share.css"><link rel="stylesheet" href="library.css">
   <script type="module" src="library.js"></script><script type="module" src="page-bar.js"></script>
 </head>
 <body>
   <main class="editor-shell library-shell">
     <header class="topbar">
-      <div class="app-bar">
-        <div class="brand-block">
-          <div class="app-mark" aria-hidden="true"><img src="icons/recorder-32.png" alt="" width="30" height="30"></div>
-          <strong class="brand-name">OwnScreen</strong>
-        </div>
-        <nav class="app-nav" aria-label="OwnScreen">
-          <button id="navLibraryButton" class="nav-button" type="button" aria-current="page"><span class="ico ico-library" aria-hidden="true"></span>Meine Aufnahmen</button>
-          <a class="nav-button" data-feedback href="#" title="Idee vorschlagen oder Rückmeldung geben"><span class="ico ico-feedback" aria-hidden="true"></span>Feedback</a>
-          <button id="navSettingsButton" class="nav-button" type="button"><span class="ico ico-settings" aria-hidden="true"></span>Einstellungen</button>
-          <button id="newRecordingButton" class="button primary" type="button"><span class="ico ico-record" aria-hidden="true"></span>Neue Aufnahme</button>
-        </nav>
-      </div>
+      <div class="app-bar" data-app-bar="library"></div>
     </header>
     <section class="library-page" aria-labelledby="libraryTitle">
       <div class="library-head">

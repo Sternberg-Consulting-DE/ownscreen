@@ -297,13 +297,15 @@ test("meetings have their own settings section", async ({ page }) => {
   expect(translated.every(Boolean)).toBe(true);
 });
 
-test("every header link has an icon, bugs get their own link and the developer app ID is gone", async ({ page }) => {
+test("every header and page bar link has an icon, bugs get their own link and the developer app ID is gone", async ({ page }) => {
   await openOptions(page);
-  const nav = page.locator(".page-header nav");
-  for (const name of ["KI-Assistent", "Tastenkürzel", "Fehler melden", "Feedback"]) {
-    const item = nav.getByRole(/Fehler|Feedback/.test(name) ? "link" : "button", { name, exact: true });
+  // The shared app header holds the pages; Settings' own links sit in its page bar.
+  const header = page.locator(".app-bar");
+  const actions = page.locator(".page-actions");
+  for (const [bar, name] of [[actions, "KI-Assistent"], [actions, "Tastenkürzel"], [actions, "Fehler melden"], [header, "Feedback"], [header, "Meine Aufnahmen"], [header, "Einstellungen"], [header, "Neue Aufnahme"]]) {
+    const item = bar.getByRole(/Fehler|Feedback/.test(name) ? "link" : "button", { name, exact: true });
     await expect(item).toBeVisible();
-    const icon = item.locator(".i[aria-hidden=true]");
+    const icon = item.locator(":is(.i, .ico)[aria-hidden=true]");
     const loaded = await icon.evaluate(async node => {
       const url = getComputedStyle(node).getPropertyValue("--icon").match(/url\("?([^")]+)"?\)/)?.[1];
       return Boolean(url) && (await fetch(new URL(url, location.href))).ok;
@@ -311,9 +313,9 @@ test("every header link has an icon, bugs get their own link and the developer a
     expect(loaded, name).toBe(true);
   }
   // Without a companion server the library button opens the extension's own page.
-  await expect(nav.getByRole("button", { name: "Meine Aufnahmen", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Fehler melden" })).toHaveAttribute("href", "feedback.html?kind=bug");
-  await expect(nav.getByRole("link", { name: "Feedback", exact: true })).toHaveAttribute("href", "feedback.html");
+  await expect(header.getByRole("button", { name: "Meine Aufnahmen", exact: true })).toBeVisible();
+  await expect(actions.getByRole("link", { name: "Fehler melden" })).toHaveAttribute("href", "feedback.html?kind=bug");
+  await expect(header.getByRole("link", { name: "Feedback", exact: true })).toHaveAttribute("href", "feedback.html");
   const source = await readFile(new URL("options.js", extension), "utf8");
   expect(source).not.toContain("App-ID verwenden");
   expect(source).not.toContain("CLOUD_SET_CLIENT");
@@ -326,7 +328,7 @@ test("Fehler melden opens the bug report dialog with prefilled sanitized logs, m
     const fakeKey = ["sk", "proj", "1234567890abcdef"].join("-");
     await recordDiagnostic({ source: "whisper", level: "error", code: "DownloadError", message: `Failed for ${fakeKey}` });
   });
-  await page.locator(".page-header nav").getByRole("link", { name: "Fehler melden", exact: true }).click();
+  await page.locator(".page-actions").getByRole("link", { name: "Fehler melden", exact: true }).click();
   const dialog = page.locator("dialog.bug-report-dialog");
   await expect(dialog).toBeVisible();
   await dialog.locator("summary").click();
@@ -397,9 +399,9 @@ async function fakeFeedbackService(page, { status = 200, body = { ok: true }, to
 test("the feedback links open a form that sends feedback directly after the bot check", async ({ page }) => {
   const received = await fakeFeedbackService(page);
   await openOptions(page);
-  const nav = page.locator(".page-header nav");
-  // "Fehler melden" opens its dialog; a modifier click opens this form with "bug" preselected.
-  await expect(nav.getByRole("link", { name: "Fehler melden" })).toHaveAttribute("href", "feedback.html?kind=bug");
+  const nav = page.locator(".app-bar");
+  // "Fehler melden" (page bar) opens its dialog; a modifier click opens this form with "bug" preselected.
+  await expect(page.locator(".page-actions").getByRole("link", { name: "Fehler melden" })).toHaveAttribute("href", "feedback.html?kind=bug");
   await nav.getByRole("link", { name: "Feedback", exact: true }).evaluate(link => { link.target = "_self"; });
   await nav.getByRole("link", { name: "Feedback", exact: true }).click();
   await expect(page).toHaveURL(/\/folder-options\/feedback\.html$/);
