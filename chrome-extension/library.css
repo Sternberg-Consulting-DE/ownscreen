@@ -112,11 +112,11 @@
 .collection-open[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text)}
 .collection-open[aria-pressed=true] .count{color:inherit}
 .collection-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.collection-actions{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;gap:0;background:var(--panel);border-radius:8px;opacity:0}
+.collection-actions{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:flex;gap:0;background:var(--panel);border-radius:8px;opacity:0}
 .collection-item:hover .collection-actions,.collection-actions:focus-within{opacity:1}
 @media(hover:none){.collection-actions{opacity:1}}
 .collection-item:has(.collection-actions):is(:hover,:focus-within) .count{visibility:hidden}
-.collection-action{width:28px;height:28px}
+.collection-action{width:26px;height:28px}
 .collection-action.row-delete::before{width:16px;height:16px}
 .collection-action.row-delete[data-armed=true]{width:auto;padding:0 8px;font-size:11px}
 .collection-item[draggable=true]{cursor:grab}

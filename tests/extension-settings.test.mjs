@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as captureCore from "../chrome-extension/capture-core.js";
-const { ECHO_CANCELLATION_KEY, echoCancellationEnabled, normalizeOptions, safeFilename } = captureCore;
+const { ECHO_CANCELLATION_KEY, echoCancellationEnabled, normalizeOptions, safeFilename, safeFolderName } = captureCore;
 
 const recorderSupporting = predicate => ({ isTypeSupported: predicate });
 
@@ -157,6 +157,15 @@ test("download filename extension follows the recorded MIME rather than the requ
   assert.equal(safeFilename({ name: "Review", format: "webm", mimeType: "video/mp4;codecs=avc1.42E01E,mp4a.40.2" }), "Review.mp4");
   assert.equal(safeFilename({ name: "Screen", mimeType: "image/png" }), "Screen.png");
   assert.equal(safeFilename({ name: "Screen", mimeType: "image/jpeg" }), "Screen.jpg");
+});
+
+test("a collection's download folder is named after it, without characters or dots a folder cannot have", () => {
+  assert.equal(safeFolderName("Kunden: A/B"), "Kunden- A-B");
+  assert.equal(safeFolderName("  ..Projekt..  "), "Projekt");
+  assert.equal(safeFolderName("Ordner\\Unter"), "Ordner-Unter");
+  assert.equal(safeFolderName(".."), "collection");
+  assert.equal(safeFolderName(""), "collection");
+  assert.equal(safeFolderName(undefined), "collection");
 });
 
 test("camera-only capture enables camera and never requests desktop source audio", () => {

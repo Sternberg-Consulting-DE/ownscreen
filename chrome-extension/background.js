@@ -1,4 +1,4 @@
-import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, messageRecording, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, messageRecording, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, safeFolderName, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
 import { createCollectionStore } from "./recording-collections.js";
@@ -1529,6 +1529,7 @@ const {
   withLibraryRead,
   useRecordingLink,
   safeFilename,
+  safeFolderName,
   translateText,
   uiLanguage,
   showClipboardNotice,
@@ -1694,7 +1695,7 @@ async function handle(message, sender) {
     case "GET_RECORDINGS": return { recordings: await listRecordings() };
     case "GET_RECORDING": return withLibraryRead(() => useRecordingLink(message.id, result => ({ value: result, holder: linkHolder(sender) })));
     case "RELEASE_RECORDING": await releaseRecordingLink(message.id, linkHolder(sender)); return {};
-    case "DOWNLOAD_RECORDING": return downloadRecording(message.id);
+    case "DOWNLOAD_RECORDING": return downloadRecording(message.id, undefined, typeof message.folder === "string" ? message.folder : "");
     case "SAVE_RECORDING_TO_FOLDER": return saveVideoToFolder(await ExtensionStore.get(message.id));
     case "CLOUD_STATUS": return { providers: await cloud().status() };
     case "CLOUD_CONNECT": await cloud().connect(cloudProvider(message.provider)); return { providers: await cloud().status() };

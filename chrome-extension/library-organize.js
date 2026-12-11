@@ -45,6 +45,16 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     message(!moved ? "Die Aufnahmen sind nicht mehr verfügbar." : collectionId ? `In „${nameOf(collectionId)}“ verschoben.` : "Aus der Sammlung genommen.");
   }
 
+  // Every recording of a collection, one after another, into a folder named after it.
+  async function downloadCollection(collection) {
+    const ids = recordings.filter(entry => collectionOf(entry, collections) === collection.id).map(entry => entry.id);
+    if (!ids.length) { message("Diese Sammlung ist leer."); return; }
+    let failed = 0;
+    for (const id of ids) await api("DOWNLOAD_RECORDING", { id, folder: collection.name }).catch(() => failed++);
+    if (failed) message(`${failed} von ${ids.length} Aufnahmen konnten nicht heruntergeladen werden.`, true);
+    else message(ids.length === 1 ? `1 Aufnahme wird in den Ordner „${collection.name}“ heruntergeladen.` : `${ids.length} Aufnahmen werden in den Ordner „${collection.name}“ heruntergeladen.`);
+  }
+
   // Favorites: a star on every card and in the selection bar.
   async function setFavorite(ids, favorite) {
     if (!ids.length) return;
@@ -135,6 +145,12 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     share.setAttribute("aria-haspopup", "dialog");
     share.append(icon("share", "i16"));
     share.onclick = () => collectionShare.open(collection.id);
+    const download = element("button", "ib collection-action collection-download-button");
+    download.type = "button";
+    download.title = "Sammlung herunterladen";
+    download.setAttribute("aria-label", "Sammlung herunterladen");
+    download.append(icon("download", "i16"));
+    download.onclick = () => action(() => downloadCollection(collection));
     const rename = element("button", "ib collection-action");
     rename.type = "button";
     rename.title = "Umbenennen";
@@ -153,7 +169,7 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       await edit({ op: "delete", id: collection.id });
       message("Sammlung gelöscht. Die Aufnahmen sind weiter da.");
     }));
-    actions.append(share, rename, remove);
+    actions.append(share, download, rename, remove);
     item.append(actions);
     return item;
   }

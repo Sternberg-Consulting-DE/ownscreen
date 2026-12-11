@@ -24,6 +24,7 @@ export function createBackgroundScreenshots({
   withLibraryRead,
   useRecordingLink,
   safeFilename,
+  safeFolderName,
   translateText,
   uiLanguage,
   showClipboardNotice,
@@ -37,13 +38,15 @@ export function createBackgroundScreenshots({
   ensureOffscreen,
   captureTabImage,
 }) {
-  async function downloadRecording(id, preferences) {
+  // With a folder (a whole collection) every recording goes there without asking
+  // where to save each one.
+  async function downloadRecording(id, preferences, folder) {
     return withLibraryRead(async () => {
       // The link stays held while "Speichern unter" keeps Chrome waiting.
       return useRecordingLink(id, async result => {
         preferences ||= await recorderPreferences();
-        const filename = (preferences.downloadDirectory ? preferences.downloadDirectory + "/" : "") + safeFilename(result.recording);
-        const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename, saveAs: preferences.askWhereToSave });
+        const path = [preferences.downloadDirectory, folder && safeFolderName(folder), safeFilename(result.recording)].filter(Boolean).join("/");
+        const downloadId = await chrome.downloads.download({ url: result.objectUrl, filename: path, saveAs: folder ? false : preferences.askWhereToSave });
         return { value: { downloadId }, holder: "download:" + downloadId };
       });
     });

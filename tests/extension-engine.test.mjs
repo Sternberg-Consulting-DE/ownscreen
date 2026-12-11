@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import { normalizePreferences } from "../chrome-extension/preferences.js";
-import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, screenshotSaveDestination, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
+import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, normalizeRecordingRetention, ECHO_CANCELLATION_KEY, echoCancellationEnabled, MEETING_ORIGINS, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, missingAudio, recordingUrlCache, safeFolderName, screenshotSaveDestination, SHARE_BLOCKED_NOTICE, shareBlockedByFirefox, tabRegionAudioOf } from "../chrome-extension/capture-core.js";
 import { CLOUD_PROVIDERS } from "../chrome-extension/cloud-storage.js";
 import { renameRecording } from "../chrome-extension/names.js";
 import { translateText } from "../chrome-extension/i18n.js";
@@ -277,7 +277,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
       folderExports.push({ id: recording.id, blob });
       return recording.name + (blob.type.includes("mp4") ? ".mp4" : ".webm");
     },
-    normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", translateText, crypto: webcrypto, URL, URLSearchParams,
+    normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", safeFolderName, translateText, crypto: webcrypto, URL, URLSearchParams,
     removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording, ...recordingLinks,
     installGlobalErrorLogging, recordDiagnostic,
     createBackgroundCloud, createBackgroundScreenshots, createBackgroundRetention,
@@ -2601,6 +2601,19 @@ test("Stop with an empty name keeps the recording's name", async () => {
   await run.api("STOP_RECORDING", { barTabId: 1, name: "   " }, embedded);
   assert.equal(run.media.name, before);
   assert.equal(run.state().status, "idle");
+});
+
+test("a collection downloads into its own folder without asking where to save each recording", async () => {
+  const downloads = [];
+  const run = await background({}, {}, chrome => {
+    const get = chrome.storage.local.get;
+    chrome.storage.local.get = async keys => ({ ...(await get(keys)), recorderPreferences: { askWhereToSave: true } });
+    chrome.downloads.download = async options => { downloads.push(options); return downloads.length; };
+  });
+  await run.api("DOWNLOAD_RECORDING", { id: "other", folder: "Kunden: A/B" });
+  await run.api("DOWNLOAD_RECORDING", { id: "other" });
+  assert.deepEqual(downloads.map(({ filename, saveAs }) => ({ filename, saveAs })),
+    [{ filename: "Kunden- A-B/fixture.webm", saveAs: false }, { filename: "fixture.webm", saveAs: true }]);
 });
 
 async function helperLifetime(initial = {}, stored = {}) {

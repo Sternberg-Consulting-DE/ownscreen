@@ -1106,6 +1106,20 @@ test('a collection is shared as a list of links, one per recording, ready to cop
   await expect(page.locator('.recording-item[data-id="v1"] .location-pill')).toHaveAttribute('data-location', 'shared');
 });
 
+test('a whole collection downloads into a folder named after it, and an empty one says so', async ({ page }) => {
+  const inKunden = filterRecordings.map(item => item.id === 'i1' ? item : { ...item, collectionId: 'kunden' });
+  await libraryPage(page, inKunden, { recordingCollections: [{ id: 'kunden', name: 'Kunden' }, { id: 'leer', name: 'Leer' }] });
+  const download = page.locator('.collection-item[data-collection-id="kunden"]').getByRole('button', { name: 'Sammlung herunterladen' });
+  await download.click();
+  const expected = inKunden.filter(item => item.collectionId === 'kunden');
+  await expect.poll(() => page.evaluate(() => window.__messages.filter(m => m.type === 'DOWNLOAD_RECORDING').map(m => [m.id, m.folder])))
+    .toEqual(expected.map(item => [item.id, 'Kunden']));
+  await expect(page.locator('#libraryMessage')).toContainText(`${expected.length} Aufnahmen werden in den Ordner „Kunden“ heruntergeladen.`);
+  await page.locator('.collection-item[data-collection-id="leer"]').getByRole('button', { name: 'Sammlung herunterladen' }).click();
+  await expect(page.locator('#libraryMessage')).toContainText('Diese Sammlung ist leer.');
+  expect(await page.evaluate(() => window.__messages.filter(m => m.type === 'DOWNLOAD_RECORDING').length)).toBe(expected.length);
+});
+
 test('sharing an empty collection says so', async ({ page }) => {
   await libraryPage(page, filterRecordings, { recordingCollections: [{ id: 'leer', name: 'Leer' }] });
   await page.locator('.collection-item[data-collection-id="leer"]').getByRole('button', { name: 'Sammlung teilen…' }).click();
