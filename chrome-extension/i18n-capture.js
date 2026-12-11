@@ -619,6 +619,7 @@ export default [
   ["Die Sammlung gibt es nicht mehr.", "That collection no longer exists.", "Cette collection n’existe plus.", "Esa colección ya no existe."],
   ["Die Aufnahmen sind nicht mehr verfügbar.", "The recordings are no longer available.", "Les enregistrements ne sont plus disponibles.", "Las grabaciones ya no están disponibles."],
   ["Auswahl aufheben", "Clear selection", "Tout désélectionner", "Quitar selección"],
+  ["Alle auswählen", "Select all", "Tout sélectionner", "Seleccionar todo"],
   ["In „{0}“ verschoben.", "Moved to “{0}”.", "Déplacé vers « {0} ».", "Movido a «{0}»."],
   ["Aus der Sammlung genommen.", "Removed from the collection.", "Retiré de la collection.", "Quitado de la colección."],
   ["{0} Aufnahmen gelöscht.", "{0} recordings deleted.", "{0} enregistrements supprimés.", "{0} grabaciones eliminadas."],

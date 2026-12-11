@@ -416,6 +416,34 @@ test('clearing the selection also forgets where a Shift range starts', async ({ 
   await expect(page.locator('.selection-bar')).toContainText('1 ausgewählt');
 });
 
+test('"Alle auswählen" and Ctrl+A select only the recordings shown, not those filtered out', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await libraryPage(page, filterRecordings);
+  const selectAll = page.getByRole('button', { name: 'Alle auswählen' });
+  const checked = () => page.locator('.recording-item.selected').evaluateAll(items => items.map(item => item.dataset.id));
+  // Only the videos are shown: the screenshot stays unselected.
+  await page.locator('[data-filter="video"]').click();
+  await selectAll.click();
+  await expect.poll(checked).toEqual(['v1', 'v2']);
+  await expect(page.locator('.selection-bar')).toContainText('2 ausgewählt');
+  await page.locator('[data-filter="all"]').click();
+  await expect(page.locator('.selection-bar')).toContainText('2 ausgewählt');
+  await expect(page.locator('.recording-item[data-id="i1"] .select-box input')).not.toBeChecked();
+  await page.locator('.selection-bar').getByRole('button', { name: 'Auswahl aufheben' }).click();
+  // Ctrl+A (Cmd+A on a Mac) selects all shown cards, but not while typing in the search.
+  const search = page.getByRole('searchbox', { name: 'Aufnahmen durchsuchen' });
+  await search.fill('Rechnung');
+  await search.press('ControlOrMeta+a');
+  await expect(page.locator('.selection-bar')).toBeHidden();
+  await search.fill('');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(checked).toEqual(['v1', 'i1', 'v2']);
+  // With no cards shown there is nothing to select.
+  await search.fill('nichts passt');
+  await expect(selectAll).toBeHidden();
+});
+
 test('an empty new collection field closes when focus leaves it, and the move menu closes on Tab', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await libraryPage(page, three);

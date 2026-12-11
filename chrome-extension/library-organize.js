@@ -226,6 +226,18 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     lastChecked = id;
     syncSelection();
   }
+  // "Alle auswählen" and Ctrl/Cmd+A: every card shown now, never those filtered out.
+  function selectAll() {
+    for (const entry of shown) selected.add(entry.id);
+    lastChecked = "";
+    syncSelection();
+  }
+  function selectAllKey(event) {
+    if (event.key.toLowerCase() !== "a" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !shown.length) return;
+    if (event.target.closest?.("input,textarea,select,[contenteditable]") || document.querySelector("dialog[open],[role=dialog]")) return;
+    event.preventDefault();
+    selectAll();
+  }
   function syncSelection() {
     for (const box of document.querySelectorAll(".recording-item .select-box input")) {
       box.checked = selected.has(box.closest(".recording-item").dataset.id);
@@ -317,6 +329,9 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
       collections = await loadCollections().catch(() => []);
       reload = load;
       reloadView = redraw;
+      const selectAllButton = $("selectAllButton");
+      if (selectAllButton) selectAllButton.onclick = selectAll;
+      document.addEventListener("keydown", selectAllKey);
       // Collections changed in another tab show up here at once.
       chrome.storage.onChanged?.addListener((changes, area) => {
         if (area !== "local" || !changes.recordingCollections) return;
@@ -339,6 +354,8 @@ export function createLibraryOrganizer({ $, api, action, message, element, icon,
     // After every redraw: the cards now shown.
     rendered(visibleRecordings) {
       shown = visibleRecordings;
+      const selectAllButton = $("selectAllButton");
+      if (selectAllButton) selectAllButton.hidden = !shown.length;
       renderSidebar();
       syncSelection();
       tagEditor.sync();
