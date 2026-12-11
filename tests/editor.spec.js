@@ -567,7 +567,8 @@ async function openExport(page) {
 
 async function openOriginalActions(page) {
   await openExport(page);
-  await page.locator('#video-pane-export summary').filter({ hasText: 'Originalaufnahme' }).click();
+  // The heading reads "Originalaufnahme" in German and follows the interface language.
+  await page.locator('#video-pane-export details.video-advanced:has(#videoSidePanel) > summary').click();
 }
 
 // Saving keeps the edited video as a new recording in the library; the original stays.
