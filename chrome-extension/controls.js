@@ -788,15 +788,23 @@ $("saveDestinations").addEventListener("change", event => {
 });
 $("recordTab").onclick = () => setMode("record");
 $("screenshotTab").onclick = () => setMode("screenshot");
-// In a narrow window the switch has its own row below the header buttons (studio.css), so it comes after them in the Tab order too.
-const narrowHeader = matchMedia("(max-width: 399px)");
+// Where its labels do not fit beside the logo and buttons, in whatever language, the switch
+// has its own row below them (studio.css), so it comes after them in the Tab order too.
+const heading = $("appHeading"), modeTabs = $("modeTabs");
+const cut = element => element.scrollWidth > element.clientWidth + 0.5;
+let headingWidth = -1;
 const placeModeTabs = () => {
-  // Moving the switch drops focus; a focused tab keeps it.
-  const focused = $("modeTabs").contains(document.activeElement) ? document.activeElement : null;
-  if (narrowHeader.matches) $("appHeading").append($("modeTabs")); else $("libraryButton").before($("modeTabs"));
-  focused?.focus();
+  const wrapped = "wrap" in heading.dataset;
+  // Measured on one row; moving the switch drops focus, so a focused tab keeps it.
+  const focused = modeTabs.contains(document.activeElement) ? document.activeElement : null;
+  delete heading.dataset.wrap;
+  $("libraryButton").before(modeTabs);
+  const wrap = [...modeTabs.querySelectorAll("button > span:last-child"), heading.querySelector(".brand-name")].some(cut);
+  if (wrap) { heading.dataset.wrap = ""; heading.append(modeTabs); }
+  if (wrap !== wrapped) focused?.focus();
 };
-narrowHeader.addEventListener("change", placeModeTabs);
+new ResizeObserver(() => { if (heading.clientWidth !== headingWidth) { headingWidth = heading.clientWidth; placeModeTabs(); } }).observe(heading);
+new MutationObserver(placeModeTabs).observe(modeTabs, { subtree: true, childList: true, characterData: true });
 placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;

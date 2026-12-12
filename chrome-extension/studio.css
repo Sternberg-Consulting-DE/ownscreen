@@ -208,14 +208,22 @@ body[data-mode=screenshot] .action-area{display:none}
 body:not([data-status=recording]) .timer{color:var(--muted)}
 .recdot{width:8px;height:8px;flex:0 0 auto;border-radius:50%;background:var(--brand-dot);box-shadow:0 0 0 0 color-mix(in srgb,var(--brand-dot) 55%,transparent);animation:recpulse 1.6s ease-out infinite}
 @keyframes recpulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
-.transport{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;column-gap:18px;padding:2px 0}
+/* Equal side columns keep Stop centred under the timer, whether Pause or the longer Resume shows. */
+.transport{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:18px;padding:2px 0}
 .transport>#pauseButton,.transport>#resumeButton{grid-area:1/1;justify-self:end}
 .transport>#stopButton{grid-area:1/2}
 .transport>.discard{grid-area:1/3;justify-self:start}
-.transport-glass{height:44px;padding:0 16px;border:1px solid var(--glass-line);border-radius:14px;display:inline-flex;align-items:center;gap:7px;background:var(--glass);color:var(--text);font-size:14px;font-weight:600;white-space:nowrap;transition:background-color var(--quick)}
+.transport-glass{max-width:100%;min-width:0;height:44px;padding:0 16px;border:1px solid var(--glass-line);border-radius:14px;display:inline-flex;align-items:center;gap:7px;background:var(--glass);color:var(--text);font-size:14px;font-weight:600;white-space:nowrap;transition:background-color var(--quick)}
 .transport-glass:hover:enabled{background:var(--glass-hover)}
 .transport-glass.resume{border-color:transparent;background:var(--accent-bg);color:var(--on-accent);box-shadow:var(--accent-glow)}
 .transport-glass.resume:hover:enabled{background:var(--accent-hover)}
+.transport-glass>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Narrower than the 420 px menu, where the longest Resume no longer fits beside Stop:
+   Pause and Resume put their label below the icon. */
+@container(max-width:383px){
+  .transport{column-gap:12px}
+  .transport-glass{flex-direction:column;justify-content:center;gap:2px;height:auto;min-height:44px;padding:5px 8px;font-size:12px}
+}
 .stop-shutter{width:78px;height:78px;padding:6px;border:4px solid var(--shutter-ring);border-radius:50%;display:grid;place-items:center;background-color:var(--rec-bg);background-image:var(--shutter-core);background-clip:content-box;background-origin:content-box;box-shadow:var(--shutter-glow);transition:transform .15s var(--ease),filter .15s}
 .stop-shutter:hover:enabled{filter:brightness(.92)}
 .stop-shutter:active:enabled{transform:scale(.96)}
@@ -235,14 +243,17 @@ body:not([data-status=recording]) .timer{color:var(--muted)}
   .stage{height:110px}
   .scene{padding-top:14px}
   .scene>:not(.stage-tag,.stage-badge){scale:.66}
-  .action-area{display:grid;grid-template-columns:auto auto minmax(0,auto) auto auto;justify-content:center;align-items:center;column-gap:8px;padding:6px 14px 8px}
+  /* The shutter's column never gets narrower than the shutter; the pills give way, with an ellipsis. */
+  .action-area{--shutter:60px;display:grid;grid-template-columns:repeat(2,minmax(44px,auto)) minmax(var(--shutter),auto) repeat(2,minmax(44px,auto));justify-content:center;align-items:center;column-gap:8px;padding:6px 14px 8px}
   .start-blocker{grid-column:1/-1}
   .shutter-row{grid-row:2;grid-column:3}
-  .shutter{width:60px;height:60px;border-width:3px}
+  .shutter{width:var(--shutter);height:var(--shutter);border-width:3px}
   .shutter-core{width:46px;height:46px}
   /* The shortcut stays: as a key beside the shutter, its words only for screen readers. */
   .shutter-row{flex-direction:row;gap:4px;min-width:0}
-  .pill{min-width:50px}
+  .pill-control{min-width:0}
+  .pill{min-width:0;max-width:100%}
+  .pill-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .shutter-hint>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
   .pills{display:contents}
   .pill-control{grid-row:2}
@@ -251,13 +262,13 @@ body:not([data-status=recording]) .timer{color:var(--muted)}
   /* Next to the shortcut the camera sits near the right edge; its tip opens leftward. */
   #cameraControl .pill.tip::after{left:auto;right:0;transform:none}
 }
-/* Narrow windows: the Video/Screenshot switch takes its own row below the logo and buttons
-   (controls.js moves it last, so the Tab order matches), and Save to its own row below
-   Quality and Format, so no label is cut. */
+/* Where its labels do not fit on one row, the Video/Screenshot switch takes its own row below
+   the logo and buttons (controls.js measures and moves it last, so the Tab order matches). */
+.app-heading[data-wrap]{flex-wrap:wrap;row-gap:8px}
+.app-heading[data-wrap]>.mode-tabs{flex:1 1 100%}
+.app-heading[data-wrap]>.mode-tabs>button{flex:1 1 0;justify-content:center}
+/* Narrow windows: Save to takes its own row below Quality and Format, so no label is cut. */
 @media(max-width:399px){
-  .app-heading{flex-wrap:wrap;row-gap:8px}
-  .mode-tabs{flex:1 1 100%}
-  .mode-tabs>button{flex:1 1 0;justify-content:center}
   .quick-row{grid-template-columns:1fr 1fr}
   .save-card{grid-column:1/-1}
 }

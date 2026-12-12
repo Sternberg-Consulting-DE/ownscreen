@@ -592,16 +592,21 @@ const crowdedHeader = page => page.evaluate(() => {
   return [...overlaps, ...cut];
 });
 
-test("in the 320 px controls view the header and settings row fit without overlap or cut text, in every language", async ({ page }) => {
+test("from 320 to 420 px the header and settings row fit without overlap or cut text, in every language", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 600 });
   await popup(page, idle, { host: true });
   await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
-  for (const language of ["de", "en", "fr", "es"]) {
-    await page.evaluate(language => window.__setLanguage(language), language);
-    await expect(page.locator("html")).toHaveAttribute("lang", language);
-    await expect(page.locator("#qualityValue")).toHaveText("1080p");
-    expect(await crowdedHeader(page), language).toEqual([]);
+  // Also just above the narrow layout, where French mode labels were cut at 400 px.
+  for (const width of [320, 360, 398, 399, 400, 402, 405, 408, 410, 414, 420]) {
+    await page.setViewportSize({ width, height: 600 });
+    for (const language of ["de", "en", "fr", "es"]) {
+      await page.evaluate(language => window.__setLanguage(language), language);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      await expect(page.locator("#qualityValue")).toHaveText("1080p");
+      expect(await crowdedHeader(page), `${width} px, ${language}`).toEqual([]);
+    }
   }
+  await page.setViewportSize({ width: 320, height: 600 });
   // The switch below the logo row comes after the header buttons, as it is seen.
   await page.locator("#settingsButton").focus();
   await page.keyboard.press("Tab");
@@ -654,4 +659,82 @@ test("in the 320 px controls view the Delete confirmation has the transport row 
   const box = await discard.boundingBox(), row = await page.locator(".transport").boundingBox();
   expect(box.width).toBeGreaterThan(row.width - 2);
   expect(await discard.evaluate(element => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().height <= 50.5)).toBe(true);
+});
+
+// Third review: the shutter keeps its own room, Quality keeps its label in view, Stop stays centred.
+// Other controls whose box meets the shutter's, and points just inside its ring that hit something else.
+const crowdedShutter = page => page.evaluate(() => {
+  const shutter = document.getElementById("startButton"), box = shutter.getBoundingClientRect();
+  const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const others = [...document.querySelectorAll("#actionArea :is(button, input, select, label, a, kbd)")]
+    .filter(element => element !== shutter && !shutter.contains(element) && element.checkVisibility() && overlap(box, element.getBoundingClientRect()))
+    .map(element => element.id || element.closest("[id]").id);
+  const x = box.left + box.width / 2, y = box.top + box.height / 2, radius = box.width / 2 - 3;
+  const missed = Array.from({ length: 16 }, (_, index) => index * 22.5)
+    .filter(angle => !shutter.contains(document.elementFromPoint(x + radius * Math.cos(angle * Math.PI / 180), y + radius * Math.sin(angle * Math.PI / 180))))
+    .map(angle => `ring at ${angle}°`);
+  return [...others, ...missed];
+});
+
+for (const height of [360, 440]) {
+  test(`from 320 to 420 px at height ${height} no control overlaps the shutter, for every source and language`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height });
+    await popup(page, { ...idle, commandShortcuts: [{ name: "start-recording", shortcut: "Alt+Shift+R" }] }, { host: true });
+    for (const width of [320, 340, 360, 380, 400, 420]) {
+      await page.setViewportSize({ width, height });
+      for (const language of ["de", "en", "fr", "es"]) {
+        await page.evaluate(language => window.__setLanguage(language), language);
+        await expect(page.locator("html")).toHaveAttribute("lang", language);
+        for (const source of ["screen", "window", "tab", "area", "audio", "camera"]) {
+          await page.locator(`input[name="source"][value="${source}"]`).check();
+          await expect(page.locator("#startButton")).toBeEnabled();
+          expect(await crowdedShutter(page), `${width}×${height}, ${language}, ${source}`).toEqual([]);
+        }
+      }
+    }
+  });
+}
+
+test("in the 320×360 controls view a click on the shutter's ring of the French Area footer starts, not the camera", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 360 });
+  await popup(page, idle, { host: true });
+  await page.evaluate(() => window.__setLanguage("fr"));
+  await page.locator('input[name="source"][value="area"]').check();
+  const box = await page.locator("#startButton").boundingBox();
+  await page.mouse.click(box.x + box.width - 5, box.y + box.height / 2);
+  await expect(page.locator("#camera")).not.toBeChecked();
+  await expect.poll(() => page.evaluate(() => window.__extensionMessages.some(message => message.type === "START_RECORDING"))).toBe(true);
+});
+
+test("in the 320×360 controls view a mouse click on Quality keeps its label in view and shows as much of the panel as fits", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 360 });
+  await popup(page, idle, { host: true });
+  await page.locator("#qualityButton").scrollIntoViewIfNeeded();
+  await page.locator("#qualityButton").click();
+  await expect(page.locator("#qualityPanel")).toBeVisible();
+  await expect(page.locator("#resolution")).toBeFocused();
+  await page.waitForTimeout(300);
+  const [area, opener, panel] = await Promise.all(["#setupBody", "#qualityButton", "#qualityPanel"].map(id => page.locator(id).boundingBox()));
+  const visibleTop = Math.max(0, area.y), visibleBottom = Math.min(360, area.y + area.height);
+  expect(opener.y, "Quality stays in view").toBeGreaterThanOrEqual(visibleTop - 0.5);
+  expect(opener.y + opener.height).toBeLessThanOrEqual(visibleBottom + 0.5);
+  // The panel shows whole, or the setup scrolled as far as the opener allows.
+  expect(panel.y + panel.height <= visibleBottom + 0.5 || opener.y <= visibleTop + 12, "as much of the panel as fits").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#qualityButton")).toBeFocused();
+});
+
+test("in the 320×360 controls view Stop stays centred under the timer when the recording pauses, in every language", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 360 });
+  await popup(page, { status: "recording", sourceMode: "tab", settings: { source: "tab", microphone: true, systemAudio: true } }, { host: true });
+  const centre = async id => { const box = await page.locator(id).boundingBox(); return box.x + box.width / 2; };
+  for (const language of ["de", "en", "fr", "es"]) {
+    await page.evaluate(language => window.__setLanguage(language), language);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    for (const status of ["recording", "paused"]) {
+      await page.evaluate(status => window.__setExtensionState({ status }), status);
+      await expect(page.locator(status === "paused" ? "#resumeButton" : "#pauseButton")).toBeVisible();
+      expect(Math.abs(await centre("#stopButton") - await centre("#timer")), `${language}, ${status}`).toBeLessThan(2);
+    }
+  }
 });

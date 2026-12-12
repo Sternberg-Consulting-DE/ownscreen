@@ -13,6 +13,16 @@ async function permitted(name) {
   catch { return false; } // Firefox may not know the name; then the illustration stays.
 }
 
+// Scrolls a panel that opened below its button into view as far as it goes, but
+// never so far that the button itself leaves the top of the scroll area. Runs after
+// the focused field was scrolled into view (controls.js), and brings the button back.
+function reveal(panel, opener) {
+  const scroller = panel.closest(".scroll");
+  if (!scroller) return;
+  const area = scroller.getBoundingClientRect(), above = opener.getBoundingClientRect().top - area.top;
+  scroller.scrollTop += above < 0 ? above : Math.max(0, Math.min(panel.getBoundingClientRect().bottom - area.bottom, above));
+}
+
 // A closed picker hands the focus back to its button, unless a click put it elsewhere.
 function returnFocus(opener, now) {
   if (now) opener.focus();
@@ -139,7 +149,7 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
     if (open && panel.endsWith("DeviceMenu")) onDeviceMenu();
     // The panel sits elsewhere in the Tab order, so its first field takes the focus.
     if (open) $(panel).querySelector("select, input, button")?.focus({ preventScroll: true });
-    if (open && !panel.endsWith("DeviceMenu")) requestAnimationFrame(() => $(panel).scrollIntoView({ block: "nearest" }));
+    if (open && !panel.endsWith("DeviceMenu")) requestAnimationFrame(() => reveal($(panel), $(button)));
     onLayout();
   });
   document.addEventListener("pointerdown", event => {
