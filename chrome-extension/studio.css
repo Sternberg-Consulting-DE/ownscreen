@@ -108,20 +108,20 @@
 
 /* Settings row: quality, format and where it is saved. */
 .quick-row{display:grid;grid-template-columns:1fr 1fr 1.72fr;gap:6px}
-.quick-card{position:relative;min-width:0;min-height:56px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:6px 10px;border:1px solid var(--card-line);border-radius:12px;background:var(--card-bg);color:var(--text);font:inherit;text-align:left}
+.quick-card{position:relative;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:4px 10px;border:1px solid var(--card-line);border-radius:10px;background:var(--card-bg);color:var(--text);font:inherit;text-align:left}
 button.quick-card{transition:background-color var(--quick)}
 button.quick-card>.quick-value{padding-right:16px}
 button.quick-card:hover:enabled{background:var(--glass-hover)}
 button.quick-card:disabled{opacity:.55}
-button.quick-card>.i{position:absolute;right:8px;bottom:12px;color:var(--muted);transition:transform var(--quick) var(--ease)}
+button.quick-card>.i{position:absolute;right:8px;bottom:8px;color:var(--muted);transition:transform var(--quick) var(--ease)}
 button.quick-card[aria-expanded=true]>.i{transform:rotate(180deg)}
-.quick-label{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.quick-value{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.save-card{padding:6px 6px 5px 8px}
+/* A quiet label above the value: the value is what counts. */
+.quick-label{margin:0;font-size:12px;font-weight:400;line-height:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-value{font-size:13px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-card{gap:0;padding:3px 5px 3px 8px}
 .destinations{display:flex;gap:3px}
 .dest{position:relative;flex:1 1 0;min-width:0;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--dock-text);cursor:pointer;transition:background-color var(--quick),color var(--quick)}
 .dest>input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.dest>img{display:block}
 .dest:hover{background:var(--glass-hover);color:var(--text)}
 .dest:has(> input:checked){background:var(--dock-on-bg);color:var(--dock-on-text)}
 .dest:has(> input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
