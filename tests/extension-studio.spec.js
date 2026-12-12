@@ -563,6 +563,24 @@ for (const width of [420, 320]) {
   });
 }
 
+for (const scheme of ["light", "dark"]) {
+  test(`in ${scheme} OneDrive and Google Drive take the theme's icon color, and the settings row stays slim`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 420, height: 600 });
+    await popup(page, { ...idle, manifest: googleManifest, cloud: cloudStatus(true, true) });
+    await page.getByRole("radio", { name: "Dieser Browser-Tab" }).check();
+    await expect(page.locator("#saveDestinations img")).toHaveCount(0);
+    const colors = await page.locator("#saveDestinations .dest:not([hidden])").evaluateAll(tiles => tiles.map(tile => {
+      const icon = tile.querySelector(".i");
+      return { value: tile.querySelector("input").value, icon: getComputedStyle(icon).backgroundColor, text: getComputedStyle(tile).color };
+    }));
+    expect(colors.map(color => color.value)).toEqual(["folder", "local", "onedrive", "gdrive"].filter(value => colors.some(color => color.value === value)));
+    for (const color of colors) expect(color.icon, color.value).toBe(color.text);
+    for (const card of await page.locator(".quick-row > .quick-card").all()) expect((await card.boundingBox()).height).toBeLessThanOrEqual(50);
+    await expect(page.locator("#qualityButton .quick-label")).toHaveCSS("text-transform", "none");
+  });
+}
+
 test("without a Google client, Save to leaves Google Drive out, as before", async ({ page }) => {
   await popup(page, { ...idle, cloud: cloudStatus(false, true) });
   await expect(page.locator('input[name="saveDestination"][value="gdrive"]').locator("xpath=..")).toBeHidden();
