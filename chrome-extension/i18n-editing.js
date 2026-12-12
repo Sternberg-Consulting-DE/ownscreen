@@ -305,7 +305,7 @@ export default [
   ["Anfang verschieben","Move start","Déplacer le début","Mover inicio"],
   ["Ende verschieben","Move end","Déplacer la fin","Mover final"],
   ["Ziehe die Griffe auf Anfang und Ende. Grau wird entfernt.","Drag the handles to the start and end. Grey parts are removed.","Faites glisser les poignées sur le début et la fin. Les parties grises sont supprimées.","Arrastra los tiradores al inicio y al final. Lo gris se quita."],
-  ["Wähle den Teil, den du entfernen willst, und klicke auf „Abschnitt entfernen“.","Select the part you want to remove and click Remove section.","Sélectionnez la partie à supprimer, puis cliquez sur Supprimer la section.","Selecciona la parte que quieres quitar y haz clic en Quitar sección."],
+  ["Ziehe auf der Zeitleiste über einen Abschnitt und klicke auf „Abschnitt entfernen“. Wiederhole das für jeden weiteren Schnitt.","Drag across a section on the timeline and click Remove section. Repeat for each cut.","Faites glisser le pointeur sur la partie à couper dans la timeline, puis cliquez sur Supprimer la section. Répétez pour chaque coupe.","Arrastra sobre una sección de la línea de tiempo y haz clic en Quitar sección. Repite para cada corte."],
   ["Wähle den Teil ohne Ton und klicke auf „Ton stummschalten“.","Select the part without sound and click Mute sound.","Sélectionnez la partie sans son, puis cliquez sur Couper le son.","Selecciona la parte sin sonido y haz clic en Silenciar sonido."],
   ["Schnitt {0} zurücknehmen","Restore cut {0}","Annuler la coupe {0}","Deshacer el corte {0}"],
   ["Stummschaltung {0} zurücknehmen","Restore sound {0}","Rétablir le son {0}","Restaurar el sonido {0}"],

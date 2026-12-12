@@ -92,7 +92,7 @@ async function editor(page, { imported = false, ocr = false, video = false, unav
               recorder.ondataavailable = event => chunks.push(event.data);
               const stopped = new Promise(resolve => { recorder.onstop = resolve; });
               const frames = setInterval(() => context.fillRect(0, 0, 320, 180), 50);
-              recorder.start(); await new Promise(resolve => setTimeout(resolve, 350)); recorder.stop(); await stopped; clearInterval(frames); stream.getTracks().forEach(track => track.stop());
+              recorder.start(); await new Promise(resolve => setTimeout(resolve, recording.fixtureMs || 350)); recorder.stop(); await stopped; clearInterval(frames); stream.getTracks().forEach(track => track.stop());
               window.__fixtureVideoURL = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
               return { ok: true, recording: { id: message.id, name: 'Video fixture', kind: 'video', mimeType: recorder.mimeType, width: 320, height: 180, durationMs: 1000, ...recording }, objectUrl: window.__fixtureVideoURL };
             }
@@ -386,6 +386,54 @@ test('the video timeline cuts a part out of the middle, and Undo, Redo and its �
   await expect(page.locator('.trimmer-part.cuts')).toHaveCount(1);
   await page.getByRole('button', { name: /^Schnitt .* zurücknehmen$/ }).click();
   await expect(page.locator('.trimmer-part.cuts')).toHaveCount(0); await expect(length).toHaveText(full);
+});
+
+async function dragCut(page, from, to) {
+  const track = page.locator('.trimmer-track');
+  await track.scrollIntoViewIfNeeded();
+  const box = await track.boundingBox(), y = box.y + box.height / 2;
+  await page.mouse.move(box.x + from * box.width, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + to * box.width, y, { steps: 4 });
+  await page.mouse.up();
+  await page.locator('#videoApplyButton').click();
+}
+
+test('dragging two separate cuts in either direction keeps both and undo removes only the last', async ({ page }) => {
+  await editor(page, { video: true, recording: { withAudio: true, audioSeconds: 10, audioOnly: true, width: 0, height: 0 } });
+  await page.locator('#videoModeCut').click();
+  const cuts = page.locator('.trimmer-part.cuts');
+  await dragCut(page, .3, .5);
+  await expect(page.locator('#videoNewLength')).toHaveText('0:08.0');
+  await dragCut(page, .8, .6);
+  await expect(cuts).toHaveCount(2);
+  await expect(page.locator('#videoNewLength')).toHaveText('0:06.0');
+  await page.locator('#videoApplyButton').click(); // Reapplying the same cut takes no undo step.
+  await page.locator('#videoUndoButton').click();
+  await expect(cuts).toHaveCount(1);
+  await expect(page.locator('#videoNewLength')).toHaveText('0:08.0');
+  await page.locator('#videoRedoButton').click();
+  await expect(cuts).toHaveCount(2);
+});
+
+test('a saved video skips both sections selected on the timeline', async ({ page }) => {
+  await editor(page, { video: true, recording: { fixtureMs: 3000, durationMs: 3000 } });
+  await page.locator('#videoModeCut').click();
+  await expect(page.locator('#videoCutHint')).toBeVisible();
+  await dragCut(page, .1, .3);
+  await dragCut(page, .6, .8);
+  await expect(page.locator('.trimmer-part.cuts')).toHaveCount(2);
+  await page.locator('#saveVideoButton').click();
+  await expect(page.locator('#videoEditStatus')).toHaveText('In „Meine Aufnahmen“ gespeichert. Das Original bleibt erhalten.', { timeout: 20000 });
+  const duration = await page.evaluate(async () => {
+    const { ExtensionStore } = await import('/extension-ui/capture-core.js');
+    const record = (await ExtensionStore.list()).find(item => item.name.endsWith('– bearbeitet'));
+    const mb = await import('/extension-ui/vendor/mediabunny/mediabunny.min.mjs');
+    const input = new mb.Input({ source: new mb.BlobSource(await ExtensionStore.blob(record.id)), formats: mb.ALL_FORMATS });
+    return input.computeDuration();
+  });
+  expect(duration).toBeGreaterThan(1.55);
+  expect(duration).toBeLessThan(2.05);
 });
 
 test('arrow keys move the focused timeline handle, and a 0.1 s part from 0.2 s can be cut', async ({ page }) => {

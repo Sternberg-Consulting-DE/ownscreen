@@ -8,7 +8,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const clock = time => { const t = Math.max(0, time), minutes = Math.floor(t / 60), seconds = t - minutes * 60; return `${minutes}:${seconds < 10 ? '0' : ''}${seconds.toFixed(1)}`; };
 const MODES = {
   trim: { hint: 'Ziehe die Griffe auf Anfang und Ende. Grau wird entfernt.' },
-  cut: { hint: 'Wähle den Teil, den du entfernen willst, und klicke auf „Abschnitt entfernen“.', apply: 'Abschnitt entfernen', list: 'cuts', name: 'Schnitt' },
+  cut: { hint: 'Ziehe auf der Zeitleiste über einen Abschnitt und klicke auf „Abschnitt entfernen“. Wiederhole das für jeden weiteren Schnitt.', apply: 'Abschnitt entfernen', list: 'cuts', name: 'Schnitt' },
   mute: { hint: 'Wähle den Teil ohne Ton und klicke auf „Ton stummschalten“.', apply: 'Ton stummschalten', list: 'mutes', name: 'Stummschaltung' },
 };
 const WAVE_RATE = 8000;
@@ -35,6 +35,7 @@ export function createTrimmer({ video, duration, recording, objectUrl, onChange 
         <button id="videoUndoButton" class="trimmer-icon" type="button" aria-label="Rückgängig" title="Rückgängig" disabled><span class="ico ico-undo" aria-hidden="true"></span></button>
         <button id="videoRedoButton" class="trimmer-icon" type="button" aria-label="Wiederholen" title="Wiederholen" disabled><span class="ico ico-redo" aria-hidden="true"></span></button>
       </div>
+      <small id="videoCutHint" hidden></small>
     </div>
     <div class="trimmer-ruler" aria-hidden="true"></div>
     <div class="trimmer-track" tabindex="0" role="group" aria-label="Zeitleiste" data-mode="trim">
@@ -83,7 +84,9 @@ export function createTrimmer({ video, duration, recording, objectUrl, onChange 
     $('.trimmer-handle[data-edge=end]').style.left = percent(current.end);
     const segments = keptSegments(value.start, value.end, value.cuts);
     $('#videoNewLength').textContent = clock(segmentsLength(segments));
-    $('#videoTrimHint').textContent = config.hint;
+    $('#videoTrimHint').textContent = mode === 'cut' ? '' : config.hint;
+    $('#videoCutHint').hidden = mode !== 'cut';
+    $('#videoCutHint').textContent = mode === 'cut' ? config.hint : '';
     $('#videoApplyButton').hidden = !config.apply; $('#videoApplyButton').textContent = config.apply || '';
     $('#videoApplyButton').className = `button ${mode === 'cut' ? 'danger-fill' : 'mute-fill'}`;
     $('#videoUndoButton').disabled = !past.length; $('#videoRedoButton').disabled = !future.length;
@@ -164,7 +167,8 @@ export function createTrimmer({ video, duration, recording, objectUrl, onChange 
     if (event.button !== 0 || event.target.closest('.trimmer-part-remove')) return;
     const edge = root.dataset.editable !== 'false' && event.target.closest('.trimmer-handle')?.dataset.edge;
     if (edge && mode === 'trim') remember();
-    drag = { edge: edge || 'playhead', pointer: event.pointerId };
+    const selecting = mode === 'cut' && root.dataset.editable !== 'false' && !edge;
+    drag = { edge: edge || 'playhead', pointer: event.pointerId, anchor: selecting ? event.clientX : null };
     track.setPointerCapture(event.pointerId); event.preventDefault();
     if (!edge) video.currentTime = timeAt(event.clientX);
     // Focus moves to the timeline, so I, O and the arrow keys work right after a click.
@@ -173,7 +177,14 @@ export function createTrimmer({ video, duration, recording, objectUrl, onChange 
   track.addEventListener('pointermove', event => {
     if (drag?.pointer !== event.pointerId) return;
     const time = timeAt(event.clientX), current = range();
-    if (drag.edge === 'playhead') { video.currentTime = time; renderPlayhead(); }
+    if (drag.edge === 'playhead') {
+      video.currentTime = time; renderPlayhead();
+      if (drag.anchor !== null && (drag.selecting || Math.abs(event.clientX - drag.anchor) >= 3)) {
+        drag.selecting = true;
+        const from = timeAt(drag.anchor);
+        setRange(Math.min(from, time), Math.max(from, time));
+      }
+    }
     else if (drag.edge === 'start') { setRange(Math.min(time, current.end - MIN_RANGE), current.end); video.currentTime = range().start; }
     else { setRange(current.start, Math.max(time, current.start + MIN_RANGE)); video.currentTime = range().end; }
   });
@@ -212,6 +223,7 @@ export function createTrimmer({ video, duration, recording, objectUrl, onChange 
   $('#videoApplyButton').onclick = () => {
     // Rounded: 0.5 − 0.4 is 0.0999… in floating point.
     const list = MODES[mode].list; if (!list || !(Math.round((selection.end - selection.start) * 1000) >= MIN_RANGE * 1000)) return;
+    if (list === 'cuts' && value.cuts.some(part => part.start <= selection.start && part.end >= selection.end)) return;
     remember(); value = { ...value, [list]: mergeRanges([...value[list], selection], 0, duration) }; render(); onChange();
   };
   $('#videoUndoButton').onclick = () => { if (!past.length) return; future.push(value); value = past.pop(); render(); onChange(); };
