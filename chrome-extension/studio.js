@@ -16,11 +16,15 @@ async function permitted(name) {
 // Scrolls a panel that opened below its button into view as far as it goes, but
 // never so far that the button itself leaves the top of the scroll area. Runs after
 // the focused field was scrolled into view (controls.js), and brings the button back.
-function reveal(panel, opener) {
+// Opened from the keyboard, the focused field stays in view even where the button then goes.
+function reveal(panel, opener, keepField) {
   const scroller = panel.closest(".scroll");
   if (!scroller) return;
   const area = scroller.getBoundingClientRect(), above = opener.getBoundingClientRect().top - area.top;
-  scroller.scrollTop += above < 0 ? above : Math.max(0, Math.min(panel.getBoundingClientRect().bottom - area.bottom, above));
+  let delta = above < 0 ? above : Math.max(0, Math.min(panel.getBoundingClientRect().bottom - area.bottom, above));
+  const field = keepField && panel.contains(document.activeElement) ? document.activeElement.getBoundingClientRect() : null;
+  if (field) delta = Math.min(Math.max(delta, field.bottom - area.bottom), field.top - area.top);
+  scroller.scrollTop += delta;
 }
 
 // A closed picker hands the focus back to its button, unless a click put it elsewhere.
@@ -141,7 +145,7 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
     onLayout();
     return $(open[0]);
   }
-  for (const [button, panel] of pickers) $(button).addEventListener("click", () => {
+  for (const [button, panel] of pickers) $(button).addEventListener("click", event => {
     const open = $(panel).hidden;
     closePanels({ except: panel });
     $(panel).hidden = !open;
@@ -149,7 +153,7 @@ export function createStudio({ $, isPopup, onDeviceMenu = () => {}, onLayout = (
     if (open && panel.endsWith("DeviceMenu")) onDeviceMenu();
     // The panel sits elsewhere in the Tab order, so its first field takes the focus.
     if (open) $(panel).querySelector("select, input, button")?.focus({ preventScroll: true });
-    if (open && !panel.endsWith("DeviceMenu")) requestAnimationFrame(() => reveal($(panel), $(button)));
+    if (open && !panel.endsWith("DeviceMenu")) requestAnimationFrame(() => reveal($(panel), $(button), event.detail === 0));
     onLayout();
   });
   document.addEventListener("pointerdown", event => {

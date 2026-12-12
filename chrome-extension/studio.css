@@ -221,7 +221,6 @@ body:not([data-status=recording]) .timer{color:var(--muted)}
 /* Narrower than the 420 px menu, where the longest Resume no longer fits beside Stop:
    Pause and Resume put their label below the icon. */
 @container(max-width:383px){
-  .transport{column-gap:12px}
   .transport-glass{flex-direction:column;justify-content:center;gap:2px;height:auto;min-height:44px;padding:5px 8px;font-size:12px}
 }
 .stop-shutter{width:78px;height:78px;padding:6px;border:4px solid var(--shutter-ring);border-radius:50%;display:grid;place-items:center;background-color:var(--rec-bg);background-image:var(--shutter-core);background-clip:content-box;background-origin:content-box;box-shadow:var(--shutter-glow);transition:transform .15s var(--ease),filter .15s}

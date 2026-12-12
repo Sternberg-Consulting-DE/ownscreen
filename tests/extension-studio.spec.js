@@ -608,9 +608,52 @@ test("from 320 to 420 px the header and settings row fit without overlap or cut 
   }
   await page.setViewportSize({ width: 320, height: 600 });
   // The switch below the logo row comes after the header buttons, as it is seen.
+  await expect(page.locator("#appHeading")).toHaveAttribute("data-wrap", "");
   await page.locator("#settingsButton").focus();
   await page.keyboard.press("Tab");
   await expect(page.locator("#recordTab")).toBeFocused();
+});
+
+test("French mode labels still fit after only the window height changes", async ({ page }) => {
+  await page.setViewportSize({ width: 414, height: 360 });
+  await popup(page, idle, { host: true });
+  await page.evaluate(() => window.__setLanguage("fr"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  for (const width of [411, 414, 418]) {
+    await page.setViewportSize({ width, height: 360 });
+    await page.setViewportSize({ width, height: 600 });
+    await expect.poll(() => crowdedHeader(page), `${width} px`).toEqual([]);
+  }
+});
+
+test("a focused mode tab keeps the focus when the header is measured again", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 360 });
+  await popup(page, idle, { host: true });
+  await page.evaluate(() => window.__setLanguage("fr"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await page.locator("#recordTab").focus();
+  await page.setViewportSize({ width: 330, height: 360 });
+  await expect(page.locator("#appHeading")).toHaveAttribute("data-wrap", "");
+  await expect(page.locator("#recordTab")).toBeFocused();
+  await page.evaluate(() => window.__setLanguage("de"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await expect(page.locator("#recordTab")).toBeFocused();
+});
+
+test("at 320×360 Quality opened from the keyboard keeps its focused field in view", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 360 });
+  await popup(page, idle, { host: true });
+  await page.evaluate(() => window.__setLanguage("es"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.getByRole("radio", { name: /pestaña/i }).first().check();
+  await page.locator("#qualityButton").focus();
+  await page.keyboard.press("Enter");
+  const field = page.locator("#qualityPanel").locator("select, input, button").first();
+  await expect(field).toBeFocused();
+  await expect.poll(async () => {
+    const box = await field.boundingBox(), area = await page.locator("#setupBody").boundingBox();
+    return box.y >= area.y - 0.5 && box.y + box.height <= area.y + area.height + 0.5;
+  }).toBe(true);
 });
 
 const destTipInside = async (page, tile) => {

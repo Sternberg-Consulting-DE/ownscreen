@@ -794,16 +794,16 @@ const heading = $("appHeading"), modeTabs = $("modeTabs");
 const cut = element => element.scrollWidth > element.clientWidth + 0.5;
 let headingWidth = -1;
 const placeModeTabs = () => {
-  const wrapped = "wrap" in heading.dataset;
   // Measured on one row; moving the switch drops focus, so a focused tab keeps it.
   const focused = modeTabs.contains(document.activeElement) ? document.activeElement : null;
   delete heading.dataset.wrap;
   $("libraryButton").before(modeTabs);
   const wrap = [...modeTabs.querySelectorAll("button > span:last-child"), heading.querySelector(".brand-name")].some(cut);
   if (wrap) { heading.dataset.wrap = ""; heading.append(modeTabs); }
-  if (wrap !== wrapped) focused?.focus();
+  if (focused && document.activeElement !== focused) focused.focus();
 };
-new ResizeObserver(() => { if (heading.clientWidth !== headingWidth) { headingWidth = heading.clientWidth; placeModeTabs(); } }).observe(heading);
+// The content width, not clientWidth: the header's padding changes with the window height.
+new ResizeObserver(([entry]) => { const width = entry.contentRect.width; if (width !== headingWidth) { headingWidth = width; placeModeTabs(); } }).observe(heading);
 new MutationObserver(placeModeTabs).observe(modeTabs, { subtree: true, childList: true, characterData: true });
 placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
