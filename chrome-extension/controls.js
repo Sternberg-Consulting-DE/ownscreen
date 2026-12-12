@@ -8,6 +8,7 @@ import { cloudErrorText, configuredCloudProviders, connectCloudProvider } from "
 import { initializeTheme, setTheme } from "./theme.js";
 import { wireFeedbackLinks } from "./feedback.js";
 import { installGlobalErrorLogging } from "./error-log.js";
+import { createStudio, REGION_SOURCES } from "./studio.js";
 installGlobalErrorLogging("controls");
 
 const showTheme = preference => {
@@ -22,6 +23,7 @@ document.body.insertAdjacentHTML("afterbegin", await view.text());
 const $ = id => document.getElementById(id);
 const form = $("settingsForm");
 showIcons();
+const studio = createStudio({ $, isPopup, onDeviceMenu: () => refreshAudioDevices(), onLayout: () => resize() });
 // Radio groups are set by value; a group with one radio is not a RadioNodeList.
 const choices = name => form.querySelectorAll(`input[name="${name}"]`);
 const choiceTile = (name, value) => form.querySelector(`input[name="${name}"][value="${value}"]`)?.closest("label");
@@ -74,7 +76,7 @@ function message(text = "", error = false) {
     $(id).classList.toggle("error", error);
   }
   if (isPopup) resize();
-  // A message below the fold would hide behind the sticky Start button.
+  // A message below the fold scrolls into view.
   if (text && changed) for (const id of ["message", "screenshotMessage"]) if ($(id).offsetParent) $(id).scrollIntoView({ block: "nearest" });
 }
 async function refreshStorageNotice() {
@@ -188,15 +190,22 @@ $("confirmCaptureRegion").onclick = () => {
   if (region) return submitRegion("CONFIRM_CAPTURE_REGION", { region });
 };
 $("cancelCaptureRegion").onclick = () => submitRegion("CANCEL_CAPTURE_REGION");
+// "Bereich" in the dock is the region option of a tab, screen or window; the
+// source it is taken from sits in More options and defaults to the tab.
+function areaSource() {
+  const options = [...$("areaSource").options].filter(option => !option.hidden);
+  return (options.find(option => option.selected) || options[0]).value;
+}
 function readSettings() {
   const value = name => form.elements.namedItem(name)?.value;
-  const audioOnly = value("source") === "audio";
+  const picked = value("source"), audioOnly = picked === "audio", region = picked === "area";
+  const source = audioOnly ? "screen" : region ? areaSource() : picked || "";
   // Only a tab region has no Chrome dialog that asks about the source sound.
-  const tabRegion = value("source") === "tab" && $("regionCapture").checked;
+  const tabRegion = region && source === "tab";
   return {
     // "Nur Ton" shares a screen or tab only for its sound.
-    source: audioOnly ? "screen" : value("source") || "", audioOnly, name: String(value("name") || "").trim(),
-    microphone: $("microphone").checked, systemAudio: audioOnly || !tabRegion || $("systemAudio").checked, tabRegionAudio: $("systemAudio").checked, camera: value("source") === "camera" || (!audioOnly && $("camera").checked),
+    source, audioOnly, name: String(value("name") || "").trim(),
+    microphone: $("microphone").checked, systemAudio: audioOnly || !tabRegion || $("systemAudio").checked, tabRegionAudio: $("systemAudio").checked, camera: picked === "camera" || (!audioOnly && $("camera").checked),
     microphoneDeviceId: value("microphoneDeviceId") || "",
     cameraDeviceId: value("cameraDeviceId") || "",
     format: value("format") || "auto", saveDestination: value("saveDestination") || "local",
@@ -209,11 +218,11 @@ function readSettings() {
     sourceAudioWarning: $("sourceAudioWarning").checked,
     autoStopSeconds: $("autoStopEnabled").checked ? Math.max(6, Math.min(21600, Math.round(Number($("autoStopMinutes").value || 5) * 60))) : 0,
     screenshotDelaySeconds: Number($("screenshotDelay").value) || 3,
-    regionCapture: Boolean(value("source") && value("source") !== "camera" && !audioOnly && $("regionCapture").checked),
+    regionCapture: region,
   };
 }
 function renderFolderTile() {
-  $("folderDestination").dataset.tip = recordingFolderName ? "Wird direkt in einen Ordner auf deinem Computer geschrieben."
+  $("destFolderText").textContent = recordingFolderName ? "Wird direkt in einen Ordner auf deinem Computer geschrieben."
     : "Wird direkt in einen Ordner auf deinem Computer geschrieben. Wähle ihn einmal in den Einstellungen.";
   $("folderTileName").textContent = recordingFolderName;
   $("folderTileName").hidden = !recordingFolderName;
@@ -224,7 +233,11 @@ function fillSettings(settings, selectSource = sourceSelected) {
     if (key === "systemAudio") continue;
     const input = form.elements.namedItem(key);
     if (!input) continue;
-    if (key === "source") setChoice("source", selectSource ? settings.audioOnly ? "audio" : value : "");
+    if (key === "source") {
+      const region = settings.regionCapture === true && REGION_SOURCES.includes(value);
+      if (region) $("areaSource").value = value;
+      setChoice("source", selectSource ? settings.audioOnly ? "audio" : region ? "area" : value : "");
+    }
     else if (key === "screenshotMode") setChoice(key, value);
     else if (key === "saveDestination") setChoice(key, value === "cloud" || (CLOUD_DESTINATIONS.includes(value) && !cloudProviderIds().includes(value))
       || (value === "folder" && $("folderDestination").hidden) ? "local" : value);
@@ -274,8 +287,7 @@ function updateSummary() {
   const regionAudio = settings.source === "tab" && settings.regionCapture;
   $("systemAudio").disabled = settings.audioOnly || !regionAudio;
   $("systemAudioControl").hidden = !regionAudio;
-  $("regionCapture").disabled = busy || activeStatuses.includes(current.status) || !settings.source || settings.source === "camera";
-  $("regionCaptureSetting").hidden = settings.source === "camera" || settings.audioOnly;
+  $("areaSourceField").hidden = !settings.regionCapture;
   const blocker = renderDestination(settings) || (!settings.source && "Wähle zuerst eine Aufnahmequelle.");
   // The red box right above Start says why in one line; the hover text repeats it.
   $("startBlocker").hidden = !blocker || mode !== "record";
@@ -288,29 +300,35 @@ function updateSummary() {
   $("startButton").querySelector(".start-label").textContent = current.captureSetup ? "Chrome-Freigabe öffnen"
     : settings.regionCapture ? "Ausschnitt auswählen" : settings.audioOnly ? "Tonaufnahme starten" : "Aufnahme starten";
   updateStopHint(settings.source);
+  // A pending Start suspends the stage's own microphone or camera picture, so
+  // no second stream opens while the recording takes them.
+  studio.render({ picked: form.elements.namedItem("source")?.value || "", settings,
+    visible: mode === "record" && !busy && !settingsOpen && !setupHidden() && $("moreOptions").hidden,
+    canSnapshot: isPopup && popupReady && Number.isInteger(current.targetTabId) });
   resize();
 }
-// The device rows name the chosen device; the closed "More options" names the video format.
-let optionSummary = "";
+// The pills name the chosen device to screen readers; the settings row names quality and format.
 function renderOptionDetails() {
   const chosen = id => $(id).selectedOptions[0]?.textContent || "";
   $("microphoneDeviceName").textContent = chosen("microphoneDevice");
   $("cameraDeviceName").textContent = chosen("cameraDevice");
-  const parts = ["resolution", "frameRate", "recordingFormat"].map(chosen).filter(Boolean);
-  if (parts.join("|") === optionSummary) return;
-  optionSummary = parts.join("|");
-  // One span per part, so each is translated on its own.
-  $("moreOptionsSummary").replaceChildren(...parts.map(text => Object.assign(document.createElement("span"), { textContent: text })));
+  for (const [id, select] of [["qualityValue", "resolution"], ["formatValue", "recordingFormat"]])
+    if ($(id).textContent !== chosen(select)) $(id).textContent = chosen(select);
+  $("qualityButton").title = ["resolution", "frameRate", "bitrate"].map(chosen).join(" · ");
 }
-$("moreOptionsButton").onclick = () => {
-  const button = $("moreOptionsButton"), open = $("moreOptions").hidden;
+// More options replaces the stage, dock and settings row until it is closed; Start stays.
+// The focus moves into its first field and back to More when it closes.
+function showMoreOptions(open) {
   $("moreOptions").hidden = !open;
-  button.setAttribute("aria-expanded", String(open));
-  resize();
-  // Only the setup scrolls; scrollIntoView would also move the page under the fixed header and Start.
-  if (open) requestAnimationFrame(() => form.scrollTo({ top: form.scrollTop + button.getBoundingClientRect().top - form.getBoundingClientRect().top,
-    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-};
+  $("studioMain").hidden = open;
+  $("moreOptionsButton").setAttribute("aria-expanded", String(open));
+  studio.closePanels();
+  $("setupBody").scrollTop = 0;
+  updateSummary();
+  $(open ? "recordingName" : "moreOptionsButton").focus();
+}
+$("moreOptionsButton").onclick = () => showMoreOptions($("moreOptions").hidden);
+$("closeMoreOptions").onclick = () => showMoreOptions(false);
 // Shows the chosen save location in the note below it, with the sign-in or
 // other fix as a button there. Returns why Start is blocked, if it is.
 function renderDestination(settings) {
@@ -337,7 +355,8 @@ function renderDestination(settings) {
       "Chrome muss das Schreiben in diesen Ordner erneut erlauben. Erlaube es einmal oder speichere stattdessen im Browser.", "folderAccess", `Schreibzugriff auf „${recordingFolderName}“ fehlt`]
     : destination === "folder" ? ["", "", recordingFolderName ? "" : "Wähle in den Einstellungen einen Ordner auf deinem Computer."]
     : destination === "cloud" ? ["", "", "Wird nach der Aufnahme auf deinem eigenen Server gespeichert."]
-    : ["", "", "Bleibt in Chrome auf diesem Computer. Du kannst es jederzeit herunterladen."];
+    // In the browser needs no note: its tooltip and description say where it stays.
+    : ["", "", ""];
   const note = $("destinationNote");
   note.hidden = mode !== "record" || !(title || text);
   note.dataset.tone = tone;
@@ -425,7 +444,7 @@ window.addEventListener("focus", () => {
   // Every cloud tile shows its badge and folder, so refresh even when another location is chosen.
   if ((!isPopup || popupReady) && !cloudConnecting) refreshCloudStatus();
 });
-// Focused fields scroll above the sticky Start area, whose height changes with the red box.
+// The setup scrolls above the Start area, whose height changes with the red box.
 // When the red box appears or grows, the focused field moves back into view. Firefox
 // scrolls only a tile's hidden input into view on keyboard focus, so the whole tile
 // follows here. Not during a mouse press: moving the target away would lose the click.
@@ -437,10 +456,7 @@ let pointerPressed = false;
 form.addEventListener("pointerdown", () => { pointerPressed = true; });
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => { pointerPressed = false; });
 form.addEventListener("focusin", () => { if (!pointerPressed) requestAnimationFrame(keepFocusedInView); });
-new ResizeObserver(([entry]) => {
-  document.documentElement.style.setProperty("--action-height", `${Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight)}px`);
-  keepFocusedInView();
-}).observe($("actionArea"));
+new ResizeObserver(keepFocusedInView).observe($("actionArea"));
 function resize() {
   if (isPopup) {
     // Measure the natural height of the visible view, keep scroll positions,
@@ -463,17 +479,21 @@ function resize() {
   lastSize = size;
   api("RESIZE_CONTROLS", { width: 460, height }).catch(() => { try { window.resizeTo(460, height); } catch {} });
 }
+// The setup is hidden while recording, behind the sound warning or the library,
+// and in a capture host that only keeps a recording running.
+const setupHidden = () => microphoneWarningOpen || activeStatuses.includes(current.status) || libraryOpen
+  || (!isPopup && Boolean(current.hostOnly) && !current.captureSetup);
 function renderLayout() {
   document.body.dataset.mode = mode;
   const active = activeStatuses.includes(current.status);
   const choosingRegion = renderRegionSelection(!isPopup && current.choosingRegion && current.status === "preparing" && !current.controlsHidden);
-  $("setupView").hidden = microphoneWarningOpen || active || libraryOpen || (!isPopup && Boolean(current.hostOnly) && !current.captureSetup);
+  $("setupView").hidden = setupHidden();
   $("appHeading").hidden = $("setupView").hidden || settingsOpen;
   $("microphoneReminderPanel").hidden = !microphoneWarningOpen;
   $("setupBody").hidden = settingsOpen;
   $("settingsPanel").hidden = !settingsOpen;
-  // In screenshot mode the tiles capture at once; the footer keeps only its links.
-  $("actionArea").hidden = settingsOpen;
+  // In screenshot mode the tiles capture at once, so there is no shutter.
+  $("actionArea").hidden = settingsOpen || mode !== "record";
   $("libraryPanel").hidden = !libraryOpen;
   $("activePanel").hidden = !active || choosingRegion;
   $("controlBarButton").hidden = !["recording", "paused"].includes(current.status);
@@ -494,9 +514,10 @@ function renderLayout() {
   resize();
 }
 function drawer(which) {
-  closeDeviceMenus();
+  studio.closePanels();
   settingsOpen = which === "settings";
   libraryOpen = which === "library";
+  updateSummary();
   renderLayout();
 }
 function setMode(next) {
@@ -561,7 +582,7 @@ function applyState(state) {
   if (visibleOnly) for (const button of form.querySelectorAll("[data-page-script]")) button.disabled = true;
   for (const id of ["pauseButton", "resumeButton", "stopButton", "controlBarButton", "discardButton"]) $(id).disabled = busy || ["selecting", "preparing", "stopping"].includes(current.status);
   for (const id of ["libraryButton", "settingsButton", "recordTab", "screenshotTab"]) $(id).disabled = active || busy;
-  $("libraryButton").hidden = $("footerLibraryButton").hidden = !isPopup && Boolean(current.hostOnly);
+  $("libraryButton").hidden = !isPopup && Boolean(current.hostOnly);
   if (!isPopup && hostPreflight) $("activeHint").textContent = "Bestätige die Quelle und die angefragten Freigaben in Chrome.";
   else if (!isPopup && current.hostOnly && ["recording", "paused"].includes(current.status))
     $("activeHint").textContent = "Dieser Tab hält die Aufnahme am Laufen. Bitte nicht schließen. Du kannst jederzeit zu anderen Tabs wechseln.";
@@ -644,6 +665,8 @@ function startRecording() {
 $("startButton").onclick = () => {
   const settings = readSettings();
   if (!settings.source || busy) return;
+  // The stage's own microphone or camera picture ends before the recording takes them.
+  studio.stopLive();
   // Every switched-off sound is confirmed before the start, never assumed.
   // Firefox's recorder tab continues a start already confirmed in the menu.
   const silent = [!settings.microphone && "microphone", !settings.systemAudio && settings.source !== "camera" && "source"].filter(Boolean);
@@ -655,6 +678,8 @@ $("startButton").onclick = () => {
       : "Der Ton der Quelle ist ausgeschaltet. Bei einer Besprechung sind die anderen Teilnehmer dann nicht zu hören.";
     $("enableMicrophoneButton").textContent = both ? "Ton einschalten" : voice ? "Mikrofon einschalten" : "Ton der Quelle einschalten";
     $("continueMicrophoneButton").textContent = both ? "Ohne Ton fortfahren" : voice ? "Ohne Mikrofon fortfahren" : "Ohne Ton der Quelle fortfahren";
+    // A picker left open would take the first Escape, hidden behind the warning.
+    studio.closePanels();
     microphoneWarningOpen = true;
     renderLayout();
     $("enableMicrophoneButton").focus();
@@ -665,7 +690,9 @@ $("startButton").onclick = () => {
 $("continueMicrophoneButton").onclick = () => { microphoneWarningOpen = false; renderLayout(); return startRecording(); };
 // The source-sound switch is only active (and only asked about) for a tab region.
 $("enableMicrophoneButton").onclick = () => { $("microphone").checked = true; if (!$("systemAudio").disabled) $("systemAudio").checked = true; microphoneWarningOpen = false; renderLayout(); return startRecording(); };
-$("cancelMicrophoneButton").onclick = () => { microphoneWarningOpen = false; renderLayout(); $("startButton").focus(); };
+// Cancelling returns to the setup as it was: Start focused, the stage's live picture back on.
+function cancelMicrophoneWarning() { microphoneWarningOpen = false; renderLayout(); updateSummary(); $("startButton").focus(); }
+$("cancelMicrophoneButton").onclick = cancelMicrophoneWarning;
 $("pauseButton").onclick = () => action(async () => { const result = await api("PAUSE_RECORDING"); if (result.state) applyState(result.state); });
 $("resumeButton").onclick = () => action(async () => { drawer(null); const result = await api("RESUME_RECORDING"); if (result.state) applyState(result.state); });
 $("stopButton").onclick = () => action(async () => { const result = await api("STOP_RECORDING"); if (result.state) applyState(result.state); await loadLibrary(); drawer("library"); });
@@ -707,34 +734,13 @@ async function refreshAudioDevices() {
   } catch { /* The default device remains selectable before permission is granted. */ }
 }
 for (const id of ["microphoneDevice", "liveMicrophoneDevice", "cameraDevice", "liveCameraDevice"]) $(id).addEventListener("focus", refreshAudioDevices);
-function closeDeviceMenus(except = "") {
-  for (const device of ["camera", "microphone"]) {
-    if (device === except) continue;
-    $(`${device}DeviceMenu`).hidden = true;
-    $(`${device}DeviceButton`).setAttribute("aria-expanded", "false");
-  }
-}
-for (const device of ["camera", "microphone"]) {
-  $(`${device}DeviceButton`).onclick = () => {
-    const menu = $(`${device}DeviceMenu`), open = menu.hidden;
-    closeDeviceMenus();
-    menu.hidden = !open;
-    $(`${device}DeviceButton`).setAttribute("aria-expanded", String(open));
-    if (open) refreshAudioDevices();
-    resize();
-  };
-}
-document.addEventListener("pointerdown", event => {
-  if (!$("soundControls").contains(event.target) && ![$("cameraDeviceMenu"), $("microphoneDeviceMenu")].every(menu => menu.hidden)) {
-    closeDeviceMenus();
-    resize();
-  }
-});
 document.addEventListener("keydown", event => {
+  // Escape closes the topmost layer and gives the focus back to what opened it.
   if (event.key === "Escape") {
     if (regionPreview) { event.preventDefault(); $("cancelCaptureRegion").click(); return; }
-    closeDeviceMenus();
-    if (microphoneWarningOpen) { microphoneWarningOpen = false; renderLayout(); $("startButton").focus(); }
+    if (studio.closePanels({ focus: true })) return;
+    if (microphoneWarningOpen) cancelMicrophoneWarning();
+    else if (!$("moreOptions").hidden) $("closeMoreOptions").click();
   }
   if (microphoneWarningOpen && event.key === "Tab") {
     const buttons = [$("enableMicrophoneButton"), $("continueMicrophoneButton"), $("cancelMicrophoneButton")];
@@ -782,15 +788,23 @@ $("saveDestinations").addEventListener("change", event => {
 });
 $("recordTab").onclick = () => setMode("record");
 $("screenshotTab").onclick = () => setMode("screenshot");
-// On a short display the switch sits left of the header buttons (controls.css), so it comes first in the Tab order there too.
-const compactHeader = matchMedia("(max-height: 440px)");
+// Where its labels do not fit beside the logo and buttons, in whatever language, the switch
+// has its own row below them (studio.css), so it comes after them in the Tab order too.
+const heading = $("appHeading"), modeTabs = $("modeTabs");
+const cut = element => element.scrollWidth > element.clientWidth + 0.5;
+let headingWidth = -1;
 const placeModeTabs = () => {
-  // Moving the switch drops focus; a focused tab keeps it.
-  const focused = $("modeTabs").contains(document.activeElement) ? document.activeElement : null;
-  if (compactHeader.matches) $("libraryButton").before($("modeTabs")); else $("appHeading").append($("modeTabs"));
-  focused?.focus();
+  // Measured on one row; moving the switch drops focus, so a focused tab keeps it.
+  const focused = modeTabs.contains(document.activeElement) ? document.activeElement : null;
+  delete heading.dataset.wrap;
+  $("libraryButton").before(modeTabs);
+  const wrap = [...modeTabs.querySelectorAll("button > span:last-child"), heading.querySelector(".brand-name")].some(cut);
+  if (wrap) { heading.dataset.wrap = ""; heading.append(modeTabs); }
+  if (focused && document.activeElement !== focused) focused.focus();
 };
-compactHeader.addEventListener("change", placeModeTabs);
+// The content width, not clientWidth: the header's padding changes with the window height.
+new ResizeObserver(([entry]) => { const width = entry.contentRect.width; if (width !== headingWidth) { headingWidth = width; placeModeTabs(); } }).observe(heading);
+new MutationObserver(placeModeTabs).observe(modeTabs, { subtree: true, childList: true, characterData: true });
 placeModeTabs();
 $("modeTabs").addEventListener("keydown", event => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -802,15 +816,14 @@ $("settingsButton").onclick = () => drawer("settings");
 $("optionsButton").onclick = () => action(() => api("OPEN_OPTIONS"));
 $("closeSettingsButton").onclick = () => drawer(null);
 async function showLibrary() { drawer("library"); await loadLibrary().catch(error => message(error.message, true)); }
-$("libraryButton").onclick = $("footerLibraryButton").onclick = showLibrary;
-$("footerOptionsButton").onclick = () => action(() => api("OPEN_OPTIONS"));
+$("libraryButton").onclick = showLibrary;
 wireFeedbackLinks();
 {
   const manifest = globalThis.chrome?.runtime?.getManifest?.();
   const version = manifest ? `OwnScreen ${manifest.version_name || manifest.version}` : "";
   $("appVersion").textContent = version;
   $("appVersion").hidden = !version;
-  document.querySelector(".brand-logo")?.setAttribute("title", version || "OwnScreen");
+  document.querySelector(".brand")?.setAttribute("title", version || "OwnScreen");
 }
 $("openLastRecordingButton").onclick = () => action(() => api("OPEN_EDITOR", { id: current.lastRecordingResult.id }));
 $("closeLibraryButton").onclick = () => drawer(null);
@@ -899,9 +912,9 @@ try {
   const commands = await chrome.commands.getAll();
   const pause = commands.find(command => command.name === "pause-resume"), stop = commands.find(command => command.name === "stop-recording");
   stopShortcut = stop?.shortcut || "";
-  // The start shortcut shows as a key chip on Start; it starts with the saved settings, as here.
+  // The start shortcut shows under the shutter; it starts with the saved settings, as here.
   const start = commands.find(command => command.name === "start-recording");
-  if (isPopup && start?.shortcut) $("startButton").dataset.shortcut = start.shortcut;
+  if (isPopup) studio.showShortcut(start?.shortcut);
   const shortcuts = [pause?.shortcut ? `Pause: ${pause.shortcut}` : "", stop?.shortcut ? `Beenden: ${stop.shortcut}` : ""].filter(Boolean);
   if (shortcuts.length) $("shortcutKeys").textContent = shortcuts.join(" · ");
   updateStopHint(readSettings().source);

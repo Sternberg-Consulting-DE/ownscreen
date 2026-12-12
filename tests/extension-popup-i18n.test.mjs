@@ -11,7 +11,7 @@ const popupStrings = [
   "Schreibzugriff auf „Kundenvideos“ fehlt",
   "Chrome muss das Schreiben in diesen Ordner erneut erlauben. Erlaube es einmal oder speichere stattdessen im Browser.",
   "Beenden", "Steuerleiste anzeigen", "Steuerleiste ausblenden", "Aufnahme verwerfen", "Aufnahme verwerfen?", "Aufnahme wirklich verwerfen?", "Aufnahme verworfen.", "Während der Aufnahme",
-  "Kamera ist im Video zu sehen", "Kamera ist ausgeblendet", "Kamera vor dem Start einschalten", "Diese Aufnahme läuft ohne Kamera.",
+  "Kamera ist im Video zu sehen", "Kamera ist ausgeblendet", "Kamera vor dem Start einschalten", "Diese Aufnahme läuft ohne Kamera.", "Feedback geben",
 ];
 
 test("new popup strings are translated into English, French and Spanish", () => {

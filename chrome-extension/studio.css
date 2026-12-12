@@ -1,0 +1,274 @@
+/* Studio extension menu: header, stage, source dock, settings row, shutter and pills.
+   Colors come from tokens.css (light, dark and the system's dark scheme). */
+.controller{background:var(--studio-bg);color:var(--text)}
+/* Settings and the recordings list keep the plain page color. */
+.controller:has(> #libraryPanel:not([hidden])),.controller:has(#settingsPanel:not([hidden])){background:var(--bg)}
+
+/* Header: brand, Video/Screenshot switch, My recordings and Settings. */
+.app-heading{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:12px 18px 8px}
+.brand{display:flex;align-items:center;gap:8px;min-width:0;margin-right:auto}
+.brand-dot{width:9px;height:9px;flex:0 0 auto;border-radius:50%;background:var(--brand-dot);box-shadow:0 0 12px var(--brand-dot)}
+.brand-name{font-size:14px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.glass-button{width:32px;height:32px;flex:0 0 auto;padding:0;border:0;border-radius:11px;display:grid;place-items:center;background:var(--glass);color:var(--glass-text);transition:background-color var(--quick),color var(--quick)}
+.glass-button:hover:enabled{background:var(--glass-hover);color:var(--text)}
+.glass-button[aria-expanded=true]{background:var(--dock-on-bg);color:var(--dock-on-text)}
+.glass-button:disabled{opacity:.5}
+.mode-tabs{display:flex;gap:2px;min-width:0;padding:3px;border-radius:12px;background:var(--glass);border:1px solid var(--glass-line)}
+.mode-tabs>button{height:28px;min-width:0;display:flex;align-items:center;gap:5px;padding:0 7px;border:0;border-radius:9px;background:transparent;color:var(--dock-text);font-size:12px;font-weight:600;white-space:nowrap;transition:background-color var(--quick),color var(--quick)}
+/* A long translated label ends in an ellipsis instead of being cut off. */
+.mode-tabs>button>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mode-tabs>button:not([aria-selected=true]):hover:enabled{color:var(--text)}
+.mode-tabs>button[aria-selected=true]{background:var(--dock-on-bg);color:var(--dock-on-text);box-shadow:var(--float-shadow)}
+.mode-tabs>button[aria-selected=true]>.i{color:var(--dock-on-icon)}
+.mode-tabs>button:disabled{opacity:.5}
+
+.studio-main{display:flex;flex-direction:column;gap:12px}
+#recordPanel{gap:12px}
+
+/* Stage: a picture of the chosen source; scenes cross-fade. */
+.stage{position:relative;flex:0 0 auto;height:160px;border-radius:18px;background:var(--stage-bg);border:1px solid var(--stage-line);overflow:hidden}
+.scene,.area-layer{position:absolute;inset:0;display:grid;place-items:center;padding-top:18px;opacity:0;transform:scale(.97);transition:opacity .25s var(--ease),transform .25s var(--ease);pointer-events:none}
+.stage[data-scene=none] .scene[data-scene=none],.stage[data-scene=screen] .scene[data-scene=screen],.stage[data-scene=window] .scene[data-scene=window],
+.stage[data-scene=tab] .scene[data-scene=tab],.stage[data-scene=audio] .scene[data-scene=audio],.stage[data-scene=camera] .scene[data-scene=camera],
+.stage[data-area=true] .area-layer{opacity:1;transform:none}
+.stage-tag{position:absolute;left:12px;top:9px;max-width:calc(100% - 24px);font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--stage-tag);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-badge{position:absolute;right:12px;top:9px;max-width:46%;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--stage-ok);white-space:nowrap}
+.stage-badge::before{content:"";width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:var(--stage-ok-dot);box-shadow:0 0 8px var(--stage-ok-dot)}
+.scene:has(> .stage-badge:not([hidden]))>.stage-tag{max-width:calc(54% - 24px)}
+/* Area: the source it is taken from, dimmed, under a dashed frame. */
+.stage[data-area=true] .scene>.stage-tag,.stage[data-area=true] .stage-badge{visibility:hidden}
+.stage[data-area=true] .scene>:not(.stage-tag){opacity:.6}
+.area-frame{position:absolute;left:34%;top:42%;width:40%;height:38%;border:2px dashed var(--area-frame);border-radius:6px;box-shadow:0 0 0 999px var(--area-shade)}
+.area-layer>.stage-tag{z-index:1}
+
+.stage-empty{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:260px;color:var(--stage-tag);font-size:13px;font-weight:600;text-align:center}
+.monitor{position:relative;width:150px;height:90px;margin-bottom:12px;border-radius:9px;border:3px solid var(--illu-frame);background:var(--illu-screen);box-shadow:0 0 40px var(--illu-glow)}
+.monitor::after{content:"";position:absolute;left:50%;bottom:-15px;width:40px;height:11px;transform:translateX(-50%);border-radius:0 0 6px 6px;background:var(--illu-frame)}
+.monitor>i,.win>i{position:absolute;left:12px;right:12px;height:7px;border-radius:4px;background:var(--illu-line)}
+.monitor>i:nth-child(1){top:14px;width:50%}.monitor>i:nth-child(2){top:30px}.monitor>i:nth-child(3){top:46px;width:70%}
+.windows{position:relative;width:190px;height:104px}
+.win{position:absolute;width:120px;height:78px;border-radius:9px;background:var(--illu-window);border:1.5px solid var(--illu-window-line)}
+.win::before{content:"";position:absolute;left:0;right:0;top:0;height:13px;border-radius:8px 8px 0 0;background:var(--illu-line)}
+.win:nth-child(1){left:0;top:0}.win:nth-child(2){left:70px;top:6px;opacity:.6}
+.win.front{left:56px;top:22px;background:var(--illu-window-front);border:2.5px solid var(--illu-window-focus);box-shadow:0 0 30px var(--illu-glow)}
+.win>i:nth-child(1){top:24px;width:50%}.win>i:nth-child(2){top:38px}
+.page-card{position:relative;width:250px;height:126px;margin-top:6px;border-radius:10px;overflow:hidden;background:var(--page-bg);box-shadow:var(--page-shadow)}
+.page-snapshot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center}
+.page-snapshot:not([hidden])+.page-skeleton{visibility:hidden}
+.page-bar{height:20px;padding-left:8px;display:flex;align-items:flex-end;background:var(--page-bar)}
+.page-bar>span{width:96px;height:15px;border-radius:6px 6px 0 0;background:var(--page-bg)}
+.page-body{display:flex;flex-direction:column;gap:7px;padding:10px 12px}
+.page-body>i{display:block;height:6px;border-radius:3px;background:var(--page-line)}
+.page-body>.page-heading{width:55%;height:9px;border-radius:4px;background:var(--page-heading)}
+.page-body>.short{width:80%}
+.page-body>.page-hero{height:40px;margin-top:2px;border-radius:7px;background:var(--page-hero)}
+.wave{display:flex;align-items:center;gap:5px;height:70px}
+.wave>i{width:5px;border-radius:3px;background:var(--illu-wave);box-shadow:0 0 12px var(--illu-wave-glow);animation:wave 1.1s ease-in-out infinite}
+.stage:not([data-scene=audio]) .wave>i{animation-play-state:paused}
+.stage[data-live=microphone] .wave>i{animation:none;transition:transform 80ms linear}
+@keyframes wave{50%{transform:scaleY(.35)}}
+.person{background:radial-gradient(circle at 50% 38%,var(--person-skin) 0 21%,transparent 22%),radial-gradient(circle at 50% 100%,var(--person-body) 0 45%,transparent 46%),var(--person-bg)}
+.camera-circle{width:104px;height:104px;overflow:hidden;border-radius:50%;border:4px solid var(--person-ring);box-shadow:var(--person-shadow)}
+.camera-circle>video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.camera-bubble{position:absolute;z-index:2;width:38px;height:38px;border-radius:50%;border:2.5px solid var(--person-ring);box-shadow:var(--person-shadow);transition:opacity .25s}
+.camera-bubble[data-position=bottom-right]{right:72px;bottom:14px}.camera-bubble[data-position=bottom-left]{left:72px;bottom:14px}
+.camera-bubble[data-position=top-right]{right:72px;top:36px}.camera-bubble[data-position=top-left]{left:72px;top:36px}
+
+/* Dock: six sources in one bar. The hovered or focused one grows from its bottom edge, like the macOS dock. */
+.dock{position:relative;z-index:3;display:flex;justify-content:center;align-items:flex-end;gap:3px;height:74px;padding:0 4px 6px;border-radius:18px;background:var(--dock-bg);border:1px solid var(--dock-line)}
+.dock-item{position:relative;flex:1 1 0;min-width:0;height:58px;padding:0 3px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--dock-text);font-size:12px;font-weight:600;line-height:1.2;cursor:pointer;transform-origin:50% 100%;transition:transform .18s cubic-bezier(.3,.7,.4,1.4),background-color .15s,color .15s}
+.dock-item>input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.dock-name{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Where there is room, a long name widens its button instead of being cut. */
+@media(min-width:400px){.dock-item{min-width:max-content}}
+.dock-item:has(> input:checked){background:var(--dock-on-bg);color:var(--dock-on-text);box-shadow:var(--float-shadow)}
+.dock-item:has(> input:checked)>.i{color:var(--dock-on-icon)}
+.dock-item:has(> input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.dock-item:has(> input:disabled){opacity:.55;cursor:default}
+.dock-item:is(:hover,:has(> input:focus-visible)):not(:has(> input:disabled)){z-index:5}
+.dock-item:is(:hover,:has(> input:focus-visible)):not(:has(> input:checked)){background:var(--dock-hover-bg);color:var(--dock-hover-text)}
+.dock-tip{position:absolute;bottom:calc(100% + 6px);left:50%;z-index:6;width:max-content;max-width:200px;display:flex;flex-direction:column;gap:1px;padding:6px 9px;border-radius:9px;background:var(--tip-bg);color:var(--tip-text);box-shadow:var(--float-shadow);text-align:center;white-space:normal;pointer-events:none;opacity:0;visibility:hidden;transform-origin:50% 100%;translate:var(--tip-shift,0px) var(--tip-rise,0px);transform:translateX(-50%);transition:opacity .16s,transform .16s,visibility 0s .16s}
+.dock-tip b{font-size:12px;font-weight:700}
+.dock-tip small{font-size:12px;font-weight:500;color:var(--tip-muted)}
+/* studio.js turns the tip below its button when there is no room above, and moves it in from
+   the edges with translate, which does not transition, so it never slides in from outside. */
+.dock-item[data-tip-side=below] .dock-tip{top:calc(100% + 6px);bottom:auto;transform-origin:50% 0}
+.dock-item:is(:hover,:has(> input:focus-visible)) .dock-tip{opacity:1;visibility:visible;transition-delay:0s}
+/* Only where motion is welcome: the grown button, its neighbours, and the
+   tooltip shrinking by the same factor (1 / 1.4), so its text stays 12 px. */
+@media(prefers-reduced-motion:no-preference){
+  .dock-item:is(:hover,:has(> input:focus-visible))+.dock-item,.dock-item:has(+ .dock-item:is(:hover,:has(> input:focus-visible))),
+  .dock-item:is(:hover,:has(> input:focus-visible))+[hidden]+.dock-item,.dock-item:has(+ [hidden] + .dock-item:is(:hover,:has(> input:focus-visible))){transform:scale(1.14)}
+  .dock-item:is(:hover,:has(> input:focus-visible)):not(:has(> input:disabled)){transform:scale(1.4) translateY(-4px)}
+  .dock-tip{transform:translateX(-50%) translateY(4px) scale(.714)}
+  .dock-item[data-tip-side=below] .dock-tip{transform:translateX(-50%) translateY(-4px) scale(.714)}
+  .dock-item:is(:hover,:has(> input:focus-visible)) .dock-tip{transform:translateX(-50%) scale(.714)}
+  .shutter:hover:enabled{transform:scale(1.05)}
+}
+
+/* Settings row: quality, format and where it is saved. */
+.quick-row{display:grid;grid-template-columns:1fr 1fr 1.72fr;gap:6px}
+.quick-card{position:relative;min-width:0;min-height:56px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:6px 10px;border:1px solid var(--card-line);border-radius:12px;background:var(--card-bg);color:var(--text);font:inherit;text-align:left}
+button.quick-card{transition:background-color var(--quick)}
+button.quick-card>.quick-value{padding-right:16px}
+button.quick-card:hover:enabled{background:var(--glass-hover)}
+button.quick-card:disabled{opacity:.55}
+button.quick-card>.i{position:absolute;right:8px;bottom:12px;color:var(--muted);transition:transform var(--quick) var(--ease)}
+button.quick-card[aria-expanded=true]>.i{transform:rotate(180deg)}
+.quick-label{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-value{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-card{padding:6px 6px 5px 8px}
+.destinations{display:flex;gap:3px}
+.dest{position:relative;flex:1 1 0;min-width:0;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--dock-text);cursor:pointer;transition:background-color var(--quick),color var(--quick)}
+.dest>input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.dest>img{display:block}
+.dest:hover{background:var(--glass-hover);color:var(--text)}
+.dest:has(> input:checked){background:var(--dock-on-bg);color:var(--dock-on-text)}
+.dest:has(> input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.dest:has(> input:disabled){opacity:.55;cursor:default}
+.dest>.badge{position:absolute;top:-3px;right:-2px;width:13px;height:13px;border-radius:50%;display:grid;place-items:center;background:var(--ok-bg);color:var(--on-accent);box-shadow:0 0 0 2px var(--studio-base)}
+.dest>.badge .i{width:9px;height:9px}
+/* Placed like the dock tips by studio.js: centered, moved in from the edges, below when there is no room above. */
+.dest-tip{position:absolute;left:50%;bottom:calc(100% + 6px);z-index:6;width:max-content;max-width:230px;display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:9px;background:var(--tip-bg);color:var(--tip-muted);box-shadow:var(--float-shadow);font-size:12px;line-height:1.35;text-align:left;pointer-events:none;opacity:0;visibility:hidden;translate:var(--tip-shift,0px) var(--tip-rise,0px);transform:translateX(-50%) translateY(4px);transition:opacity .14s,transform .14s,visibility 0s .14s}
+.dest[data-tip-side=below] .dest-tip{top:calc(100% + 6px);bottom:auto;transform:translateX(-50%) translateY(-4px)}
+.dest-tip b{color:var(--tip-text);font-weight:700}
+/* A cloud folder name may take two lines; the radio's title holds the full name. */
+.dest-tip small{color:var(--tip-text);font-size:12px;font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.dest:is(:hover,:has(> input:focus-visible)) .dest-tip{opacity:1;visibility:visible;transform:translateX(-50%);transition-delay:.2s,.2s,0s}
+.dest:has(> input:focus-visible) .dest-tip{transition-delay:0s}
+.quick-panel{padding:12px;border-radius:14px;background:var(--card-bg);border:1px solid var(--card-line)}
+.quick-panel:not([hidden]),.more-sheet:not([hidden]){animation:reveal .2s var(--ease)}
+@keyframes reveal{from{opacity:0;transform:translateY(-4px)}}
+/* A note that only informs reads as a hint; a warning keeps its box. */
+#destinationNote[data-tone=""]{padding:0 2px;background:transparent;color:var(--muted)}
+.echo-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:0 2px}
+
+/* More options: a sheet in place of the stage, dock and settings row. */
+.more-sheet{display:flex;flex-direction:column;gap:18px;padding:2px 2px 6px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet-head h2{font-size:var(--text-lg);font-weight:650;letter-spacing:-.01em}
+.more-link{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:4px 2px;color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
+.more-link:hover{text-decoration:underline}
+
+/* Where the browser can tie it to the scroll position, the setup's last lines fade
+   while more is below, and stop fading at the end. */
+@property --setup-fade{syntax:"<length>";inherits:false;initial-value:0px}
+@keyframes setup-fade{from,94%{--setup-fade:18px}to{--setup-fade:0px}}
+@supports (animation-timeline:scroll()){
+  .setup-body{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--setup-fade)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--setup-fade)),transparent);animation:setup-fade linear both;animation-timeline:scroll(self)}
+}
+
+/* Shutter and pills: the footer below the scrolling setup. */
+.action-area{flex:0 0 auto;position:relative;z-index:7;padding:8px 18px 14px;background:var(--studio-base)}
+.shutter-row{display:flex;flex-direction:column;align-items:center;gap:7px}
+.shutter{position:relative;flex:0 0 auto;width:78px;height:78px;padding:0;border-radius:50%;border:4px solid var(--shutter-ring);background:transparent;display:grid;place-items:center;box-shadow:var(--shutter-glow);transition:transform .15s var(--ease),box-shadow .15s}
+.shutter-core{width:58px;height:58px;border-radius:50%;background:var(--shutter-core);transition:filter .15s,transform .15s var(--ease)}
+.shutter:hover:enabled .shutter-core{filter:brightness(.92)}
+.shutter:active:enabled .shutter-core{transform:scale(.94)}
+.shutter:focus-visible{outline-offset:4px}
+.shutter:disabled{box-shadow:none;opacity:.75}
+.shutter:disabled .shutter-core{background:var(--shutter-off)}
+/* A long shortcut shrinks to an ellipsis instead of pushing the pills out; its title keeps it whole. */
+.shutter-hint{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap}
+.shutter-hint[hidden]{display:none}
+.shutter-hint kbd{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:1px 6px;border-radius:6px;background:var(--glass);color:var(--glass-text);font:600 12px var(--font)}
+.action-area .start-blocker{margin-bottom:8px;padding:7px 10px;align-items:center}
+.pills{display:flex;justify-content:center;gap:14px;margin-top:10px}
+.pill-control{position:relative}
+.pill{position:relative;min-width:56px;padding:0;border:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer}
+.pill>input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pill-ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--glass);color:var(--glass-text);transition:background-color var(--quick),color var(--quick)}
+.pill:hover .pill-ico{background:var(--glass-hover)}
+.pill:has(> input:checked)>.pill-ico,.pill[aria-expanded=true]>.pill-ico{background:var(--pill-on-bg);color:var(--pill-on-text)}
+.pill:has(> input:checked),.pill[aria-expanded=true]{color:var(--text)}
+.pill:has(> input:focus-visible)>.pill-ico{outline:2px solid var(--focus);outline-offset:2px}
+.pill:has(> input:disabled){opacity:.55;cursor:default}
+.pill:disabled{opacity:.55}
+.pill.tip::after{top:auto;bottom:calc(100% + 6px)}
+.pill-more{position:absolute;top:-5px;right:-1px;z-index:2;width:20px;height:20px;padding:0;border-radius:50%;border:1px solid var(--glass-line);display:grid;place-items:center;background:var(--surface);color:var(--muted);box-shadow:var(--shadow);transition:color var(--quick)}
+.pill-more:hover:enabled,.pill-more[aria-expanded=true]{color:var(--text)}
+.pill-more[aria-expanded=true] .i{transform:rotate(180deg)}
+.pill-more:disabled{opacity:.4}
+/* Device pickers open upward from the footer's top edge, over the setup, never over the shutter. */
+.device-panel{position:absolute;left:18px;right:18px;bottom:calc(100% + 6px);z-index:8;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-float)}
+body[data-mode=screenshot] .action-area{display:none}
+
+/* Screenshot mode */
+#screenshotPanel .tile,#screenshotPanel .listrow{background:var(--card-bg);border:1px solid var(--card-line);box-shadow:none}
+#screenshotPanel button.tile:hover:enabled{border-color:var(--accent);color:var(--accent)}
+#screenshotPanel .listrow:hover:enabled{background:var(--glass-hover)}
+
+/* Recording: the stage becomes the live panel, with a big timer and REC with a
+   pulsing dot; below it Pause, the round Stop like the shutter, and a small Delete. */
+.recpanel{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:160px;padding:34px 12px;border-radius:18px;background:var(--stage-bg);border:1px solid var(--stage-line);color:var(--text);text-align:center}
+.rec-tag{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:6px;padding:3px 9px 3px 8px;border-radius:999px;background:var(--rec-soft);color:var(--rec-tag);font-size:12px;font-weight:700;letter-spacing:.08em;line-height:16px}
+/* Only a running recording shows REC; paused, the grey timer says enough. */
+.rec-tag:has(> .recdot[hidden]){display:none}
+.timer{font-size:56px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+body:not([data-status=recording]) .timer{color:var(--muted)}
+.recdot{width:8px;height:8px;flex:0 0 auto;border-radius:50%;background:var(--brand-dot);box-shadow:0 0 0 0 color-mix(in srgb,var(--brand-dot) 55%,transparent);animation:recpulse 1.6s ease-out infinite}
+@keyframes recpulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+/* Equal side columns keep Stop centred under the timer, whether Pause or the longer Resume shows. */
+.transport{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:18px;padding:2px 0}
+.transport>#pauseButton,.transport>#resumeButton{grid-area:1/1;justify-self:end}
+.transport>#stopButton{grid-area:1/2}
+.transport>.discard{grid-area:1/3;justify-self:start}
+.transport-glass{max-width:100%;min-width:0;height:44px;padding:0 16px;border:1px solid var(--glass-line);border-radius:14px;display:inline-flex;align-items:center;gap:7px;background:var(--glass);color:var(--text);font-size:14px;font-weight:600;white-space:nowrap;transition:background-color var(--quick)}
+.transport-glass:hover:enabled{background:var(--glass-hover)}
+.transport-glass.resume{border-color:transparent;background:var(--accent-bg);color:var(--on-accent);box-shadow:var(--accent-glow)}
+.transport-glass.resume:hover:enabled{background:var(--accent-hover)}
+.transport-glass>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Narrower than the 420 px menu, where the longest Resume no longer fits beside Stop:
+   Pause and Resume put their label below the icon. */
+@container(max-width:383px){
+  .transport-glass{flex-direction:column;justify-content:center;gap:2px;height:auto;min-height:44px;padding:5px 8px;font-size:12px}
+}
+.stop-shutter{width:78px;height:78px;padding:6px;border:4px solid var(--shutter-ring);border-radius:50%;display:grid;place-items:center;background-color:var(--rec-bg);background-image:var(--shutter-core);background-clip:content-box;background-origin:content-box;box-shadow:var(--shutter-glow);transition:transform .15s var(--ease),filter .15s}
+.stop-shutter:hover:enabled{filter:brightness(.92)}
+.stop-shutter:active:enabled{transform:scale(.96)}
+.stop-shutter:focus-visible{outline-offset:4px}
+.stop-square{width:22px;height:22px;border-radius:5px;background:var(--on-accent)}
+.transport-icon{width:40px;height:40px;padding:0;border:1px solid var(--glass-line);border-radius:12px;display:grid;place-items:center;background:var(--glass);color:var(--rec);transition:background-color var(--quick)}
+.transport-icon:hover:enabled{background:var(--rec-soft)}
+.transport>button:disabled{opacity:.5;box-shadow:none}
+/* While Delete asks for confirmation it has the row to itself. */
+.transport>.discard[data-armed]{grid-area:1/1/2/-1;justify-self:stretch;width:auto;height:50px;padding:0 14px;background:var(--rec-soft);color:var(--rec);font-size:14px;font-weight:600}
+.transport:has(> .discard[data-armed])>:not(.discard){display:none}
+
+/* Short displays: a smaller stage, and the pills beside the shutter, so the shutter stays in view. */
+@media(max-height:440px){
+  .app-heading{padding:8px 14px 6px}
+  .setup-body{padding-top:4px}
+  .stage{height:110px}
+  .scene{padding-top:14px}
+  .scene>:not(.stage-tag,.stage-badge){scale:.66}
+  /* The shutter's column never gets narrower than the shutter; the pills give way, with an ellipsis. */
+  .action-area{--shutter:60px;display:grid;grid-template-columns:repeat(2,minmax(44px,auto)) minmax(var(--shutter),auto) repeat(2,minmax(44px,auto));justify-content:center;align-items:center;column-gap:8px;padding:6px 14px 8px}
+  .start-blocker{grid-column:1/-1}
+  .shutter-row{grid-row:2;grid-column:3}
+  .shutter{width:var(--shutter);height:var(--shutter);border-width:3px}
+  .shutter-core{width:46px;height:46px}
+  /* The shortcut stays: as a key beside the shutter, its words only for screen readers. */
+  .shutter-row{flex-direction:row;gap:4px;min-width:0}
+  .pill-control{min-width:0}
+  .pill{min-width:0;max-width:100%}
+  .pill-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shutter-hint>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .pills{display:contents}
+  .pill-control{grid-row:2}
+  #microphoneControl{grid-column:1}#systemAudioControl{grid-column:2}#cameraControl{grid-column:4}.pill-control:has(> #moreOptionsButton){grid-column:5}
+  .pill-ico{width:40px;height:40px;border-radius:12px}
+  /* Next to the shortcut the camera sits near the right edge; its tip opens leftward. */
+  #cameraControl .pill.tip::after{left:auto;right:0;transform:none}
+}
+/* Where its labels do not fit on one row, the Video/Screenshot switch takes its own row below
+   the logo and buttons (controls.js measures and moves it last, so the Tab order matches). */
+.app-heading[data-wrap]{flex-wrap:wrap;row-gap:8px}
+.app-heading[data-wrap]>.mode-tabs{flex:1 1 100%}
+.app-heading[data-wrap]>.mode-tabs>button{flex:1 1 0;justify-content:center}
+/* Narrow windows: Save to takes its own row below Quality and Format, so no label is cut. */
+@media(max-width:399px){
+  .quick-row{grid-template-columns:1fr 1fr}
+  .save-card{grid-column:1/-1}
+}
+@media(prefers-reduced-motion:reduce){.scene,.area-layer{transform:none}.recdot{animation:none}}

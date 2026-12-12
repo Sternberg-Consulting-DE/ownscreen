@@ -69,7 +69,7 @@ const required = [
   manifest.action?.default_popup,
   ...Object.values(manifest.icons || {}),
   ...Object.values(manifest.action?.default_icon || {}),
-  "controls.html", "controls-view.html", "controls.js", "controls.css", "select.css", "tokens.css",
+  "controls.html", "controls-view.html", "controls.js", "controls.css", "studio.js", "studio.css", "select.css", "tokens.css",
   "floatingbar.html", "floatingbar.js", "floatingbar.css", "bar-host.js", "page-bar.js",
   "audio-warning.html", "audio-warning.js", "audio-warning.css", "audio-only-info.html", "audio-only-info.js", "meeting-probe.js", "meeting-prompt.js",
   "recording-countdown.js", "recording-links.js",
@@ -88,7 +88,7 @@ const required = [
   "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "ai-models.js", "ai-setup.js",
   "audio-windows.js", "vendor/mediabunny/mediabunny.min.mjs", "vendor/mediabunny/LICENSE", "vendor/mediabunny/README.txt", "ai-transcribe.js", "transcript-core.js", "transcriber.js", "transcript-settings.js", "transcript-panel.js", "whisper-worker.js", "i18n-transcript.js", "ai-access.js", "speaker-tracks.js",
   "vendor/whisper/transformers.min.js", "vendor/whisper/ort-wasm-simd-threaded.asyncify.mjs", "vendor/whisper/ort-wasm-simd-threaded.asyncify.wasm",
-  "vendor/whisper/LICENSE-transformers.txt", "vendor/whisper/LICENSE-onnxruntime.txt", "vendor/whisper/README.txt", "i18n.js", "i18n-capture.js", "i18n-editing.js",
+  "vendor/whisper/LICENSE-transformers.txt", "vendor/whisper/LICENSE-onnxruntime.txt", "vendor/whisper/README.txt", "i18n.js", "i18n-capture.js", "i18n-editing.js", "i18n-studio.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);
 for (const icons of [manifest.icons, manifest.action?.default_icon]) {
