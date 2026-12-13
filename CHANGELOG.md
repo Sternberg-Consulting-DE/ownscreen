@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The extension privacy page explains local API key storage and removal, meeting reminders, Gemini, local and cloud transcription, and optional automatic summaries.
+
 - Video and audio editor: in Cut mode, drag across the timeline in either direction and click Remove section. Repeat for each cut. A hint explains the steps, and applying the same cut twice no longer adds an empty undo step.
 
 - Extension menu (Studio): the OneDrive and Google Drive icons under "Speichern in" are no longer in their brand colors; like Ordner and Im Browser they take the colors of the light or dark look. The row "Qualität", "Format", "Speichern in" is slimmer: smaller cards with a quiet label in normal case ("Qualität" instead of "QUALITÄT") above the value.
