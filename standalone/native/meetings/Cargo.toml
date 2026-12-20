@@ -7,3 +7,13 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 url = "=2.5.9"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-event-kit = {version = "=0.3.2", default-features = false, features = ["std","EKTypes","EKEvent","EKEventStore","EKCalendar","EKCalendarItem","EKObject","block2","bitflags"]}
+objc2-foundation = {version = "=0.3.2", features=["NSArray","NSDate","NSString","NSURL","NSError","NSPredicate"]}
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
+
+[dependencies.serde]
+version = "=1.0.230"
+features = ["derive"]

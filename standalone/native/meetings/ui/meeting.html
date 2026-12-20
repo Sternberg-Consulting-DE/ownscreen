@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OwnScreen</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="meeting.css" />
+    <script src="meeting.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <img src="recorder.svg" width="27" height="27" alt="" />OwnScreen
+      <button id="dismiss" aria-label="Dismiss">×</button>
+    </header>
+    <main hidden>
+      <div class="meta"><strong id="platform"></strong><span id="when"></span></div>
+      <h1 id="title"></h1>
+      <p id="time"></p>
+      <p id="source"></p>
+      <button id="record"><i aria-hidden="true"></i><span></span></button>
+      <footer><button id="join"></button><button id="later"></button></footer>
+    </main>
+    <p id="status" role="status"></p>
+  </body>
+</html>

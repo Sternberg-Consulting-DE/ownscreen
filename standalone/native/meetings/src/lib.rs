@@ -202,3 +202,19 @@ impl State {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(target_os = "macos")]
+pub mod calendar;
+
+pub fn find_link(text: &str) -> Option<String> {
+    text.split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '(' | '['))
+        .filter_map(|word| {
+            let word = word
+                .trim_end_matches(['.', ',', ')', ']', ';'])
+                .replace("&amp;", "&");
+            Room::from_link(&word).map(|_| word)
+        })
+        .next()
+}
+
+pub mod reminders;

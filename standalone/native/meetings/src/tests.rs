@@ -101,3 +101,52 @@ fn keep_recording_disables_automatic_stop() {
     assert_eq!(s.left(&room(), 20), Action::None);
     assert_eq!(s.tick(1000), Action::None);
 }
+#[test]
+fn invitation_extraction_keeps_passcodes_for_joining() {
+    assert_eq!(find_link("Agenda https://example.com\nJoin <a href=\"https://us02.zoom.us/j/123?pwd=test&amp;lang=en\">Meet</a>").unwrap(),"https://us02.zoom.us/j/123?pwd=test&lang=en");
+    assert_eq!(
+        find_link("Call (https://meet.google.com/abc-defg-hij).").unwrap(),
+        "https://meet.google.com/abc-defg-hij"
+    );
+    assert_eq!(
+        find_link("https://attacker.invalid/?redirect=https://meet.google.com/abc-defg-hij"),
+        None
+    );
+}
+
+#[test]
+fn changed_link_cannot_be_opened_from_stale_card() {
+    use crate::reminders::*;
+    let mut r = Reminders::default();
+    let mut e = invite("a");
+    r.replace(vec!["a".into()], vec![e.clone()]);
+    let old = r.refresh(1100, false).unwrap();
+    e.link = "https://zoom.us/j/345?pwd=test".into();
+    r.replace(vec!["a".into()], vec![e.clone()]);
+    let new = r.refresh(1101, false).unwrap();
+    assert!(r.decide(old.id, "record", 1101).is_err());
+    assert_eq!(
+        r.decide(new.id, "record", 1101).unwrap(),
+        Decision::Open {
+            url: e.link,
+            arm: true
+        }
+    );
+    assert!(r.refresh(1110, false).is_none());
+}
+#[test]
+fn later_closes_without_arm_and_recording_suppresses_prompts() {
+    use crate::reminders::*;
+    let mut r = Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    assert!(r.refresh(1090, true).is_none());
+    let old = r.refresh(1100, false).unwrap();
+    assert_eq!(r.decide(old.id, "later", 1100).unwrap(), Decision::Close);
+    assert_eq!(r.next_wake(1100), Some(1160));
+    assert!(r.refresh(1159, false).is_none());
+    let current = r.refresh(1160, false).unwrap();
+    assert!(matches!(
+        r.decide(current.id, "join", 1160),
+        Ok(Decision::Open { arm: false, .. })
+    ));
+}
