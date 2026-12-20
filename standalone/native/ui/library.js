@@ -178,7 +178,43 @@
             : "Your saved videos and images will appear here.",
     );
   }
+  const fields = get("effectFields");
+  const speed = fields.querySelector("[name=speed]");
+  speed.onchange = () => {
+    player.playbackRate = Number(speed.value);
+  };
+  function resetEffects() {
+    for (const field of fields.querySelectorAll("input")) {
+      field.value = field.defaultValue;
+      field.checked = false;
+    }
+    speed.value = "1";
+    speed.onchange();
+  }
+  get("resetEffects").onclick = resetEffects;
+  function effects() {
+    const result = { speed: Number(speed.value) };
+    for (const field of fields.querySelectorAll("input")) {
+      if (!field.checkValidity()) {
+        get("effects").open = true;
+        field.reportValidity();
+        return null;
+      }
+      result[field.name] = field.type === "checkbox" ? field.checked : field.valueAsNumber;
+    }
+    result.volume /= 100;
+    if (
+      (player.videoWidth && result.left + result.right >= player.videoWidth) ||
+      (player.videoHeight && result.top + result.bottom >= player.videoHeight)
+    ) {
+      status("Crop must leave a visible image.");
+      return null;
+    }
+    return result;
+  }
   function release() {
+    resetEffects();
+    get("effects").open = false;
     version++;
     trimmer?.dispose();
     trimmer = null;
@@ -268,6 +304,9 @@
   };
   save.onclick = async () => {
     if (!trimmer || busy) return;
+    const settings = effects();
+    if (!settings) return;
+    fields.disabled = true;
     busy = true;
     player.pause();
     trimmer.setDisabled(true);
@@ -278,6 +317,7 @@
         name: current,
         parts: trimmer.segments(),
         mutes: trimmer.value().mutes,
+        effects: settings,
       });
       status("Saved " + name);
       get("find").value = "";
@@ -285,6 +325,7 @@
       status(String(error));
     } finally {
       busy = false;
+      fields.disabled = false;
       trimmer.setDisabled(false);
       save.disabled = get("back").disabled = get("closeLibrary").disabled = false;
     }

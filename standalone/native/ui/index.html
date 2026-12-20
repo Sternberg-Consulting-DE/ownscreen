@@ -163,6 +163,63 @@
       <section id="edit" hidden>
         <video controls playsinline preload="metadata" id="player"></video>
         <div id="timeline"></div>
+        <details id="effects">
+          <summary>Video and sound</summary>
+          <p>Speed changes during playback. All edits apply to the exported copy.</p>
+          <div id="effectForm">
+            <fieldset id="effectFields">
+              <div class="row fileBar">
+                <label
+                  >Speed<select name="speed">
+                    <option value="0.5">0.5×</option>
+                    <option value="0.75">0.75×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="2">2×</option>
+                  </select></label
+                >
+                <label
+                  >Volume (%)<input
+                    type="number"
+                    name="volume"
+                    value="100"
+                    min="0"
+                    max="300"
+                    required
+                /></label>
+                <label
+                  >Fade in/out (s)<input
+                    type="number"
+                    name="fade"
+                    value="0"
+                    min="0"
+                    max="5"
+                    step="0.1"
+                    required
+                /></label>
+                <label><input type="checkbox" name="normalize" /> Normalize loudness</label>
+                <label><input type="checkbox" name="highpass" /> Reduce rumble</label>
+              </div>
+              <p>Crop from each edge in even pixels</p>
+              <div class="row fileBar">
+                <label
+                  >Left<input type="number" name="left" value="0" min="0" step="2" required
+                /></label>
+                <label
+                  >Top<input type="number" name="top" value="0" min="0" step="2" required
+                /></label>
+                <label
+                  >Right<input type="number" name="right" value="0" min="0" step="2" required
+                /></label>
+                <label
+                  >Bottom<input type="number" name="bottom" value="0" min="0" step="2" required
+                /></label>
+                <button id="resetEffects" type="button">Reset effects</button>
+              </div>
+            </fieldset>
+          </div>
+        </details>
         <div class="row">
           <button id="back">Back</button>
           <button id="notesButton">Notes</button>

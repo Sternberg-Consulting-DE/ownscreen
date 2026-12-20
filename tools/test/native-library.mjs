@@ -54,12 +54,32 @@ test("Library paginates metadata, searches locally, reuses cuts, and keeps edits
   await page.click("#videoApplyButton");
   await page.click("#videoUndoButton");
   await page.click("#videoRedoButton");
+  await page.click("#effects summary");
+  await page.fill("#effects [name=left]", "3");
+  await page.click("#exportVideo");
+  assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "export_video")), false);
+  await page.fill("#effects [name=left]", "20");
+  await page.selectOption("#effects [name=speed]", "1.5");
+  await page.fill("#effects [name=volume]", "80");
+  await page.check("#effects [name=highpass]");
+  assert.equal(await page.evaluate(() => document.getElementById("player").playbackRate), 1.5);
   await page.click("#exportVideo");
   await page.waitForFunction(() =>
     document.querySelector("#fileMessage").textContent.includes("unavailable"),
   );
   const data = await page.evaluate(() => window.calls.find(c => c.cmd === "export_video").data);
   assert.equal(data.name, "Demo 34.mp4");
+  assert.deepEqual(data.effects, {
+    speed: 1.5,
+    volume: 0.8,
+    fade: 0,
+    normalize: false,
+    highpass: true,
+    left: 20,
+    top: 0,
+    right: 0,
+    bottom: 0,
+  });
   assert.ok(data.parts.reduce((sum, p) => sum + p.end - p.start, 0) < 20);
   assert.equal(await page.isDisabled("#exportVideo"), false);
   await page.click("#back");

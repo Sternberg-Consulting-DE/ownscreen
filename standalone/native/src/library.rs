@@ -210,9 +210,24 @@ pub(crate) fn encoder() -> Result<Command, String> {
     Ok(command)
 }
 
+#[cfg(test)]
 fn render(dir: &Path, name: &str, parts: &[Part], mutes: &[Part]) -> Result<String, String> {
+    render_with(dir, name, parts, mutes, &Default::default())
+}
+fn render_with(
+    dir: &Path,
+    name: &str,
+    parts: &[Part],
+    mutes: &[Part],
+    effects: &crate::effects::Effects,
+) -> Result<String, String> {
     let source = resolve(dir, name)?;
-    let (video, audio) = filters(parts, mutes)?;
+    let (mut video, mut audio) = filters(parts, mutes)?;
+    effects.apply(
+        &mut video,
+        &mut audio,
+        parts.iter().map(|p| p.end - p.start).sum(),
+    )?;
     let end = parts.last().unwrap().end;
     let start = parts[0].start;
     let stamp = std::time::SystemTime::now()
@@ -288,13 +303,14 @@ pub async fn export_video(
     name: String,
     parts: Vec<Part>,
     mutes: Vec<Part>,
+    effects: Option<crate::effects::Effects>,
 ) -> Result<String, String> {
     let dir = root(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = EXPORT
             .try_lock()
             .map_err(|_| "An export is already running")?;
-        render(&dir, &name, &parts, &mutes)
+        render_with(&dir, &name, &parts, &mutes, &effects.unwrap_or_default())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -416,4 +432,82 @@ mod tests {
         }
         fs::remove_dir_all(dir).unwrap();
     }
+}
+
+#[test]
+fn export_effects_sync() {
+    if std::env::var_os("OWNSCREEN_TEST_FFMPEG").is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("test.mp4");
+    assert!(encoder()
+        .unwrap()
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=30:duration=5",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=5"
+        ])
+        .arg(file)
+        .status()
+        .unwrap()
+        .success());
+    let effects = crate::effects::Effects {
+        left: 20,
+        top: 10,
+        right: 20,
+        bottom: 10,
+        speed: Some(1.5),
+        volume: Some(0.8),
+        fade: 0.3,
+        normalize: true,
+        highpass: true,
+    };
+    let output = render_with(
+        dir.path(),
+        "test.mp4",
+        &[
+            Part {
+                start: 0.,
+                end: 1.5,
+            },
+            Part {
+                start: 2.,
+                end: 3.5,
+            },
+        ],
+        &[],
+        &effects,
+    )
+    .unwrap();
+    let probe = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=duration,width,height",
+            "-of",
+            "json",
+        ])
+        .arg(dir.path().join(output))
+        .output()
+        .unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+    let streams = data["streams"].as_array().unwrap();
+    assert_eq!(streams.len(), 2);
+    assert_eq!(streams[0]["width"], 280);
+    assert_eq!(streams[0]["height"], 220);
+    let times: Vec<f64> = streams
+        .iter()
+        .map(|v| v["duration"].as_str().unwrap().parse().unwrap())
+        .collect();
+    assert!(
+        (times[0] - 2.).abs() < 0.08 && (times[0] - times[1]).abs() < 0.08,
+        "{times:?}"
+    );
 }

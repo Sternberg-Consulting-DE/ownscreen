@@ -3,6 +3,7 @@
 mod activity;
 mod assistant;
 mod cloud;
+mod effects;
 mod images;
 mod library;
 mod media;

@@ -162,3 +162,17 @@ body.live #browse {
 #fileEntry {
   margin-top: 12px;
 }
+
+#effects {
+  margin: 14px 0;
+}
+#effects summary {
+  cursor: pointer;
+}
+#effectFields input[type="number"] {
+  display: block;
+  width: 86px;
+}
+#effectFields label {
+  margin: 4px 0;
+}
