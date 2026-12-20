@@ -14,9 +14,122 @@
     current,
     busy = false;
 
+  let trash = false,
+    action = "";
+  const selection = new Set();
+  const annotationKey = (name, removed = trash) =>
+    (removed ? "ownscreen.trash." : "ownscreen.media.") + name;
+  const metadata = name =>
+    JSON.parse(localStorage.getItem(annotationKey(name)) || '{"tags":"","group":""}');
+  const kind = item => (item.name.endsWith(".mp4") ? "video" : "image");
+  function resetSelection() {
+    selection.clear();
+    controls();
+  }
+  function controls() {
+    action = "";
+    get("fileEntry").hidden = true;
+    get("fileActions").hidden = !selection.size;
+    get("countSelected").textContent = selection.size + " selected";
+    get("renameFile").hidden = get("showFile").hidden = trash || selection.size !== 1;
+    get("groupFiles").hidden = get("tagFiles").hidden = trash;
+    get("removeFiles").textContent = trash ? "Restore" : "Move to trash";
+  }
+  function edit(mode) {
+    action = mode;
+    const name = [...selection][0];
+    const field = get("fileValue");
+    field.hidden = mode === "trash" || mode === "restore";
+    get("fileEntry").hidden = false;
+    get("filePrompt").textContent = {
+      rename: "New name without extension",
+      tags: "Replace tags (comma separated)",
+      group: "Collection name (leave blank to remove)",
+      trash: "Move " + selection.size + " selected files to OwnScreen trash?",
+      restore: "Restore " + selection.size + " files?",
+    }[mode];
+    field.value =
+      mode === "rename"
+        ? name.slice(0, name.lastIndexOf("."))
+        : selection.size === 1
+          ? metadata(name)[mode] || ""
+          : "";
+    if (!field.hidden) field.focus();
+  }
+  async function perform(mode) {
+    if (busy || !mode || !selection.size) return;
+    busy = true;
+    const value = get("fileValue").value.trim();
+    const names = [...selection];
+    let error = "";
+    get("files").inert = true;
+    get("closeLibrary").disabled = true;
+    try {
+      for (const name of names) {
+        if (mode === "tags" || mode === "group") {
+          localStorage.setItem(
+            annotationKey(name),
+            JSON.stringify({ ...metadata(name), [mode]: value }),
+          );
+        } else {
+          const updated = await invoke("media_action", { action: mode, name, title: value });
+          if (mode === "trash" || mode === "restore" || (mode === "rename" && updated !== name)) {
+            localStorage.setItem(
+              annotationKey(updated, mode === "trash"),
+              JSON.stringify(metadata(name)),
+            );
+            localStorage.removeItem(annotationKey(name));
+          }
+        }
+      }
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+      get("files").inert = false;
+      get("closeLibrary").disabled = false;
+      if (mode !== "reveal") await browse();
+      if (error) status(error);
+    }
+  }
+  get("showFile").onclick = () => perform("reveal");
+  get("renameFile").onclick = () => edit("rename");
+  get("groupFiles").onclick = () => edit("group");
+  get("tagFiles").onclick = () => edit("tags");
+  get("removeFiles").onclick = () => edit(trash ? "restore" : "trash");
+  get("cancelFiles").onclick = controls;
+  get("applyFiles").onclick = () => perform(action);
+  get("clearFiles").onclick = () => {
+    resetSelection();
+    display();
+  };
+  get("showTrash").onclick = () => {
+    trash = !trash;
+    get("find").value = get("fileKind").value = get("fileCollection").value = "";
+    browse();
+  };
+  get("gridView").onclick = () => {
+    const grid = get("results").classList.toggle("grid");
+    get("gridView").textContent = grid ? "List" : "Grid";
+  };
   function display() {
     const query = get("find").value.trim().toLocaleLowerCase();
-    const matches = items.filter(item => item.name.toLocaleLowerCase().includes(query));
+    const media = get("fileKind").value,
+      order = get("fileOrder").value,
+      collection = get("fileCollection").value;
+    const matches = items.filter(
+      item =>
+        (!media || kind(item) === media) &&
+        (!collection || item.group === collection) &&
+        [item.name, item.tags, item.group].some(value => value.toLocaleLowerCase().includes(query)),
+    );
+    if (order === "name") matches.sort((a, b) => a.name.localeCompare(b.name));
+    if (order === "size") matches.sort((a, b) => b.size - a.size);
+    get("fileUsage").textContent =
+      matches.length +
+      " items · " +
+      (matches.reduce((sum, item) => sum + item.size, 0) / 1048576).toFixed(1) +
+      " MB";
     const list = get("results");
     list.replaceChildren();
     for (const item of matches.slice(0, limit)) {
@@ -30,12 +143,39 @@
         (item.size / 1048576).toFixed(1) +
         " MB";
       button.append(name, info);
-      button.onclick = () => open(item.name);
-      list.append(button);
+      if (item.tags || item.group)
+        info.textContent += [item.group, item.tags]
+          .filter(Boolean)
+          .map(value => " · " + value)
+          .join("");
+      const row = document.createElement("div"),
+        check = document.createElement("input");
+      check.type = "checkbox";
+      check.setAttribute("aria-label", "Select " + item.name);
+      check.checked = selection.has(item.name);
+      check.onchange = () => {
+        if (check.checked) selection.add(item.name);
+        else selection.delete(item.name);
+        controls();
+      };
+      button.onclick = () =>
+        trash
+          ? check.click()
+          : kind(item) === "image"
+            ? window.openLibraryImage(item.name)
+            : open(item.name);
+      row.append(check, button);
+      list.append(row);
     }
     get("more").hidden = matches.length <= limit;
     status(
-      matches.length ? "" : query ? "No matches." : "Your saved MP4 recordings will appear here.",
+      matches.length
+        ? ""
+        : query
+          ? "No matches."
+          : trash
+            ? "Trash is empty."
+            : "Your saved videos and images will appear here.",
     );
   }
   function release() {
@@ -52,7 +192,9 @@
   async function browse() {
     release();
     const request = version;
-    get("libraryTitle").textContent = "Recordings";
+    resetSelection();
+    get("libraryTitle").textContent = trash ? "OwnScreen trash" : "Recordings";
+    get("showTrash").textContent = trash ? "Back to library" : "Trash";
     get("files").hidden = false;
     get("edit").hidden = true;
     get("results").replaceChildren();
@@ -62,9 +204,16 @@
     if (!dialog.open) dialog.showModal();
     get("find").focus();
     try {
-      const list = await invoke("recordings");
+      const list = await invoke(trash ? "trash_items" : "recordings");
       if (request !== version) return;
-      items = list;
+      items = list.map(item => ({ ...item, ...metadata(item.name) }));
+      const dropdown = get("fileCollection"),
+        previous = dropdown.value;
+      const groups = [...new Set(items.map(item => item.group).filter(Boolean))].sort();
+      dropdown.replaceChildren(
+        new Option("All collections", ""),
+        ...groups.map(group => new Option(group, group, false, group === previous)),
+      );
       display();
     } catch (error) {
       if (request === version) status(String(error));
@@ -140,10 +289,15 @@
       save.disabled = get("back").disabled = get("closeLibrary").disabled = false;
     }
   };
-  get("find").oninput = () => {
-    limit = 30;
-    display();
-  };
+  get("fileCollection").onchange =
+    get("fileKind").onchange =
+    get("fileOrder").onchange =
+    get("find").oninput =
+      () => {
+        resetSelection();
+        limit = 30;
+        display();
+      };
   get("more").onclick = () => {
     limit += 30;
     display();

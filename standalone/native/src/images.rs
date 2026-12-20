@@ -22,7 +22,7 @@ pub async fn screenshot(
     .await
     .map_err(|e| e.to_string())?
 }
-fn kind(data: &[u8]) -> Result<&'static str, String> {
+pub(crate) fn kind(data: &[u8]) -> Result<&'static str, String> {
     if data.len() > 100_000_000 {
         return Err("Image exceeds 100 MB".into());
     }

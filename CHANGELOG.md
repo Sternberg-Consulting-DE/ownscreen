@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop library lists videos and images, opens saved images in the editor, shows filtered storage use and supports grid view, sorting, multi-selection, tags and collections. Rename, reveal, move to OwnScreen trash and restore files without overwriting duplicates.
+
 - Local Whisper transcription adds ten selectable languages, automatic detection, progress by audio segment and optional timestamps that continue across segments. Desktop remembers language and timestamp choices.
 
 - Desktop supports a separate model choice per subscription, follow-up questions and custom transcript instructions. Replies stay in the editable notes. Codex and Claude connections reject other reported billing methods.

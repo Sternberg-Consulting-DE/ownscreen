@@ -5,6 +5,7 @@ mod assistant;
 mod cloud;
 mod images;
 mod library;
+mod media;
 #[path = "../meetings/host.rs"]
 mod meetings;
 mod region;
@@ -171,6 +172,9 @@ fn main() {
             images::cancel_ocr,
             images::save_ocr,
             library::recordings,
+            media::library_image,
+            media::media_action,
+            media::trash_items,
             assistant::assistant_status,
             cloud::cloud_accounts,
             cloud::upload_recording,

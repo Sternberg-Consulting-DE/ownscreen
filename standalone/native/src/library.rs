@@ -45,13 +45,13 @@ pub(crate) fn resolve(dir: &Path, name: &str) -> Result<PathBuf, String> {
     }
     Ok(path)
 }
-fn scan(dir: &Path) -> Result<Vec<Recording>, String> {
+pub(crate) fn scan(dir: &Path) -> Result<Vec<Recording>, String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
-        if !valid(&name) {
+        if !valid(&name) && !crate::media::picture(&name) {
             continue;
         }
         let Ok(m) = entry.path().symlink_metadata() else {

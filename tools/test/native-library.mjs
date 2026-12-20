@@ -66,3 +66,64 @@ test("Library paginates metadata, searches locally, reuses cuts, and keeps edits
   assert.equal(await page.locator("#timeline *").count(), 0);
   assert.equal(await page.locator("#player").getAttribute("src"), null);
 });
+
+test("Library filters media, groups selections, searches tags and requires confirmation to trash and restore", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 520, height: 590 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.moves = [];
+    const files = ["Demo.mp4", "Test.png"],
+      bin = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "recordings" || cmd === "trash_items")
+            return (cmd === "recordings" ? files : bin).map(name => ({
+              name,
+              modified: 1234,
+              size: 1048576,
+            }));
+          if (cmd === "media_action") {
+            window.moves.push(data.action);
+            const [from, to] = data.action === "trash" ? [files, bin] : [bin, files];
+            to.push(...from.splice(from.indexOf(data.name), 1));
+            return data.name;
+          }
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.click("#browse");
+  await page.waitForSelector("#results button");
+  assert.match(await page.textContent("#fileUsage"), /2.0 MB/);
+  await page.click("#gridView");
+  await page.check("#results.grid input:first-of-type >> nth=0");
+  await page.locator("#results input").nth(1).check();
+  await page.click("#groupFiles");
+  await page.fill("#fileValue", "Team");
+  await page.click("#applyFiles");
+  await page.selectOption("#fileCollection", "Team");
+  await page.selectOption("#fileKind", "image");
+  assert.equal(await page.locator("#results button").count(), 1);
+  await page.check("#results input");
+  await page.click("#tagFiles");
+  await page.fill("#fileValue", "urgent");
+  await page.click("#applyFiles");
+  await page.fill("#find", "urgent");
+  await page.check("#results input");
+  await page.click("#removeFiles");
+  assert.deepEqual(await page.evaluate(() => window.moves), []);
+  await page.click("#applyFiles");
+  await page.click("#showTrash");
+  await page.check("#results input");
+  await page.click("#removeFiles");
+  await page.click("#applyFiles");
+  await page.click("#showTrash");
+  await page.fill("#find", "urgent");
+  assert.match(await page.textContent("#results"), /Test.png/);
+  assert.deepEqual(await page.evaluate(() => window.moves), ["trash", "restore"]);
+});

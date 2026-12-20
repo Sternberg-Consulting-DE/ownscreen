@@ -99,6 +99,17 @@
     await load(blob, dirty);
     get("paper").hidden = false;
   };
+  window.openLibraryImage = name =>
+    work(async () => {
+      dialog.showModal();
+      get("paper").hidden = true;
+      status("Opening image…");
+      const data = await invoke("library_image", { name });
+      await showImage(
+        new Blob([data], { type: name.endsWith(".png") ? "image/png" : "image/jpeg" }),
+        false,
+      );
+    });
   get("snap").onclick = () =>
     work(async () => {
       const id = get("source").value,

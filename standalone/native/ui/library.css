@@ -132,3 +132,33 @@ body.live #browse {
   background: var(--accent-bg);
   color: var(--on-accent);
 }
+#results > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#results.grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+}
+#results.grid button {
+  height: 100%;
+}
+.fileBar {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.fileBar select {
+  width: auto;
+  max-width: 100%;
+}
+#fileActions {
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 12px;
+}
+#fileEntry {
+  margin-top: 12px;
+}
