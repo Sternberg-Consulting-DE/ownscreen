@@ -25,6 +25,7 @@ fn main() {
     let shared = "ui/shared";
     std::fs::create_dir_all(format!("{shared}/icons")).unwrap();
     for file in [
+        "image-drawing.js",
         "video-trimmer.js",
         "video-timeline.js",
         "audio-windows.js",

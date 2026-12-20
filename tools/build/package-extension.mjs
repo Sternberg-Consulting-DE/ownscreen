@@ -74,7 +74,7 @@ const required = [
   "audio-warning.html", "audio-warning.js", "audio-warning.css", "audio-only-info.html", "audio-only-info.js", "meeting-probe.js", "meeting-prompt.js",
   "recording-countdown.js", "recording-links.js",
   "background-cloud.js", "background-screenshots.js", "background-retention.js",
-  "editor.html", "editor.js", "editor.css", "editor-ocr.js", "video-editor.js", "video-fast-export.js",
+  "editor.html", "editor.js", "image-drawing.js", "editor.css", "editor-ocr.js", "video-editor.js", "video-fast-export.js",
   "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js", "error-log.js", "bug-report.css",
   "feedback.html", "feedback-page.js", "feedback.css", "feedback.js", "setup-page.css",
   "vendor/ocr/tesseract.min.js", "vendor/ocr/worker.min.js", "vendor/ocr/eng.traineddata.gz", "vendor/ocr/deu.traineddata.gz", "vendor/ocr/fra.traineddata.gz", "vendor/ocr/spa.traineddata.gz",

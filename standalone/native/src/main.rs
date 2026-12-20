@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod assistant;
 mod cloud;
+mod images;
 mod library;
 #[path = "../meetings/host.rs"]
 mod meetings;
@@ -146,9 +147,15 @@ fn main() {
             Ok(())
         })
         .manage(Recorder::default())
+        .manage(images::Ocr::default())
         .manage(meetings::Meetings::default())
         .invoke_handler(tauri::generate_handler![
             sources,
+            images::screenshot,
+            images::save_image,
+            images::ocr,
+            images::cancel_ocr,
+            images::save_ocr,
             library::recordings,
             assistant::assistant_status,
             cloud::cloud_accounts,

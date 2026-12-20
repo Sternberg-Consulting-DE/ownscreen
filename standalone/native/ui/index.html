@@ -8,6 +8,8 @@
     <link href="studio.css" rel="stylesheet" />
     <link rel="stylesheet" href="shared/timeline.css" />
     <link rel="stylesheet" href="library.css" />
+    <link rel="stylesheet" href="images.css" />
+    <script defer src="images.js"></script>
     <script defer src="cloud.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
@@ -109,8 +111,76 @@
       <button id="sendFile" disabled>Upload original MP4</button>
       <p id="uploadState" role="status"></p>
     </dialog>
+    <dialog id="imageEditor" aria-labelledby="photoTitle">
+      <div class="row">
+        <h2 id="photoTitle">Screenshot</h2>
+        <button id="closePhoto">Close</button>
+      </div>
+      <div class="photoBar">
+        <button id="snap">Capture source</button>
+        <button id="importPhoto">Open image</button>
+        <input id="photoFile" type="file" hidden accept="image/png,image/jpeg,image/webp" />
+        <button id="undoPhoto">Undo</button><button id="redoPhoto">Redo</button>
+      </div>
+      <fieldset id="photoTools" disabled>
+        <div class="photoBar">
+          <select aria-label="Tool" id="tool">
+            <option value="arrow">Arrow</option>
+            <option value="crop">Crop</option>
+            <option value="pen">Pen</option>
+            <option value="line">Line</option>
+            <option value="rectangle">Rectangle</option>
+            <option value="ellipse">Ellipse</option>
+            <option value="highlight">Highlight</option>
+            <option value="text">Text</option>
+            <option value="step">Number</option>
+            <option value="blur">Blur</option>
+            <option value="pixelate">Pixelate</option>
+            <option value="redact">Redact</option>
+          </select>
+          <input id="ink" type="color" aria-label="Colour" value="#df2848" />
+          <input id="stroke" type="range" min="1" max="24" value="6" aria-label="Thickness" />
+          <label><input id="solid" type="checkbox" />Fill</label>
+          <input id="caption" type="text" hidden placeholder="Your text" aria-label="Text" />
+          <button id="rotate">Rotate</button><button id="flip">Flip</button>
+          <select id="scalePhoto" aria-label="Resize">
+            <option value="1">Resize</option>
+            <option value=".5">50%</option>
+            <option value=".75">75%</option>
+            <option value="1.5">150%</option>
+          </select>
+        </div>
+        <div id="paper"><canvas id="drawing"></canvas><canvas id="draft"></canvas></div>
+        <div class="photoBar">
+          <select id="imageFormat" aria-label="Format">
+            <option>PNG</option>
+            <option>JPEG</option>
+          </select>
+          <button id="savePhoto">Save copy</button><button id="copyPhoto">Copy</button
+          ><button id="printPhoto">Print</button>
+          <select id="ocrLanguage" aria-label="Recognition language">
+            <option value="eng">English</option>
+            <option value="deu">Deutsch</option>
+            <option value="fra">Français</option>
+            <option value="spa">Español</option>
+          </select>
+          <button id="readText">Recognize text</button>
+        </div>
+      </fieldset>
+      <button id="cancelOcr" hidden>Cancel recognition</button>
+      <section id="recognized" hidden>
+        <textarea id="imageText" rows="5" aria-label="Recognized text"></textarea>
+        <div class="photoBar">
+          <button id="copyText">Copy text</button><button id="saveText">Save text</button>
+        </div>
+      </section>
+      <p id="photoStatus" role="status"></p>
+    </dialog>
     <main>
-      <h1>Screen recorder</h1>
+      <div class="row">
+        <h1>Screen recorder</h1>
+        <button id="photo">Screenshot</button>
+      </div>
       <form>
         <fieldset>
           <div class="row">

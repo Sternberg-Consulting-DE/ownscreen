@@ -24,6 +24,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !path.is_absolute() || path.exists() {
         return Err("New output required".into());
     }
+    if env::var_os("OWNSCREEN_TEST_SHOT").is_some() {
+        return capture::screenshot(&source.id, false, &path);
+    }
     let options = Config {
         id: source.id,
         mic: false,

@@ -28,7 +28,8 @@ function show(next, message) {
   const taking = ["live", "paused"].includes(next);
   resetDiscard();
   document.body.classList.toggle("live", taking);
-  document.querySelector("fieldset").disabled = next !== "idle";
+  document.querySelector("form fieldset").disabled = next !== "idle";
+  el("photo").disabled = next !== "idle";
   el("browse").disabled = next !== "idle";
   el("liveActions").hidden = !taking;
   el("pause").textContent = next === "paused" ? "Resume" : "Pause";

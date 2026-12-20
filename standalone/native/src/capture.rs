@@ -276,27 +276,10 @@ impl Encoder {
         })
     }
     fn push(&mut self, frame: &VideoFrame) -> Result<()> {
-        if self.size != (frame.width, frame.height) || frame.pixel_format != PixelFormat::Bgra8888 {
-            return Err("Capture size or format changed".into());
+        if self.size != (frame.width, frame.height) {
+            return Err("Capture size changed".into());
         }
-        let FrameData::Host(bytes) = &frame.data else {
-            return Err("CPU video frame expected".into());
-        };
-        let input = self.child.stdin.as_mut().ok_or("Encoder closed")?;
-        let stride = frame.stride as usize;
-        let row = frame.width as usize * 4;
-        if stride < row || bytes.len() < stride * frame.height as usize {
-            return Err("Incomplete video frame".into());
-        }
-        let data = &bytes[..stride * frame.height as usize];
-        if stride == row {
-            input.write_all(data)?;
-        } else {
-            for pixels in data.chunks_exact(stride) {
-                input.write_all(&pixels[..row])?;
-            }
-        }
-        Ok(())
+        write_frame(frame, self.child.stdin.as_mut().ok_or("Encoder closed")?)
     }
     fn finish(&mut self) -> Result<()> {
         drop(self.child.stdin.take());
@@ -423,5 +406,85 @@ fn record(
         let _ = fs::remove_file(t.path);
     }
     let _ = fs::remove_file(video);
+    Ok(())
+}
+
+fn write_frame(frame: &VideoFrame, input: &mut impl Write) -> Result<()> {
+    if frame.pixel_format != PixelFormat::Bgra8888 {
+        return Err("Capture size or format changed".into());
+    }
+    let FrameData::Host(bytes) = &frame.data else {
+        return Err("CPU video frame expected".into());
+    };
+
+    let stride = frame.stride as usize;
+    let row = frame.width as usize * 4;
+    if stride < row || bytes.len() < stride * frame.height as usize {
+        return Err("Incomplete video frame".into());
+    }
+    let data = &bytes[..stride * frame.height as usize];
+    if stride == row {
+        input.write_all(data)?;
+    } else {
+        for pixels in data.chunks_exact(stride) {
+            input.write_all(&pixels[..row])?;
+        }
+    }
+    Ok(())
+}
+
+pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
+    let (_, target) = targets()?
+        .into_iter()
+        .find(|(item, _)| item.id == id)
+        .ok_or("Source closed")?;
+    let mut session = CaptureSession::builder()
+        .video_target(target)
+        .cursor_mode(if cursor {
+            CursorMode::Embedded
+        } else {
+            CursorMode::Hidden
+        })
+        .build()?;
+    session.start()?;
+    let started = Instant::now();
+    let frame = loop {
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err("No screenshot received".into());
+        }
+        match session.next_event(Some(Duration::from_millis(100))) {
+            Ok(CaptureEvent::Video(frame)) => break frame,
+            Ok(CaptureEvent::End) => return Err("Source closed".into()),
+            Ok(_) | Err(PinrayError::Timeout(_)) => {}
+            Err(e) => return Err(e.into()),
+        }
+    };
+    session.stop()?;
+    let mut child = crate::library::encoder()?
+        .args([
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "bgra",
+            "-video_size",
+            &format!("{}x{}", frame.width, frame.height),
+            "-i",
+            "pipe:0",
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "rgb24",
+        ])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let mut input = child.stdin.take().ok_or("Encoder unavailable")?;
+    let result = write_frame(&frame, &mut input);
+    drop(input);
+    let status = child.wait()?;
+    result?;
+    if !status.success() {
+        return Err("Screenshot encoding failed".into());
+    }
     Ok(())
 }

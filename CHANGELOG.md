@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop now captures a screenshot from a selected source, opens pasted, dropped or local images, shares the extension drawing and redaction tools, supports undo, redo, crop, resize, rotate and flip, and saves PNG or JPEG copies. It also offers clipboard, printing and optional offline text recognition via Tesseract.
+
 - Desktop recording adds optional naming, a cancellable countdown, automatic stopping, remembered timing and quality controls, pause and resume, confirmed discard and recoverable clip files. Resuming requires FFmpeg to join segments without re-encoding.
 
 - Local Windows previews now include an architecture-specific per-user installer, Start menu shortcut, WebView2 loader and uninstaller for x64 and ARM64. Debian preview packages include playback codec dependencies.

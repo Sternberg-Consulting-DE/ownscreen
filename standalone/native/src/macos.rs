@@ -54,46 +54,7 @@ impl Session {
         path: &Path,
         notify: impl Fn(String) + Send + Sync + 'static,
     ) -> Result<Self> {
-        let content = SCShareableContent::get()?;
-        let windows = content.windows();
-        let (filter, width, height) = if let Some(d) = content
-            .displays()
-            .into_iter()
-            .find(|d| format!("display-{}", d.display_id()) == options.id)
-        {
-            let own: Vec<_> = windows
-                .iter()
-                .filter(|w| {
-                    w.owning_application()
-                        .is_some_and(|app| app.process_id() == std::process::id() as i32)
-                })
-                .collect();
-            (
-                SCContentFilter::create()
-                    .with_display(&d)
-                    .with_excluding_windows(&own)
-                    .build()?,
-                d.width(),
-                d.height(),
-            )
-        } else {
-            let w = windows
-                .iter()
-                .find(|w| {
-                    w.owning_application().is_some_and(|app| {
-                        app.process_id() != std::process::id() as i32
-                            && format!("window-{}-{}", app.process_id(), w.window_id())
-                                == options.id
-                    })
-                })
-                .ok_or("Source closed. Select another window.")?;
-            let size = w.frame().size;
-            (
-                SCContentFilter::create().with_window(w).build()?,
-                size.width as u32,
-                size.height as u32,
-            )
-        };
+        let (filter, width, height) = source(&options.id)?;
         let (width, height) = crate::dimensions(width, height, options.height)?;
         let config = SCStreamConfiguration::new()
             .with_width(width)
@@ -157,4 +118,59 @@ impl Session {
         self.stream.stop_capture()?;
         self.wait(true)
     }
+}
+
+fn source(id: &str) -> Result<(SCContentFilter, u32, u32)> {
+    let content = SCShareableContent::get()?;
+    let windows = content.windows();
+    let (filter, width, height) = if let Some(d) = content
+        .displays()
+        .into_iter()
+        .find(|d| format!("display-{}", d.display_id()) == id)
+    {
+        let own: Vec<_> = windows
+            .iter()
+            .filter(|w| {
+                w.owning_application()
+                    .is_some_and(|app| app.process_id() == std::process::id() as i32)
+            })
+            .collect();
+        (
+            SCContentFilter::create()
+                .with_display(&d)
+                .with_excluding_windows(&own)
+                .build()?,
+            d.width(),
+            d.height(),
+        )
+    } else {
+        let w = windows
+            .iter()
+            .find(|w| {
+                w.owning_application().is_some_and(|app| {
+                    app.process_id() != std::process::id() as i32
+                        && format!("window-{}-{}", app.process_id(), w.window_id()) == id
+                })
+            })
+            .ok_or("Source closed. Select another window.")?;
+        let size = w.frame().size;
+        (
+            SCContentFilter::create().with_window(w).build()?,
+            size.width as u32,
+            size.height as u32,
+        )
+    };
+
+    Ok((filter, width, height))
+}
+pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
+    let (filter, width, height) = source(id)?;
+    let config = SCStreamConfiguration::new()
+        .with_width(width)
+        .with_height(height)
+        .with_shows_cursor(cursor);
+    let image =
+        screencapturekit::screenshot_manager::SCScreenshotManager::capture_image(&filter, &config)?;
+    image.save_png(path)?;
+    Ok(())
 }
