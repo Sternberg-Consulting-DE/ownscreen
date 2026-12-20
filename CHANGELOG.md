@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Local Whisper transcription adds ten selectable languages, automatic detection, progress by audio segment and optional timestamps that continue across segments. Desktop remembers language and timestamp choices.
+
 - Desktop supports a separate model choice per subscription, follow-up questions and custom transcript instructions. Replies stay in the editable notes. Codex and Claude connections reject other reported billing methods.
 
 - Desktop adds a one-frame preview for selected windows and displays, plus drag or numeric recording areas for displays. Changing the source clears the selection. Wayland system portal selections do not support preview.

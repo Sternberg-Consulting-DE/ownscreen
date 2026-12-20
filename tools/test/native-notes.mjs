@@ -102,3 +102,43 @@ test("Custom transcript questions keep previous answers and separate model prefe
   await page.click("#closeNotes");
   assert.equal(await page.inputValue("#aiQuestion"), "");
 });
+
+test("Local speech options persist, report progress and send no transcript to an AI provider", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "local_transcript") {
+            window.speech = data;
+            window.dispatchEvent(new CustomEvent("ownscreen-transcribing", { detail: 600 }));
+            return new Promise(resolve => {
+              window.finishSpeech = resolve;
+            });
+          }
+          if (cmd === "summarize" || cmd === "assistant_status") window.outbound = true;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.evaluate(() => window.openNotes("fixture.mp4"));
+  await page.selectOption("#speechLanguage", "de");
+  await page.check("#speechTimes");
+  await page.reload();
+  await page.evaluate(() => window.openNotes("fixture.mp4"));
+  await page.click("#transcribe");
+  assert.deepEqual(await page.evaluate(() => window.speech), {
+    name: "fixture.mp4",
+    language: "de",
+    timestamps: true,
+  });
+  assert.match(await page.textContent("#notesState"), /minute 10/);
+  await page.evaluate(() => window.finishSpeech("[00:10:00.000] Beispiel"));
+  assert.equal(await page.inputValue("#transcript"), "[00:10:00.000] Beispiel");
+  assert.equal(await page.evaluate(() => !!window.outbound), false);
+});

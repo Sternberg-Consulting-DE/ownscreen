@@ -38,9 +38,22 @@
     controls();
   }
   text.oninput = summary.oninput = changed;
+  const language = get("speechLanguage"),
+    times = get("speechTimes");
+  language.value = localStorage.getItem("ownscreen.speechLanguage") || "auto";
+  times.checked = localStorage.getItem("ownscreen.speechTimes") === "true";
+  language.onchange = () => localStorage.setItem("ownscreen.speechLanguage", language.value);
+  times.onchange = () => localStorage.setItem("ownscreen.speechTimes", String(times.checked));
+  window.addEventListener("ownscreen-transcribing", event => {
+    if (busy && dialog.open) status("Transcribing locally from minute " + event.detail / 60 + "…");
+  });
   get("transcribe").onclick = () =>
     task("Transcribing locally…", async () => {
-      text.value = await invoke("local_transcript", { name });
+      text.value = await invoke("local_transcript", {
+        name,
+        language: language.value,
+        timestamps: times.checked,
+      });
       dirty = true;
       status("Review the transcript before sharing.");
     });
