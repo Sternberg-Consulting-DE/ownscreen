@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(any(not(target_os = "macos"), test))]
+mod activity;
 mod assistant;
 mod cloud;
 mod images;

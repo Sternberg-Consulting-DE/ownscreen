@@ -28,3 +28,6 @@ minimumSystemVersion = "15.0"
 [app.security.assetProtocol]
 enable = true
 scope = []
+
+[bundle.linux.deb]
+depends = ["ffmpeg", "pulseaudio-utils", "gstreamer1.0-libav", "gstreamer1.0-plugins-good"]

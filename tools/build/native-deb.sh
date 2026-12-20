@@ -18,12 +18,12 @@ install -m 644 LICENSE "$root/usr/share/doc/ownscreen/copyright"
 install -m 644 THIRD_PARTY_NOTICES.md "$root/usr/share/doc/ownscreen/"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: ownscreen
-Version: 0.1.0~preview2
+Version: 0.1.0~preview3
 Architecture: $arch
 Maintainer: OwnScreen developers <noreply@github.com>
 Section: video
 Priority: optional
-Depends: ffmpeg, libayatana-appindicator3-1, gstreamer1.0-libav, gstreamer1.0-plugins-good, libwebkit2gtk-4.1-0, libgtk-3-0, libpipewire-0.3-0, libasound2, libxdo3, libssl3, libxfixes3, libx11-6
+Depends: ffmpeg, pulseaudio-utils, libayatana-appindicator3-1, gstreamer1.0-libav, gstreamer1.0-plugins-good, libwebkit2gtk-4.1-0, libgtk-3-0, libpipewire-0.3-0, libasound2, libxdo3, libssl3, libxfixes3, libx11-6
 Description: Local screen and window recording preview
  Records video to local MP4 files with optional microphone and system audio.
 CONTROL

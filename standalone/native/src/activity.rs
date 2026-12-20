@@ -1,0 +1,255 @@
+// Only known meeting clients with active input and output are considered.
+// No audio samples, document names or window titles are collected.
+use std::collections::BTreeSet;
+type Apps = BTreeSet<&'static str>;
+
+fn platform(binary: &str) -> Option<&'static str> {
+    let lower = binary.to_ascii_lowercase();
+    match lower.trim_end_matches(".exe") {
+        "ms-teams" | "teams" | "teams-for-linux" => Some("Microsoft Teams"),
+        "zoom" | "zoom.us" => Some("Zoom"),
+        "slack" => Some("Slack"),
+        "webex" | "ciscocollabhost" | "atmgr" => Some("Webex"),
+        "discord" => Some("Discord"),
+        _ => None,
+    }
+}
+#[derive(Default)]
+struct Detector {
+    previous: Apps,
+    reported: Apps,
+}
+impl Detector {
+    fn sample(&mut self, input: &Apps, output: &Apps) -> Apps {
+        self.reported
+            .retain(|app| input.contains(app) || output.contains(app));
+        let active: Apps = input.intersection(output).copied().collect();
+        let new = active
+            .intersection(&self.previous)
+            .copied()
+            .filter(|app| self.reported.insert(*app))
+            .collect();
+        self.previous = active;
+        new
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod windows_activity {
+    use super::*;
+    use windows::{
+        core::{Interface, PWSTR},
+        Win32::{
+            Foundation::CloseHandle,
+            Media::Audio::*,
+            System::{Com::*, Threading::*},
+        },
+    };
+    fn name(pid: u32) -> Option<&'static str> {
+        if pid == 0 {
+            return None;
+        }
+        // SAFETY: request only limited query rights and close the handle on all paths.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut buffer = [0u16; 1024];
+            let mut size = buffer.len() as u32;
+            let result = QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &mut size,
+            );
+            let _ = CloseHandle(handle);
+            result.ok()?;
+            let path = String::from_utf16_lossy(&buffer[..size as usize]);
+            platform(path.rsplit('\\').next()?)
+        }
+    }
+    fn scan(flow: EDataFlow) -> windows::core::Result<Apps> {
+        let mut apps = Apps::new();
+        // SAFETY: COM is initialized on the calling worker. Enumerate only metadata
+        // from live sessions and release all COM interfaces before uninitializing.
+        unsafe {
+            let devices: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let list = devices.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+            for i in 0..list.GetCount()? {
+                let Ok(device) = list.Item(i) else { continue };
+                let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+                    continue;
+                };
+                let Ok(sessions) = manager.GetSessionEnumerator() else {
+                    continue;
+                };
+                for j in 0..sessions.GetCount()? {
+                    let Ok(session) = sessions.GetSession(j) else {
+                        continue;
+                    };
+                    if session.GetState().ok() != Some(AudioSessionStateActive) {
+                        continue;
+                    }
+                    if let Some(app) = session
+                        .cast::<IAudioSessionControl2>()
+                        .ok()
+                        .and_then(|s| s.GetProcessId().ok())
+                        .and_then(name)
+                    {
+                        apps.insert(app);
+                    }
+                }
+            }
+        }
+        Ok(apps)
+    }
+    pub fn snapshot() -> Option<(Apps, Apps)> {
+        // SAFETY: pair every successful initialization with one uninitialize on this thread.
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
+            let result = scan(eCapture).ok().zip(scan(eRender).ok());
+            CoUninitialize();
+            result
+        }
+    }
+}
+#[cfg(any(target_os = "linux", test))]
+fn parse(bytes: &[u8]) -> Option<Apps> {
+    let items: Vec<serde_json::Value> = serde_json::from_slice(bytes).ok()?;
+    Some(
+        items
+            .iter()
+            .filter(|v| v["corked"] == false)
+            .filter_map(|v| {
+                v["properties"]["application.process.binary"]
+                    .as_str()
+                    .and_then(platform)
+            })
+            .collect(),
+    )
+}
+#[cfg(target_os = "linux")]
+async fn streams(kind: &str) -> Option<Apps> {
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        crate::assistant::program("pactl")
+            .ok()?
+            .args(["--format=json", "list", kind])
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse(&output.stdout)
+}
+#[cfg(target_os = "linux")]
+async fn snapshot() -> Option<(Apps, Apps)> {
+    Some((
+        streams("source-outputs").await?,
+        streams("sink-inputs").await?,
+    ))
+}
+#[cfg(target_os = "windows")]
+async fn snapshot() -> Option<(Apps, Apps)> {
+    tokio::task::spawn_blocking(windows_activity::snapshot)
+        .await
+        .ok()?
+}
+
+#[cfg(not(target_os = "macos"))]
+pub async fn enable(
+    enabled: bool,
+    notify: impl Fn(&'static str) + Send + 'static,
+) -> Result<(), String> {
+    use std::time::Duration;
+    use tokio::sync::Mutex;
+    static TASK: Mutex<Option<tokio::task::AbortHandle>> = Mutex::const_new(None);
+    let mut worker = TASK.lock().await;
+    if let Some(task) = worker.take() {
+        task.abort();
+    }
+    if !enabled {
+        return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    let mut listener = crate::assistant::program("pactl")?
+        .arg("subscribe")
+        .env("LC_ALL", "C")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| "PulseAudio subscription failed")?;
+    let (input, output) = snapshot()
+        .await
+        .ok_or("Audio session information is unavailable.")?;
+    let task = tokio::spawn(async move {
+        let mut detector = Detector::default();
+        detector.sample(&input, &output);
+        #[cfg(target_os = "linux")]
+        let mut lines = {
+            use tokio::io::AsyncBufReadExt;
+            let Some(pipe) = listener.stdout.take() else {
+                return;
+            };
+            tokio::io::BufReader::new(pipe).lines()
+        };
+        loop {
+            #[cfg(target_os = "linux")]
+            if detector.previous.is_subset(&detector.reported) {
+                loop {
+                    match lines.next_line().await {
+                        Ok(Some(s)) if s.contains("source-output") || s.contains("sink-input") => {
+                            break
+                        }
+                        Ok(Some(_)) => continue,
+                        _ => return,
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(if cfg!(windows) {
+                2000
+            } else {
+                800
+            }))
+            .await;
+            let Some((input, output)) = snapshot().await else {
+                continue;
+            };
+            for app in detector.sample(&input, &output) {
+                notify(app);
+            }
+        }
+    });
+    *worker = Some(task.abort_handle());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn require_two_samples_and_both_directions() {
+        let mut d = Detector::default();
+        let zoom = Apps::from(["Zoom"]);
+        let silent = Apps::new();
+        assert!(d.sample(&zoom, &silent).is_empty());
+        assert!(d.sample(&zoom, &zoom).is_empty());
+        assert_eq!(d.sample(&zoom, &zoom), zoom);
+        assert!(d.sample(&silent, &zoom).is_empty());
+        assert!(d.sample(&zoom, &zoom).is_empty());
+        assert!(d.sample(&zoom, &zoom).is_empty());
+        d.sample(&silent, &silent);
+        d.sample(&zoom, &zoom);
+        assert_eq!(d.sample(&zoom, &zoom), zoom);
+    }
+    #[test]
+    fn known_clients_only() {
+        let rows=br#"[{"corked":false,"properties":{"application.process.binary":"zoom"}},{"corked":true,"properties":{"application.process.binary":"Slack"}},{"corked":false,"properties":{"application.process.binary":"chrome"}}]"#;
+        assert_eq!(parse(rows).unwrap(), Apps::from(["Zoom"]));
+        assert_eq!(platform("MS-Teams.exe"), Some("Microsoft Teams"));
+        assert_eq!(platform("FakeZoom.exe"), None);
+        assert!(parse(b"invalid").is_none());
+    }
+}

@@ -171,3 +171,48 @@ test("Countdown can be cancelled before capture. Pause, resume, time limits and 
   await page.reload();
   assert.equal(await page.inputValue("#limit"), "5");
 });
+
+for (const platform of ["Win32", "Linux x86_64"]) {
+  test(`${platform} meeting detection is opt-in, recovers from denial and can be disabled`, async t => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(platform => {
+      Object.defineProperty(navigator, "platform", { value: platform });
+      window.calls = [];
+      window.__TAURI__ = {
+        core: {
+          invoke: async (cmd, data) => {
+            window.calls.push({ cmd, data });
+            if (cmd === "sources") return [];
+            if (cmd === "meeting_detection" && window.calls.filter(c => c.cmd === cmd).length === 1)
+              throw Error("Audio unavailable");
+          },
+        },
+      };
+    }, platform);
+    await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+    await page.click("#calendarButton");
+    assert.equal(await page.isVisible("#connect"), false);
+    assert.equal(await page.isChecked("#detectCalls"), false);
+    await page.click("#detectCalls");
+    await page.waitForFunction(() =>
+      document.querySelector("#calendarMessage").textContent.includes("Audio unavailable"),
+    );
+    assert.equal(await page.isChecked("#detectCalls"), false);
+    await page.check("#detectCalls");
+    await page.waitForFunction(() => localStorage.getItem("ownscreen.calls") === "true");
+    await page.click("#disconnect");
+    await page.waitForFunction(() => localStorage.getItem("ownscreen.calls") === "false");
+    const calls = await page.evaluate(() => window.calls);
+    assert.deepEqual(
+      calls.filter(c => c.cmd === "meeting_detection").map(c => c.data.enabled),
+      [true, true, false],
+    );
+    assert.equal(
+      calls.some(c => c.cmd.startsWith("calendar_") || c.cmd === "start"),
+      false,
+    );
+  });
+}

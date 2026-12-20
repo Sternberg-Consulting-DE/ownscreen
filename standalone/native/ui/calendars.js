@@ -1,31 +1,42 @@
 (() => {
   const button = document.getElementById("calendarButton");
-  if (!navigator.platform.startsWith("Mac")) return;
+  const mac = navigator.platform.startsWith("Mac");
+  document.getElementById("connect").hidden = !mac;
+  if (!mac)
+    document.getElementById("calendarHelp").textContent =
+      "Detect active calls in Teams, Zoom, Slack, Webex and Discord. OwnScreen checks audio activity without listening to the call.";
   const dialog = document.getElementById("calendars");
   const accounts = document.getElementById("accounts");
   const message = document.getElementById("calendarMessage");
   const key = "ownscreen.calendars";
   const call = window.__TAURI__.core.invoke;
-  const selected = () => JSON.parse(localStorage.getItem(key) || "[]");
+  const selected = () => (mac ? JSON.parse(localStorage.getItem(key) || "[]") : []);
   let refreshTimer,
     generation = 0;
   const detection = document.getElementById("detectCalls");
   const setDetection = async enabled => {
-    await call("meeting_detection", { enabled });
-    localStorage.setItem("ownscreen.calls", String(enabled));
-    detection.checked = enabled;
+    detection.disabled = true;
+    document.getElementById("disconnect").disabled = true;
+    try {
+      await call("meeting_detection", { enabled });
+      localStorage.setItem("ownscreen.calls", String(enabled));
+      detection.checked = enabled;
+      message.textContent = enabled ? "Call detection is on." : "Call detection is off.";
+      return true;
+    } catch (error) {
+      detection.checked = false;
+      message.textContent = String(error);
+      return false;
+    } finally {
+      detection.disabled = false;
+      document.getElementById("disconnect").disabled = false;
+    }
   };
-  detection.onchange = () =>
-    setDetection(detection.checked).catch(error => {
-      message.textContent = String(error);
-    });
-  if (localStorage.getItem("ownscreen.calls") === "true")
-    setDetection(true).catch(error => {
-      message.textContent = String(error);
-    });
+  detection.onchange = () => setDetection(detection.checked);
+  if (localStorage.getItem("ownscreen.calls") === "true") setDetection(true);
   button.hidden = false;
   button.onclick = () => {
-    message.textContent = selected().length + " selected";
+    if (mac && !message.textContent) message.textContent = selected().length + " selected";
     dialog.showModal();
   };
   document.getElementById("connect").onclick = async () => {
@@ -76,13 +87,11 @@
     }
     dialog.close();
   };
-  document.getElementById("disconnect").onclick = () => {
+  document.getElementById("disconnect").onclick = async () => {
+    if (!(await setDetection(false))) return;
     accounts.replaceChildren();
     localStorage.removeItem(key);
-    setDetection(false).catch(error => {
-      message.textContent = String(error);
-    });
-    sync([]);
+    if (mac) sync([]);
     dialog.close();
   };
   window.addEventListener("ownscreen-meeting-changed", () => setTimeout(update, 200));

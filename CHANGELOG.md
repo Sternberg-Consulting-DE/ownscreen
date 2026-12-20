@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Windows and Linux desktop previews can suggest recording when Teams, Zoom, Webex, Slack or Discord use both microphone and playback. This optional check reads audio session metadata only. Linux requires pactl.
+
 - Desktop adds menu bar and tray controls, optional background mode, open at login, a global Alt or Option + Shift + R shortcut, and system, light and dark appearance. Native reminder deadlines remain active when the main window is hidden.
 
 - Desktop now captures a screenshot from a selected source, opens pasted, dropped or local images, shares the extension drawing and redaction tools, supports undo, redo, crop, resize, rotate and flip, and saves PNG or JPEG copies. It also offers clipboard, printing and optional offline text recognition via Tesseract.

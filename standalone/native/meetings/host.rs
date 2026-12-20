@@ -244,8 +244,7 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
             .clear_call();
         refresh(&app)?;
     }
-    #[cfg(target_os = "macos")]
-    ownscreen_meetings::calls::enable(enabled, move |platform| {
+    let report = move |platform| {
         if crate::active(app.state()) {
             return;
         }
@@ -253,7 +252,11 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
             reminders.call(platform, now());
         }
         let _ = refresh(&app);
-    });
+    };
+    #[cfg(target_os = "macos")]
+    ownscreen_meetings::calls::enable(enabled, report);
+    #[cfg(not(target_os = "macos"))]
+    crate::activity::enable(enabled, report).await?;
     Ok(())
 }
 
