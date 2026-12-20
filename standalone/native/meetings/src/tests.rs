@@ -1,0 +1,103 @@
+use super::*;
+fn invite(profile: &str) -> Event {
+    Event {
+        profile: profile.into(),
+        title: "Demo".into(),
+        link: "https://meet.google.com/abc-defg-hij?authuser=1".into(),
+        start: 1200,
+        end: 1500,
+    }
+}
+fn room() -> Room {
+    invite("one").key().unwrap().room
+}
+#[test]
+fn trusted_links_only() {
+    for link in [
+        "https://meet.google.com.fake.invalid/abc-defg-hij",
+        "http://meet.google.com/abc-defg-hij",
+        "https://a@zoom.us/j/123",
+        "https://zoom.us:9090/j/123",
+        "https://teams.microsoft.com/",
+        "javascript:alert(1)",
+        "https://notzoom.us/j/123",
+    ] {
+        assert!(Room::from_link(link).is_none(), "{link}");
+    }
+    assert_eq!(
+        Room::from_link("https://us01.zoom.us/j/123?pwd=hello").unwrap(),
+        Room::from_link("https://zoom.us/wc/123/join").unwrap()
+    );
+    assert_eq!(
+        Room::from_link("https://teams.microsoft.com/meet/234?p=1").unwrap(),
+        Room::from_link("https://teams.cloud.microsoft/meet/234?p=2").unwrap()
+    );
+}
+#[test]
+fn dismissal_is_per_occurrence_and_preferred_profile_wins() {
+    let mut s = Schedule::default();
+    let profiles = ["two".into(), "one".into()];
+    let a = invite("one");
+    let mut b = invite("two");
+    b.link = "https://meet.google.com/abc-defg-hij".into();
+    s.replace("one", vec![a.clone()]);
+    s.replace("two", vec![b.clone()]);
+    assert!(s.upcoming(1079, 120, &profiles).is_empty());
+    assert_eq!(s.next_wake(1000, 120), Some(1080));
+    let items = s.upcoming(1080, 120, &profiles);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].profile, "two");
+    s.snooze(a.key().unwrap(), 1100);
+    assert!(s.upcoming(1090, 120, &profiles).is_empty());
+    assert_eq!(s.next_wake(1090, 120), Some(1100));
+    assert_eq!(s.upcoming(1100, 120, &profiles).len(), 1);
+    s.dismiss(a.key().unwrap());
+    assert!(s.upcoming(1200, 120, &profiles).is_empty());
+    b.start = 1300;
+    s.replace("two", vec![b]);
+    assert_eq!(s.upcoming(1200, 120, &profiles).len(), 1);
+    s.replace("two", vec![]);
+    assert!(s.upcoming(1200, 120, &profiles).is_empty());
+}
+#[test]
+fn wrong_profile_and_invalid_times_are_ignored() {
+    let mut s = Schedule::default();
+    let mut e = invite("one");
+    e.end = e.start;
+    s.replace("one", vec![invite("two"), e]);
+    assert_eq!(s.next_wake(1000, 120), None);
+}
+#[test]
+fn no_auto_start_without_matching_unexpired_intent() {
+    let mut s = State::default();
+    assert_eq!(s.joined(room(), 0), Action::Ask);
+    assert_eq!(s.arm(room(), 10), Action::Join);
+    assert_eq!(s.joined(Room("other".into()), 20), Action::None);
+    assert_eq!(s.joined(room(), 310), Action::Ask);
+    assert_eq!(s.arm(room(), 350), Action::Join);
+    assert_eq!(s.joined(room(), 351), Action::Start);
+    assert_eq!(s.joined(room(), 352), Action::None);
+}
+#[test]
+fn stop_requires_confirmed_departure_and_grace_period() {
+    let mut s = State::default();
+    s.started(room());
+    assert_eq!(s.tick(10000), Action::None);
+    assert_eq!(s.left(&Room("other".into()), 10000), Action::None);
+    assert_eq!(s.left(&room(), 10001), Action::Warn);
+    assert_eq!(s.tick(10010), Action::None);
+    assert_eq!(s.joined(room(), 10010), Action::None);
+    assert_eq!(s.tick(10011), Action::None);
+    assert_eq!(s.left(&room(), 10012), Action::Warn);
+    assert_eq!(s.tick(10022), Action::Stop);
+    assert_eq!(s.tick(10023), Action::None);
+}
+#[test]
+fn keep_recording_disables_automatic_stop() {
+    let mut s = State::default();
+    s.started(room());
+    s.left(&room(), 10);
+    s.keep_recording();
+    assert_eq!(s.left(&room(), 20), Action::None);
+    assert_eq!(s.tick(1000), Action::None);
+}
