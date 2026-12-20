@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop preview can copy an original MP4 to a chosen OneDrive or Google Drive folder using configured rclone accounts. Uploads require an explicit action and do not create sharing links or overwrite differing files.
+
 - Desktop meeting notes support local transcription with whisper-cli, FFmpeg and a local model, transcript review, optional summaries through a separately installed Codex CLI or Claude Code, and saving a local text copy. Sending the reviewed transcript requires an explicit action.
 
 - Desktop preview adds a searchable local MP4 library, playback and a shared timeline for trimming, removing or muting sections, undo, redo and preview. Saving an edited copy requires FFmpeg with libx264 and leaves the original intact.

@@ -109,6 +109,10 @@
       if (request === version) status(String(error));
     }
   }
+  get("cloudButton").onclick = () => {
+    player.pause();
+    window.openCloud(current);
+  };
   get("notesButton").onclick = () => {
     player.pause();
     window.openNotes(current);

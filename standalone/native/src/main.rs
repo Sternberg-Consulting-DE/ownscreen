@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod assistant;
+mod cloud;
 mod library;
 #[path = "../meetings/host.rs"]
 mod meetings;
@@ -152,6 +153,8 @@ fn main() {
             sources,
             library::recordings,
             assistant::assistant_status,
+            cloud::cloud_accounts,
+            cloud::upload_recording,
             transcript::local_transcript,
             transcript::save_notes,
             assistant::summarize,

@@ -109,3 +109,26 @@ body.live #browse {
     flex-wrap: wrap;
   }
 }
+#cloud {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#cloud label {
+  display: block;
+  margin: 14px 0;
+}
+#uploadFolder {
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--bg);
+  padding: 10px;
+  margin-top: 6px;
+  width: 100%;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+}
+#sendFile {
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}

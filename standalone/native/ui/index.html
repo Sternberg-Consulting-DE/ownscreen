@@ -8,6 +8,7 @@
     <link href="studio.css" rel="stylesheet" />
     <link rel="stylesheet" href="shared/timeline.css" />
     <link rel="stylesheet" href="library.css" />
+    <script defer src="cloud.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
     <script defer src="studio.js"></script>
@@ -59,6 +60,7 @@
         <div class="row">
           <button id="back">Back</button>
           <button id="notesButton">Notes</button>
+          <button id="cloudButton">Upload</button>
           <button id="exportVideo" disabled>Save edited copy</button>
         </div>
       </section>
@@ -91,6 +93,21 @@
       <label>Summary<textarea id="summary" rows="5" spellcheck="false"></textarea></label>
       <button id="saveNotes" disabled>Save local text copy</button>
       <p id="notesState" role="status"></p>
+    </dialog>
+    <dialog id="cloud" aria-labelledby="cloudTitle">
+      <div class="row">
+        <h2 id="cloudTitle">Upload a copy</h2>
+        <button id="closeCloud">Close</button>
+      </div>
+      <p id="uploadName"></p>
+      <label>OneDrive or Google Drive<select id="destination"></select></label>
+      <label>Folder<input id="uploadFolder" type="text" value="OwnScreen" maxlength="320" /></label>
+      <p>
+        Accounts come from rclone. People with access to the folder may see this recording. No
+        sharing link is created.
+      </p>
+      <button id="sendFile" disabled>Upload original MP4</button>
+      <p id="uploadState" role="status"></p>
     </dialog>
     <main>
       <h1>Screen recorder</h1>
