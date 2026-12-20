@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Local Windows previews now include an architecture-specific per-user installer, Start menu shortcut, WebView2 loader and uninstaller for x64 and ARM64. Debian preview packages include playback codec dependencies.
+
 - Desktop preview can copy an original MP4 to a chosen OneDrive or Google Drive folder using configured rclone accounts. Uploads require an explicit action and do not create sharing links or overwrite differing files.
 
 - Desktop meeting notes support local transcription with whisper-cli, FFmpeg and a local model, transcript review, optional summaries through a separately installed Codex CLI or Claude Code, and saving a local text copy. Sending the reviewed transcript requires an explicit action.
