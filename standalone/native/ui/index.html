@@ -6,12 +6,16 @@
     <title>OwnScreen</title>
     <link href="tokens.css" rel="stylesheet" />
     <link href="studio.css" rel="stylesheet" />
+    <link rel="stylesheet" href="shared/timeline.css" />
+    <link rel="stylesheet" href="library.css" />
+    <script defer src="library.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="calendars.js"></script>
   </head>
   <body>
     <header>
       <img src="recorder.svg" width="32" height="32" alt="" />OwnScreen
+      <button id="browse" type="button">Recordings</button>
       <button type="button" id="calendarButton" hidden>Meetings</button>
       <output id="timer">00:00</output>
     </header>
@@ -32,6 +36,31 @@
         <button id="disconnect">Turn off</button>
         <button id="apply">Done</button>
       </div>
+    </dialog>
+    <dialog id="library" aria-labelledby="libraryTitle">
+      <div class="row">
+        <h2 id="libraryTitle">Recordings</h2>
+        <button id="closeLibrary">Close</button>
+      </div>
+      <section id="files">
+        <input
+          id="find"
+          type="search"
+          placeholder="Search recordings"
+          aria-label="Search recordings"
+        />
+        <div id="results"></div>
+        <button id="more" hidden>Show more</button>
+      </section>
+      <section id="edit" hidden>
+        <video controls playsinline preload="metadata" id="player"></video>
+        <div id="timeline"></div>
+        <div class="row">
+          <button id="back">Back</button>
+          <button id="exportVideo" disabled>Save edited copy</button>
+        </div>
+      </section>
+      <p role="status" id="fileMessage"></p>
     </dialog>
     <main>
       <h1>Screen recorder</h1>

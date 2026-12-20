@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod library;
 #[path = "../meetings/host.rs"]
 mod meetings;
 use serde::{Deserialize, Serialize};
@@ -47,11 +48,19 @@ struct Recorder(Mutex<Option<(capture::Session, PathBuf)>>);
 
 #[tauri::command]
 async fn sources() -> Result<Vec<Source>, String> {
+    #[cfg(feature = "smoke")]
+    if std::env::var_os("OWNSCREEN_EDIT_FIXTURE").is_some() {
+        return Ok(vec![]);
+    }
     tauri::async_runtime::spawn_blocking(|| capture::sources().map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(feature = "smoke")]
+    if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
+        return Ok(dir.into());
+    }
     let root = app
         .path()
         .video_dir()
@@ -125,6 +134,10 @@ fn main() {
     }
     tauri::Builder::default()
         .setup(|_app| {
+            #[cfg(all(target_os = "macos", feature = "smoke"))]
+            if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
+                smoke::library(_app.handle().clone(), dir.into());
+            }
             #[cfg(feature = "smoke")]
             if std::env::var_os("OWNSCREEN_MEETING_FIXTURE").is_some() {
                 meetings::simulate(_app.handle().clone());
@@ -135,6 +148,9 @@ fn main() {
         .manage(meetings::Meetings::default())
         .invoke_handler(tauri::generate_handler![
             sources,
+            library::recordings,
+            library::playback,
+            library::export_video,
             start,
             stop,
             active,
@@ -147,7 +163,7 @@ fn main() {
         ])
         .on_window_event(|win, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if active(win.state()) {
+                if active(win.state()) || library::exporting() {
                     api.prevent_close();
                 }
             }
@@ -156,7 +172,7 @@ fn main() {
         .expect("OwnScreen")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                if active(app.state()) {
+                if active(app.state()) || library::exporting() {
                     api.prevent_exit()
                 }
             }

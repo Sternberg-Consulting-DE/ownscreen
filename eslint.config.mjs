@@ -95,6 +95,10 @@ export default [
     },
   },
   {
+    files: ["standalone/native/ui/shared/*.js"],
+    languageOptions: { sourceType: "module" },
+  },
+  {
     files: ["**/*.cjs"],
     languageOptions: {
       sourceType: "commonjs",

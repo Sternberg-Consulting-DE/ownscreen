@@ -19,3 +19,4 @@ tools/test/desktop/**/target/
 tools/test/desktop/gen/
 
 standalone/native/ui/meeting.*
+standalone/native/ui/shared/

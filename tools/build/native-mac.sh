@@ -16,10 +16,10 @@ cd standalone/native
 export MACOSX_DEPLOYMENT_TARGET=15.0
 if [ "$(uname -m)" = "$arch" ]; then
   npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --bundles app --no-sign
-  build=target/release
+  build="${CARGO_TARGET_DIR:-target}/release"
 else
   npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --target "$target" --bundles app --no-sign
-  build="target/$target/release"
+  build="${CARGO_TARGET_DIR:-target}/$target/release"
 fi
 app="$stage/OwnScreen.app"
 ditto "$build/bundle/macos/OwnScreen.app" "$app"

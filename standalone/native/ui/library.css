@@ -1,0 +1,76 @@
+#browse {
+  font-size: var(--text-sm);
+  margin-left: auto;
+}
+#calendarButton {
+  margin-left: 0;
+}
+#library {
+  width: min(960px, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+}
+#libraryTitle {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+#find {
+  margin: 20px 0 12px;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+  font: inherit;
+  padding: 12px;
+  width: 100%;
+}
+#results button {
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+#results button:hover {
+  border-color: var(--accent);
+}
+#results small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+}
+#player {
+  display: block;
+  background: #101014;
+  width: 100%;
+  height: clamp(140px, 32vh, 450px);
+  margin: 16px 0;
+  border-radius: 12px;
+}
+#exportVideo {
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}
+#fileMessage {
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+#library .ico {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+}
+#library .ico-trash {
+  --icon: url(shared/icons/trash-2.svg);
+}
+#library .trimmer-handle {
+  padding: 0;
+}
+#library .trimmer-bar {
+  flex-wrap: wrap;
+}
+body.live #browse {
+  display: none;
+}

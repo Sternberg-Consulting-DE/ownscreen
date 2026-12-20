@@ -37,3 +37,46 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     session.stop()?;
     Ok(())
 }
+
+pub fn library(app: tauri::AppHandle, dir: PathBuf) {
+    assert!(
+        dir.is_absolute()
+            && dir.join("fixture.mp4").is_file()
+            && std::fs::read_dir(&dir).unwrap().count() == 1
+    );
+    std::thread::spawn(move || {
+        for _ in 0..80 {
+            std::thread::sleep(Duration::from_millis(200));
+            if let Some(window) = app.get_webview_window("main") {
+                let _=window.eval(r##"(()=>{
+                    if (!document.getElementById("browse")?.onclick) return;
+                    if (!document.getElementById("library").open) return document.getElementById("browse").click();
+                    const button=document.querySelector("#results button");
+                    if (!document.getElementById("files").hidden) return button?.click();
+                    const save=document.getElementById("exportVideo");
+                    if (!save.disabled && !window.testStarted) {
+                        window.testStarted=true;
+                        const input=document.getElementById("videoTrimEnd");
+                        input.value="1.5";
+                        input.dispatchEvent(new Event("change"));
+                        save.click();
+                    }
+                })()"##);
+                if std::fs::read_dir(&dir)
+                    .unwrap()
+                    .flatten()
+                    .any(|entry| entry.file_name().to_string_lossy().starts_with("Edit-"))
+                {
+                    println!("Desktop playback and edit passed");
+                    app.exit(0);
+                    return;
+                }
+            }
+        }
+        eprintln!(
+            "Desktop edit timed out: {:?}",
+            app.get_webview_window("main").unwrap().title()
+        );
+        app.exit(1);
+    });
+}

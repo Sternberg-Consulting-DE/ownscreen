@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop preview adds a searchable local MP4 library, playback and a shared timeline for trimming, removing or muting sections, undo, redo and preview. Saving an edited copy requires FFmpeg with libx264 and leaves the original intact.
+
 - Desktop preview on macOS adds opt-in calendars with live change notifications, a meeting reminder in four languages, join, snooze and dismissal actions, and optional call detection from audio activity in supported apps. Join and record opens the studio for source selection and explicit confirmation.
 
 - Desktop developer preview adds local MP4 screen and window recording with selectable resolution, frame rate, cursor, microphone and system audio. macOS 15 or newer uses ScreenCaptureKit. Linux and Windows builds require FFmpeg with libx264 on PATH.

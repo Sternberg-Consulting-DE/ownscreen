@@ -33,7 +33,15 @@ jobs:
       - run: rustup target add ${{ matrix.target }}
       - name: Host Rust tests
         working-directory: standalone/native
-        run: cargo test --locked --release
+        run: |
+          cargo test --locked --release --manifest-path meetings/Cargo.toml
+          cargo test --locked --release
+      - name: Test MP4 edits with and without audio
+        if: runner.os == 'Linux'
+        working-directory: standalone/native
+        env:
+          OWNSCREEN_TEST_FFMPEG: "1"
+        run: cargo test --locked --release exports_with_gaps_and_silence
       - name: Build unsigned preview
         working-directory: standalone/native
         run: npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --no-sign -- --locked

@@ -22,5 +22,34 @@ fn main() {
         std::fs::copy(format!("meetings/ui/{file}"), format!("ui/{file}"))
             .expect("meeting resources");
     }
+    let shared = "ui/shared";
+    std::fs::create_dir_all(format!("{shared}/icons")).unwrap();
+    for file in [
+        "video-trimmer.js",
+        "video-timeline.js",
+        "audio-windows.js",
+        "capture-core.js",
+        "icons/scissors.svg",
+        "icons/volume-x.svg",
+        "icons/play-filled.svg",
+        "icons/undo-2.svg",
+        "icons/redo-2.svg",
+        "icons/x.svg",
+        "icons/trash-2.svg",
+    ] {
+        let input = format!("../../chrome-extension/{file}");
+        println!("cargo:rerun-if-changed={input}");
+        std::fs::copy(input, format!("{shared}/{file}")).expect("timeline assets");
+    }
+    println!("cargo:rerun-if-changed=../../chrome-extension/editor.css");
+    let styles = std::fs::read_to_string("../../chrome-extension/editor.css").unwrap();
+    let (_, timeline) = styles.split_once("/* Video timeline:").unwrap();
+    let (_, timeline) = timeline.split_once("*/").unwrap();
+    let (timeline, _) = timeline.split_once("/* Video crop:").unwrap();
+    std::fs::write(
+        format!("{shared}/timeline.css"),
+        timeline.replace("url(icons/", "url(/shared/icons/"),
+    )
+    .unwrap();
     tauri_build::build()
 }
