@@ -26,7 +26,7 @@ pub(crate) fn root(window: &WebviewWindow) -> Result<PathBuf, String> {
     Ok(path)
 }
 pub(crate) fn valid(name: &str) -> bool {
-    name.ends_with(".mp4")
+    (name.ends_with(".mp4") || name.ends_with(".m4a"))
         && !name.starts_with('.')
         && name.len() > 4
         && name.len() <= 240

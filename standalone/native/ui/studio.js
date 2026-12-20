@@ -2,6 +2,7 @@ const el = id => document.getElementById(id);
 const invoke = window.__TAURI__.core.invoke;
 let currentChannel,
   timer,
+  startedAt,
   elapsed = 0,
   phase = "idle",
   confirmDiscard = false;
@@ -35,7 +36,9 @@ function show(next, message) {
   el("liveActions").hidden = !taking;
   el("pause").textContent = next === "paused" ? "Resume" : "Pause";
   el("record").disabled =
-    !taking && next !== "counting" && (next !== "idle" || !el("source").value);
+    !taking &&
+    next !== "counting" &&
+    (next !== "idle" || (window.deviceCapture.screen() && !el("source").value));
   el("record").textContent = {
     idle: "Start recording",
     counting: "Cancel countdown",
@@ -67,7 +70,7 @@ function displayTime(ms) {
     .join(":");
 }
 function live() {
-  const start = performance.now();
+  const start = (startedAt = performance.now());
   displayTime(elapsed);
   const limit = Number(el("limit").value) * 60000;
   timer = setInterval(() => {
@@ -82,6 +85,20 @@ el("refresh").onclick = refresh;
 async function capture(resuming = false) {
   show("starting", "Starting capture…");
   try {
+    if (!window.deviceCapture.screen()) {
+      let finished = false;
+      if (resuming) window.deviceCapture.resume();
+      else {
+        elapsed = 0;
+        await window.deviceCapture.begin(() => {
+          finished = true;
+          if (["live", "paused"].includes(phase)) finish(false);
+        });
+      }
+      live();
+      if (finished) finish(false);
+      return;
+    }
     const ended = new window.__TAURI__.core.Channel();
     let finished = false;
     ended.onmessage = () => {
@@ -114,6 +131,7 @@ async function capture(resuming = false) {
 }
 function cancel() {
   clearInterval(timer);
+  window.deviceCapture.release();
   show("idle", "Countdown cancelled.");
 }
 function start() {
@@ -135,7 +153,9 @@ async function finish(discard) {
   clearInterval(timer);
   show("saving", "Finishing your recording…");
   try {
-    const path = await invoke("stop", { discard });
+    const path = window.deviceCapture.screen()
+      ? await invoke("stop", { discard })
+      : await window.deviceCapture.finish(discard);
     show("idle", discard ? "Recording discarded." : "Saved to " + path);
   } catch (error) {
     show("idle", String(error));
@@ -148,6 +168,13 @@ el("pause").onclick = async () => {
   clearInterval(timer);
   show("pausing", "Closing capture devices…");
   try {
+    if (!window.deviceCapture.screen()) {
+      window.deviceCapture.pause();
+      elapsed += performance.now() - startedAt;
+      displayTime(elapsed);
+      show("paused", "Paused. Device preview stays active.");
+      return;
+    }
     elapsed = await invoke("pause");
     displayTime(elapsed);
     show("paused", "Paused. Resuming requires FFmpeg to join the clips.");
@@ -165,17 +192,32 @@ el("discard").onblur = resetDiscard;
 document.querySelector("form").onsubmit = event => {
   event.preventDefault();
   if (phase === "counting") cancel();
-  else if (phase === "idle" && el("source").value) start();
+  else if (phase === "idle" && (!window.deviceCapture.screen() || el("source").value)) start();
   else if (phase === "live" || phase === "paused") finish(false);
 };
 window.addEventListener("keydown", event => {
   if (event.key === "Escape" && phase === "counting") cancel();
 });
+window.deviceModeChanged = () => {
+  if (phase === "idle")
+    show(
+      "idle",
+      window.deviceCapture.screen()
+        ? "Select a screen or window."
+        : "Preview your devices or start recording.",
+    );
+};
 invoke("active")
   .then(async active => {
     if (!active) return refresh();
     const state = await invoke("take_state");
-    if (!state) return refresh();
+    if (!state) {
+      // The webview restarted and the browser device stream cannot survive reload.
+      const path = await invoke("device_finish", { discard: false });
+      await refresh();
+      show("idle", "Recovered device recording at " + path);
+      return;
+    }
     elapsed = state[1];
     if (state[0]) {
       displayTime(elapsed);

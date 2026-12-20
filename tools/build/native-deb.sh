@@ -18,7 +18,7 @@ install -m 644 LICENSE "$root/usr/share/doc/ownscreen/copyright"
 install -m 644 THIRD_PARTY_NOTICES.md "$root/usr/share/doc/ownscreen/"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: ownscreen
-Version: 0.1.0~preview4
+Version: 0.1.0~preview5
 Architecture: $arch
 Maintainer: OwnScreen developers <noreply@github.com>
 Section: video

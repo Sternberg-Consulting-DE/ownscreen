@@ -17,7 +17,7 @@ pub struct Take {
     elapsed: u64,
     started: Instant,
 }
-fn destination(root: &Path, name: &str, stamp: u128) -> Result<PathBuf, String> {
+pub(crate) fn destination(root: &Path, name: &str, stamp: u128) -> Result<PathBuf, String> {
     let base = name.trim().trim_end_matches(".mp4").trim();
     if base.len() > 150
         || base.ends_with('.')

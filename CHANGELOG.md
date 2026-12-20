@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop adds camera and microphone-only modes on webviews with device access and MediaRecorder. Select devices, preview the camera, mirror the preview, monitor microphone levels, request echo cancellation and mute during capture. Recordings use local FFmpeg to finalize MP4 or M4A files. Audio appears in the library with playback, transcription and upload.
+
 - Desktop video editing adds edge cropping, playback and export speed, volume, audio and video fades, loudness normalization and rumble reduction. Reset effects without resetting timeline edits.
 
 - Desktop library lists videos and images, opens saved images in the editor, shows filtered storage use and supports grid view, sorting, multi-selection, tags and collections. Rename, reveal, move to OwnScreen trash and restore files without overwriting duplicates.

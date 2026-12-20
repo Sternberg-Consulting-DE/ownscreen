@@ -2,6 +2,8 @@
 <plist version="1.0"><dict>
 <key>NSCalendarsFullAccessUsageDescription</key>
 <string>Show meeting reminders and join links from the calendars you select. OwnScreen does not edit events.</string>
+<key>NSCameraUsageDescription</key>
+<string>Preview and record the camera you select.</string>
 <key>NSMicrophoneUsageDescription</key>
 <string>Record narration when you enable the microphone in OwnScreen.</string>
 <key>NSAudioCaptureUsageDescription</key>

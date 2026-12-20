@@ -3,6 +3,7 @@
 mod activity;
 mod assistant;
 mod cloud;
+mod devices;
 mod effects;
 mod images;
 mod library;
@@ -98,7 +99,7 @@ async fn start(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Recorder>();
         let mut active = state.0.lock().map_err(|e| e.to_string())?;
-        if active.is_some() {
+        if active.is_some() || devices::active() {
             return Err("Recording already active".into());
         }
         *active = Some(take::Take::new(
@@ -131,7 +132,7 @@ async fn stop(window: tauri::WebviewWindow, discard: Option<bool>) -> Result<Str
 }
 #[tauri::command]
 fn active(state: State<'_, Recorder>) -> bool {
-    state.0.try_lock().map_or(true, |guard| guard.is_some())
+    devices::active() || state.0.try_lock().map_or(true, |guard| guard.is_some())
 }
 #[cfg(all(target_os = "macos", feature = "smoke"))]
 mod smoke;
@@ -166,6 +167,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             tray::desktop_info,
             tray::desktop_setting,
+            devices::device_begin,
+            devices::device_append,
+            devices::device_finish,
             sources,
             images::screenshot,
             images::save_image,
@@ -202,6 +206,10 @@ fn main() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if win.label() == "main" && tray::background(win.app_handle()) {
                     api.prevent_close();
+                    if let Some(studio) = win.get_webview_window("main") {
+                        let _ = studio
+                            .eval("window.dispatchEvent(new Event('ownscreen-stop-preview'))");
+                    }
                     let _ = win.hide();
                 } else if active(win.state()) || library::exporting() {
                     api.prevent_close();

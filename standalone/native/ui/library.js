@@ -21,7 +21,8 @@
     (removed ? "ownscreen.trash." : "ownscreen.media.") + name;
   const metadata = name =>
     JSON.parse(localStorage.getItem(annotationKey(name)) || '{"tags":"","group":""}');
-  const kind = item => (item.name.endsWith(".mp4") ? "video" : "image");
+  const kind = item =>
+    item.name.endsWith(".mp4") ? "video" : item.name.endsWith(".m4a") ? "audio" : "image";
   function resetSelection() {
     selection.clear();
     controls();
@@ -259,6 +260,8 @@
     release();
     const request = version;
     current = name;
+    const audioOnly = name.endsWith(".m4a");
+    get("effects").hidden = save.hidden = audioOnly;
     get("libraryTitle").textContent = name;
     get("files").hidden = true;
     get("edit").hidden = false;
@@ -273,6 +276,10 @@
       player.onerror = () => status("This video cannot be played on this system.");
       player.onloadedmetadata = () => {
         if (request !== version || trimmer) return;
+        if (audioOnly) {
+          status("Audio recording");
+          return;
+        }
         if (!Number.isFinite(player.duration) || player.duration < 0.1) {
           status("Recording too short or incomplete.");
           return;

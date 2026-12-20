@@ -14,6 +14,7 @@
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
+    <script defer src="devices.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -126,6 +127,7 @@
           <select id="fileKind" aria-label="Media type">
             <option value="">All media</option>
             <option value="video">Videos</option>
+            <option value="audio">Audio</option>
             <option value="image">Images</option>
           </select>
           <select id="fileOrder" aria-label="Sort by">
@@ -395,33 +397,59 @@
       </div>
       <form>
         <fieldset>
-          <div class="row">
-            <label for="source">Screen or window</label
-            ><button type="button" id="previewSource" disabled>Preview</button
-            ><button type="button" id="refresh">Refresh</button>
-          </div>
-          <select id="source" required>
-            <option value="">Choose a source</option>
-          </select>
-          <div class="row pair">
-            <label
-              >Resolution<select id="height">
-                <option value="720">720p</option>
-                <option selected value="1080">1080p</option>
-                <option value="2160">4K</option>
-              </select></label
+          <label
+            >Record<select id="captureMode">
+              <option value="screen">Screen or window</option>
+              <option value="camera">Camera</option>
+              <option value="audio">Microphone only</option>
+            </select></label
+          >
+          <div id="deviceOptions" hidden>
+            <div id="cameraOptions">
+              <label>Camera<select id="deviceCamera"></select></label>
+              <label><input type="checkbox" id="mirrorCamera" /> Mirror preview</label>
+            </div>
+            <label id="includeMic"
+              ><input type="checkbox" id="cameraMic" checked /> Include microphone</label
             >
-            <label
-              >Frame rate<select id="fps">
-                <option value="30">30 fps</option>
-                <option value="60">60 fps</option>
-              </select></label
-            >
+            <div id="micOptions">
+              <label>Microphone<select id="deviceMic"></select></label>
+              <label
+                ><input type="checkbox" id="cancelEcho" checked /> Request echo cancellation</label
+              >
+            </div>
+            <button type="button" id="testDevices">Preview devices</button>
+            <p>FFmpeg is required to save camera and microphone recordings.</p>
           </div>
-          <div class="row options">
-            <label><input id="mic" type="checkbox" /> Microphone</label>
-            <label><input id="audio" type="checkbox" /> System audio</label>
-            <label><input id="cursor" type="checkbox" checked /> Cursor</label>
+          <div id="screenOptions">
+            <div class="row">
+              <label for="source">Screen or window</label
+              ><button type="button" id="previewSource" disabled>Preview</button
+              ><button type="button" id="refresh">Refresh</button>
+            </div>
+            <select id="source" required>
+              <option value="">Choose a source</option>
+            </select>
+            <div class="row pair">
+              <label
+                >Resolution<select id="height">
+                  <option value="720">720p</option>
+                  <option selected value="1080">1080p</option>
+                  <option value="2160">4K</option>
+                </select></label
+              >
+              <label
+                >Frame rate<select id="fps">
+                  <option value="30">30 fps</option>
+                  <option value="60">60 fps</option>
+                </select></label
+              >
+            </div>
+            <div class="row options">
+              <label><input id="mic" type="checkbox" /> Microphone</label>
+              <label><input id="audio" type="checkbox" /> System audio</label>
+              <label><input id="cursor" type="checkbox" checked /> Cursor</label>
+            </div>
           </div>
           <details id="timing">
             <summary>Recording name and timing</summary>
@@ -450,8 +478,11 @@
             </div>
           </details>
         </fieldset>
+        <video hidden muted playsinline id="cameraView"></video>
+        <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
         <p id="status" role="status">Select a source to start recording.</p>
         <div class="row" hidden id="liveActions">
+          <button type="button" hidden id="muteDevice">Mute</button>
           <button type="button" id="pause">Pause</button>
           <button type="button" id="discard">Discard</button>
         </div>

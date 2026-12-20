@@ -263,3 +263,22 @@ dialog h2 {
 #previewSource {
   margin-left: auto;
 }
+#cameraView:not([hidden]) {
+  display: block;
+  max-width: 100%;
+  max-height: 28vh;
+  margin: 10px auto;
+  border-radius: 12px;
+}
+#micLevel:not([hidden]) {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
+#deviceOptions label:not([hidden]) {
+  display: block;
+  margin: 10px 0;
+}
+#screenOptions:not([hidden]) {
+  display: contents;
+}

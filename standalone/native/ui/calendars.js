@@ -98,6 +98,8 @@
   window.addEventListener("ownscreen-meeting-changed", () => setTimeout(update, 200));
   window.addEventListener("ownscreen-meeting-armed", async () => {
     if (document.getElementById("refresh").disabled) return;
+    document.getElementById("captureMode").value = "screen";
+    document.getElementById("captureMode").onchange();
     await window.refresh();
     if (!document.getElementById("refresh").disabled) {
       document.getElementById("status").textContent =
