@@ -7,6 +7,7 @@ mod library;
 mod meetings;
 mod take;
 mod transcript;
+mod tray;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{ipc::Channel, Manager, State};
@@ -135,7 +136,13 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(tray::Desktop::default())
         .setup(|_app| {
+            if tray::install(_app.handle()).is_err() {
+                eprintln!("System tray unavailable");
+            }
             #[cfg(all(target_os = "macos", feature = "smoke"))]
             if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
                 smoke::library(_app.handle().clone(), dir.into());
@@ -150,6 +157,8 @@ fn main() {
         .manage(images::Ocr::default())
         .manage(meetings::Meetings::default())
         .invoke_handler(tauri::generate_handler![
+            tray::desktop_info,
+            tray::desktop_setting,
             sources,
             images::screenshot,
             images::save_image,
@@ -180,7 +189,10 @@ fn main() {
         ])
         .on_window_event(|win, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if active(win.state()) || library::exporting() {
+                if win.label() == "main" && tray::background(win.app_handle()) {
+                    api.prevent_close();
+                    let _ = win.hide();
+                } else if active(win.state()) || library::exporting() {
                     api.prevent_close();
                 }
             }
@@ -188,6 +200,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("OwnScreen")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show(app, "open");
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if active(app.state()) || library::exporting() {
                     api.prevent_exit()

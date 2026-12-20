@@ -93,6 +93,46 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
+// One sleeping native worker for the next reminder. Hidden webviews can throttle
+// JS timers. A revised calendar or snooze replaces the deadline immediately.
+fn arm(app: &AppHandle, wake: Option<i64>) {
+    use std::sync::{
+        mpsc::{channel, RecvTimeoutError, Sender},
+        OnceLock,
+    };
+    static TIMER: OnceLock<Sender<Option<i64>>> = OnceLock::new();
+    if wake.is_none() && TIMER.get().is_none() {
+        return;
+    }
+    let queue = TIMER.get_or_init(|| {
+        let (tx, rx) = channel::<Option<i64>>();
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            let mut deadline = None;
+            loop {
+                deadline = match deadline {
+                    None => match rx.recv() {
+                        Ok(value) => value,
+                        Err(_) => break,
+                    },
+                    Some(t) => match rx
+                        .recv_timeout(std::time::Duration::from_secs((t - now()).max(0) as u64))
+                    {
+                        Ok(value) => value,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                        Err(RecvTimeoutError::Timeout) => {
+                            let _ = refresh(&handle);
+                            None
+                        }
+                    },
+                };
+            }
+        });
+        tx
+    });
+    let _ = queue.send(wake);
+}
+
 fn refresh(app: &AppHandle) -> Result<Option<i64>, String> {
     let time = now();
     let state = app.state::<Meetings>();
@@ -100,6 +140,7 @@ fn refresh(app: &AppHandle) -> Result<Option<i64>, String> {
 
     let card = schedule.refresh(time, crate::active(app.state()));
     let wake = schedule.next_wake(time);
+    arm(app, wake);
     drop(schedule);
     if card.is_none() {
         hide(app);
@@ -187,7 +228,8 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
             .eval("window.dispatchEvent(new Event('ownscreen-meeting-changed'))")
             .map_err(|e| e.to_string())?;
     }
-    window.destroy().map_err(|e| e.to_string())
+    window.destroy().map_err(|e| e.to_string())?;
+    refresh(app).map(|_| ())
 }
 
 #[tauri::command]
@@ -210,12 +252,7 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
         if let Ok(mut reminders) = app.state::<Meetings>().0.lock() {
             reminders.call(platform, now());
         }
-        if let Some(studio) = app.get_webview_window("main") {
-            let _ = studio.eval("window.dispatchEvent(new Event('ownscreen-meeting-changed'))");
-        }
-        if let Some(win) = app.get_webview_window("meeting") {
-            let _ = win.eval("window.dispatchEvent(new Event('ownscreen-card-refresh'))");
-        }
+        let _ = refresh(&app);
     });
     Ok(())
 }
@@ -230,7 +267,7 @@ pub fn simulate(app: AppHandle) {
             profile: profile.clone(),
             title: "OwnScreen fixture".into(),
             link: "https://meet.google.com/abc-defg-hij".into(),
-            start: time + 90,
+            start: time + 122,
             end: time + 900,
         };
         app.state::<Meetings>()
@@ -238,18 +275,22 @@ pub fn simulate(app: AppHandle) {
             .lock()
             .unwrap()
             .replace(vec![profile], vec![e]);
-        refresh(&app).expect("show meeting window");
+        app.get_webview_window("main").unwrap().hide().unwrap();
+        let mut presented = false;
+        refresh(&app).expect("schedule meeting window");
         for _ in 0..60 {
             std::thread::sleep(std::time::Duration::from_millis(200));
             if let Some(win) = app.get_webview_window("meeting") {
+                presented = true;
                 let _=win.eval("if(document.querySelector('#title')?.textContent==='OwnScreen fixture'){document.querySelector('#later').click()}");
-            } else if app
-                .state::<Meetings>()
-                .0
-                .lock()
-                .unwrap()
-                .details()
-                .is_none()
+            } else if presented
+                && app
+                    .state::<Meetings>()
+                    .0
+                    .lock()
+                    .unwrap()
+                    .details()
+                    .is_none()
             {
                 println!("Native meeting fixture snoozed");
                 app.exit(0);

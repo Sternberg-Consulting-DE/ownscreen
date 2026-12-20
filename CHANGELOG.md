@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop adds menu bar and tray controls, optional background mode, open at login, a global Alt or Option + Shift + R shortcut, and system, light and dark appearance. Native reminder deadlines remain active when the main window is hidden.
+
 - Desktop now captures a screenshot from a selected source, opens pasted, dropped or local images, shares the extension drawing and redaction tools, supports undo, redo, crop, resize, rotate and flip, and saves PNG or JPEG copies. It also offers clipboard, printing and optional offline text recognition via Tesseract.
 
 - Desktop recording adds optional naming, a cancellable countdown, automatic stopping, remembered timing and quality controls, pause and resume, confirmed discard and recoverable clip files. Resuming requires FFmpeg to join segments without re-encoding.

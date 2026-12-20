@@ -197,3 +197,27 @@ dialog h2 {
 #discard {
   color: var(--rec);
 }
+#settingsButton {
+  padding: 4px 8px;
+  font-size: 18px;
+}
+#desktop label {
+  display: block;
+  margin-top: 18px;
+}
+#desktop input {
+  vertical-align: middle;
+}
+#desktop p {
+  margin-top: 8px;
+  color: var(--muted);
+}
+@media (max-width: 620px) {
+  header {
+    padding: 0 12px;
+    gap: 6px;
+  }
+  header button {
+    padding: 8px;
+  }
+}

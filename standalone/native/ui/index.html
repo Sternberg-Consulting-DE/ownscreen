@@ -14,6 +14,7 @@
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
     <script defer src="studio.js"></script>
+    <script defer src="desktop.js"></script>
     <script defer src="calendars.js"></script>
   </head>
   <body>
@@ -21,8 +22,33 @@
       <img src="recorder.svg" width="32" height="32" alt="" />OwnScreen
       <button id="browse" type="button">Recordings</button>
       <button type="button" id="calendarButton" hidden>Meetings</button>
+      <button id="settingsButton" type="button" aria-label="Settings" title="Settings">⚙</button>
       <output id="timer">00:00</output>
     </header>
+    <dialog id="desktop" aria-labelledby="settingsTitle">
+      <div class="row">
+        <h2 id="settingsTitle">Settings</h2>
+        <button id="closeSettings">Done</button>
+      </div>
+      <label
+        >Appearance<select id="appearance">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select></label
+      >
+      <label><input id="background" type="checkbox" /> Keep running when I close the window</label>
+      <p>
+        Continue meeting reminders in the background. Open or quit OwnScreen from the system tray or
+        menu bar.
+      </p>
+      <label><input id="login" type="checkbox" /> Open at login</label>
+      <label
+        ><input id="shortcut" type="checkbox" /> Use Alt / Option + Shift + R to start or
+        stop</label
+      >
+      <p id="settingsStatus" role="status"></p>
+    </dialog>
     <dialog id="calendars">
       <h2>Meeting reminders</h2>
       <p>

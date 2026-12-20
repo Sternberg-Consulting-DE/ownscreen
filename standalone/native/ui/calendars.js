@@ -7,8 +7,7 @@
   const key = "ownscreen.calendars";
   const call = window.__TAURI__.core.invoke;
   const selected = () => JSON.parse(localStorage.getItem(key) || "[]");
-  let wake,
-    refreshTimer,
+  let refreshTimer,
     generation = 0;
   const detection = document.getElementById("detectCalls");
   const setDetection = async enabled => {
@@ -51,13 +50,9 @@
       message.textContent = String(error);
     }
   };
-  function schedule(deadline) {
-    clearTimeout(wake);
-    if (deadline) wake = setTimeout(update, Math.max(100, deadline * 1000 - Date.now() + 100));
-  }
   async function update() {
     try {
-      schedule(await call("meeting_refresh"));
+      await call("meeting_refresh");
     } catch (error) {
       message.textContent = String(error);
     }
@@ -65,10 +60,8 @@
   async function sync(profiles) {
     const version = ++generation;
     clearTimeout(refreshTimer);
-    clearTimeout(wake);
     try {
-      const deadline = await call("calendar_sync", { profiles });
-      if (version === generation) schedule(deadline);
+      await call("calendar_sync", { profiles });
     } catch (error) {
       message.textContent = String(error);
     }
