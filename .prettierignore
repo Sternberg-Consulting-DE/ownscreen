@@ -17,3 +17,5 @@ standalone/native/gen/
 standalone/native/ui/tokens.css
 tools/test/desktop/**/target/
 tools/test/desktop/gen/
+
+standalone/native/ui/meeting.*

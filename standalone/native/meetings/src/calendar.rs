@@ -92,3 +92,31 @@ pub fn read(profiles: &[String], now: i64) -> Result<Vec<Event>, String> {
         Ok(meetings)
     }
 }
+
+// Keep one store alive while subscribed. All Objective-C objects stay on the
+// worker thread. Dropping the sender removes the observer and releases the store.
+pub fn observe(changed: impl Fn() + Send + Sync + 'static) -> std::sync::mpsc::Sender<()> {
+    use objc2_foundation::NSNotificationCenter;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if !allowed() {
+            return;
+        }
+        // SAFETY: the callback owns only a thread-safe closure and ignores the
+        // borrowed notification. Unregister before releasing the store and block.
+        unsafe {
+            let store = EKEventStore::new();
+            let center = NSNotificationCenter::defaultCenter();
+            let block = RcBlock::new(move |_| changed());
+            let token = center.addObserverForName_object_queue_usingBlock(
+                Some(objc2_event_kit::EKEventStoreChangedNotification),
+                Some(&store),
+                None,
+                &block,
+            );
+            let _ = rx.recv();
+            center.removeObserver((*token).as_ref());
+        }
+    });
+    tx
+}

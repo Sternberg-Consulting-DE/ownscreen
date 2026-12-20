@@ -218,3 +218,6 @@ pub fn find_link(text: &str) -> Option<String> {
 }
 
 pub mod reminders;
+
+#[cfg(target_os = "macos")]
+pub mod calls;

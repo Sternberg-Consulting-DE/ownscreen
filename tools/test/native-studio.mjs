@@ -60,3 +60,54 @@ test("Desktop studio passes explicit selections to native capture and recovers f
   assert.equal(await page.isDisabled("#refresh"), false);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 520);
 });
+
+test("calendar changes are coalesced, disconnect cancels pending reads and joining never starts capture", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+    window.calls = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          window.calls.push({ cmd, data });
+          if (cmd === "sources") return [{ id: "a", name: "Demo" }];
+          if (cmd === "calendar_connect")
+            return [
+              ["x", "<b>Calendar</b>"],
+              ["y", "Other"],
+            ];
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.click("#calendarButton");
+  await page.click("#connect");
+  await page.check("#accounts input[value=x]");
+  assert.equal(await page.locator("#accounts b").count(), 0);
+  await page.click("#apply");
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("ownscreen-calendar-changed"));
+  });
+  await page.waitForFunction(() => window.calls.filter(c => c.cmd === "calendar_sync").length >= 2);
+  await page.evaluate(() => window.dispatchEvent(new Event("ownscreen-meeting-armed")));
+  await page.waitForFunction(() =>
+    document.querySelector("#status").textContent.includes("After joining"),
+  );
+  await page.click("#calendarButton");
+  await page.evaluate(() => window.dispatchEvent(new Event("ownscreen-calendar-changed")));
+  await page.click("#disconnect");
+  await page.waitForTimeout(500);
+  const commands = await page.evaluate(() => window.calls);
+  assert.deepEqual(
+    commands.filter(c => c.cmd === "calendar_sync").map(c => c.data.profiles),
+    [["x"], ["x"], []],
+  );
+  assert.equal(
+    commands.some(c => c.cmd === "start"),
+    false,
+  );
+});

@@ -25,6 +25,8 @@ pub struct Reminders {
     priority: Vec<String>,
     current: Option<(u64, Event, bool)>,
     next: u64,
+    live: Option<Card>,
+    suppress_until: i64,
 }
 
 impl Reminders {
@@ -56,10 +58,38 @@ impl Reminders {
             }
         }
     }
+    pub fn call(&mut self, platform: &'static str, now: i64) {
+        if self.suppress_until > now || self.live.is_some() {
+            return;
+        }
+        let matching = self.details().filter(|c| c.platform == platform);
+        self.next += 1;
+        self.live = Some(Card {
+            id: self.next,
+            platform,
+            title: matching
+                .map(|card| card.title)
+                .unwrap_or_else(|| platform.into()),
+            start: 0,
+            end: now + 60,
+            joined: true,
+            detail: String::new(),
+        });
+    }
+    pub fn clear_call(&mut self) {
+        self.live = None;
+    }
     pub fn next_wake(&self, now: i64) -> Option<i64> {
-        self.schedule.next_wake(now, 120)
+        self.schedule
+            .next_wake(now, 120)
+            .into_iter()
+            .chain(self.live.as_ref().map(|c| c.end))
+            .min()
     }
     pub fn refresh(&mut self, now: i64, recording: bool) -> Option<Card> {
+        if recording || self.live.as_ref().is_some_and(|c| c.end <= now) {
+            self.live = None;
+        }
         if recording {
             self.current = None;
             return None;
@@ -71,7 +101,7 @@ impl Reminders {
         {
             self.current = None;
         }
-        if self.current.is_none() {
+        if self.current.is_none() && self.live.is_none() {
             let event = self
                 .schedule
                 .upcoming(now, 120, &self.priority)
@@ -84,6 +114,9 @@ impl Reminders {
         self.details()
     }
     pub fn details(&self) -> Option<Card> {
+        if let Some(card) = self.live.as_ref() {
+            return Some(card.clone());
+        }
         let (id, event, joined) = self.current.as_ref()?;
         let room = Room::from_link(&event.link)?;
         let platform = match room.0.split('/').next()? {
@@ -102,7 +135,37 @@ impl Reminders {
             detail: String::new(),
         })
     }
+    #[cfg(test)]
     pub fn decide(&mut self, id: u64, action: &str, now: i64) -> Result<Decision, &'static str> {
+        self.decide_with(id, action, now, |_| true)
+    }
+    pub fn decide_with(
+        &mut self,
+        id: u64,
+        action: &str,
+        now: i64,
+        open: impl FnOnce(&str) -> bool,
+    ) -> Result<Decision, &'static str> {
+        if let Some(card) = self.live.as_ref() {
+            if card.id != id || now >= card.end {
+                return Err("Call has changed");
+            }
+            let decision = match action {
+                "record" => Decision::AskToRecord,
+                "dismiss" => Decision::Close,
+                _ => return Err("Invalid action"),
+            };
+            let platform = card.platform;
+            self.live = None;
+            if self.details().is_some_and(|c| c.platform == platform) {
+                if let Some((_, event, _)) = self.current.take() {
+                    if let Some(key) = event.key() {
+                        self.schedule.dismiss(key);
+                    }
+                }
+            }
+            return Ok(decision);
+        }
         let (current, event, joined) = self.current.as_ref().ok_or("No pending meeting")?;
         if id != *current || (!joined && now >= event.end) {
             return Err("Meeting has changed");
@@ -122,6 +185,12 @@ impl Reminders {
             },
             _ => return Err("Unknown action"),
         };
+        if let Decision::Open { url, .. } = &decision {
+            if !open(url) {
+                return Err("Could not open the meeting link. Please retry.");
+            }
+        }
+        self.suppress_until = now + 120;
         self.schedule.dismiss(key);
         self.current = None;
         Ok(decision)

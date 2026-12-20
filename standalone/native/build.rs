@@ -17,5 +17,10 @@ fn main() {
     ico.extend_from_slice(&data);
     std::fs::create_dir_all("icons").unwrap();
     std::fs::write("icons/icon.ico", ico).unwrap();
+    println!("cargo:rerun-if-changed=meetings/ui");
+    for file in ["meeting.css", "meeting.js", "meeting.html"] {
+        std::fs::copy(format!("meetings/ui/{file}"), format!("ui/{file}"))
+            .expect("meeting resources");
+    }
     tauri_build::build()
 }

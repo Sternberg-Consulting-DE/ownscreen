@@ -7,12 +7,32 @@
     <link href="tokens.css" rel="stylesheet" />
     <link href="studio.css" rel="stylesheet" />
     <script defer src="studio.js"></script>
+    <script defer src="calendars.js"></script>
   </head>
   <body>
     <header>
       <img src="recorder.svg" width="32" height="32" alt="" />OwnScreen
+      <button type="button" id="calendarButton" hidden>Meetings</button>
       <output id="timer">00:00</output>
     </header>
+    <dialog id="calendars">
+      <h2>Meeting reminders</h2>
+      <p>
+        Choose which calendars to check on this Mac. OwnScreen reads upcoming meetings locally and
+        reminds you two minutes before they start.
+      </p>
+      <label
+        ><input id="detectCalls" type="checkbox" /> Suggest recording when a meeting app uses both
+        microphone and audio output</label
+      >
+      <div id="accounts"></div>
+      <p id="calendarMessage" role="status"></p>
+      <div class="row">
+        <button id="connect">Choose calendars</button>
+        <button id="disconnect">Turn off</button>
+        <button id="apply">Done</button>
+      </div>
+    </dialog>
     <main>
       <h1>Screen recorder</h1>
       <form>

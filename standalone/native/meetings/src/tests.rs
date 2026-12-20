@@ -150,3 +150,49 @@ fn later_closes_without_arm_and_recording_suppresses_prompts() {
         Ok(Decision::Open { arm: false, .. })
     ));
 }
+
+#[test]
+fn active_call_is_only_a_prompt_and_expires() {
+    use crate::reminders::*;
+    let mut r = Reminders::default();
+    r.call("Zoom", 100);
+    let card = r.refresh(100, false).unwrap();
+    assert!(card.joined);
+    assert!(r.decide(card.id, "join", 101).is_err());
+    assert_eq!(
+        r.decide(card.id, "record", 102).unwrap(),
+        Decision::AskToRecord
+    );
+    r.call("Zoom", 120);
+    assert!(r.refresh(180, false).is_none());
+    r.call("Zoom", 200);
+    assert!(r.refresh(201, true).is_none());
+}
+
+#[test]
+fn disabling_call_detection_restores_calendar_and_revocation_clears_it() {
+    use crate::reminders::*;
+    let mut r = Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    let old = r.refresh(1100, false).unwrap();
+    r.call("Zoom", 1101);
+    assert!(r.refresh(1102, false).unwrap().joined);
+    r.clear_call();
+    assert_eq!(r.refresh(1103, false).unwrap().id, old.id);
+    r.replace(vec![], vec![]);
+    assert!(r.refresh(1104, false).is_none());
+    assert!(r.decide(old.id, "record", 1105).is_err());
+}
+
+#[test]
+fn failed_launch_keeps_the_invitation_available() {
+    use crate::reminders::*;
+    let mut r = Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    let id = r.refresh(1100, false).unwrap().id;
+    assert!(r.decide_with(id, "record", 1101, |_| false).is_err());
+    assert!(matches!(
+        r.decide(id, "join", 1102),
+        Ok(Decision::Open { arm: false, .. })
+    ));
+}

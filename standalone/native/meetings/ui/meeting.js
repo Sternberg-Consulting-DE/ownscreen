@@ -61,6 +61,7 @@ function display(data) {
   el("record").querySelector("span").textContent = labels[data.joined ? 5 : 0];
   el("join").textContent = labels[1];
   el("join").hidden = data.joined;
+  el("later").hidden = data.joined;
   el("later").textContent = labels[2];
   el("dismiss").setAttribute("aria-label", labels[3]);
   document.querySelector("main").hidden = false;
@@ -82,6 +83,11 @@ for (const name of ["record", "join", "later", "dismiss"]) el(name).onclick = ()
 window.addEventListener("keydown", event => {
   if (event.key === "Escape") choose("dismiss");
 });
-invoke("meeting_details").then(display, error => {
-  el("status").textContent = String(error);
-});
+function reloadCard() {
+  if (busy) return;
+  invoke("meeting_details").then(display, error => {
+    el("status").textContent = String(error);
+  });
+}
+window.addEventListener("ownscreen-card-refresh", reloadCard);
+reloadCard();

@@ -7,7 +7,10 @@ use std::{
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 #[derive(Default)]
-pub struct Meetings(pub Mutex<Reminders>);
+pub struct Meetings(
+    pub Mutex<Reminders>,
+    #[cfg(target_os = "macos")] Mutex<(u64, Option<std::sync::mpsc::Sender<()>>)>,
+);
 
 fn now() -> i64 {
     SystemTime::now()
@@ -42,17 +45,40 @@ pub async fn calendar_sync(
     {
         let app = window.app_handle().clone();
         let time = now();
+        let state = app.state::<Meetings>();
+        let version = {
+            let mut subscription = state.1.lock().map_err(|e| e.to_string())?;
+            subscription.0 += 1;
+            subscription.0
+        };
         let accounts = profiles.clone();
         let events = tauri::async_runtime::spawn_blocking(move || {
             ownscreen_meetings::calendar::read(&accounts, time)
         })
         .await
-        .map_err(|e| e.to_string())??;
-        let state = app.state::<Meetings>();
+        .map_err(|e| e.to_string())?;
+        let mut subscription = state.1.lock().map_err(|e| e.to_string())?;
+        if subscription.0 != version {
+            return Ok(None);
+        }
+        if profiles.is_empty() || events.is_err() {
+            subscription.1 = None;
+        } else if subscription.1.is_none() {
+            let handle = app.clone();
+            subscription.1 = Some(ownscreen_meetings::calendar::observe(move || {
+                if let Some(studio) = handle.get_webview_window("main") {
+                    let _ = studio
+                        .eval("window.dispatchEvent(new Event('ownscreen-calendar-changed'))");
+                }
+            }));
+        }
         let mut schedule = state.0.lock().map_err(|e| e.to_string())?;
-        schedule.replace(profiles, events);
+        let error = events.as_ref().err().cloned();
+        schedule.replace(profiles, events.unwrap_or_default());
         drop(schedule);
-        refresh(&app)
+        drop(subscription);
+        let deadline = refresh(&app)?;
+        error.map_or(Ok(deadline), Err)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -71,7 +97,7 @@ fn refresh(app: &AppHandle) -> Result<Option<i64>, String> {
     let time = now();
     let state = app.state::<Meetings>();
     let mut schedule = state.0.lock().map_err(|e| e.to_string())?;
-    let old = schedule.details().map(|c| c.id);
+
     let card = schedule.refresh(time, crate::active(app.state()));
     let wake = schedule.next_wake(time);
     drop(schedule);
@@ -80,9 +106,8 @@ fn refresh(app: &AppHandle) -> Result<Option<i64>, String> {
         return Ok(wake);
     }
     if let Some(win) = app.get_webview_window("meeting") {
-        if old != card.map(|c| c.id) {
-            win.eval("location.reload()").map_err(|e| e.to_string())?;
-        }
+        win.eval("window.dispatchEvent(new Event('ownscreen-card-refresh'))")
+            .map_err(|e| e.to_string())?;
         return Ok(wake);
     }
     let mut builder =
@@ -124,26 +149,29 @@ pub fn meeting_details(window: WebviewWindow, state: State<'_, Meetings>) -> Res
 pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> Result<(), String> {
     check(&window, "meeting")?;
     let app = window.app_handle();
-    let state = app.state::<Meetings>();
-    let decision = state
-        .0
-        .lock()
-        .map_err(|e| e.to_string())?
-        .decide(id, &action, now())?;
+    let handle = app.clone();
+    let decision = tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<Meetings>();
+        let mut scheduler = state.0.lock().map_err(|e| e.to_string())?;
+        scheduler
+            .decide_with(id, &action, now(), |url| {
+                #[cfg(target_os = "macos")]
+                return std::process::Command::new("/usr/bin/open")
+                    .arg(url)
+                    .status()
+                    .is_ok_and(|status| status.success());
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let _ = url;
+                    false
+                }
+            })
+            .map_err(str::to_owned)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let arm = match decision {
-        Decision::Open { url, arm } => {
-            #[cfg(target_os = "macos")]
-            std::process::Command::new("/usr/bin/open")
-                .arg(url)
-                .spawn()
-                .map_err(|e| e.to_string())?;
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = url;
-                return Err("No calendar provider configured".into());
-            }
-            arm
-        }
+        Decision::Open { arm, .. } => arm,
         Decision::AskToRecord => true,
         Decision::Close => false,
     };
@@ -160,4 +188,74 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
             .map_err(|e| e.to_string())?;
     }
     window.destroy().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    check(&window, "main")?;
+    let app = window.app_handle().clone();
+    if !enabled {
+        app.state::<Meetings>()
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clear_call();
+        refresh(&app)?;
+    }
+    #[cfg(target_os = "macos")]
+    ownscreen_meetings::calls::enable(enabled, move |platform| {
+        if crate::active(app.state()) {
+            return;
+        }
+        if let Ok(mut reminders) = app.state::<Meetings>().0.lock() {
+            reminders.call(platform, now());
+        }
+        if let Some(studio) = app.get_webview_window("main") {
+            let _ = studio.eval("window.dispatchEvent(new Event('ownscreen-meeting-changed'))");
+        }
+        if let Some(win) = app.get_webview_window("meeting") {
+            let _ = win.eval("window.dispatchEvent(new Event('ownscreen-card-refresh'))");
+        }
+    });
+    Ok(())
+}
+
+#[cfg(feature = "smoke")]
+pub fn simulate(app: AppHandle) {
+    use ownscreen_meetings::Event;
+    std::thread::spawn(move || {
+        let profile = "fixture".to_string();
+        let time = now();
+        let e = Event {
+            profile: profile.clone(),
+            title: "OwnScreen fixture".into(),
+            link: "https://meet.google.com/abc-defg-hij".into(),
+            start: time + 90,
+            end: time + 900,
+        };
+        app.state::<Meetings>()
+            .0
+            .lock()
+            .unwrap()
+            .replace(vec![profile], vec![e]);
+        refresh(&app).expect("show meeting window");
+        for _ in 0..60 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            if let Some(win) = app.get_webview_window("meeting") {
+                let _=win.eval("if(document.querySelector('#title')?.textContent==='OwnScreen fixture'){document.querySelector('#later').click()}");
+            } else if app
+                .state::<Meetings>()
+                .0
+                .lock()
+                .unwrap()
+                .details()
+                .is_none()
+            {
+                println!("Native meeting fixture snoozed");
+                app.exit(0);
+                return;
+            }
+        }
+        app.exit(1);
+    });
 }

@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[path = "../meetings/host.rs"]
+mod meetings;
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -87,6 +89,8 @@ async fn start(
         })
         .map_err(|e| e.to_string())?;
         *active = Some((session, path));
+        drop(active);
+        meetings::hide(&app);
         Ok(())
     })
     .await
@@ -120,8 +124,27 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .setup(|_app| {
+            #[cfg(feature = "smoke")]
+            if std::env::var_os("OWNSCREEN_MEETING_FIXTURE").is_some() {
+                meetings::simulate(_app.handle().clone());
+            }
+            Ok(())
+        })
         .manage(Recorder::default())
-        .invoke_handler(tauri::generate_handler![sources, start, stop, active])
+        .manage(meetings::Meetings::default())
+        .invoke_handler(tauri::generate_handler![
+            sources,
+            start,
+            stop,
+            active,
+            meetings::meeting_detection,
+            meetings::meeting_action,
+            meetings::meeting_details,
+            meetings::calendar_connect,
+            meetings::calendar_sync,
+            meetings::meeting_refresh
+        ])
         .on_window_event(|win, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if active(win.state()) {

@@ -6,6 +6,7 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
+ownscreen-meetings = { path = "meetings" }
 tauri = { version = "=2.13.1", features = ["config-toml"] }
 
 [build-dependencies]
