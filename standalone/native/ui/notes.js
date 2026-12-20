@@ -13,7 +13,8 @@
     get("notesState").textContent = msg;
   };
   function controls() {
-    for (const item of dialog.querySelectorAll("button,textarea,select")) item.disabled = busy;
+    for (const item of dialog.querySelectorAll("button,textarea,select,input"))
+      item.disabled = busy;
     get("summarize").disabled = busy || !account || !text.value.trim();
     get("saveNotes").disabled = busy || !text.value.trim();
     get("transcribe").disabled = busy || Boolean(text.value.trim());
@@ -43,7 +44,19 @@
       dirty = true;
       status("Review the transcript before sharing.");
     });
+  const model = get("aiModel");
+  const question = get("aiQuestion");
+  question.oninput = () => {
+    get("summarize").textContent = question.value.trim()
+      ? "Send transcript and ask"
+      : "Send transcript and summarize";
+  };
+  model.onchange = () => {
+    if (provider.value)
+      localStorage.setItem("ownscreen.model." + provider.value, model.value.trim());
+  };
   provider.onchange = () => {
+    model.value = localStorage.getItem("ownscreen.model." + provider.value) || "";
     account = "";
     get("account").textContent = "";
     controls();
@@ -55,14 +68,18 @@
     });
   };
   get("summarize").onclick = () =>
-    task("Requesting summary…", async () => {
-      summary.value = await invoke("summarize", {
+    task("Requesting analysis…", async () => {
+      const answer = await invoke("summarize", {
         provider: provider.value,
         account,
         text: text.value,
+        ...(model.value.trim() ? { model: model.value.trim() } : {}),
+        ...(question.value.trim() ? { question: question.value.trim() } : {}),
       });
+      const entry = question.value.trim() ? question.value.trim() + "\n" + answer : answer;
+      summary.value = [summary.value, entry].filter(Boolean).join("\n\n");
       dirty = true;
-      status("Review the summary before saving.");
+      status("Review the response before saving.");
     });
   get("saveNotes").onclick = () =>
     task("Saving…", async () => {
@@ -83,6 +100,8 @@
     }
     text.value = summary.value = provider.value = account = name = "";
     get("account").textContent = "";
+    model.value = question.value = "";
+    question.oninput();
     dialog.close();
   }
   get("closeNotes").onclick = close;

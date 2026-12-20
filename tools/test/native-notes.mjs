@@ -53,3 +53,52 @@ test("Transcript review is local, each provider requires an explicit send and no
     assert.equal(await page.isVisible("#notes"), false);
   }
 });
+
+test("Custom transcript questions keep previous answers and separate model preferences", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(() => {
+    window.requests = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "assistant_status")
+            return data.provider === "codex" ? "ChatGPT" : "Claude.ai";
+          if (cmd === "summarize") {
+            window.requests.push(data);
+            return "Monday";
+          }
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.evaluate(() => window.openNotes("fixture.mp4"));
+  await page.fill("#transcript", "Meet on Monday");
+  await page.fill("#summary", "Previous");
+  await page.selectOption("#provider", "codex");
+  await page.fill("#aiModel", "model-1");
+  await page.fill("#aiQuestion", "When?");
+  await page.selectOption("#provider", "claude");
+  assert.equal(await page.inputValue("#aiModel"), "");
+  await page.selectOption("#provider", "codex");
+  assert.equal(await page.inputValue("#aiModel"), "model-1");
+  assert.deepEqual(await page.evaluate(() => window.requests), []);
+  await page.click("#summarize");
+  assert.deepEqual(await page.evaluate(() => window.requests), [
+    {
+      provider: "codex",
+      account: "ChatGPT",
+      model: "model-1",
+      question: "When?",
+      text: "Meet on Monday",
+    },
+  ]);
+  assert.equal(await page.inputValue("#summary"), "Previous\n\nWhen?\nMonday");
+  await page.click("#closeNotes");
+  await page.click("#closeNotes");
+  assert.equal(await page.inputValue("#aiQuestion"), "");
+});
