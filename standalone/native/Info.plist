@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>NSMicrophoneUsageDescription</key>
+<string>Record narration when you enable the microphone in OwnScreen.</string>
+<key>NSAudioCaptureUsageDescription</key>
+<string>Include computer audio in your recording when you enable system audio.</string>
+</dict></plist>

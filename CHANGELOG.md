@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop developer preview adds local MP4 screen and window recording with selectable resolution, frame rate, cursor, microphone and system audio. macOS 15 or newer uses ScreenCaptureKit. Linux and Windows builds require FFmpeg with libx264 on PATH.
+
 - The extension privacy page explains local API key storage and removal, meeting reminders, Gemini, local and cloud transcription, and optional automatic summaries.
 
 - Video and audio editor: in Cut mode, drag across the timeline in either direction and click Remove section. Repeat for each cut. A hint explains the steps, and applying the same cut twice no longer adds an empty undo step.

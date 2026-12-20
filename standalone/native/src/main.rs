@@ -1,0 +1,154 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use serde::{Deserialize, Serialize};
+use std::{
+    path::PathBuf,
+    sync::Mutex,
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tauri::{ipc::Channel, Manager, State};
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as capture;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod capture;
+
+#[derive(Serialize)]
+struct Source {
+    id: String,
+    name: String,
+}
+#[derive(Deserialize, Clone)]
+struct Config {
+    id: String,
+    mic: bool,
+    audio: bool,
+    cursor: bool,
+    height: u32,
+    fps: u32,
+}
+
+fn dimensions(width: u32, height: u32, limit: u32) -> Result<(u32, u32), String> {
+    if width < 2 || height < 2 || !matches!(limit, 720 | 1080 | 2160) {
+        return Err("Unsupported dimensions".into());
+    }
+    let ratio = (limit as f64 / height as f64)
+        .min(3840.0 / width as f64)
+        .min(1.0);
+    let scale = |x| ((x as f64 * ratio) as u32 & !1).max(2);
+    Ok((scale(width), scale(height)))
+}
+
+#[derive(Default)]
+struct Recorder(Mutex<Option<(capture::Session, PathBuf)>>);
+
+#[tauri::command]
+async fn sources() -> Result<Vec<Source>, String> {
+    tauri::async_runtime::spawn_blocking(|| capture::sources().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let root = app
+        .path()
+        .video_dir()
+        .or_else(|_| app.path().document_dir())
+        .map_err(|e| e.to_string())?;
+    let folder = root.join("OwnScreen");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    Ok(folder)
+}
+#[tauri::command]
+async fn start(
+    app: tauri::AppHandle,
+    options: Config,
+    ended: Channel<String>,
+) -> Result<(), String> {
+    if !matches!(options.fps, 30 | 60) {
+        return Err("Unsupported frame rate".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Recorder>();
+        let mut active = state.0.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("Recording already active".into());
+        }
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_millis();
+        let path = folder(&app)?.join(format!("OwnScreen-{stamp}.mp4"));
+        if path.try_exists().map_err(|e| e.to_string())? {
+            return Err("Output already exists".into());
+        }
+        let session = capture::Session::start(&options, &path, move |message| {
+            let _ = ended.send(message);
+        })
+        .map_err(|e| e.to_string())?;
+        *active = Some((session, path));
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn stop(app: tauri::AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Recorder>();
+        let mut active = state.0.lock().map_err(|e| e.to_string())?;
+        let (session, path) = active.take().ok_or("No active recording")?;
+        session.stop().map_err(|e| e.to_string())?;
+        if !path.metadata().is_ok_and(|m| m.len() > 0) {
+            return Err("No video saved".into());
+        }
+        Ok(path.display().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn active(state: State<'_, Recorder>) -> bool {
+    state.0.try_lock().map_or(true, |guard| guard.is_some())
+}
+#[cfg(all(target_os = "macos", feature = "smoke"))]
+mod smoke;
+fn main() {
+    #[cfg(all(target_os = "macos", feature = "smoke"))]
+    if std::env::var_os("OWNSCREEN_FIXTURE_PID").is_some() {
+        smoke::run().expect("native recording smoke test");
+        return;
+    }
+    tauri::Builder::default()
+        .manage(Recorder::default())
+        .invoke_handler(tauri::generate_handler![sources, start, stop, active])
+        .on_window_event(|win, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if active(win.state()) {
+                    api.prevent_close();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("OwnScreen")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                if active(app.state()) {
+                    api.prevent_exit()
+                }
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn encoding_sizes() {
+        assert_eq!(dimensions(3840, 2160, 1080), Ok((1920, 1080)));
+        assert_eq!(dimensions(901, 601, 720), Ok((900, 600)));
+        assert_eq!(dimensions(7680, 2160, 2160), Ok((3840, 1080)));
+        assert!(dimensions(0, 500, 720).is_err());
+        assert!(dimensions(999, 999, 10).is_err());
+    }
+}

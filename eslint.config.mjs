@@ -14,6 +14,8 @@ export default [
       ".test-recordings/**",
       ".qa-recordings/**",
       "verification/**",
+      "standalone/native/**/target/**",
+      "tools/test/desktop/**/target/**",
       "chrome-extension/vendor/**",
       "companion/web/vendor/**",
     ],

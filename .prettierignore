@@ -12,3 +12,8 @@ companion/web/vendor/
 package-lock.json
 CHANGELOG.md
 LICENSE
+standalone/native/**/target/
+standalone/native/gen/
+standalone/native/ui/tokens.css
+tools/test/desktop/**/target/
+tools/test/desktop/gen/

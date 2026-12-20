@@ -1,0 +1,427 @@
+// Capture stays on a single worker thread, away from the webview and its IPC.
+use crate::{Config, Source};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use pinray::{
+    AudioCapture, AudioData, AudioFrame, CaptureEvent, CaptureSession, CaptureSource, CursorMode,
+    FrameData, PinrayError, PixelFormat, SampleFormat, VideoCaptureTarget, VideoFrame,
+};
+use std::{
+    fs::{self, File},
+    io::{BufWriter, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{channel, sync_channel, Receiver, Sender, TryRecvError},
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn ffmpeg() -> Command {
+    let mut cmd = Command::new("ffmpeg");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-n"]);
+    cmd
+}
+
+fn targets() -> Result<Vec<(Source, VideoCaptureTarget)>> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return Ok(vec![(
+            Source {
+                id: "portal".into(),
+                name: "Choose in system dialog".into(),
+            },
+            VideoCaptureTarget::Display(pinray::SourceId::new("auto")),
+        )]);
+    }
+    let mut items = Vec::new();
+    for item in pinray::enumerate_sources()? {
+        match item {
+            CaptureSource::Display(d) => items.push((
+                Source {
+                    id: format!("display-{}", d.id.0),
+                    name: format!("{} · {} × {}", d.name, d.width, d.height),
+                },
+                VideoCaptureTarget::Display(d.id),
+            )),
+            CaptureSource::Window(w) if !w.title.is_empty() => items.push((
+                Source {
+                    id: format!("window-{}", w.id.0),
+                    name: w.title,
+                },
+                VideoCaptureTarget::Window(w.id),
+            )),
+            _ => {}
+        }
+    }
+    Ok(items)
+}
+pub fn sources() -> Result<Vec<Source>> {
+    Ok(targets()?.into_iter().map(|(s, _)| s).collect())
+}
+pub struct Session {
+    cancel: Sender<()>,
+    worker: JoinHandle<std::result::Result<(), String>>,
+}
+impl Session {
+    pub fn start(
+        options: &Config,
+        path: &Path,
+        notify: impl Fn(String) + Send + 'static,
+    ) -> Result<Self> {
+        let (cancel, stop) = channel();
+        let (ready, started) = channel();
+        let opts = options.clone();
+        let output = path.to_owned();
+        let worker = thread::spawn(move || {
+            let result = record(opts, &output, stop, &ready).map_err(|e| e.to_string());
+            if let Err(ref error) = result {
+                let _ = ready.send(Err(error.clone()));
+            }
+            notify(result.as_ref().err().cloned().unwrap_or_default());
+            result
+        });
+        started.recv_timeout(Duration::from_secs(120))??;
+        Ok(Self { cancel, worker })
+    }
+    pub fn stop(self) -> Result<()> {
+        let _ = self.cancel.send(());
+        self.worker
+            .join()
+            .map_err(|_| "Capture worker stopped unexpectedly")??;
+        Ok(())
+    }
+}
+
+struct Track {
+    path: PathBuf,
+    format: &'static str,
+    rate: u32,
+    channels: u16,
+    offset: f64,
+    file: BufWriter<File>,
+}
+impl Track {
+    fn new(
+        path: PathBuf,
+        format: &'static str,
+        rate: u32,
+        channels: u16,
+        offset: f64,
+    ) -> Result<Self> {
+        let file = BufWriter::new(File::create_new(&path)?);
+        Ok(Self {
+            path,
+            format,
+            rate,
+            channels,
+            offset,
+            file,
+        })
+    }
+    fn input(&mut self, cmd: &mut Command) -> Result<()> {
+        self.file.flush()?;
+        if self.file.get_ref().metadata()?.len() == 0 {
+            return Err("Requested audio track is empty".into());
+        }
+        cmd.args([
+            "-itsoffset",
+            &self.offset.to_string(),
+            "-f",
+            self.format,
+            "-ar",
+            &self.rate.to_string(),
+            "-ac",
+            &self.channels.to_string(),
+            "-i",
+        ])
+        .arg(&self.path);
+        Ok(())
+    }
+}
+
+fn system(track: &mut Option<Track>, frame: AudioFrame, path: &Path) -> Result<()> {
+    let format = match frame.sample_format {
+        SampleFormat::F32 => "f32le",
+        SampleFormat::I16 => "s16le",
+        SampleFormat::I32 => "s32le",
+        SampleFormat::F64 => "f64le",
+    };
+    if track.is_none() {
+        *track = Some(Track::new(
+            path.with_extension("system.pcm"),
+            format,
+            frame.sample_rate,
+            frame.channels,
+            frame.stream_time_ns as f64 / 1e9,
+        )?);
+    }
+    let t = track.as_mut().unwrap();
+    if (t.rate, t.channels, t.format) != (frame.sample_rate, frame.channels, format) {
+        return Err("System audio format changed".into());
+    }
+    let AudioData::Interleaved(bytes) = frame.data else {
+        return Err("Interleaved audio required".into());
+    };
+    t.file.write_all(&bytes)?;
+    Ok(())
+}
+
+type Samples = std::result::Result<Vec<u8>, String>;
+struct Microphone {
+    stream: cpal::Stream,
+    input: Receiver<Samples>,
+    track: Track,
+    overflow: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+impl Microphone {
+    fn start(path: &Path, time: Instant) -> Result<Self> {
+        let device = cpal::default_host()
+            .default_input_device()
+            .ok_or("No microphone available")?;
+        let config = device.default_input_config()?;
+        let format = match config.sample_format() {
+            cpal::SampleFormat::F32 => "f32le",
+            cpal::SampleFormat::I16 => "s16le",
+            cpal::SampleFormat::I32 => "s32le",
+            _ => return Err("Unsupported microphone format".into()),
+        };
+        let (send, input) = sync_channel(128);
+        let error = send.clone();
+        let overflow = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let full = overflow.clone();
+        let stream = device.build_input_stream_raw(
+            &config.config(),
+            config.sample_format(),
+            move |d, _| {
+                if send.try_send(Ok(d.bytes().to_vec())).is_err() {
+                    full.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            },
+            move |e| {
+                let _ = error.try_send(Err(e.to_string()));
+            },
+            None,
+        )?;
+        let track = Track::new(
+            path.with_extension("mic.pcm"),
+            format,
+            config.sample_rate().0,
+            config.channels(),
+            time.elapsed().as_secs_f64(),
+        )?;
+        stream.play()?;
+        Ok(Self {
+            stream,
+            input,
+            track,
+            overflow,
+        })
+    }
+    fn drain(&mut self) -> Result<()> {
+        if self.overflow.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("Microphone buffer exhausted".into());
+        }
+        for bytes in self.input.try_iter() {
+            self.track.file.write_all(&bytes?)?;
+        }
+        Ok(())
+    }
+}
+
+struct Encoder {
+    child: Child,
+    size: (u32, u32),
+}
+impl Encoder {
+    fn start(options: &Config, frame: &VideoFrame, path: &Path) -> Result<Self> {
+        let (width, height) = crate::dimensions(frame.width, frame.height, options.height)?;
+        let input = format!("{}x{}", frame.width, frame.height);
+        let mut cmd = ffmpeg();
+        cmd.args([
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "bgra",
+            "-video_size",
+            &input,
+            "-framerate",
+            &options.fps.to_string(),
+            "-use_wallclock_as_timestamps",
+            "1",
+            "-i",
+            "pipe:0",
+            "-vf",
+            &format!("scale={width}:{height},format=yuv420p"),
+            "-fps_mode",
+            "vfr",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-movflags",
+            "+frag_keyframe+empty_moov",
+            "-g",
+            &(options.fps * 2).to_string(),
+        ]);
+        let child = cmd.arg(path).stdin(Stdio::piped()).spawn()?;
+        Ok(Self {
+            child,
+            size: (frame.width, frame.height),
+        })
+    }
+    fn push(&mut self, frame: &VideoFrame) -> Result<()> {
+        if self.size != (frame.width, frame.height) || frame.pixel_format != PixelFormat::Bgra8888 {
+            return Err("Capture size or format changed".into());
+        }
+        let FrameData::Host(bytes) = &frame.data else {
+            return Err("CPU video frame expected".into());
+        };
+        let input = self.child.stdin.as_mut().ok_or("Encoder closed")?;
+        let stride = frame.stride as usize;
+        let row = frame.width as usize * 4;
+        if stride < row || bytes.len() < stride * frame.height as usize {
+            return Err("Incomplete video frame".into());
+        }
+        let data = &bytes[..stride * frame.height as usize];
+        if stride == row {
+            input.write_all(data)?;
+        } else {
+            for pixels in data.chunks_exact(stride) {
+                input.write_all(&pixels[..row])?;
+            }
+        }
+        Ok(())
+    }
+    fn finish(&mut self) -> Result<()> {
+        drop(self.child.stdin.take());
+        if !self.child.wait()?.success() {
+            return Err("Video encoding failed".into());
+        }
+        Ok(())
+    }
+}
+impl Drop for Encoder {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+fn record(
+    opts: Config,
+    path: &Path,
+    stop: Receiver<()>,
+    ready: &Sender<std::result::Result<(), String>>,
+) -> Result<()> {
+    if !ffmpeg()
+        .arg("-version")
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        return Err("FFmpeg is required for this preview.".into());
+    }
+    let (_, target) = targets()?
+        .into_iter()
+        .find(|(s, _)| s.id == opts.id)
+        .ok_or("Source closed")?;
+    let mut builder = CaptureSession::builder()
+        .video_target(target)
+        .frame_rate(Some(opts.fps))
+        .cursor_mode(if opts.cursor {
+            CursorMode::Embedded
+        } else {
+            CursorMode::Hidden
+        });
+    if opts.audio {
+        builder = builder.audio(AudioCapture::SystemMix);
+    }
+    let mut capture = builder.build()?;
+    capture.start()?;
+    let clock = Instant::now();
+    let mut mic = if opts.mic {
+        Some(Microphone::start(path, clock)?)
+    } else {
+        None
+    };
+    let video = path.with_extension("video.mp4");
+    let mut encoder = None;
+    let mut system_track = None;
+    let mut first_video = 0.0;
+    let mut last = None;
+    while matches!(stop.try_recv(), Err(TryRecvError::Empty)) {
+        if let Some(m) = mic.as_mut() {
+            m.drain()?;
+        }
+        match capture.next_event(Some(Duration::from_millis(50))) {
+            Ok(CaptureEvent::Video(frame)) => {
+                if encoder.is_none() {
+                    first_video = frame.stream_time_ns as f64 / 1e9;
+                    encoder = Some(Encoder::start(&opts, &frame, &video)?);
+                }
+                encoder.as_mut().unwrap().push(&frame)?;
+                if last.is_none() {
+                    ready.send(Ok(()))?;
+                }
+                last = Some(frame);
+            }
+            Ok(CaptureEvent::Audio(frame)) => system(&mut system_track, frame, path)?,
+            Ok(CaptureEvent::End) => break,
+            Ok(CaptureEvent::Gap(_)) | Err(PinrayError::Timeout(_)) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    capture.stop()?;
+    let mut encoder = encoder.ok_or("No frames received")?;
+    if let Some(frame) = last {
+        encoder.push(&frame)?;
+    }
+    encoder.finish()?;
+    let mut tracks = Vec::new();
+    if opts.audio {
+        tracks.push(system_track.ok_or("System audio unavailable")?);
+    }
+    if let Some(mut m) = mic {
+        m.stream.pause()?;
+        m.drain()?;
+        tracks.push(m.track);
+    }
+    let mut mux = ffmpeg();
+    mux.arg("-i").arg(&video);
+    for t in &mut tracks {
+        t.offset -= first_video;
+        t.input(&mut mux)?;
+    }
+    mux.args(["-map", "0:v", "-c:v", "copy"]);
+    match tracks.len() {
+        2 => {
+            mux.args([
+                "-filter_complex",
+                "[1:a][2:a]amix=inputs=2:duration=longest[mix]",
+                "-map",
+                "[mix]",
+                "-c:a",
+                "aac",
+            ]);
+        }
+        1 => {
+            mux.args(["-map", "1:a", "-c:a", "aac"]);
+        }
+        _ => {}
+    }
+    if !mux.arg(path).status()?.success() {
+        return Err("Could not finalize recording. Intermediate files retained.".into());
+    }
+    for t in tracks {
+        drop(t.file);
+        let _ = fs::remove_file(t.path);
+    }
+    let _ = fs::remove_file(video);
+    Ok(())
+}

@@ -1,0 +1,26 @@
+productName = "OwnScreen"
+version = "0.1.0"
+identifier = "com.sternberg-consulting.ownscreen"
+
+[build]
+frontendDist = "ui"
+
+[app]
+withGlobalTauri = true
+
+[[app.windows]]
+title = "OwnScreen"
+width = 900
+height = 640
+minWidth = 520
+minHeight = 550
+
+[app.security]
+csp = "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'"
+
+[bundle]
+active = true
+icon = ["../../chrome-extension/icons/recorder-128.png", "icons/icon.ico"]
+
+[bundle.macOS]
+minimumSystemVersion = "15.0"

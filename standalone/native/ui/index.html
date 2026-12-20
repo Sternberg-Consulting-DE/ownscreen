@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OwnScreen</title>
+    <link href="tokens.css" rel="stylesheet" />
+    <link href="studio.css" rel="stylesheet" />
+    <script defer src="studio.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="recorder.svg" width="32" height="32" alt="" />OwnScreen
+      <output id="timer">00:00</output>
+    </header>
+    <main>
+      <h1>Screen recorder</h1>
+      <form>
+        <fieldset>
+          <div class="row">
+            <label for="source">Screen or window</label
+            ><button type="button" id="refresh">Refresh</button>
+          </div>
+          <select id="source" required>
+            <option value="">Choose a source</option>
+          </select>
+          <div class="row pair">
+            <label
+              >Resolution<select id="height">
+                <option value="720">720p</option>
+                <option selected value="1080">1080p</option>
+                <option value="2160">4K</option>
+              </select></label
+            >
+            <label
+              >Frame rate<select id="fps">
+                <option value="30">30 fps</option>
+                <option value="60">60 fps</option>
+              </select></label
+            >
+          </div>
+          <div class="row options">
+            <label><input id="mic" type="checkbox" /> Microphone</label>
+            <label><input id="audio" type="checkbox" /> System audio</label>
+            <label><input id="cursor" type="checkbox" checked /> Cursor</label>
+          </div>
+        </fieldset>
+        <p id="status" role="status">Select a source to start recording.</p>
+        <button id="record" disabled>Start recording</button>
+      </form>
+    </main>
+  </body>
+</html>

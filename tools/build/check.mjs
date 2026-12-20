@@ -24,7 +24,14 @@ async function collect(directory) {
   const results = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (!ignoredDirs.has(entry.name)) results.push(...(await collect(join(directory, entry.name))));
+      if (
+        entry.name === "target" &&
+        (directory.startsWith(join(root, "standalone", "native")) ||
+          directory.startsWith(join(root, "tools", "test", "desktop")))
+      )
+        continue;
+      if (!ignoredDirs.has(entry.name))
+        results.push(...(await collect(join(directory, entry.name))));
     } else if (entry.isFile() && /\.(?:m?js)$/.test(entry.name)) {
       results.push(join(directory, entry.name));
     }
