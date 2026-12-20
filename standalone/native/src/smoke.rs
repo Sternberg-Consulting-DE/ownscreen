@@ -28,6 +28,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         return capture::screenshot(&source.id, false, &path);
     }
     let options = Config {
+        region: None,
         id: source.id,
         mic: false,
         audio: false,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop adds a one-frame preview for selected windows and displays, plus drag or numeric recording areas for displays. Changing the source clears the selection. Wayland system portal selections do not support preview.
+
 - Desktop adds optional Google Calendar and Outlook reminders through signed-in gws and Microsoft Graph PowerShell clients. Calendar sources can be disconnected separately. Meeting links open in the default browser on Windows and Linux as well as macOS.
 
 - The Windows and Linux desktop previews can suggest recording when Teams, Zoom, Webex, Slack or Discord use both microphone and playback. This optional check reads audio session metadata only. Linux requires pactl.

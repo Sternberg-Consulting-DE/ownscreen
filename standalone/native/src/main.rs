@@ -7,6 +7,7 @@ mod images;
 mod library;
 #[path = "../meetings/host.rs"]
 mod meetings;
+mod region;
 mod take;
 mod transcript;
 mod tray;
@@ -28,6 +29,7 @@ struct Source {
 }
 #[derive(Deserialize, Clone)]
 struct Config {
+    region: Option<region::Region>,
     id: String,
     mic: bool,
     audio: bool,

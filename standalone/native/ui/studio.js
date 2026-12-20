@@ -29,6 +29,7 @@ function show(next, message) {
   resetDiscard();
   document.body.classList.toggle("live", taking);
   document.querySelector("form fieldset").disabled = next !== "idle";
+  window.updatePreview();
   el("photo").disabled = next !== "idle";
   el("browse").disabled = next !== "idle";
   el("liveActions").hidden = !taking;
@@ -96,6 +97,7 @@ async function capture(resuming = false) {
         name: el("takeName").value,
         options: {
           id: el("source").value,
+          ...window.captureRegion(),
           fps: Number(el("fps").value),
           height: Number(el("height").value),
           mic: el("mic").checked,

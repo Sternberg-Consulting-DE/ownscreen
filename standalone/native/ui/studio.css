@@ -238,3 +238,28 @@ dialog h2 {
   font-size: 13px;
   margin: 4px 0 12px;
 }
+#sourcePreview {
+  width: min(900px, 96vw);
+}
+#previewCanvas:not([hidden]) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 48vh;
+  margin: 12px auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+#regionFields:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+#regionFields input {
+  width: 100%;
+  min-width: 0;
+}
+#previewSource {
+  margin-left: auto;
+}

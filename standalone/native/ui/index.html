@@ -13,6 +13,7 @@
     <script defer src="cloud.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
+    <script defer src="region.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -244,6 +245,24 @@
       </section>
       <p id="photoStatus" role="status"></p>
     </dialog>
+    <dialog id="sourcePreview" aria-labelledby="previewTitle">
+      <div class="row">
+        <h2 id="previewTitle">Source preview</h2>
+        <button id="cancelPreview">Cancel</button>
+      </div>
+      <p id="previewHelp" role="status"></p>
+      <canvas id="previewCanvas" hidden></canvas>
+      <div id="regionFields" hidden>
+        <label>Left<input type="number" min="0" id="regionX" /></label>
+        <label>Top<input type="number" min="0" id="regionY" /></label>
+        <label>Width<input type="number" min="2" id="regionWidth" /></label>
+        <label>Height<input type="number" min="2" id="regionHeight" /></label>
+      </div>
+      <div class="row">
+        <button id="fullSource">Use full source</button>
+        <button id="applyRegion">Use selection</button>
+      </div>
+    </dialog>
     <main>
       <div class="row">
         <h1>Screen recorder</h1>
@@ -253,6 +272,7 @@
         <fieldset>
           <div class="row">
             <label for="source">Screen or window</label
+            ><button type="button" id="previewSource" disabled>Preview</button
             ><button type="button" id="refresh">Refresh</button>
           </div>
           <select id="source" required>

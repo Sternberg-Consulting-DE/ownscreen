@@ -55,8 +55,21 @@ impl Session {
         notify: impl Fn(String) + Send + Sync + 'static,
     ) -> Result<Self> {
         let (filter, width, height) = source(&options.id)?;
+        let mut config = SCStreamConfiguration::new();
+        let (width, height) = if let Some(region) = options.region {
+            let r = region.checked(&options.id, width, height)?;
+            config.set_source_rect(CGRect::new(
+                r.x.into(),
+                r.y.into(),
+                r.width.into(),
+                r.height.into(),
+            ));
+            (r.width, r.height)
+        } else {
+            (width, height)
+        };
         let (width, height) = crate::dimensions(width, height, options.height)?;
-        let config = SCStreamConfiguration::new()
+        let config = config
             .with_width(width)
             .with_height(height)
             .with_fps(options.fps)

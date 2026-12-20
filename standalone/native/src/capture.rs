@@ -238,7 +238,17 @@ struct Encoder {
 }
 impl Encoder {
     fn start(options: &Config, frame: &VideoFrame, path: &Path) -> Result<Self> {
-        let (width, height) = crate::dimensions(frame.width, frame.height, options.height)?;
+        let (crop, w, h) = if let Some(region) = options.region {
+            let r = region.checked(&options.id, frame.width, frame.height)?;
+            (
+                format!("crop={}:{}:{}:{}:exact=1,", r.width, r.height, r.x, r.y),
+                r.width,
+                r.height,
+            )
+        } else {
+            (String::new(), frame.width, frame.height)
+        };
+        let (width, height) = crate::dimensions(w, h, options.height)?;
         let input = format!("{}x{}", frame.width, frame.height);
         let mut cmd = ffmpeg();
         cmd.args([
@@ -255,7 +265,7 @@ impl Encoder {
             "-i",
             "pipe:0",
             "-vf",
-            &format!("scale={width}:{height},format=yuv420p"),
+            &format!("{crop}scale={width}:{height},format=yuv420p"),
             "-fps_mode",
             "vfr",
             "-c:v",
