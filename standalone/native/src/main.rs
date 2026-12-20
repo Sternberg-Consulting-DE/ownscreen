@@ -4,13 +4,10 @@ mod cloud;
 mod library;
 #[path = "../meetings/host.rs"]
 mod meetings;
+mod take;
 mod transcript;
 use serde::{Deserialize, Serialize};
-use std::{
-    path::PathBuf,
-    sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{path::PathBuf, sync::Mutex};
 use tauri::{ipc::Channel, Manager, State};
 
 #[cfg(target_os = "macos")]
@@ -47,10 +44,13 @@ fn dimensions(width: u32, height: u32, limit: u32) -> Result<(u32, u32), String>
 }
 
 #[derive(Default)]
-struct Recorder(Mutex<Option<(capture::Session, PathBuf)>>);
+struct Recorder(Mutex<Option<take::Take>>);
 
 #[tauri::command]
-async fn sources() -> Result<Vec<Source>, String> {
+async fn sources(window: tauri::WebviewWindow) -> Result<Vec<Source>, String> {
+    if window.label() != "main" {
+        return Err("Studio only".into());
+    }
     #[cfg(feature = "smoke")]
     if std::env::var_os("OWNSCREEN_EDIT_FIXTURE").is_some() {
         return Ok(vec![]);
@@ -75,10 +75,15 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 #[tauri::command]
 async fn start(
-    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    name: Option<String>,
     options: Config,
     ended: Channel<String>,
 ) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Studio only".into());
+    }
+    let app = window.app_handle().clone();
     if !matches!(options.fps, 30 | 60) {
         return Err("Unsupported frame rate".into());
     }
@@ -88,19 +93,12 @@ async fn start(
         if active.is_some() {
             return Err("Recording already active".into());
         }
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|e| e.to_string())?
-            .as_millis();
-        let path = folder(&app)?.join(format!("OwnScreen-{stamp}.mp4"));
-        if path.try_exists().map_err(|e| e.to_string())? {
-            return Err("Output already exists".into());
-        }
-        let session = capture::Session::start(&options, &path, move |message| {
-            let _ = ended.send(message);
-        })
-        .map_err(|e| e.to_string())?;
-        *active = Some((session, path));
+        *active = Some(take::Take::new(
+            folder(&app)?,
+            options,
+            name.unwrap_or_default(),
+            ended,
+        )?);
         drop(active);
         meetings::hide(&app);
         Ok(())
@@ -109,16 +107,16 @@ async fn start(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn stop(app: tauri::AppHandle) -> Result<String, String> {
+async fn stop(window: tauri::WebviewWindow, discard: Option<bool>) -> Result<String, String> {
+    if window.label() != "main" {
+        return Err("Studio only".into());
+    }
+    let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Recorder>();
         let mut active = state.0.lock().map_err(|e| e.to_string())?;
-        let (session, path) = active.take().ok_or("No active recording")?;
-        session.stop().map_err(|e| e.to_string())?;
-        if !path.metadata().is_ok_and(|m| m.len() > 0) {
-            return Err("No video saved".into());
-        }
-        Ok(path.display().to_string())
+        let take = active.take().ok_or("No active recording")?;
+        take.finish(discard.unwrap_or(false))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -163,6 +161,9 @@ fn main() {
             start,
             stop,
             active,
+            take::take_state,
+            take::pause,
+            take::resume,
             meetings::meeting_detection,
             meetings::meeting_action,
             meetings::meeting_details,

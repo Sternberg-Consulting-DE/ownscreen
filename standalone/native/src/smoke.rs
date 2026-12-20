@@ -32,6 +32,23 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         height: 720,
         fps: 30,
     };
+    if env::var_os("OWNSCREEN_TEST_PAUSE").is_some() {
+        let mut recording = take::Take::new(
+            path.parent().unwrap().to_owned(),
+            options,
+            "Fixture".into(),
+            Channel::new(|_| Ok(())),
+        )?;
+        std::thread::sleep(Duration::from_secs(2));
+        recording.pause()?;
+        std::thread::sleep(Duration::from_secs(2));
+        recording.resume(Channel::new(|_| Ok(())))?;
+        std::thread::sleep(Duration::from_secs(2));
+        let result = recording.finish(false)?;
+        std::fs::hard_link(&result, &path)?;
+        std::fs::remove_file(result)?;
+        return Ok(());
+    }
     let session = capture::Session::start(&options, &path, |_| {})?;
     std::thread::sleep(Duration::from_secs(4));
     session.stop()?;

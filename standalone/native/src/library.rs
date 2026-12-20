@@ -25,7 +25,7 @@ pub(crate) fn root(window: &WebviewWindow) -> Result<PathBuf, String> {
     }
     Ok(path)
 }
-fn valid(name: &str) -> bool {
+pub(crate) fn valid(name: &str) -> bool {
     name.ends_with(".mp4")
         && !name.starts_with('.')
         && name.len() > 4
@@ -84,7 +84,7 @@ pub async fn recordings(window: WebviewWindow) -> Result<Vec<Recording>, String>
         .try_lock()
         .map_err(|_| "Recorder busy")?
         .as_ref()
-        .map(|(_, path)| path.clone());
+        .map(|take| take.output.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let mut list = scan(&dir)?;
         list.retain(|item| Some(&dir.join(&item.name)) != current.as_ref());
@@ -180,7 +180,7 @@ fn filters(parts: &[Part], mutes: &[Part]) -> Result<(String, String), String> {
     Ok((format!("select='{keep}',setpts='{pts}'"), audio))
 }
 
-fn encoder() -> Result<Command, String> {
+pub(crate) fn encoder() -> Result<Command, String> {
     let executable = if cfg!(windows) {
         "ffmpeg.exe"
     } else {

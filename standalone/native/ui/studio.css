@@ -161,3 +161,39 @@ dialog h2 {
   background: var(--accent-bg);
   color: var(--on-accent);
 }
+#timing {
+  margin-top: 18px;
+}
+#timing summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+#timing label {
+  display: block;
+  margin-top: 12px;
+}
+#timing .row {
+  margin-top: 0;
+}
+#takeName {
+  width: 100%;
+  padding: 10px;
+  height: auto;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+  background: var(--bg);
+  margin-top: 6px;
+}
+#liveActions {
+  margin-bottom: 14px;
+}
+#liveActions[hidden] {
+  display: none;
+}
+#discard {
+  color: var(--rec);
+}

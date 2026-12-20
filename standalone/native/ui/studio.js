@@ -1,20 +1,49 @@
 const el = id => document.getElementById(id);
 const invoke = window.__TAURI__.core.invoke;
-let currentChannel;
-let phase = "idle",
-  timer;
+let currentChannel,
+  timer,
+  elapsed = 0,
+  phase = "idle",
+  confirmDiscard = false;
+const settings = ["height", "fps", "cursor", "limit", "countdown"];
+for (const key of settings) {
+  const field = el(key);
+  const stored = localStorage.getItem("record." + key);
+  if (stored !== null) {
+    if (field.type === "checkbox") field.checked = stored === "true";
+    else if ([...field.options].some(o => o.value === stored)) field.value = stored;
+  }
+  field.onchange = () =>
+    localStorage.setItem(
+      "record." + key,
+      field.type === "checkbox" ? String(field.checked) : field.value,
+    );
+}
+function resetDiscard() {
+  confirmDiscard = false;
+  el("discard").textContent = "Discard";
+}
 function show(next, message) {
   phase = next;
-  document.body.classList.toggle("live", phase === "live");
-  document.querySelector("fieldset").disabled = phase !== "idle";
-  el("record").disabled = phase !== "live" && (phase !== "idle" || !el("source").value);
+  const taking = ["live", "paused"].includes(next);
+  resetDiscard();
+  document.body.classList.toggle("live", taking);
+  document.querySelector("fieldset").disabled = next !== "idle";
+  el("browse").disabled = next !== "idle";
+  el("liveActions").hidden = !taking;
+  el("pause").textContent = next === "paused" ? "Resume" : "Pause";
+  el("record").disabled =
+    !taking && next !== "counting" && (next !== "idle" || !el("source").value);
   el("record").textContent = {
     idle: "Start recording",
+    counting: "Cancel countdown",
     loading: "Loading…",
     starting: "Starting…",
     live: "Stop and save",
-    saving: "Saving…",
-  }[phase];
+    paused: "Stop and save",
+    pausing: "Pausing…",
+    saving: "Finishing…",
+  }[next];
   el("status").textContent = message;
 }
 async function refresh() {
@@ -29,34 +58,41 @@ async function refresh() {
     show("idle", String(error));
   }
 }
+function displayTime(ms) {
+  const seconds = Math.floor(ms / 1000);
+  el("timer").textContent = [Math.floor(seconds / 60), seconds % 60]
+    .map(n => String(n).padStart(2, "0"))
+    .join(":");
+}
 function live() {
-  const start = Date.now();
-  el("timer").textContent = "00:00";
+  const start = performance.now();
+  displayTime(elapsed);
+  const limit = Number(el("limit").value) * 60000;
   timer = setInterval(() => {
-    const seconds = Math.floor((Date.now() - start) / 1000);
-    el("timer").textContent = [Math.floor(seconds / 60), seconds % 60]
-      .map(n => String(n).padStart(2, "0"))
-      .join(":");
-  }, 500);
+    const ms = elapsed + performance.now() - start;
+    displayTime(ms);
+    if (limit && ms >= limit) finish(false);
+  }, 250);
   show("live", "Recording. Stop and save before closing the window.");
 }
 el("source").onchange = () => show("idle", "Videos are saved locally as MP4.");
 el("refresh").onclick = refresh;
-document.querySelector("form").onsubmit = async event => {
-  event.preventDefault();
-  if (phase === "idle" && el("source").value) {
-    show("starting", "Starting capture…");
-    try {
-      const ended = new window.__TAURI__.core.Channel();
-      let finished = false;
-      ended.onmessage = () => {
-        finished = true;
-        if (phase === "live" && currentChannel === ended)
-          document.querySelector("form").requestSubmit();
-      };
-      currentChannel = ended;
+async function capture(resuming = false) {
+  show("starting", "Starting capture…");
+  try {
+    const ended = new window.__TAURI__.core.Channel();
+    let finished = false;
+    ended.onmessage = () => {
+      finished = true;
+      if (phase === "live" && currentChannel === ended) finish(false);
+    };
+    currentChannel = ended;
+    if (resuming) await invoke("resume", { ended });
+    else {
+      elapsed = 0;
       await invoke("start", {
         ended,
+        name: el("takeName").value,
         options: {
           id: el("source").value,
           fps: Number(el("fps").value),
@@ -66,21 +102,81 @@ document.querySelector("form").onsubmit = async event => {
           cursor: el("cursor").checked,
         },
       });
-      live();
-      if (finished) document.querySelector("form").requestSubmit();
-    } catch (error) {
-      show("idle", String(error));
     }
-  } else if (phase === "live") {
+    live();
+    if (finished) finish(false);
+  } catch (error) {
+    show(resuming ? "paused" : "idle", String(error));
+  }
+}
+function cancel() {
+  clearInterval(timer);
+  show("idle", "Countdown cancelled.");
+}
+function start() {
+  let seconds = Number(el("countdown").value);
+  if (!seconds) return capture();
+  const tick = () => show("counting", "Recording starts in " + seconds + "…");
+  tick();
+  timer = setInterval(() => {
+    if (--seconds) {
+      tick();
+      return;
+    }
     clearInterval(timer);
-    show("saving", "Finishing your recording…");
-    try {
-      show("idle", "Saved to " + (await invoke("stop")));
-    } catch (error) {
-      show("idle", String(error));
-    }
+    capture();
+  }, 1000);
+}
+async function finish(discard) {
+  if (!["live", "paused"].includes(phase)) return;
+  clearInterval(timer);
+  show("saving", "Finishing your recording…");
+  try {
+    const path = await invoke("stop", { discard });
+    show("idle", discard ? "Recording discarded." : "Saved to " + path);
+  } catch (error) {
+    show("idle", String(error));
+  }
+  window.dispatchEvent(new Event("ownscreen-meeting-changed"));
+}
+el("pause").onclick = async () => {
+  if (phase === "paused") return capture(true);
+  if (phase !== "live") return;
+  clearInterval(timer);
+  show("pausing", "Closing capture devices…");
+  try {
+    elapsed = await invoke("pause");
+    displayTime(elapsed);
+    show("paused", "Paused. Resuming requires FFmpeg to join the clips.");
+  } catch (error) {
+    show("idle", String(error));
   }
 };
+el("discard").onclick = () => {
+  if (confirmDiscard) return finish(true);
+  confirmDiscard = true;
+  el("discard").textContent = "Confirm discard";
+  el("status").textContent = "Click again to delete this recording permanently.";
+};
+el("discard").onblur = resetDiscard;
+document.querySelector("form").onsubmit = event => {
+  event.preventDefault();
+  if (phase === "counting") cancel();
+  else if (phase === "idle" && el("source").value) start();
+  else if (phase === "live" || phase === "paused") finish(false);
+};
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape" && phase === "counting") cancel();
+});
 invoke("active")
-  .then(active => (active ? live() : refresh()))
+  .then(async active => {
+    if (!active) return refresh();
+    const state = await invoke("take_state");
+    if (!state) return refresh();
+    elapsed = state[1];
+    if (state[0]) {
+      displayTime(elapsed);
+      show("paused", "Paused.");
+    } else live();
+  })
   .catch(error => show("idle", String(error)));

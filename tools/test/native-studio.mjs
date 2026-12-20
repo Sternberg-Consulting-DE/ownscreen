@@ -111,3 +111,63 @@ test("calendar changes are coalesced, disconnect cancels pending reads and joini
     false,
   );
 });
+
+test("Countdown can be cancelled before capture. Pause, resume, time limits and discard respect the current take", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (cmd, data) => {
+          window.calls.push({ cmd, data });
+          if (cmd === "sources") return [{ id: "screen", name: "Demo" }];
+          if (cmd === "pause") return 2000;
+          if (cmd === "stop") return "Saved.mp4";
+          return false;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.selectOption("#source", "screen");
+  await page.click("#timing summary");
+  await page.fill("#takeName", "Demo");
+  await page.selectOption("#countdown", "3");
+  await page.selectOption("#limit", "5");
+  await page.click("#record");
+  await page.keyboard.press("Escape");
+  await page.clock.fastForward(5000);
+  assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "start")), false);
+  await page.click("#record");
+  await page.clock.runFor(3100);
+  await page.waitForSelector("body.live");
+  assert.equal(
+    await page.evaluate(() => window.calls.find(c => c.cmd === "start").data.name),
+    "Demo",
+  );
+  await page.click("#pause");
+  await page.clock.fastForward(305000);
+  assert.equal(await page.innerText("#timer"), "00:02");
+  assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "stop")), false);
+  await page.click("#pause");
+  await page.clock.fastForward(299000);
+  assert.deepEqual(await page.evaluate(() => window.calls.find(c => c.cmd === "stop").data), {
+    discard: false,
+  });
+  await page.selectOption("#countdown", "0");
+  await page.click("#record");
+  await page.click("#discard");
+  assert.equal(await page.evaluate(() => window.calls.filter(c => c.cmd === "stop").length), 1);
+  await page.click("#discard");
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.filter(c => c.cmd === "stop").at(-1).data),
+    { discard: true },
+  );
+  await page.reload();
+  assert.equal(await page.inputValue("#limit"), "5");
+});
