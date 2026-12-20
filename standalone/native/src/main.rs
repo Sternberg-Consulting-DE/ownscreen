@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod assistant;
 mod library;
 #[path = "../meetings/host.rs"]
 mod meetings;
+mod transcript;
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -149,6 +151,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             sources,
             library::recordings,
+            assistant::assistant_status,
+            transcript::local_transcript,
+            transcript::save_notes,
+            assistant::summarize,
             library::playback,
             library::export_video,
             start,

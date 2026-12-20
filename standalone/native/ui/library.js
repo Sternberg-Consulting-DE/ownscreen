@@ -109,6 +109,10 @@
       if (request === version) status(String(error));
     }
   }
+  get("notesButton").onclick = () => {
+    player.pause();
+    window.openNotes(current);
+  };
   save.onclick = async () => {
     if (!trimmer || busy) return;
     busy = true;

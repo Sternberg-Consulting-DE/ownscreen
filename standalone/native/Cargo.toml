@@ -6,6 +6,9 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
+serde_json = "=1.0.157"
+tempfile = "=3.27.0"
+tokio = {version = "=1.54.2", features = ["process","time","io-util","rt"] }
 ownscreen-meetings = { path = "meetings" }
 tauri = { version = "=2.13.1", features = ["config-toml", "protocol-asset"] }
 

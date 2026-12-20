@@ -15,7 +15,7 @@ pub struct Recording {
     modified: u64,
 }
 
-fn root(window: &WebviewWindow) -> Result<PathBuf, String> {
+pub(crate) fn root(window: &WebviewWindow) -> Result<PathBuf, String> {
     if window.label() != "main" {
         return Err("Studio only".into());
     }
@@ -34,7 +34,7 @@ fn valid(name: &str) -> bool {
             .chars()
             .any(|c| c.is_control() || r#"<>:"/\|?*"#.contains(c))
 }
-fn resolve(dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let path = dir.join(name);
     if !valid(name)
         || !path

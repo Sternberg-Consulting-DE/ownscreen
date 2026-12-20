@@ -74,3 +74,38 @@
 body.live #browse {
   display: none;
 }
+#notes {
+  width: min(720px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  line-height: 1.5;
+}
+#notes label {
+  display: block;
+  margin: 16px 0;
+}
+#notes textarea {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+  margin-top: 6px;
+}
+#notesState {
+  overflow-wrap: anywhere;
+}
+#saveNotes {
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}
+@media (max-width: 600px) {
+  #edit .row {
+    flex-wrap: wrap;
+  }
+}

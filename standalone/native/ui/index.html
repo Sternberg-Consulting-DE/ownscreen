@@ -8,6 +8,7 @@
     <link href="studio.css" rel="stylesheet" />
     <link rel="stylesheet" href="shared/timeline.css" />
     <link rel="stylesheet" href="library.css" />
+    <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="calendars.js"></script>
@@ -57,10 +58,39 @@
         <div id="timeline"></div>
         <div class="row">
           <button id="back">Back</button>
+          <button id="notesButton">Notes</button>
           <button id="exportVideo" disabled>Save edited copy</button>
         </div>
       </section>
       <p role="status" id="fileMessage"></p>
+    </dialog>
+    <dialog id="notes" aria-labelledby="notesTitle">
+      <div class="row">
+        <h2 id="notesTitle">Meeting notes</h2>
+        <button id="closeNotes">Close</button>
+      </div>
+      <p>
+        Transcribe the original recording locally with FFmpeg and whisper-cli, or paste a transcript
+        below. Save a copy before closing.
+      </p>
+      <button id="transcribe">Transcribe on this device</button>
+      <label>Transcript<textarea id="transcript" rows="6" spellcheck="false"></textarea></label>
+      <label
+        >Optional online summary<select id="provider">
+          <option value="">Choose a signed-in program</option>
+          <option value="codex">Codex CLI · ChatGPT</option>
+          <option value="claude">Claude Code</option>
+        </select></label
+      >
+      <p id="account"></p>
+      <p>
+        Only the transcript shown above will be sent for summarization. Your provider’s usage limits
+        and charges apply.
+      </p>
+      <button disabled id="summarize">Send transcript and summarize</button>
+      <label>Summary<textarea id="summary" rows="5" spellcheck="false"></textarea></label>
+      <button id="saveNotes" disabled>Save local text copy</button>
+      <p id="notesState" role="status"></p>
     </dialog>
     <main>
       <h1>Screen recorder</h1>
