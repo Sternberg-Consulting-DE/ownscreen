@@ -216,3 +216,47 @@ for (const platform of ["Win32", "Linux x86_64"]) {
     );
   });
 }
+
+test("Calendar clients require explicit selection, isolate errors and disconnect independently", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 520, height: 550 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.queries = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "agenda_set") {
+            window.queries.push(data);
+            if (data.source === "outlook" && data.account) throw Error("Sign-in required");
+          }
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.click("#calendarButton");
+  await page.click("#remoteCalendars summary");
+  await page.click("#googleAgenda button");
+  assert.deepEqual(await page.evaluate(() => window.queries), []);
+  await page.fill("#googleAddress", "demo@example.com");
+  await page.click("#googleAgenda button");
+  await page.fill("#outlookAddress", "other@example.com");
+  await page.click("#outlookAgenda button");
+  assert.match(await page.textContent("#outlookAgenda output"), /Sign-in required/);
+  assert.match(await page.textContent("#googleAgenda output"), /updated/);
+  await page.click("#outlookAgenda button");
+  assert.equal(await page.isDisabled("#googleAddress"), true);
+  await page.click("#disconnect");
+  await page.waitForSelector("#calendars", { state: "hidden" });
+  assert.deepEqual(await page.evaluate(() => window.queries), [
+    { source: "google", account: "demo@example.com" },
+    { source: "outlook", account: "other@example.com" },
+    { source: "outlook", account: "" },
+    { source: "google", account: "" },
+  ]);
+  await page.reload();
+  assert.deepEqual(await page.evaluate(() => window.queries), []);
+});

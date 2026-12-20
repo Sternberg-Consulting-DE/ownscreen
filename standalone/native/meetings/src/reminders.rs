@@ -30,6 +30,28 @@ pub struct Reminders {
 }
 
 impl Reminders {
+    pub fn update_source(&mut self, id: &str, events: Vec<Event>) {
+        self.replace_group(vec![id.to_owned()], events, |profile| profile == id);
+    }
+    pub fn replace_local(&mut self, profiles: Vec<String>, events: Vec<Event>) {
+        self.replace_group(profiles, events, |profile| {
+            !matches!(profile, "google" | "outlook")
+        });
+    }
+    fn replace_group(
+        &mut self,
+        mut profiles: Vec<String>,
+        mut events: Vec<Event>,
+        selected: impl Fn(&str) -> bool,
+    ) {
+        for id in self.priority.iter().filter(|id| !selected(id)) {
+            profiles.push(id.clone());
+            if let Some(items) = self.schedule.calendars.get(id) {
+                events.extend(items.iter().cloned());
+            }
+        }
+        self.replace(profiles, events);
+    }
     pub fn replace(&mut self, profiles: Vec<String>, events: Vec<Event>) {
         for id in &self.priority {
             self.schedule.replace(id, Vec::new());
@@ -195,4 +217,25 @@ impl Reminders {
         self.current = None;
         Ok(decision)
     }
+}
+
+#[test]
+fn calendar_updates_are_isolated_and_deduplicated() {
+    let mut r = Reminders::default();
+    let event = |profile: &str| Event {
+        profile: profile.into(),
+        title: "Shared".into(),
+        link: "https://meet.google.com/abc-defg-hij".into(),
+        start: 120,
+        end: 300,
+    };
+    r.update_source("google", vec![event("google")]);
+    r.update_source("outlook", vec![event("outlook")]);
+    r.replace_local(vec!["local".into()], vec![event("local")]);
+    r.replace_local(vec![], vec![]);
+    r.update_source("outlook", vec![]);
+    let card = r.refresh(20, false).unwrap();
+    r.decide(card.id, "dismiss", 21).unwrap();
+    r.update_source("outlook", vec![event("outlook")]);
+    assert!(r.refresh(22, false).is_none());
 }

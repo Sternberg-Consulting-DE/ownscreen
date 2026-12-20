@@ -1,0 +1,287 @@
+// Use calendar clients configured by the user. Credentials stay in their own clients.
+use super::{check, now, refresh, Meetings};
+use ownscreen_meetings::{find_link, Event};
+use serde_json::{json, Value};
+use std::{process::Stdio, sync::Mutex, time::Duration};
+use tauri::{AppHandle, Manager, WebviewWindow};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Google,
+    Outlook,
+}
+impl Source {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Outlook => "outlook",
+        }
+    }
+    fn field(self, google: &'static str, outlook: &'static str) -> &'static str {
+        match self {
+            Self::Google => google,
+            Self::Outlook => outlook,
+        }
+    }
+}
+
+fn instant(value: &Value) -> Option<i64> {
+    let date = value["dateTime"].as_str()?;
+    let parse = |s: &str| {
+        OffsetDateTime::parse(s, &Rfc3339)
+            .ok()
+            .map(|d| d.unix_timestamp())
+    };
+    parse(date).or_else(|| {
+        if value["timeZone"] == "UTC" {
+            parse(&format!("{date}Z"))
+        } else {
+            None
+        }
+    })
+}
+
+fn event(source: Source, item: &Value) -> Option<Event> {
+    if item["status"] == "cancelled"
+        || item["isCancelled"] == true
+        || item["isAllDay"] == true
+        || item["responseStatus"]["response"] == "declined"
+        || item["attendees"].as_array().is_some_and(|list| {
+            list.iter()
+                .any(|a| a["self"] == true && a["responseStatus"] == "declined")
+        })
+    {
+        return None;
+    }
+    let start = instant(&item["start"])?;
+    let end = instant(&item["end"])?;
+    if end <= start {
+        return None;
+    }
+    let link = [
+        &item["onlineMeeting"]["joinUrl"],
+        &item["hangoutLink"],
+        &item["location"]["displayName"],
+        &item["location"],
+        &item["description"],
+        &item["bodyPreview"],
+    ]
+    .iter()
+    .filter_map(|v| v.as_str())
+    .find_map(find_link)?;
+    let title = item[source.field("summary", "subject")]
+        .as_str()
+        .unwrap_or("Meeting")
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(180)
+        .collect();
+    Some(Event {
+        profile: source.id().into(),
+        title,
+        link,
+        start,
+        end,
+    })
+}
+
+fn decode(source: Source, bytes: &[u8]) -> Result<Vec<Event>, String> {
+    let page: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid calendar response")?;
+    let items = page[source.field("items", "value")]
+        .as_array()
+        .ok_or("Missing calendar events")?;
+    Ok(items.iter().filter_map(|v| event(source, v)).collect())
+}
+
+const GRAPH: &str = r#"
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Import-Module Microsoft.Graph.Authentication
+if ((Get-MgContext).Account -ne $env:OWNSCREEN_ACCOUNT) { exit 2 }
+Invoke-MgGraphRequest -Method GET -Uri $env:OWNSCREEN_VIEW -OutputType Json
+"#;
+
+fn google_query(account: &str, from: &str, to: &str) -> String {
+    json!({"calendarId":account,"singleEvents":true,"orderBy":"startTime","maxResults":2500,
+        "timeMin":from,"timeMax":to,"fields":"items(summary,start,end,status,hangoutLink,location,description,attendees(self,responseStatus))"}).to_string()
+}
+
+async fn load(source: Source, account: &str) -> Result<Vec<Event>, String> {
+    let stamp = |time| {
+        OffsetDateTime::from_unix_timestamp(time)
+            .ok()
+            .and_then(|d| d.format(&Rfc3339).ok())
+            .ok_or("Invalid system time")
+    };
+    let time = now();
+    let from = stamp(time - 3600)?;
+    let to = stamp(time + 86400)?;
+    let mut cmd = crate::assistant::program(source.field("gws", "pwsh"))?;
+    match source {
+        Source::Google => {
+            cmd.args([
+                "calendar",
+                "events",
+                "list",
+                "--format",
+                "json",
+                "--params",
+                &google_query(account, &from, &to),
+            ]);
+        }
+        Source::Outlook => {
+            let view=format!("https://graph.microsoft.com/v1.0/me/calendar/calendarView?startDateTime={from}&endDateTime={to}&$top=1000&$orderby=start/dateTime&$select=subject,start,end,isCancelled,isAllDay,responseStatus,onlineMeeting,location,bodyPreview");
+            cmd.env("OWNSCREEN_VIEW", view)
+                .env("OWNSCREEN_ACCOUNT", account)
+                .args(["-NoProfile", "-NonInteractive", "-Command", GRAPH]);
+        }
+    }
+    let output = tokio::time::timeout(
+        Duration::from_secs(30),
+        cmd.stdin(Stdio::null()).stderr(Stdio::null()).output(),
+    )
+    .await
+    .map_err(|_| "Calendar refresh timed out")?
+    .map_err(|_| "Cannot start calendar client")?;
+    if !output.status.success() {
+        return Err("Check the calendar address, signed-in account and read permission.".into());
+    }
+    decode(source, &output.stdout)
+}
+
+#[derive(Default)]
+struct Job {
+    revision: u64,
+    worker: Option<tokio::task::AbortHandle>,
+}
+#[derive(Default)]
+pub struct Jobs {
+    google: Mutex<Job>,
+    outlook: Mutex<Job>,
+}
+fn job(state: &Jobs, source: Source) -> &Mutex<Job> {
+    match source {
+        Source::Google => &state.google,
+        Source::Outlook => &state.outlook,
+    }
+}
+fn update(
+    app: &AppHandle,
+    source: Source,
+    revision: u64,
+    data: Result<Vec<Event>, String>,
+) -> Result<(), String> {
+    let jobs = app.state::<Jobs>();
+    let guard = job(&jobs, source).lock().map_err(|e| e.to_string())?;
+    if guard.revision != revision {
+        return Ok(());
+    }
+    if let Ok(events) = &data {
+        app.state::<Meetings>()
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .update_source(source.id(), events.clone());
+    }
+    let status = if data.is_ok() { "updated" } else { "failed" };
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.eval(format!(
+            "window.dispatchEvent(new Event('ownscreen-{}-{status}'))",
+            source.id()
+        ));
+    }
+    drop(guard);
+    refresh(app)?;
+    data.map(|_| ())
+}
+
+#[tauri::command]
+pub async fn agenda_set(
+    window: WebviewWindow,
+    source: Source,
+    account: String,
+) -> Result<(), String> {
+    check(&window, "main")?;
+    let account = account.trim().to_owned();
+    if !account.is_empty()
+        && (!account.contains('@')
+            || account.len() > 254
+            || !account
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b".+@_-".contains(&c)))
+    {
+        return Err("Use a calendar email address.".into());
+    }
+    let app = window.app_handle().clone();
+    let jobs = app.state::<Jobs>();
+    let revision = {
+        let mut guard = job(&jobs, source).lock().map_err(|e| e.to_string())?;
+        guard.revision += 1;
+        if let Some(handle) = guard.worker.take() {
+            handle.abort();
+        }
+        app.state::<Meetings>()
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .update_source(source.id(), vec![]);
+        guard.revision
+    };
+    refresh(&app)?;
+    if account.is_empty() {
+        return Ok(());
+    }
+    let initial = load(source, &account).await;
+    let result = update(&app, source, revision, initial);
+    let mut guard = job(&jobs, source).lock().map_err(|e| e.to_string())?;
+    if guard.revision == revision {
+        let handle = app.clone();
+        guard.worker = Some(
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(300)).await;
+                    let data = load(source, &account).await;
+                    let _ = update(&handle, source, revision, data);
+                }
+            })
+            .abort_handle(),
+        );
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn google_offsets_declines_and_repeat_instances() {
+        let mut item = json!({"summary":"Demo","hangoutLink":"https://meet.google.com/abc-defg-hij","start":{"dateTime":"2027-03-28T03:00:00+02:00"},"end":{"dateTime":"2027-03-28T03:30:00+02:00"}});
+        let e = event(Source::Google, &item).unwrap();
+        assert_eq!(e.end - e.start, 1800);
+        assert_eq!(
+            e.start,
+            instant(&json!({"dateTime":"2027-03-28T01:00:00.0000000","timeZone":"UTC"})).unwrap()
+        );
+        item["attendees"] = json!([{"self":true,"responseStatus":"declined"}]);
+        assert!(event(Source::Google, &item).is_none());
+        item["attendees"] = json!([]);
+        item["status"] = json!("cancelled");
+        assert!(event(Source::Google, &item).is_none());
+    }
+    #[test]
+    fn outlook_links_and_cancellation() {
+        let mut item = json!({"subject":"Demo","onlineMeeting":{"joinUrl":"https://teams.microsoft.com/meet/12345678?p=abc"},"start":{"dateTime":"2027-03-28T03:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2027-03-28T03:30:00.0000000","timeZone":"UTC"}});
+        assert_eq!(
+            event(Source::Outlook, &item).unwrap().link,
+            "https://teams.microsoft.com/meet/12345678?p=abc"
+        );
+        item["isCancelled"] = json!(true);
+        assert!(event(Source::Outlook, &item).is_none());
+        assert!(decode(Source::Outlook, br#"{"error":"denied"}"#).is_err());
+        assert!(decode(Source::Google, br#"{"items":[]}"#)
+            .unwrap()
+            .is_empty());
+    }
+}

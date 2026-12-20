@@ -15,6 +15,7 @@
     <script defer src="library.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
+    <script defer src="agenda.js"></script>
     <script defer src="calendars.js"></script>
   </head>
   <body>
@@ -59,6 +60,47 @@
         ><input id="detectCalls" type="checkbox" /> Suggest recording when a meeting app uses both
         microphone and audio output</label
       >
+      <details id="remoteCalendars">
+        <summary>Google Calendar and Outlook</summary>
+        <p>
+          Connect a signed-in calendar to check upcoming meetings every five minutes while OwnScreen
+          runs. Only the calendar address is saved locally. Meeting links open in your default
+          browser.
+        </p>
+        <div id="googleAgenda">
+          <label for="googleAddress"
+            >Google Calendar · requires gws with calendar read access</label
+          >
+          <div class="row">
+            <input
+              id="googleAddress"
+              required
+              type="email"
+              placeholder="Calendar email"
+              maxlength="254"
+            />
+            <button type="button">Connect</button>
+          </div>
+          <output aria-live="polite"></output>
+        </div>
+        <div id="outlookAgenda">
+          <label for="outlookAddress"
+            >Outlook · requires PowerShell 7 and Microsoft Graph PowerShell signed in with
+            Calendars.Read</label
+          >
+          <div class="row">
+            <input
+              id="outlookAddress"
+              required
+              type="email"
+              placeholder="Signed-in email"
+              maxlength="254"
+            />
+            <button type="button">Connect</button>
+          </div>
+          <output aria-live="polite"></output>
+        </div>
+      </details>
       <div id="accounts"></div>
       <p id="calendarMessage" role="status"></p>
       <div class="row">

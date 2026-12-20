@@ -1,3 +1,4 @@
+pub mod agenda;
 // Commands are registered by the desktop host. Invitation URLs never enter the popup.
 use ownscreen_meetings::reminders::{Card, Decision, Reminders};
 use std::{
@@ -74,7 +75,7 @@ pub async fn calendar_sync(
         }
         let mut schedule = state.0.lock().map_err(|e| e.to_string())?;
         let error = events.as_ref().err().cloned();
-        schedule.replace(profiles, events.unwrap_or_default());
+        schedule.replace_local(profiles, events.unwrap_or_default());
         drop(schedule);
         drop(subscription);
         let deadline = refresh(&app)?;
@@ -201,10 +202,29 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
                     .arg(url)
                     .status()
                     .is_ok_and(|status| status.success());
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(target_os = "linux")]
+                return std::process::Command::new("xdg-open")
+                    .arg(url)
+                    .status()
+                    .is_ok_and(|status| status.success());
+                #[cfg(target_os = "windows")]
                 {
-                    let _ = url;
-                    false
+                    use windows::{
+                        core::HSTRING,
+                        Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+                    };
+                    // SAFETY: validated HTTPS room only, passed directly to the system URL handler.
+                    let result = unsafe {
+                        ShellExecuteW(
+                            None,
+                            &HSTRING::from("open"),
+                            &HSTRING::from(url),
+                            None,
+                            None,
+                            SW_SHOWNORMAL,
+                        )
+                    };
+                    result.0 as isize > 32
                 }
             })
             .map_err(str::to_owned)

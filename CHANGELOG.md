@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop adds optional Google Calendar and Outlook reminders through signed-in gws and Microsoft Graph PowerShell clients. Calendar sources can be disconnected separately. Meeting links open in the default browser on Windows and Linux as well as macOS.
+
 - The Windows and Linux desktop previews can suggest recording when Teams, Zoom, Webex, Slack or Discord use both microphone and playback. This optional check reads audio session metadata only. Linux requires pactl.
 
 - Desktop adds menu bar and tray controls, optional background mode, open at login, a global Alt or Option + Shift + R shortcut, and system, light and dark appearance. Native reminder deadlines remain active when the main window is hidden.

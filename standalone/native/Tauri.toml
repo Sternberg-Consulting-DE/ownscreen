@@ -30,4 +30,4 @@ enable = true
 scope = []
 
 [bundle.linux.deb]
-depends = ["ffmpeg", "pulseaudio-utils", "gstreamer1.0-libav", "gstreamer1.0-plugins-good"]
+depends = ["ffmpeg", "pulseaudio-utils", "xdg-utils", "gstreamer1.0-libav", "gstreamer1.0-plugins-good"]

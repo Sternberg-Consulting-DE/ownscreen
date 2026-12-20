@@ -88,6 +88,7 @@
     dialog.close();
   };
   document.getElementById("disconnect").onclick = async () => {
+    await window.disconnectAgendas();
     if (!(await setDetection(false))) return;
     accounts.replaceChildren();
     localStorage.removeItem(key);

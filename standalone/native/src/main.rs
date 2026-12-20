@@ -158,6 +158,7 @@ fn main() {
         .manage(Recorder::default())
         .manage(images::Ocr::default())
         .manage(meetings::Meetings::default())
+        .manage(meetings::agenda::Jobs::default())
         .invoke_handler(tauri::generate_handler![
             tray::desktop_info,
             tray::desktop_setting,
@@ -186,6 +187,7 @@ fn main() {
             meetings::meeting_action,
             meetings::meeting_details,
             meetings::calendar_connect,
+            meetings::agenda::agenda_set,
             meetings::calendar_sync,
             meetings::meeting_refresh
         ])

@@ -221,3 +221,20 @@ dialog h2 {
     padding: 8px;
   }
 }
+
+#remoteCalendars {
+  margin: 16px 0;
+}
+#remoteCalendars summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#remoteCalendars input {
+  flex: 1;
+  min-width: 0;
+}
+#remoteCalendars output {
+  display: block;
+  font-size: 13px;
+  margin: 4px 0 12px;
+}

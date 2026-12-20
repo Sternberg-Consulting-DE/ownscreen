@@ -2721,6 +2721,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-global-shortcut",
  "tempfile",
+ "time",
  "tokio",
  "windows 0.62.2",
 ]
