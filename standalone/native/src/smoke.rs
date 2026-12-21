@@ -70,6 +70,9 @@ pub fn library(app: tauri::AppHandle, dir: PathBuf) {
             && std::fs::read_dir(&dir).unwrap().count() == 1
     );
     std::thread::spawn(move || {
+        if std::env::var_os("OWNSCREEN_SPEECH_TEST").is_some() {
+            return speech(app, &dir);
+        }
         let overlays = std::env::var_os("OWNSCREEN_LAYER_TEST").is_some();
         for _ in 0..80 {
             std::thread::sleep(Duration::from_millis(200));
@@ -192,4 +195,58 @@ pub fn compact(app: tauri::AppHandle, dir: PathBuf, pid: u32) {
         eprintln!("Compact recording timed out");
         app.exit(1)
     });
+}
+
+// Only the dedicated smoke build can exercise the native bridge in this way.
+// DOM changes are ephemeral. Never change user settings or download a model.
+fn speech(app: tauri::AppHandle, dir: &std::path::Path) {
+    let file = serde_json::to_string(&dir.join("fixture.mp4")).unwrap();
+    for _ in 0..300 {
+        std::thread::sleep(Duration::from_millis(200));
+        let Some(window) = app.get_webview_window("main") else {
+            continue;
+        };
+        if let Some(copy) = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("Notes-"))
+        {
+            let saved = std::fs::read_to_string(dir.join("fixture.mp4.transcript.txt")).unwrap();
+            let (_, body) = saved.split_once("\n\n").unwrap();
+            let notes = std::fs::read_to_string(copy.path()).unwrap();
+            if !notes.trim().ends_with(body.trim()) {
+                continue;
+            }
+            if !body.starts_with("[00:00:") || !body.to_lowercase().contains("monday") {
+                break;
+            }
+            println!("Local speech, automatic save and Notes readback passed");
+            app.exit(0);
+            return;
+        }
+        let script=r##"(async()=>{
+            if(!window.automaticSpeech || !window.openNotes || window.testSpeech) return;
+            window.testSpeech=true;
+            const get=id=>document.getElementById(id);
+            try {
+                const state=await window.__TAURI__.core.invoke("speech_models");
+                if(!state.external || !state.whisper || !state.ffmpeg || state.items.length!==3) throw Error();
+                get("autoSpeech").value="meetings";
+                get("captureMode").value="screen";
+                get("mic").checked=get("audio").checked=get("speechTimes").checked=true;
+                get("speechLanguage").value="en";
+                window.automaticSpeech.begin();
+                await window.automaticSpeech.saved(FIXTURE_PATH);
+                if(!get("autoSpeechStatus").textContent.includes("Transcript saved")) throw Error();
+                window.openNotes("fixture.mp4");
+                await get("readSpeech").onclick();
+                const body=get("transcript").value;
+                if (!body.startsWith("[00:00:") || !body.toLowerCase().includes("monday")) throw Error();
+                await get("saveNotes").onclick();
+            } catch { document.title="Speech failed"; }
+        })()"##.replace("FIXTURE_PATH",&file);
+        let _ = window.eval(&script);
+    }
+    eprintln!("Local speech smoke test failed or timed out");
+    app.exit(1);
 }
