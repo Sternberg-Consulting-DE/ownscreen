@@ -364,3 +364,12 @@ body.compact {
 .compact form:has(#continueCall:not([hidden])) #liveActions > * {
   display: none;
 }
+
+#soundCheck .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#soundEnable {
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}

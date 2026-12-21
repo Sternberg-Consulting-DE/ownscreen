@@ -150,6 +150,52 @@ function cancel() {
   window.deviceCapture.release();
   show("idle", "Countdown cancelled.");
 }
+const warning = el("warnAudio");
+warning.checked = localStorage.getItem("desktop.warnAudio") === "true";
+warning.onchange = () => localStorage.setItem("desktop.warnAudio", String(warning.checked));
+function checkSound() {
+  const mode = el("captureMode").value;
+  const screen = mode === "screen";
+  const mic = el(screen ? "mic" : "cameraMic");
+  const voice = !mic.checked,
+    system = screen && !el("audio").checked;
+  if (!warning.checked || mode === "audio" || (!voice && !system)) return start();
+  const dialog = el("soundCheck");
+  if (dialog.open) return;
+  const missing =
+    voice && system ? "microphone and system audio" : voice ? "microphone" : "system audio";
+  el("soundTitle").textContent =
+    voice && system ? "Record a silent video?" : "Record without " + missing + "?";
+  el("soundHelp").textContent = [
+    voice ? "Your microphone is off. Your voice may be missing." : "",
+    system ? "System audio is off. Other participants may be missing from the recording." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  el("soundEnable").textContent = "Enable " + missing;
+  el("soundCancel").onclick = () => dialog.close();
+  const selected = el("source").value;
+  function proceed(enable) {
+    dialog.close();
+    if (
+      phase !== "idle" ||
+      el("captureMode").value !== mode ||
+      (screen && el("source").value !== selected)
+    )
+      return;
+    if (enable) {
+      if (voice) {
+        mic.checked = true;
+        mic.dispatchEvent(new Event("change"));
+      }
+      if (system) el("audio").checked = true;
+    }
+    start();
+  }
+  el("soundContinue").onclick = () => proceed(false);
+  el("soundEnable").onclick = () => proceed(true);
+  dialog.showModal();
+}
 async function start() {
   if (el("askStorage").checked) {
     show("loading", "Choose the recording folder…");
@@ -218,7 +264,7 @@ el("discard").onblur = resetDiscard;
 document.querySelector("form").onsubmit = event => {
   event.preventDefault();
   if (phase === "counting") cancel();
-  else if (phase === "idle" && (!window.deviceCapture.screen() || el("source").value)) start();
+  else if (phase === "idle" && (!window.deviceCapture.screen() || el("source").value)) checkSound();
   else if (phase === "live" || phase === "paused") finish(false);
 };
 window.addEventListener("keydown", event => {

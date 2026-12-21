@@ -57,6 +57,10 @@
         ><input id="autoCompact" type="checkbox" /> Switch to compact controls when recording
         starts</label
       >
+      <label
+        ><input id="warnAudio" type="checkbox" /> Ask before recording without microphone or system
+        audio</label
+      >
       <details id="storageSettings">
         <summary>Recordings folder</summary>
         <p>
@@ -90,6 +94,15 @@
         >
       </details>
       <p id="settingsStatus" role="status"></p>
+    </dialog>
+    <dialog id="soundCheck" aria-labelledby="soundTitle" aria-describedby="soundHelp">
+      <h2 id="soundTitle"></h2>
+      <p id="soundHelp"></p>
+      <div class="row">
+        <button type="button" id="soundCancel" autofocus>Cancel</button>
+        <button type="button" id="soundContinue">Continue as is</button>
+        <button type="button" id="soundEnable"></button>
+      </div>
     </dialog>
     <dialog id="calendars">
       <h2>Meeting reminders</h2>

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enable a sound reminder in desktop settings to check microphone and system audio before a screen recording, or microphone before a camera recording. Turn on missing sources, continue with the current selection, or cancel before the countdown.
+
 - After a meeting prompt, optionally stop and save a desktop call recording when the detected app leaves audio. Both microphone and playback must have been active. A 15-second grace period precedes a 30-second warning with a Keep recording button. Reconnecting or pausing cancels the warning.
 
 - Add, preview, edit and remove timed text, arrows, rectangles, highlights and ellipses in Studio. MP4 and WebM copies keep them in sync with cuts and playback speed.
