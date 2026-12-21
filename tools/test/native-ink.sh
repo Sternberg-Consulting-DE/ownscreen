@@ -3,8 +3,53 @@
 set -euo pipefail
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
-export OWNSCREEN_INK_DIR="$fixture"
 unset WAYLAND_DISPLAY
+# WebKit may process multiple inputs before the compositor paints a frame.
+# Wait for each visible stroke on this private Xvfb display before moving on.
+# The final MP4 must independently contain the same sequence.
+mkdir "$fixture/recording"
+export OWNSCREEN_INK_DIR="$fixture/recording"
+cat >"$fixture/paint.py" <<'PY'
+import ctypes as c
+import os
+import sys
+import time
+
+if os.environ["DISPLAY"] != os.environ["OWNSCREEN_XVFB_DISPLAY"]:
+    sys.exit("Expected the isolated drawing display")
+x11 = c.CDLL("libX11.so.6")
+ptr, integer, word = c.c_void_p, c.c_int, c.c_ulong
+def bind(name, result, *args):
+    fn = getattr(x11, name)
+    fn.restype, fn.argtypes = result, args
+    return fn
+
+display = bind("XOpenDisplay", ptr, c.c_char_p)(None)
+if not display:
+    sys.exit("Cannot read the drawing display")
+root = bind("XDefaultRootWindow", word, ptr)(display)
+grab = bind("XGetImage", ptr, ptr, word, integer, integer, c.c_uint, c.c_uint, word, integer)
+pixel = bind("XGetPixel", word, ptr, integer, integer)
+release = bind("XDestroyImage", integer, ptr)
+expected = sys.argv[1]
+deadline = time.monotonic() + 5
+while True:
+    # Xvfb is configured below with 24-bit TrueColor pixels.
+    frame = grab(display, root, 960, 230, 160, 160, -1, 2)
+    if not frame:
+        sys.exit("Cannot read the drawing area")
+    def red(value):
+        return (value >> 16) > 185 and (value >> 8 & 255) < 95 and (value & 255) < 145
+    state = "".join("1" if all(red(pixel(frame, x, y)) for x in (10, 80, 150)) else "0"
+                    for y in (50, 150))
+    release(frame)
+    if state == expected:
+        print("Painted strokes", state)
+        break
+    if time.monotonic() >= deadline:
+        sys.exit(f"Expected painted strokes {expected}, saw {state}")
+    time.sleep(0.05)
+PY
 timeout 75 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x720x24 -noreset -nolisten tcp" bash -ec '
  export OWNSCREEN_XVFB_DISPLAY="$DISPLAY" SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy
  xcompmgr -n &
@@ -22,11 +67,15 @@ timeout 75 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x720x24 -noreset -n
     xdotool mousemove 1180 "$y"
     sleep 0.15
     xdotool mouseup 1
+    if [ "$y" = 280 ]; then expected=10; else expected=11; fi
+    python3 "$OWNSCREEN_INK_DIR/../paint.py" "$expected"
     sleep 0.8
  done
  xdotool key ctrl+z
+ python3 "$OWNSCREEN_INK_DIR/../paint.py" 10
  sleep 0.8
  xdotool key Delete
+ python3 "$OWNSCREEN_INK_DIR/../paint.py" 00
  sleep 0.8
  xdotool key Escape
  sleep 0.6
@@ -39,7 +88,7 @@ timeout 75 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x720x24 -noreset -n
  touch "$OWNSCREEN_INK_DIR/finish"
  wait "$app"
 '
-set -- "$fixture"/*.mp4
+set -- "$OWNSCREEN_INK_DIR"/*.mp4
 test "$#" = 1
 # Track both lines through the actual encoded video. Require the two lines,
 # undo leaving only the upper line, then a clean display.
