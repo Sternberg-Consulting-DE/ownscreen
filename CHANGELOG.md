@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Review desktop videos last modified over 7, 30 or 90 days ago. Compare with independent copies in a chosen backup folder, select verified files and confirm a move to recoverable OwnScreen trash. Changed or missing backups are skipped. No automatic or permanent deletion.
+
 - Draw on a display or selected area during desktop recording. Undo strokes, clear annotations, highlight the cursor, and return to normal clicks with Escape or right-click. Pausing or stopping removes the layer. Requires a composited desktop on Linux X11. Window and Wayland portal capture do not offer these tools.
 
 - After opening a meeting from a desktop reminder, skip the duplicate extension prompt for that room for two minutes. Requires the updated local helper with native messaging enabled. Unmatched rooms and unavailable helpers keep the normal prompt.

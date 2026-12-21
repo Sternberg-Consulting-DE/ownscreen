@@ -109,6 +109,19 @@
     resetSelection();
     display();
   };
+  get("reviewBackup").onclick = () => {
+    if (!trash && !busy)
+      window.reviewBackups(
+        async moved => {
+          for (const name of moved) {
+            localStorage.setItem(annotationKey(name, true), JSON.stringify(metadata(name)));
+            localStorage.removeItem(annotationKey(name, false));
+          }
+          await browse();
+        },
+        name => metadata(name).favorite === true,
+      );
+  };
   get("showTrash").onclick = () => {
     trash = !trash;
     get("find").value = get("fileKind").value = get("fileCollection").value = "";
@@ -251,6 +264,7 @@
     const request = version;
     resetSelection();
     get("libraryTitle").textContent = trash ? "OwnScreen trash" : "Recordings";
+    get("reviewBackup").hidden = trash;
     get("showTrash").textContent = trash ? "Back to library" : "Trash";
     get("files").hidden = false;
     get("edit").hidden = true;

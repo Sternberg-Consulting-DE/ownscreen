@@ -220,3 +220,39 @@ body.live #browse {
 #edit > .row {
   flex-wrap: wrap;
 }
+#retention {
+  width: min(590px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+#retention p,
+#reviewList {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: var(--text-sm);
+}
+#reviewLocation,
+#reviewList small {
+  color: var(--muted);
+}
+#reviewList {
+  margin-block: 10px;
+  max-height: 30vh;
+  overflow: auto;
+  border-block: 1px solid var(--field);
+}
+#reviewList label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+}
+#reviewList small {
+  display: block;
+}
+#reviewAge {
+  margin: 6px 0 12px;
+}
+#reviewApply {
+  width: 100%;
+}

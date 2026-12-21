@@ -16,6 +16,7 @@ mod media;
 #[path = "../meetings/host.rs"]
 mod meetings;
 mod region;
+mod retention;
 mod storage;
 mod take;
 mod tracks;
@@ -195,6 +196,7 @@ fn main() {
             Ok(())
         })
         .manage(Recorder::default())
+        .manage(retention::Review::default())
         .manage(images::Ocr::default())
         .manage(ink::Ink::default())
         .manage(meetings::Meetings::default())
@@ -219,6 +221,9 @@ fn main() {
             library::recordings,
             media::library_image,
             media::media_action,
+            retention::review_copies,
+            retention::archive_copies,
+            retention::cancel_review,
             media::name_saved_take,
             media::trash_items,
             local_ai::local_only,

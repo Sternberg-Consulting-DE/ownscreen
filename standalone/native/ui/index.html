@@ -15,6 +15,7 @@
     <script defer src="models.js"></script>
     <script defer src="automatic.js"></script>
     <script defer src="notes.js"></script>
+    <script defer src="retention.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
     <script defer src="devices.js"></script>
@@ -207,6 +208,37 @@
         <button id="apply">Done</button>
       </div>
     </dialog>
+    <dialog id="retention" aria-labelledby="reviewTitle">
+      <div class="row">
+        <h2 id="reviewTitle">Review backed-up recordings</h2>
+        <button id="reviewClose">Close</button>
+      </div>
+      <p>
+        Compare older videos with same-named copies in another folder. Only identical, independent
+        copies qualify. Nothing moves automatically.
+      </p>
+      <label
+        >Last modified more than
+        <select id="reviewAge">
+          <option value="7">7 days ago</option>
+          <option value="30" selected>30 days ago</option>
+          <option value="90">90 days ago</option>
+        </select>
+      </label>
+      <button id="reviewScan">Choose backup folder and compare</button>
+      <p id="reviewLocation"></p>
+      <p id="reviewStatus" role="status"></p>
+      <div id="reviewOptions" hidden>
+        <label><input id="reviewAll" type="checkbox" /> Select all verified videos</label>
+        <div id="reviewList"></div>
+        <p id="reviewTotal" aria-live="polite"></p>
+        <p>
+          Files in OwnScreen trash can be restored and still use disk space. Backup copies stay in
+          their folder.
+        </p>
+        <button id="reviewApply" disabled>Move selected to trash</button>
+      </div>
+    </dialog>
     <dialog id="library" aria-labelledby="libraryTitle">
       <div class="row">
         <h2 id="libraryTitle">Recordings</h2>
@@ -235,6 +267,7 @@
             <option value="">All collections</option>
           </select>
           <button id="gridView">Grid</button>
+          <button id="reviewBackup">Review backups</button>
           <button id="showTrash">Trash</button>
         </div>
         <p id="fileUsage"></p>

@@ -47,7 +47,12 @@ fn relocate(source: &Path, target: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn change(dir: &Path, name: &str, action: &str, new_name: &str) -> Result<String, String> {
+pub(crate) fn change(
+    dir: &Path,
+    name: &str,
+    action: &str,
+    new_name: &str,
+) -> Result<String, String> {
     match action {
         "trash" => relocate(&file(dir, name)?, &bin(dir)?.join(name))?,
         "restore" => relocate(&file(&bin(dir)?, name)?, &dir.join(name))?,
