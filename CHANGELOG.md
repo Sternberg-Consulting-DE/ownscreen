@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore desktop recording, appearance and transcription defaults from Settings after confirmation while idle. Keep recordings, folders, calendar connections, accounts, models and operating system settings.
+
 - Set a target of 2.5, 4 or 8 Mbps for desktop screen and window recordings, including camera overlays. Automatic keeps the original encoding path. Custom targets on macOS require FFmpeg when saving.
 
 - Review desktop videos last modified over 7, 30 or 90 days ago. Compare with independent copies in a chosen backup folder, select verified files and confirm a move to recoverable OwnScreen trash. Changed or missing backups are skipped. No automatic or permanent deletion.

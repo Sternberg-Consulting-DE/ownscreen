@@ -137,7 +137,24 @@
           </select></label
         >
       </details>
+      <button id="restoreDefaults">Restore recording defaults…</button>
       <p id="settingsStatus" role="status"></p>
+    </dialog>
+    <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
+      <h2 id="resetTitle">Restore recording defaults?</h2>
+      <p id="resetDetails">
+        Reset video quality, cursor, camera placement, timers, filenames, compact mode, audio
+        warnings, folder prompts, transcription preferences and appearance. Automatic transcription
+        will turn off.
+      </p>
+      <p>
+        Recordings, folders, accounts, calendars, models, shortcuts and startup settings stay
+        unchanged.
+      </p>
+      <div class="row">
+        <button id="cancelReset" autofocus>Cancel</button>
+        <button id="applyReset">Restore defaults</button>
+      </div>
     </dialog>
     <dialog id="soundCheck" aria-labelledby="soundTitle" aria-describedby="soundHelp">
       <h2 id="soundTitle"></h2>

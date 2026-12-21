@@ -85,6 +85,49 @@
       status(error.message || String(error));
     }
   };
+  const reset = get("resetDialog");
+  const idle = () => !document.querySelector("form fieldset").disabled;
+  get("restoreDefaults").onclick = () => {
+    if (!idle()) return status("Finish recording before restoring defaults.");
+    reset.showModal();
+  };
+  get("cancelReset").onclick = () => reset.close();
+  get("applyReset").onclick = () => {
+    reset.close();
+    if (!idle()) return status("Finish recording before restoring defaults.");
+    // Use the original HTML defaults and each control's normal persistence path.
+    // Never clear shared storage, which also holds annotations and calendar IDs.
+    for (const id of [
+      "height",
+      "fps",
+      "bitrate",
+      "cursor",
+      "limit",
+      "countdown",
+      "faceX",
+      "faceY",
+      "faceSize",
+      "faceRadius",
+      "faceMirror",
+      "filenameDate",
+      "filenameClock",
+      "appearance",
+      "autoCompact",
+      "askStorage",
+      "warnAudio",
+      "autoSpeech",
+      "speechLanguage",
+      "speechTimes",
+    ]) {
+      const field = get(id);
+      if (field.type === "checkbox") field.checked = field.defaultChecked;
+      else if (field.options)
+        field.value = ([...field.options].find(o => o.defaultSelected) || field.options[0]).value;
+      else field.value = field.defaultValue;
+      field.dispatchEvent(new Event("change"));
+    }
+    status("Recording defaults restored.");
+  };
   get("closeSettings").onclick = () => dialog.close();
   window.addEventListener("ownscreen-stop", () => {
     if (document.body.classList.contains("live")) get("record").click();

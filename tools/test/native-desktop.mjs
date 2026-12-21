@@ -92,3 +92,78 @@ test("Folder preferences warn about low storage and canceled prompts stop the sh
   assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "start")), false);
   assert.equal(await page.isDisabled("#record"), false);
 });
+
+test("restore defaults requires confirmation while idle and preserves library and integration data", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 500 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (cmd, data) => {
+          window.calls.push({ cmd, data });
+          if (cmd === "sources") return [{ name: "Fixture", id: "one" }];
+          if (cmd === "desktop_info") return [true, true];
+          return false;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.evaluate(() =>
+    Object.assign(localStorage, {
+      "record.bitrate": "High",
+      "record.height": "720",
+      "record.cursor": "false",
+      "record.faceX": "13",
+      "ownscreen.autoSpeech": "all",
+      "desktop.appearance": "dark",
+      "desktop.ask": "true",
+      "ownscreen.model.ollama": "demo",
+      "review.days.": "90",
+      "metadata.test": "notes",
+    }),
+  );
+  await page.reload();
+  await page.waitForSelector("#source:enabled");
+  await page.click("#settingsButton");
+  await page.click("#restoreDefaults");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.inputValue("#bitrate"), "High");
+  await page.click("#restoreDefaults");
+  await page.click("#cancelReset");
+  assert.equal(await page.isChecked("#cursor"), false);
+  await page.click("#restoreDefaults");
+  await page.click("#applyReset");
+  assert.equal(await page.inputValue("#appearance"), "system");
+  assert.equal(await page.inputValue("#autoSpeech"), "off");
+  assert.equal(await page.isChecked("#login"), true);
+  assert.equal(await page.isChecked("#askStorage"), false);
+  assert.equal(
+    await page.evaluate(() =>
+      window.calls.some(c => c.cmd === "desktop_setting" || c.cmd === "start"),
+    ),
+    false,
+  );
+  await page.reload();
+  assert.equal(await page.inputValue("#bitrate"), "Auto");
+  assert.equal(await page.inputValue("#height"), "1080");
+  assert.equal(await page.isChecked("#cursor"), true);
+  assert.equal(await page.inputValue("#faceX"), "96");
+  assert.deepEqual(
+    await page.evaluate(() =>
+      ["ownscreen.model.ollama", "review.days.", "metadata.test"].map(k => localStorage.getItem(k)),
+    ),
+    ["demo", "90", "notes"],
+  );
+  await page.selectOption("#source", "one");
+  await page.click("#record");
+  await page.waitForSelector("body.live");
+  await page.click("#settingsButton");
+  await page.click("#restoreDefaults");
+  assert.equal(await page.isVisible("#resetDialog"), false);
+  assert.match(await page.textContent("#settingsStatus"), /Finish recording/);
+});
