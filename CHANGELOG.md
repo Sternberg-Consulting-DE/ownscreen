@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Resume Linux call detection after a PulseAudio or PipeWire service restart. Retry failed activity reads without treating missing information as a hangup.
+
 - Recognize supported meeting invitations wrapped in Outlook Safe Links. Match duplicate reminders by the meeting room and open the original protected URL from the chosen invitation.
 
 - Add local MP3, WAV, M4A, FLAC or Ogg music to edited desktop videos. Listen to the track, adjust its volume or lower it automatically under louder original audio. The music loops across cuts and muted passages in MP4 and WebM copies. Requires FFmpeg and ffprobe.

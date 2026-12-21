@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod pulse;
 // Output alone is only a hint for an existing calendar reminder.
 // No audio samples, document names or window titles are collected.
 #[cfg(not(target_os = "macos"))]
@@ -197,13 +199,7 @@ pub async fn enable(
         return Ok(());
     }
     #[cfg(target_os = "linux")]
-    let mut listener = crate::assistant::program("pactl")?
-        .arg("subscribe")
-        .env("LC_ALL", "C")
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|_| "PulseAudio subscription failed")?;
+    let mut subscription = pulse::Subscription::open()?;
     let (input, output) = snapshot()
         .await
         .ok_or("Audio session information is unavailable.")?;
@@ -212,30 +208,19 @@ pub async fn enable(
         detector.sample(&input, &output);
         detector.hints(&input, &output);
         #[cfg(target_os = "linux")]
-        let mut lines = {
-            use tokio::io::AsyncBufReadExt;
-            let Some(pipe) = listener.stdout.take() else {
-                return;
-            };
-            tokio::io::BufReader::new(pipe).lines()
-        };
+        let mut retry_snapshot = false;
+        #[cfg(target_os = "linux")]
+        let mut retry_delay = 1u64;
         loop {
             #[cfg(target_os = "linux")]
-            if detector.previous.is_subset(&detector.reported)
+            if !retry_snapshot
+                && detector.previous.is_subset(&detector.reported)
                 && detector
                     .output
                     .iter()
                     .all(|a| detector.reported.contains(a) || detector.hinted.contains(a))
             {
-                loop {
-                    match lines.next_line().await {
-                        Ok(Some(s)) if s.contains("source-output") || s.contains("sink-input") => {
-                            break
-                        }
-                        Ok(Some(_)) => continue,
-                        _ => return,
-                    }
-                }
+                subscription.wait_for_change().await;
             }
             tokio::time::sleep(Duration::from_millis(if cfg!(windows) {
                 2000
@@ -244,8 +229,22 @@ pub async fn enable(
             }))
             .await;
             let Some((input, output)) = snapshot().await else {
+                #[cfg(target_os = "linux")]
+                {
+                    // A failed read is not an empty device list. Retry without
+                    // waiting for a second event which may never arrive.
+                    retry_snapshot = true;
+                    tokio::time::sleep(Duration::from_secs(retry_delay)).await;
+                    retry_delay = (retry_delay * 2).min(30);
+                    subscription.repair_if_closed().await;
+                }
                 continue;
             };
+            #[cfg(target_os = "linux")]
+            {
+                retry_snapshot = false;
+                retry_delay = 1;
+            }
             for app in detector.departed(&input, &output) {
                 notify(app, CallSignal::Ended);
             }
