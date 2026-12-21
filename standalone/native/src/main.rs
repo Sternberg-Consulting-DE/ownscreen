@@ -7,6 +7,7 @@ mod devices;
 mod effects;
 mod images;
 mod library;
+mod local_ai;
 mod media;
 #[path = "../meetings/host.rs"]
 mod meetings;
@@ -185,6 +186,9 @@ fn main() {
             media::library_image,
             media::media_action,
             media::trash_items,
+            local_ai::local_only,
+            local_ai::local_models,
+            local_ai::local_summary,
             assistant::assistant_status,
             cloud::cloud_accounts,
             cloud::upload_recording,

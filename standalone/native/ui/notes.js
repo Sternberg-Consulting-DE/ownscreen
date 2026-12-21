@@ -59,7 +59,38 @@
     });
   const model = get("aiModel");
   const question = get("aiQuestion");
+  const local = () => provider.value === "ollama";
+  const only = get("localOnly"),
+    installed = get("localModel");
+  function renderProvider() {
+    for (const option of provider.options) {
+      if (option.value && option.value !== "ollama") option.disabled = only.checked;
+    }
+    model.parentElement.hidden = local() || only.checked;
+    get("localModelLabel").hidden = !local();
+    get("onlineNotice").hidden = local() || only.checked;
+    question.oninput();
+  }
+  function policy(enabled) {
+    only.checked = enabled;
+    provider.value = account = "";
+    get("account").textContent = "";
+    renderProvider();
+    controls();
+  }
+  only.onchange = () =>
+    task("Updating AI settings…", async () => {
+      const desired = only.checked;
+      policy(true);
+      policy(await invoke("local_only", { enabled: desired }));
+      status("");
+    });
+  installed.onchange = () => localStorage.setItem("ownscreen.model.ollama", installed.value);
   question.oninput = () => {
+    if (local() || only.checked) {
+      get("summarize").textContent = question.value.trim() ? "Ask locally" : "Summarize locally";
+      return;
+    }
     get("summarize").textContent = question.value.trim()
       ? "Send transcript and ask"
       : "Send transcript and summarize";
@@ -68,12 +99,29 @@
     if (provider.value)
       localStorage.setItem("ownscreen.model." + provider.value, model.value.trim());
   };
+  policy(true);
+  invoke("local_only")
+    .then(value => policy(Boolean(value)))
+    .catch(() => policy(true));
   provider.onchange = () => {
+    if (only.checked && !local()) provider.value = "";
+    renderProvider();
     model.value = localStorage.getItem("ownscreen.model." + provider.value) || "";
     account = "";
     get("account").textContent = "";
     controls();
     if (!provider.value) return;
+    if (local())
+      return task("Checking Ollama…", async () => {
+        installed.replaceChildren();
+        const names = await invoke("local_models");
+        installed.replaceChildren(
+          ...names.map(name => new Option(name, name, false, name === model.value)),
+        );
+        account = installed.value;
+        get("account").textContent = "Local Ollama · 127.0.0.1";
+        status("");
+      });
     task("Checking local sign-in…", async () => {
       account = await invoke("assistant_status", { provider: provider.value });
       get("account").textContent = "Connected via " + account;
@@ -82,13 +130,19 @@
   };
   get("summarize").onclick = () =>
     task("Requesting analysis…", async () => {
-      const answer = await invoke("summarize", {
-        provider: provider.value,
-        account,
-        text: text.value,
-        ...(model.value.trim() ? { model: model.value.trim() } : {}),
-        ...(question.value.trim() ? { question: question.value.trim() } : {}),
-      });
+      const answer = local()
+        ? await invoke("local_summary", {
+            model: installed.value,
+            text: text.value,
+            question: question.value.trim() || null,
+          })
+        : await invoke("summarize", {
+            provider: provider.value,
+            account,
+            text: text.value,
+            ...(model.value.trim() ? { model: model.value.trim() } : {}),
+            ...(question.value.trim() ? { question: question.value.trim() } : {}),
+          });
       const entry = question.value.trim() ? question.value.trim() + "\n" + answer : answer;
       summary.value = [summary.value, entry].filter(Boolean).join("\n\n");
       dirty = true;
@@ -114,7 +168,7 @@
     text.value = summary.value = provider.value = account = name = "";
     get("account").textContent = "";
     model.value = question.value = "";
-    question.oninput();
+    renderProvider();
     dialog.close();
   }
   get("closeNotes").onclick = close;

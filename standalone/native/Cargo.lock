@@ -2734,6 +2734,7 @@ dependencies = [
  "fs2",
  "ownscreen-meetings",
  "pinray",
+ "reqwest",
  "rfd",
  "screencapturekit",
  "serde",

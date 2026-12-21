@@ -75,7 +75,8 @@
       </p>
       <label
         ><input id="detectCalls" type="checkbox" /> Suggest recording when a meeting app uses the
-        microphone and speakers. Speaker activity alone adds a shortcut to a matching reminder.</label
+        microphone and speakers. Speaker activity alone adds a shortcut to a matching
+        reminder.</label
       >
       <details id="remoteCalendars">
         <summary>Google Calendar and Outlook</summary>
@@ -293,9 +294,11 @@
         </div>
       </details>
       <label>Transcript<textarea id="transcript" rows="6" spellcheck="false"></textarea></label>
+      <label><input type="checkbox" id="localOnly" /> Local AI only · block online analysis</label>
       <label
-        >Optional online summary<select id="provider">
-          <option value="">Choose a signed-in program</option>
+        >Optional analysis<select id="provider">
+          <option value="">Choose a provider</option>
+          <option value="ollama">Ollama · local GGUF models</option>
           <option value="codex">Codex CLI · ChatGPT</option>
           <option value="claude">Claude Code</option>
         </select></label
@@ -308,6 +311,7 @@
           maxlength="96"
           placeholder="Use CLI default"
       /></label>
+      <label hidden id="localModelLabel">Installed model<select id="localModel"></select></label>
       <label
         >Question or instructions (optional)<textarea
           id="aiQuestion"
@@ -316,7 +320,7 @@
           placeholder="What did we decide? Leave blank for a summary."
         ></textarea>
       </label>
-      <p>
+      <p id="onlineNotice">
         Send the reviewed transcript and your instructions using the selected subscription. Your
         provider’s usage limits and any enabled extra usage charges apply.
       </p>

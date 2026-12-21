@@ -142,3 +142,49 @@ test("Local speech options persist, report progress and send no transcript to an
   assert.equal(await page.inputValue("#transcript"), "[00:10:00.000] Beispiel");
   assert.equal(await page.evaluate(() => !!window.outbound), false);
 });
+
+test("Local AI only reopens with online providers blocked and never sends a prompt on selection", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          if (cmd === "local_only") {
+            if (data) localStorage.setItem("only", JSON.stringify(data.enabled));
+            return localStorage.getItem("only") === "true";
+          }
+          if (cmd === "sources") return [];
+          if (cmd === "local_models") return ["small:latest", "other:2b"];
+          if (["local_summary", "assistant_status", "summarize"].includes(cmd))
+            window.calls.push({ cmd, data });
+          if (cmd === "local_summary") return "Monday";
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.evaluate(() => window.openNotes("fixture.mp4"));
+  await page.check("#localOnly");
+  await page.reload();
+  await page.evaluate(() => window.openNotes("fixture.mp4"));
+  assert.equal(await page.isChecked("#localOnly"), true);
+  assert.equal(await page.isDisabled('#provider option[value="codex"]'), true);
+  assert.equal(await page.isDisabled('#provider option[value="claude"]'), true);
+  await page.fill("#transcript", "Meet Monday");
+  await page.selectOption("#provider", "ollama");
+  await page.selectOption("#localModel", "other:2b");
+  assert.deepEqual(await page.evaluate(() => window.calls), []);
+  await page.fill("#aiQuestion", "When?");
+  await page.click("#summarize");
+  assert.equal(await page.inputValue("#summary"), "When?\nMonday");
+  assert.deepEqual(await page.evaluate(() => window.calls), [
+    { cmd: "local_summary", data: { model: "other:2b", text: "Meet Monday", question: "When?" } },
+  ]);
+  await page.uncheck("#localOnly");
+  assert.equal(await page.isDisabled('#provider option[value="codex"]'), false);
+  assert.equal(await page.isDisabled("#summarize"), true);
+});
