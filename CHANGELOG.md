@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop closes a detected call prompt when the call ends and restores any unanswered invitation. After dismissing a live prompt or choosing Record, reconnecting in the same app within 30 seconds does not prompt again. Other meeting apps keep their own reminders.
+
 - On macOS, recognize calls when one meeting app handles its microphone and playback in separate processes. Brief audio interruptions during device changes no longer immediately signal a hangup. Other apps’ audio stays separate.
 
 - Check for signed desktop updates in Settings. Builds with a trusted release key can save the verified installer for this platform in Downloads without replacing existing files. Installation remains manual. Preview builds without a key keep update checks disabled.

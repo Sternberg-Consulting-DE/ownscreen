@@ -306,14 +306,12 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
             }
             return;
         }
-        if signal == CallSignal::Ended {
-            return;
-        }
         if let Ok(mut reminders) = app.state::<Meetings>().0.lock() {
-            if signal == CallSignal::Duplex {
-                reminders.call(platform, now());
-            } else if !reminders.output_only(platform, now()) {
-                return;
+            match signal {
+                CallSignal::Duplex => reminders.call(platform, now()),
+                CallSignal::Ended if reminders.end_call(platform) => (),
+                CallSignal::Playback if reminders.output_only(platform, now()) => (),
+                _ => return,
             }
         }
         let _ = refresh(&app);

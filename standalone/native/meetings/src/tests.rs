@@ -322,3 +322,56 @@ fn unsupported_wrappers_are_not_meeting_rooms() {
         "https://safelinks.protection.outlook.com/?url=javascript:alert",
     ] {assert_eq!(find_link(link),None,"{link}");}
 }
+
+#[test]
+fn ended_call_restores_invitation_without_stale_actions() {
+    let mut r = reminders::Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    let id = r.refresh(1100, false).unwrap().id;
+    assert!(r.output_only("Google Meet", 1101));
+    r.call("Google Meet", 1102);
+    let live = r.details().unwrap().id;
+    assert!(!r.end_call("Zoom"));
+    assert_eq!(r.details().unwrap().id, live);
+    assert!(r.end_call("Google Meet"));
+    let restored = r.refresh(1103, false).unwrap();
+    assert_eq!(restored.id, id);
+    assert!(!restored.possible && !restored.joined);
+    assert!(r.decide(live, "record", 1104).is_err());
+    assert!(r.decide(id, "already", 1104).is_err());
+    assert!(r.decide(id, "join", 1104).is_ok());
+}
+
+#[test]
+fn reconnect_cooldowns_are_independent_and_expire() {
+    let mut r = reminders::Reminders::default();
+    for (app, action) in [("Zoom", "dismiss"), ("Microsoft Teams", "record")] {
+        r.call(app, 100);
+        r.decide(r.details().unwrap().id, action, 101).unwrap();
+        assert!(!r.end_call(app));
+    }
+    r.call("Zoom", 130);
+    r.call("Microsoft Teams", 130);
+    assert!(r.details().is_none());
+    r.call("Zoom", 131);
+    assert_eq!(r.details().unwrap().platform, "Zoom");
+    assert!(r.end_call("Zoom"));
+    assert!(r.refresh(132, false).is_none());
+}
+
+#[test]
+fn reconnect_does_not_hide_the_next_invitation() {
+    let mut r = reminders::Reminders::default();
+    r.call("Google Meet", 1098);
+    r.decide(r.details().unwrap().id, "dismiss", 1099).unwrap();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    r.call("Google Meet", 1100);
+    let card = r.refresh(1100, false).unwrap();
+    assert!(!card.joined);
+    assert!(r.output_only("Google Meet", 1101));
+    r.call("Zoom", 1102);
+    assert!(r.end_call("Google Meet"));
+    assert_eq!(r.details().unwrap().platform, "Zoom");
+    assert!(r.end_call("Zoom"));
+    assert!(!r.details().unwrap().possible);
+}

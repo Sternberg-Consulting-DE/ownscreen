@@ -28,7 +28,7 @@ pub struct Reminders {
     next: u64,
     live: Option<Card>,
     possible_id: Option<u64>,
-    suppress_until: Option<(&'static str, i64)>,
+    suppress_until: std::collections::HashMap<&'static str, i64>,
 }
 
 impl Reminders {
@@ -85,7 +85,8 @@ impl Reminders {
     pub fn call(&mut self, platform: &'static str, now: i64) {
         if self
             .suppress_until
-            .is_some_and(|(target, until)| target == platform && until > now)
+            .get(platform)
+            .is_some_and(|until| *until > now)
             || self.live.is_some()
         {
             return;
@@ -122,6 +123,22 @@ impl Reminders {
         }
         self.possible_id = Some(card.id);
         true
+    }
+    pub fn end_call(&mut self, platform: &str) -> bool {
+        let ended = self.live.as_ref().is_some_and(|c| c.platform == platform);
+        if ended {
+            self.live = None;
+        }
+        // Another app's live card can be covering a calendar shortcut.
+        if self.possible_id.is_some()
+            && self
+                .invitation()
+                .is_some_and(|c| c.possible && c.platform == platform)
+        {
+            self.possible_id = None;
+            return true;
+        }
+        ended
     }
     pub fn clear_call(&mut self) {
         self.possible_id = None;
@@ -169,6 +186,9 @@ impl Reminders {
         if let Some(card) = self.live.as_ref() {
             return Some(card.clone());
         }
+        self.invitation()
+    }
+    fn invitation(&self) -> Option<Card> {
         let (id, event, joined) = self.current.as_ref()?;
         let room = Room::from_link(&event.link)?;
         let platform = match room.0.split('/').next()? {
@@ -209,6 +229,9 @@ impl Reminders {
                 _ => return Err("Invalid action"),
             };
             let platform = card.platform;
+            // A short device switch can look like a new call. Calendar cards
+            // are scheduled independently and remain available during this gap.
+            self.suppress_until.insert(platform, now + 30);
             self.live = None;
             if self.details().is_some_and(|c| c.platform == platform) {
                 if let Some((_, event, _)) = self.current.take() {
@@ -244,7 +267,9 @@ impl Reminders {
                 return Err("Could not open the meeting link. Please retry.");
             }
         }
-        self.suppress_until = self.details().map(|card| (card.platform, now + 120));
+        if let Some(card) = self.details() {
+            self.suppress_until.insert(card.platform, now + 120);
+        }
         self.schedule.dismiss(key);
         self.current = None;
         Ok(decision)
