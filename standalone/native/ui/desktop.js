@@ -73,10 +73,16 @@
   window.storageReady = window.storageInfo("status").catch(error => {
     get("storagePath").textContent = String(error);
   });
-  get("settingsButton").onclick = async () => {
+  window.openDesktopSettings = async section => {
     if (document.querySelector("dialog[open]")) return;
     await window.restoreStudio();
+    if (document.querySelector("dialog[open]")) return;
     dialog.showModal();
+    if (section) {
+      section.open = true;
+      section.querySelector("summary").focus();
+      section.scrollIntoView({ block: "nearest" });
+    }
     try {
       const [available, login] = await call("desktop_info");
       get("background").disabled = !available;
@@ -85,6 +91,7 @@
       status(error.message || String(error));
     }
   };
+  get("settingsButton").onclick = () => window.openDesktopSettings();
   const reset = get("resetDialog");
   const idle = () => !document.querySelector("form fieldset").disabled;
   get("restoreDefaults").onclick = () => {

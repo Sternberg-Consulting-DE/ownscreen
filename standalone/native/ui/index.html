@@ -29,6 +29,7 @@
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
     <script defer src="calendars.js"></script>
+    <script defer src="guide.js"></script>
   </head>
   <body>
     <header>
@@ -137,6 +138,7 @@
           </select></label
         >
       </details>
+      <button id="replayGuide">Setup guide</button>
       <button id="restoreDefaults">Restore recording defaults…</button>
       <p id="settingsStatus" role="status"></p>
     </dialog>
@@ -635,7 +637,27 @@
         <button id="applyRegion">Use selection</button>
       </div>
     </dialog>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <div class="row">
+        <span id="guideStep"></span>
+        <button id="guideLater">Later</button>
+      </div>
+      <div aria-live="polite">
+        <h2 id="guideTitle" tabindex="-1"></h2>
+        <p id="guideText"></p>
+        <p id="guideHint"></p>
+      </div>
+      <button id="guideAction"></button>
+      <div class="row">
+        <button id="guideBack">Back</button>
+        <button id="guideNext">Next</button>
+      </div>
+    </dialog>
     <main>
+      <div class="row" id="guideIntro" hidden>
+        <button id="openGuide">Set up OwnScreen</button>
+        <button id="skipGuide">Skip</button>
+      </div>
       <div class="row">
         <h1>Screen recorder</h1>
         <button id="photo">Screenshot</button>

@@ -373,3 +373,42 @@ body.compact {
   background: var(--accent-bg);
   color: var(--on-accent);
 }
+
+#guideIntro[hidden],
+.live #guideIntro {
+  display: none;
+}
+#guideIntro {
+  padding: 4px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+#guideIntro button,
+#guideLater {
+  border: none;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+#openGuide,
+#guideStep {
+  color: var(--accent);
+  font-weight: 600;
+}
+#guideTitle {
+  margin-top: 16px;
+}
+#guide p {
+  line-height: 1.5;
+}
+#guideHint {
+  font-size: var(--text-sm);
+}
+#guideAction {
+  width: 100%;
+  margin: 8px 0 24px;
+}
+#guideNext {
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}

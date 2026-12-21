@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Offer a skippable desktop setup guide for recording permissions, storage, meeting reminders and a first recording. Resume later or reopen it in Settings. No automatic connections or recording.
+
 - Restore desktop recording, appearance and transcription defaults from Settings after confirmation while idle. Keep recordings, folders, calendar connections, accounts, models and operating system settings.
 
 - Set a target of 2.5, 4 or 8 Mbps for desktop screen and window recordings, including camera overlays. Automatic keeps the original encoding path. Custom targets on macOS require FFmpeg when saving.
