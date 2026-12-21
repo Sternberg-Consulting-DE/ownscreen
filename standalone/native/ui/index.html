@@ -16,6 +16,7 @@
     <script defer src="region.js"></script>
     <script defer src="devices.js"></script>
     <script defer src="naming.js"></script>
+    <script defer src="compact.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -50,6 +51,10 @@
       <label
         ><input id="shortcut" type="checkbox" /> Use Alt / Option + Shift + R to start or
         stop</label
+      >
+      <label
+        ><input id="autoCompact" type="checkbox" /> Switch to compact controls when recording
+        starts</label
       >
       <details id="storageSettings">
         <summary>Recordings folder</summary>
@@ -487,6 +492,10 @@
             <p>FFmpeg is required to save camera and microphone recordings.</p>
           </div>
           <div id="screenOptions">
+            <p hidden id="captureNotice">
+              Recording controls may appear in display recordings. Move them to another display or
+              minimize Studio.
+            </p>
             <div class="row">
               <label for="source">Screen or window</label
               ><button type="button" id="previewSource" disabled>Preview</button
@@ -551,6 +560,11 @@
           >Save as<input id="liveName" maxlength="100" placeholder="OwnScreen"
         /></label>
         <div class="row" hidden id="liveActions">
+          <span id="compactTimer" hidden aria-label="Elapsed time">00:00</span>
+          <button type="button" hidden id="compact">Compact</button>
+          <button type="button" hidden id="moveControls" title="Move controls to the next display">
+            Next display
+          </button>
           <button type="button" hidden id="muteDevice">Mute</button>
           <button type="button" id="pause">Pause</button>
           <button type="button" id="discard">Discard</button>

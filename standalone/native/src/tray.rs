@@ -21,6 +21,7 @@ pub fn show(app: &AppHandle, action: &str) {
         let _ = win.unminimize();
         let _ = win.set_focus();
         let script = match action {
+            "open" => "window.dispatchEvent(new Event('ownscreen-restore'))",
             "library" => "document.getElementById('browse')?.click()",
             "settings" => "document.getElementById('settingsButton')?.click()",
             "toggle" => "window.dispatchEvent(new Event('ownscreen-toggle'))",

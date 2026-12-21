@@ -75,6 +75,7 @@
   });
   get("settingsButton").onclick = async () => {
     if (document.querySelector("dialog[open]")) return;
+    await window.restoreStudio();
     dialog.showModal();
     try {
       const [available, login] = await call("desktop_info");

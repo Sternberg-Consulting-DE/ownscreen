@@ -104,3 +104,67 @@ pub fn library(app: tauri::AppHandle, dir: PathBuf) {
         app.exit(1);
     });
 }
+
+#[cfg(target_os = "macos")]
+pub fn compact(app: tauri::AppHandle, dir: PathBuf, pid: u32) {
+    assert!(dir.is_absolute() && std::fs::read_dir(&dir).unwrap().next().is_none());
+    std::thread::spawn(move || {
+        let mut small = false;
+        let mut original = None;
+        for _ in 0..180 {
+            std::thread::sleep(Duration::from_millis(150));
+            let Some(win) = app.get_webview_window("main") else {
+                continue;
+            };
+            let size = win.inner_size().unwrap();
+            let logical = size.to_logical::<u32>(win.scale_factor().unwrap());
+            if logical.width >= 520 && original.is_none() {
+                original = Some(size);
+            }
+            if logical.width == 420
+                && logical.height == 116
+                && win.is_always_on_top().unwrap()
+                && !small
+            {
+                println!("Compact and pinned: {logical:?}");
+                small = true;
+            }
+            let script=r#"(()=>{
+                if(typeof phase==='undefined')return;
+                const b=id=>document.getElementById(id);
+                const step=window.testStep||0;
+                if(!step && phase==='idle'){
+                    const choice=Array.from(b('source').options).find(o=>o.value.startsWith('window-PID-')&&o.text.endsWith(' · OwnScreen Benchmark'));
+                    if(!choice)return;
+                    b('source').value=choice.value;b('source').onchange();
+                    for(const id of ['mic','audio','askStorage'])b(id).checked=false;
+                    b('countdown').value='0';b('height').value='720';
+                    window.testStep=1;b('record').click();
+                }else if(step===1 && phase==='live'){
+                    window.testStep=2;b('compact').click();
+                }else if(step===2 && document.body.classList.contains('compact') && innerWidth===420 && b('timer').value==='00:02'){
+                    window.testStep=3;b('pause').click();
+                }else if(step===3 && phase==='paused' && document.body.classList.contains('compact')){
+                    window.testStep=4;setTimeout(()=>b('pause').click(),1000);
+                }else if(step===4 && phase==='live' && b('timer').value==='00:04'){
+                    window.testStep=5;b('record').click();
+                }
+            })()"#.replace("PID",&pid.to_string());
+            let _ = win.eval(script);
+            if small
+                && original == Some(size)
+                && !win.is_always_on_top().unwrap()
+                && std::fs::read_dir(&dir)
+                    .unwrap()
+                    .flatten()
+                    .any(|item| item.path().extension().is_some_and(|e| e == "mp4"))
+            {
+                println!("Recording saved and Studio restored: {logical:?}");
+                app.exit(0);
+                return;
+            }
+        }
+        eprintln!("Compact recording timed out");
+        app.exit(1)
+    });
+}

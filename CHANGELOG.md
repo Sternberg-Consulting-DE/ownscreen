@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Collapse the desktop recorder manually or automatically when recording starts, move its controls to another display and restore Studio with Escape. A warning explains when controls may appear in a display recording.
+
 - Windows and Linux send only the selected pixels to the encoder for area recordings and screenshots.
 
 - Edit a recording name while recording or paused. Optionally append the local start date and time in your preferred format. A duplicate name keeps the original file intact.

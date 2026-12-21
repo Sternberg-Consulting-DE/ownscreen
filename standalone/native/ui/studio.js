@@ -26,6 +26,11 @@ function resetDiscard() {
 }
 function show(next, message) {
   phase = next;
+  window.compactPhase(next);
+  const sourceId = el("source").value;
+  el("captureNotice").hidden =
+    navigator.platform.startsWith("Mac") ||
+    !(sourceId.startsWith("display-") || sourceId === "portal");
   const taking = ["live", "paused"].includes(next);
   resetDiscard();
   document.body.classList.toggle("live", taking);
@@ -68,6 +73,7 @@ function displayTime(ms) {
   el("timer").textContent = [Math.floor(seconds / 60), seconds % 60]
     .map(n => String(n).padStart(2, "0"))
     .join(":");
+  el("compactTimer").textContent = el("timer").textContent;
 }
 function live() {
   const start = (startedAt = performance.now());

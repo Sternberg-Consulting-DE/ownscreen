@@ -3,6 +3,7 @@
 mod activity;
 mod assistant;
 mod cloud;
+mod compact;
 mod devices;
 mod effects;
 mod images;
@@ -73,6 +74,10 @@ async fn sources(window: tauri::WebviewWindow) -> Result<Vec<Source>, String> {
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     #[cfg(feature = "smoke")]
     if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
+        return Ok(dir.into());
+    }
+    #[cfg(all(feature = "smoke", target_os = "macos"))]
+    if let Some(dir) = std::env::var_os("OWNSCREEN_COMPACT_DIR") {
         return Ok(dir.into());
     }
     if let Some(selected) = storage::chosen(app)? {
@@ -151,7 +156,16 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(tray::Desktop::default())
+        .manage(compact::Layout::default())
         .setup(|_app| {
+            #[cfg(all(feature = "smoke", target_os = "macos"))]
+            if let Some(dir) = std::env::var_os("OWNSCREEN_COMPACT_DIR") {
+                smoke::compact(
+                    _app.handle().clone(),
+                    dir.into(),
+                    std::env::var("OWNSCREEN_COMPACT_PID")?.parse()?,
+                );
+            }
             if tray::install(_app.handle()).is_err() {
                 eprintln!("System tray unavailable");
             }
@@ -170,6 +184,7 @@ fn main() {
         .manage(meetings::Meetings::default())
         .manage(meetings::agenda::Jobs::default())
         .invoke_handler(tauri::generate_handler![
+            compact::compact_controls,
             tray::desktop_info,
             storage::storage_folder,
             tray::desktop_setting,
