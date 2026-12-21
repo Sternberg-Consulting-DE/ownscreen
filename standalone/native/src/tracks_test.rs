@@ -122,3 +122,64 @@ fn separate_tracks_survive_pause_and_edits_keep_only_mix() {
         assert_eq!(tones(&edited, 0, "1.51"), [true, true]);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "Only via tools/test/native-sources.sh in an isolated container"]
+fn virtual_audio_sources() {
+    use crate::{capture, Config};
+    use std::{thread, time::Duration};
+    assert_eq!(
+        std::env::var("OWNSCREEN_AUDIO_FIXTURE").as_deref(),
+        Ok("isolated")
+    );
+    assert!(!Path::new("/dev/snd").exists());
+    assert_eq!(
+        std::env::var("PULSE_SOURCE").as_deref(),
+        Ok("voice.monitor")
+    );
+    assert_eq!(
+        std::env::var("OWNSCREEN_XVFB_DISPLAY").unwrap(),
+        std::env::var("DISPLAY").unwrap()
+    );
+    let src = capture::sources()
+        .unwrap()
+        .into_iter()
+        .find(|s| s.id.starts_with("display-"))
+        .unwrap();
+    assert!(src.name.contains("1280 × 1024"));
+    let dir = tempfile::tempdir().unwrap();
+    let movie = dir.path().join("sources.mp4");
+    let cfg = Config {
+        id: src.id,
+        region: None,
+        fps: 30,
+        height: 720,
+        separate: true,
+        mic: true,
+        audio: true,
+        cursor: false,
+    };
+    let session = capture::Session::start(&cfg, &movie, |e| println!("{e}")).unwrap();
+    thread::sleep(Duration::from_secs(3));
+    session.stop().unwrap();
+    let streams = audio(&movie);
+    assert_eq!(streams.len(), 3);
+    for (i, label) in ["Mix", "System", "Microphone"].iter().enumerate() {
+        assert_eq!(
+            streams[i]["tags"]["handler_name"],
+            format!("OwnScreen {label}")
+        );
+        let seconds = streams[i]["duration"]
+            .as_str()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap();
+        assert!((2.4..4.5).contains(&seconds), "{label} lasted {seconds}s");
+    }
+    for time in ["0.75", "1.75"] {
+        assert_eq!(tones(&movie, 0, time), [true, true]);
+        assert_eq!(tones(&movie, 1, time), [true, false]);
+        assert_eq!(tones(&movie, 2, time), [false, true]);
+    }
+}
