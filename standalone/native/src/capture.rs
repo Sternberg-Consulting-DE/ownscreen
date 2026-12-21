@@ -302,13 +302,32 @@ struct Encoder {
     child: Child,
     size: (u32, u32),
 }
+// x264 queues full frames per worker. On many-core systems its automatic
+// thread count can cost hundreds of MiB even for a single 720p stream.
+// Leave extra parallelism for high frame rates and larger output frames.
+fn encoder_threads(width: u32, height: u32, fps: u32, available: usize) -> usize {
+    let cap = if fps > 30 || width * height > 1920 * 1080 {
+        6
+    } else {
+        4
+    };
+    available.clamp(1, cap)
+}
+
 impl Encoder {
     fn start(options: &Config, frame: &VideoFrame, path: &Path) -> Result<Self> {
         let pixels = Pixels::new(&options.id, options.region, frame.width, frame.height)?;
         let (width, height) =
             crate::dimensions(pixels.width as u32, pixels.height as u32, options.height)?;
         let input = pixels.size();
+        let threads = encoder_threads(
+            width,
+            height,
+            options.fps,
+            thread::available_parallelism().map_or(4, usize::from),
+        );
         let mut cmd = ffmpeg();
+        cmd.args(["-filter_threads", &threads.min(2).to_string()]);
         cmd.args([
             "-f",
             "rawvideo",
@@ -328,6 +347,8 @@ impl Encoder {
             "vfr",
             "-c:v",
             "libx264",
+            "-threads:v",
+            &threads.to_string(),
             "-preset",
             "veryfast",
             "-crf",
@@ -625,3 +646,13 @@ fn selected_pixels_exclude_neighboring_content_and_padding() {
 
 #[cfg(all(test, target_os = "linux"))]
 mod endurance;
+
+#[test]
+fn encoder_pool_is_bounded_by_output_and_cpu_budget() {
+    assert_eq!(encoder_threads(1280, 720, 30, 14), 4);
+    assert_eq!(encoder_threads(1920, 1080, 30, 64), 4);
+    assert_eq!(encoder_threads(1920, 1080, 60, 14), 6);
+    assert_eq!(encoder_threads(3840, 2160, 30, 14), 6);
+    assert_eq!(encoder_threads(3840, 2160, 60, 3), 3);
+    assert_eq!(encoder_threads(640, 360, 30, 1), 1);
+}

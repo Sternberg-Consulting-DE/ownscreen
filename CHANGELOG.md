@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce memory use during Windows and Linux screen recordings by limiting FFmpeg filter and H.264 worker counts according to available CPU capacity, output size and frame rate.
+
 - Desktop reminders also check Google Calendar video entry points and Outlook location links. Direct meeting links take precedence over older links in forwarded notes. Recognize a meeting URL pasted immediately after a label.
 
 - Show progress while uploading a desktop recording to Google Drive or OneDrive. Completion is confirmed only after rclone finishes successfully.
