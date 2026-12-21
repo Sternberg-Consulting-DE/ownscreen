@@ -9,6 +9,7 @@ use std::{
 use tauri::{ipc::Channel, Manager, WebviewWindow};
 
 pub struct Take {
+    pub(crate) camera: crate::facecam::Camera,
     session: Option<capture::Session>,
     options: Config,
     dir: PathBuf,
@@ -89,6 +90,7 @@ impl Take {
             .map_err(|e| e.to_string())?
             .keep();
         let mut take = Self {
+            camera: Default::default(),
             session: None,
             options,
             dir,
@@ -133,6 +135,26 @@ impl Take {
                 0
             }
     }
+    pub(crate) fn face_begin(
+        &mut self,
+        webm: bool,
+        placement: crate::facecam::Placement,
+    ) -> Result<(), String> {
+        if self.session.is_none() {
+            return Err("Recording paused".into());
+        }
+        self.camera.begin(
+            &self.dir,
+            self.count,
+            self.started.elapsed().as_millis() as u64,
+            webm,
+            placement,
+        )
+    }
+    pub(crate) fn face_end(&mut self, discard: bool) -> Result<(), String> {
+        self.camera
+            .end(self.started.elapsed().as_millis() as u64, discard)
+    }
     pub(crate) fn pause(&mut self) -> Result<(), String> {
         let elapsed = self.elapsed();
         let session = self.session.take().ok_or("Already paused")?;
@@ -145,10 +167,23 @@ impl Take {
         if self.session.is_some() {
             self.pause()?
         }
+        self.face_end(true)?;
         if !discard {
-            merge(&self.dir, self.count, &self.output)
-                .map_err(|e| format!("{e}. Segments retained at {}", self.dir.display()))?;
+            let retained = |e: String| format!("{e}. Segments retained at {}", self.dir.display());
+            if self.camera.has_clips() {
+                let screen = self.dir.join("screen.mp4");
+                merge(&self.dir, self.count, &screen).map_err(retained)?;
+                self.camera
+                    .compose(&self.dir, self.count, &screen, &self.output)
+                    .map_err(retained)?;
+                let _ = fs::remove_file(screen);
+            } else {
+                merge(&self.dir, self.count, &self.output).map_err(retained)?;
+            }
         }
+        self.camera
+            .clean()
+            .map_err(|e| format!("{e}. Check {}", self.dir.display()))?;
         for n in 1..=self.count {
             let _ = fs::remove_file(self.dir.join(format!("{n}.mp4")));
         }

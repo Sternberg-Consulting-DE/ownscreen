@@ -1,0 +1,59 @@
+.compact #facePanel {
+  display: none;
+}
+#facePanel {
+  margin: 16px 0;
+}
+#faceState {
+  color: var(--accent);
+  margin-left: 8px;
+}
+#faceControls {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+}
+#faceStage {
+  position: relative;
+  aspect-ratio: 16/9;
+  max-width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  background: linear-gradient(135deg, #162339, #35526b);
+}
+#faceStage::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border: 1px dashed #ffffff50;
+  border-radius: 6px;
+}
+#faceBubble {
+  position: absolute;
+  aspect-ratio: 1;
+  background: var(--accent);
+  overflow: hidden;
+  box-shadow:
+    0 0 0 2px white,
+    0 3px 14px #0004;
+  cursor: move;
+  pointer-events: none;
+}
+#faceView {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#faceControls .pair {
+  margin-top: 0;
+}
+#faceControls input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+#faceControls p {
+  margin: 0;
+}

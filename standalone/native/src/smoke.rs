@@ -137,6 +137,7 @@ pub fn library(app: tauri::AppHandle, dir: PathBuf) {
 pub fn compact(app: tauri::AppHandle, dir: PathBuf, pid: u32) {
     assert!(dir.is_absolute() && std::fs::read_dir(&dir).unwrap().next().is_none());
     std::thread::spawn(move || {
+        let face = std::env::var_os("OWNSCREEN_FACE_FIXTURE").is_some();
         let mut small = false;
         let mut original = None;
         for _ in 0..180 {
@@ -167,17 +168,22 @@ pub fn compact(app: tauri::AppHandle, dir: PathBuf, pid: u32) {
                     b('source').value=choice.value;b('source').onchange();
                     for(const id of ['mic','audio','askStorage'])b(id).checked=false;
                     b('countdown').value='0';b('height').value='720';
+                    FACE_FIXTURE
                     window.testStep=1;b('record').click();
                 }else if(step===1 && phase==='live'){
                     window.testStep=2;b('compact').click();
                 }else if(step===2 && document.body.classList.contains('compact') && innerWidth===420 && b('timer').value==='00:02'){
                     window.testStep=3;b('pause').click();
                 }else if(step===3 && phase==='paused' && document.body.classList.contains('compact')){
+                    if(b('faceEnabled').checked){
+                        b('faceX').value=b('faceY').value=100;
+                        b('faceMirror').checked=true;
+                    }
                     window.testStep=4;setTimeout(()=>b('pause').click(),1000);
                 }else if(step===4 && phase==='live' && b('timer').value==='00:04'){
                     window.testStep=5;b('record').click();
                 }
-            })()"#.replace("PID",&pid.to_string());
+            })()"#.replace("PID",&pid.to_string()).replace("FACE_FIXTURE",if face{include_str!("face_fixture.js")}else{""});
             let _ = win.eval(script);
             if small
                 && original == Some(size)

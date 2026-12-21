@@ -6,6 +6,7 @@ mod cloud;
 mod compact;
 mod devices;
 mod effects;
+mod facecam;
 mod images;
 mod layers;
 mod library;
@@ -193,6 +194,9 @@ fn main() {
             storage::storage_folder,
             tray::desktop_setting,
             devices::device_begin,
+            facecam::face_begin,
+            facecam::face_append,
+            facecam::face_end,
             devices::device_append,
             devices::device_finish,
             sources,

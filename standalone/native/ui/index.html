@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="shared/timeline.css" />
     <link rel="stylesheet" href="library.css" />
     <link rel="stylesheet" href="images.css" />
+    <link rel="stylesheet" href="facecam.css" />
     <script defer src="images.js"></script>
     <script defer src="cloud.js"></script>
     <script defer src="models.js"></script>
@@ -20,6 +21,7 @@
     <script defer src="naming.js"></script>
     <script defer src="compact.js"></script>
     <script defer src="call-stop.js"></script>
+    <script defer src="facecam.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -686,6 +688,48 @@
             ><input id="callStop" type="checkbox" /><span id="callStopLabel"></span
           ></label>
         </fieldset>
+        <details id="facePanel">
+          <summary>Camera overlay <span id="faceState"></span></summary>
+          <fieldset id="faceControls">
+            <label
+              ><input type="checkbox" id="faceEnabled" /> Include camera in this screen
+              recording</label
+            >
+            <label
+              >Camera<select id="faceDevice">
+                <option value="">System default</option>
+              </select></label
+            >
+            <div class="row">
+              <label><input type="checkbox" id="faceMirror" /> Mirror in video</label
+              ><button type="button" id="facePreview">Preview camera</button>
+            </div>
+            <div id="faceStage">
+              <div id="faceBubble"><video id="faceView" hidden muted playsinline></video></div>
+            </div>
+            <p>
+              Drag to position. This layout shows a 16:9 example. The camera is added when saving
+              with FFmpeg and ffprobe.
+            </p>
+            <div class="row pair">
+              <label
+                >Size · <span id="faceScale"></span
+                ><input id="faceSize" type="range" min="10" max="50" value="26"
+              /></label>
+              <label
+                >Roundness · <span id="faceCurve"></span
+                ><input id="faceRadius" type="range" min="0" max="50" value="50"
+              /></label>
+            </div>
+            <div class="row pair">
+              <label
+                >Horizontal<input id="faceX" type="range" min="0" max="100" value="96"
+              /></label>
+              <label>Vertical<input id="faceY" type="range" min="0" max="100" value="94" /></label>
+            </div>
+          </fieldset>
+        </details>
+        <p id="faceNotice" hidden role="alert"></p>
         <button type="button" id="continueCall" hidden aria-live="polite"></button>
         <video hidden muted playsinline id="cameraView"></video>
         <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>

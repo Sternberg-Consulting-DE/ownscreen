@@ -26,6 +26,7 @@ function resetDiscard() {
 }
 function show(next, message) {
   phase = next;
+  window.facecam.phase(next);
   window.compactPhase(next);
   window.callStopPhase(next);
   const sourceId = el("source").value;
@@ -118,6 +119,7 @@ async function capture(resuming = false) {
       if (finished) finish(false);
       return;
     }
+    await window.facecam.prepare();
     const ended = new window.__TAURI__.core.Channel();
     let finished = false;
     ended.onmessage = () => {
@@ -145,15 +147,18 @@ async function capture(resuming = false) {
         },
       });
     }
+    await window.facecam.start();
     live();
     if (finished) finish(false);
   } catch (error) {
+    window.facecam.cancel();
     show(resuming ? "paused" : "idle", String(error));
   }
 }
 function cancel() {
   clearInterval(timer);
   window.deviceCapture.release();
+  window.facecam.cancel();
   show("idle", "Countdown cancelled.");
 }
 const warning = el("warnAudio");
@@ -240,6 +245,7 @@ async function finish(discard) {
   clearInterval(timer);
   show("saving", "Finishing your recording…");
   try {
+    if (window.deviceCapture.screen()) await window.facecam.stop(discard, true);
     const path = window.deviceCapture.screen()
       ? await invoke("stop", { discard })
       : await window.deviceCapture.finish(discard);
@@ -267,6 +273,7 @@ el("pause").onclick = async () => {
       show("paused", "Paused. Device preview stays active.");
       return;
     }
+    await window.facecam.stop(false, false);
     elapsed = await invoke("pause");
     displayTime(elapsed);
     show("paused", "Paused. Resuming requires FFmpeg to join the clips.");

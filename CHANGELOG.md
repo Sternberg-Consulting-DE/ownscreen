@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional camera overlay to desktop screen recordings. Preview, drag, resize, mirror, round the corners, switch cameras or turn the camera off and back on during a take. Placement is remembered, camera access is opt-in per take. FFmpeg and ffprobe compose the saved video with the original audio tracks. Apple Silicon tries hardware encoding first, with software fallback.
+
 - Manage multilingual Whisper Tiny, Base and Small in desktop settings. Preview sizes, check local tools, download with progress and verification, switch models and remove installed weights with confirmation. Custom model paths remain separate.
 
 - Optionally transcribe desktop meetings or all recordings with audio locally after saving. Queue jobs one at a time, monitor or cancel them, and load the separate text file in Notes. Existing transcripts are never overwritten.
