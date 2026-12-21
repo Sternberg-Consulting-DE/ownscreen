@@ -96,16 +96,36 @@
     dialog.close();
   };
   window.addEventListener("ownscreen-meeting-changed", () => setTimeout(update, 200));
-  window.addEventListener("ownscreen-meeting-armed", async () => {
-    if (document.getElementById("refresh").disabled) return;
+  const platforms = new Map([
+    ["Microsoft Teams", /\b(?:Microsoft Teams|Teams Meeting)\b/i],
+    ["Google Meet", /\b(?:Google Meet|Meet [–-] [a-z]{3}-[a-z]{4}-[a-z]{3})\b/i],
+    ["Zoom", /\bZoom (?:Meeting|Webinar|Workplace)\b/i],
+    ["Webex", /\bWebex\b/i],
+    ["Slack", /\b(?:Slack|Huddle)\b/i],
+    ["FaceTime", /\bFaceTime\b/i],
+    ["Discord", /\bDiscord\b/i],
+  ]);
+  window.addEventListener("ownscreen-meeting-armed", async event => {
+    const refresh = document.getElementById("refresh");
+    if (refresh.matches(":disabled")) return;
+    const source = document.getElementById("source");
+    source.value = "";
     document.getElementById("captureMode").value = "screen";
     document.getElementById("captureMode").onchange();
     await window.refresh();
-    if (!document.getElementById("refresh").disabled) {
-      document.getElementById("status").textContent =
-        "After joining, select the meeting window and confirm that everyone agrees before starting.";
-      document.getElementById("source").focus();
+    if (refresh.matches(":disabled") || !source.options.length) return;
+    const pattern = platforms.get(event.detail);
+    const matches = [...source.options].filter(
+      o => o.value.startsWith("window-") && pattern?.test(o.textContent),
+    );
+    if (matches.length === 1) {
+      source.value = matches[0].value;
+      source.dispatchEvent(new Event("change"));
     }
+    const hint = matches.length === 1 ? "verify the suggested window" : "select the meeting window";
+    document.getElementById("status").textContent =
+      "After joining, " + hint + " and confirm that everyone agrees before starting.";
+    source.focus();
   });
   let pending;
   function changed() {

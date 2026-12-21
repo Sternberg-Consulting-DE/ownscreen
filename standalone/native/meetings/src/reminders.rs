@@ -26,7 +26,7 @@ pub struct Reminders {
     current: Option<(u64, Event, bool)>,
     next: u64,
     live: Option<Card>,
-    suppress_until: i64,
+    suppress_until: Option<(&'static str, i64)>,
 }
 
 impl Reminders {
@@ -81,7 +81,11 @@ impl Reminders {
         }
     }
     pub fn call(&mut self, platform: &'static str, now: i64) {
-        if self.suppress_until > now || self.live.is_some() {
+        if self
+            .suppress_until
+            .is_some_and(|(target, until)| target == platform && until > now)
+            || self.live.is_some()
+        {
             return;
         }
         let matching = self.details().filter(|c| c.platform == platform);
@@ -106,6 +110,12 @@ impl Reminders {
             .next_wake(now, 120)
             .into_iter()
             .chain(self.live.as_ref().map(|c| c.end))
+            .chain(
+                self.current
+                    .as_ref()
+                    .map(|(_, event, _)| event.start + 301)
+                    .filter(|t| *t > now),
+            )
             .min()
     }
     pub fn refresh(&mut self, now: i64, recording: bool) -> Option<Card> {
@@ -116,11 +126,9 @@ impl Reminders {
             self.current = None;
             return None;
         }
-        if self
-            .current
-            .as_ref()
-            .is_some_and(|(_, event, joined)| !joined && event.end <= now)
-        {
+        if self.current.as_ref().is_some_and(|(_, event, joined)| {
+            !joined && (event.end <= now || event.start < now - 300)
+        }) {
             self.current = None;
         }
         if self.current.is_none() && self.live.is_none() {
@@ -189,7 +197,7 @@ impl Reminders {
             return Ok(decision);
         }
         let (current, event, joined) = self.current.as_ref().ok_or("No pending meeting")?;
-        if id != *current || (!joined && now >= event.end) {
+        if id != *current || (!joined && (now >= event.end || event.start < now - 300)) {
             return Err("Meeting has changed");
         }
         let key = event.key().ok_or("Invalid meeting")?;
@@ -212,7 +220,7 @@ impl Reminders {
                 return Err("Could not open the meeting link. Please retry.");
             }
         }
-        self.suppress_until = now + 120;
+        self.suppress_until = self.details().map(|card| (card.platform, now + 120));
         self.schedule.dismiss(key);
         self.current = None;
         Ok(decision)

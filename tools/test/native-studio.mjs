@@ -260,3 +260,43 @@ test("Calendar clients require explicit selection, isolate errors and disconnect
   await page.reload();
   assert.deepEqual(await page.evaluate(() => window.queries), []);
 });
+
+test("Joining clears a previously selected display and suggests only an unambiguous meeting window", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.options = [
+      { id: "display-1", name: "Display" },
+      { id: "window-2", name: "Microsoft Teams · Demo" },
+    ];
+    window.__TAURI__ = {
+      core: {
+        invoke: async cmd => {
+          window.calls.push(cmd);
+          if (cmd === "sources") return window.options;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.selectOption("#source", "display-1");
+  const arm = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("ownscreen-meeting-armed", { detail: "Microsoft Teams" }),
+      ),
+    );
+  await arm();
+  await page.waitForFunction(() => document.querySelector("#source").value === "window-2");
+  await page.evaluate(() =>
+    window.options.push({ id: "window-3", name: "Microsoft Teams · Other" }),
+  );
+  await arm();
+  await page.waitForFunction(() => document.querySelector("#source").options.length === 4);
+  assert.equal(await page.inputValue("#source"), "");
+  assert.equal(await page.isDisabled("#record"), true);
+  assert.equal(await page.evaluate(() => window.calls.includes("start")), false);
+});

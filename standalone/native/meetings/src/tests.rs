@@ -196,3 +196,25 @@ fn failed_launch_keeps_the_invitation_available() {
         Ok(Decision::Open { arm: false, .. })
     ));
 }
+
+#[test]
+fn expired_card_yields_to_next_meeting_and_join_does_not_silence_other_apps() {
+    let mut reminders = reminders::Reminders::default();
+    let mut first = invite("one");
+    first.end = 5000;
+    let mut second = invite("one");
+    second.start = 1610;
+    second.end = 2100;
+    second.title = "Next".into();
+    reminders.replace(vec!["one".into()], vec![first, second]);
+    let old = reminders.refresh(1100, false).unwrap();
+    assert_eq!(reminders.next_wake(1490), Some(1501));
+    assert!(reminders.decide(old.id, "join", 1501).is_err());
+    let next = reminders.refresh(1501, false).unwrap();
+    assert_eq!(next.title, "Next");
+    reminders.decide(next.id, "join", 1501).unwrap();
+    reminders.call("Google Meet", 1502);
+    assert!(reminders.refresh(1502, false).is_none());
+    reminders.call("Zoom", 1503);
+    assert_eq!(reminders.refresh(1503, false).unwrap().platform, "Zoom");
+}

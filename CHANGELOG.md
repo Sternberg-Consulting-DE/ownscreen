@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join and record now restores a minimized Studio, clears previous screen selections and suggests a window only when there is a single matching client. Calendar reminders expire five minutes after start and no longer suppress unrelated calls.
+
 - Edit timestamped transcript lines and save local SRT or WebVTT subtitles. Optionally match the current cuts and playback speed using the extension caption engine.
 
 - Normalized desktop video exports now specify a stereo output layout for compatibility with Linux FFmpeg.

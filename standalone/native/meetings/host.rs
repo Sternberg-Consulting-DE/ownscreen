@@ -116,11 +116,12 @@ fn arm(app: &AppHandle, wake: Option<i64>) {
                         Ok(value) => value,
                         Err(_) => break,
                     },
-                    Some(t) => match rx
-                        .recv_timeout(std::time::Duration::from_secs((t - now()).max(0) as u64))
-                    {
+                    Some(t) => match rx.recv_timeout(std::time::Duration::from_secs(
+                        (t - now()).clamp(0, 30) as u64,
+                    )) {
                         Ok(value) => value,
                         Err(RecvTimeoutError::Disconnected) => break,
+                        Err(RecvTimeoutError::Timeout) if now() < t => Some(t),
                         Err(RecvTimeoutError::Timeout) => {
                             let _ = refresh(&handle);
                             None
@@ -192,9 +193,13 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     check(&window, "meeting")?;
     let app = window.app_handle();
     let handle = app.clone();
-    let decision = tauri::async_runtime::spawn_blocking(move || {
+    let (decision, platform) = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<Meetings>();
         let mut scheduler = state.0.lock().map_err(|e| e.to_string())?;
+        let platform = scheduler
+            .details()
+            .map(|card| card.platform)
+            .unwrap_or_default();
         scheduler
             .decide_with(id, &action, now(), |url| {
                 #[cfg(target_os = "macos")]
@@ -227,6 +232,7 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
                     result.0 as isize > 32
                 }
             })
+            .map(|decision| (decision, platform))
             .map_err(str::to_owned)
     })
     .await
@@ -239,9 +245,10 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     if let Some(studio) = app.get_webview_window("main") {
         if arm && !crate::active(app.state()) {
             studio.show().map_err(|e| e.to_string())?;
+            studio.unminimize().map_err(|e| e.to_string())?;
             studio.set_focus().map_err(|e| e.to_string())?;
             studio
-                .eval("window.dispatchEvent(new Event('ownscreen-meeting-armed'))")
+                .eval(format!("window.dispatchEvent(new CustomEvent('ownscreen-meeting-armed',{{detail:{platform:?}}}))"))
                 .map_err(|e| e.to_string())?;
         }
         studio
