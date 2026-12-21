@@ -339,13 +339,19 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
 pub fn simulate(app: AppHandle) {
     use ownscreen_meetings::Event;
     std::thread::spawn(move || {
-        let countdown = std::env::var("OWNSCREEN_MEETING_FIXTURE").as_deref() == Ok("countdown");
+        let fixture = std::env::var("OWNSCREEN_MEETING_FIXTURE").unwrap_or_default();
+        let countdown = fixture == "countdown";
+        let webex = fixture == "webex";
         let profile = "fixture".to_string();
         let time = now();
         let e = Event {
             profile: profile.clone(),
             title: "OwnScreen fixture".into(),
-            link: "https://meet.google.com/abc-defg-hij".into(),
+            link: if webex {
+                ownscreen_meetings::find_link("Webex: https://demo.webex.com/demo/j.php?MTID=M11112222333344445555666677778888").unwrap()
+            } else {
+                "https://meet.google.com/abc-defg-hij".into()
+            },
             start: time + if countdown { 6 } else { 122 },
             end: time + 900,
         };
@@ -361,7 +367,20 @@ pub fn simulate(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(200));
             if let Some(win) = app.get_webview_window("meeting") {
                 presented = true;
-                let script = if countdown {
+                let script = if webex {
+                    r#"(() => {
+                        if (document.querySelector('#title')?.textContent !== 'OwnScreen fixture' ||
+                            document.querySelector('#platform')?.textContent !== 'Webex') return;
+                        for (const id of ['record', 'join', 'later']) {
+                            const button = document.getElementById(id);
+                            if (!button || button.disabled || !button.textContent.trim()) return;
+                            const box = button.getBoundingClientRect();
+                            if (!box.width || !box.height || box.left < 0 || box.top < 0 ||
+                                box.right > innerWidth || box.bottom > innerHeight) return;
+                        }
+                        document.querySelector('#later').click();
+                    })()"#
+                } else if countdown {
                     r#"(() => {
                         if (document.querySelector('#title')?.textContent !== 'OwnScreen fixture') return;
                         const when = document.querySelector('#when').textContent;

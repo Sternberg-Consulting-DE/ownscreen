@@ -12,3 +12,7 @@ test "$#" -eq 1
 ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" |
   awk '{print "Edited duration", $1; ok=($1>=1.45 && $1<=1.55)} END {exit !ok}'
 ffmpeg -nostdin -v error -xerror -i "$1" -map 0:v -map 0:a -f null -
+# Exercise the real reminder window without opening a link or starting capture.
+unset OWNSCREEN_EDIT_FIXTURE
+OWNSCREEN_MEETING_FIXTURE=webex timeout 45 dbus-run-session -- xvfb-run -a /usr/bin/ownscreen |
+  grep -F 'Native meeting fixture snoozed'
