@@ -3,6 +3,7 @@
 mod activity;
 mod assistant;
 mod bitrate;
+mod browser;
 mod cloud;
 mod compact;
 mod devices;
@@ -174,6 +175,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(assistant::api::Keys::default())
+        .manage(browser::Pending::default())
         .manage(tray::Desktop::default())
         .manage(compact::Layout::default())
         .setup(|_app| {
@@ -236,6 +238,7 @@ fn main() {
             local_ai::local_only,
             local_ai::local_models,
             local_ai::local_summary,
+            browser::browser_capture,
             assistant::assistant_status,
             assistant::api::api_key,
             assistant::api::api_summary,

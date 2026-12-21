@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepare a Chrome tab recording, visible screenshot or scrolling screenshot from Desktop. In the chosen Chrome tab, use the new OwnScreen Desktop entry in extension settings to claim the two-minute request through the helper. Capture starts only after confirmation in Chrome.
+
 - When a microphone disconnects during a camera or audio recording, choose a replacement and keep recording into the same file on systems with Web Audio support. The gap is silent and the previous mute state is preserved. Device previews close on disconnection.
 
 - Optionally transcribe the original mix, microphone or system audio with OpenAI, Gemini or OpenRouter. Confirm audio sharing and costs separately. Stop between two-minute clips and resume without losing completed sections. Automatic transcription stays local.

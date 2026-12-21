@@ -69,7 +69,7 @@ const required = [
   manifest.action?.default_popup,
   ...Object.values(manifest.icons || {}),
   ...Object.values(manifest.action?.default_icon || {}),
-  "controls.html", "controls-view.html", "controls.js", "controls.css", "studio.js", "studio.css", "select.css", "tokens.css",
+  "controls.html", "controls-view.html", "controls.js", "desktop-capture.js", "controls.css", "studio.js", "studio.css", "select.css", "tokens.css",
   "floatingbar.html", "floatingbar.js", "floatingbar.css", "bar-host.js", "page-bar.js",
   "audio-warning.html", "audio-warning.js", "audio-warning.css", "audio-only-info.html", "audio-only-info.js", "meeting-probe.js", "meeting-prompt.js",
   "recording-countdown.js", "recording-links.js",

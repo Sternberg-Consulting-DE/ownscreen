@@ -3,7 +3,7 @@
 // supported systems) followed by UTF-8 JSON.
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { mkdir, readdir, lstat } from "node:fs/promises";
+import { mkdir, readdir, lstat, unlink, rmdir } from "node:fs/promises";
 import { createChatGPT } from "./chatgpt.mjs";
 import { CLI_ROUTES, HelperError, cliStatus, runCli } from "./cli-routes.mjs";
 
@@ -56,6 +56,29 @@ export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUr
     try {
       await mkdir(folder, { recursive: true, mode: 0o700 });
       switch (message?.type) {
+        case "capture.claim": {
+          // Only an explicit popup click may claim the newest unexpired request.
+          const candidates = [];
+          for (const name of await readdir(folder)) {
+            const match = /^capture-(tab|visible|fullpage)-[A-Za-z0-9_-]{6,32}$/.exec(name);
+            if (!match) continue;
+            const path = join(folder, name);
+            const info = await lstat(path).catch(() => null);
+            if (!info?.isFile() || info.size !== 0) continue;
+            const age = Date.now() - Math.floor(info.mtimeMs);
+            if (age >= 0 && age < 120_000) candidates.push({ path, age, mode: match[1] });
+          }
+          const request = candidates.sort((a, b) => a.age - b.age)[0];
+          if (!request) return { ok: true, mode: null };
+          const lock = request.path + ".claim";
+          try { await mkdir(lock, { mode: 0o700 }); }
+          catch { return { ok: true, mode: null }; }
+          try {
+            await unlink(request.path);
+            return { ok: true, mode: request.mode };
+          } catch { return { ok: true, mode: null }; }
+          finally { await rmdir(lock).catch(() => {}); }
+        }
         case "meeting.joined": {
           const digest = message.digest;
           if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return { ok: true, joined: false };

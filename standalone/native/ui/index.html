@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="ink.css" />
     <script defer src="ink-controls.js"></script>
     <script defer src="studio.js"></script>
+    <script defer src="browser.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
     <script defer src="calendars.js"></script>
@@ -515,6 +516,23 @@
       </section>
       <p role="status" id="fileMessage"></p>
     </dialog>
+    <dialog id="browserDialog" aria-labelledby="browserTitle">
+      <div class="row">
+        <h2 id="browserTitle">Capture in Chrome</h2>
+        <button id="closeBrowser">Close</button>
+      </div>
+      <p>Requires the matching OwnScreen extension and helper. No tabs or addresses are sent to Desktop.</p>
+      <label>Capture<select id="browserMode">
+        <option value="tab">Record a tab</option>
+        <option value="visible">Screenshot visible page</option>
+        <option value="fullpage">Screenshot full scrolling page</option>
+      </select></label>
+      <button id="queueBrowser">Prepare in Chrome</button>
+      <button id="cancelBrowser" hidden>Cancel request</button>
+      <p role="status" id="browserStatus"></p>
+      <p>Choose the tab in Chrome. Open the OwnScreen extension, then Settings → OwnScreen Desktop.
+        Confirm the highlighted action in Chrome. Files use the extension’s save settings.</p>
+    </dialog>
     <dialog id="replaceMic" aria-labelledby="replaceMicTitle">
       <h2 id="replaceMicTitle">Reconnect microphone</h2>
       <p>Audio is silent while the microphone is disconnected. Choose an input to continue in the same file.</p>
@@ -846,6 +864,7 @@
       </div>
       <form>
         <fieldset>
+          <button type="button" id="browserButton">Chrome tab or webpage…</button>
           <label
             >Record<select id="captureMode">
               <option value="screen">Screen or window</option>
