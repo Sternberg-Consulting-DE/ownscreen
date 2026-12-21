@@ -49,13 +49,16 @@ test("Library renders visible image and video frames, drops stale requests and s
     ctx.fillStyle = "red";
     ctx.fillRect(0, 0, 640, 360);
     window.picture = await (await new Promise(resolve => canvas.toBlob(resolve))).arrayBuffer();
+    // captureStream may snapshot the canvas synchronously. Paint the video
+    // before attaching the stream so its first frame is never the red still.
+    ctx.fillStyle = "blue";
+    ctx.fillRect(0, 0, 640, 360);
     const stream = canvas.captureStream(10);
     const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
     const chunks = [];
     recorder.ondataavailable = e => chunks.push(e.data);
     const done = new Promise(resolve => (recorder.onstop = resolve));
     recorder.start();
-    ctx.fillStyle = "blue";
     ctx.fillRect(0, 0, 640, 360);
     await new Promise(resolve => setTimeout(resolve, 250));
     recorder.stop();
