@@ -411,6 +411,39 @@
                 <label><input type="checkbox" name="normalize" /> Normalize loudness</label>
                 <label><input type="checkbox" name="highpass" /> Reduce rumble</label>
               </div>
+              <div class="row fileBar">
+                <strong>Background music</strong>
+                <button type="button" id="pickMusic">Choose audio file</button>
+                <button type="button" id="removeMusic" hidden>Remove music</button>
+              </div>
+              <div id="musicOptions" hidden>
+                <p id="musicName"></p>
+                <audio
+                  id="musicSample"
+                  controls
+                  preload="none"
+                  aria-label="Listen to music only"
+                ></audio>
+                <div class="row fileBar">
+                  <label
+                    >Music volume (%)<input
+                      id="musicVolume"
+                      type="number"
+                      value="20"
+                      min="0"
+                      max="100"
+                      required
+                  /></label>
+                  <label
+                    ><input id="musicDuck" type="checkbox" /> Lower music when the original audio is
+                    loud</label
+                  >
+                </div>
+                <p>
+                  Listen to the music alone here. It loops across cuts in the saved copy, including
+                  where you muted the recording. Mixing requires FFmpeg and ffprobe.
+                </p>
+              </div>
               <p>Crop from each edge in even pixels</p>
               <div class="row fileBar">
                 <label

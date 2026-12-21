@@ -202,8 +202,54 @@
   speed.onchange = () => {
     player.playbackRate = Number(speed.value);
   };
+  let musicId,
+    musicRequest = 0;
+  const sample = get("musicSample"),
+    level = get("musicVolume"),
+    duck = get("musicDuck");
+  function removeMusic() {
+    musicRequest++;
+    musicId = undefined;
+    sample.pause();
+    sample.removeAttribute("src");
+    sample.load();
+    get("musicName").textContent = "";
+    level.value = "20";
+    duck.checked = false;
+    get("removeMusic").hidden = get("musicOptions").hidden = true;
+    get("pickMusic").disabled = false;
+  }
+  get("removeMusic").onclick = removeMusic;
+  level.oninput = () => {
+    if (level.checkValidity()) sample.volume = level.valueAsNumber / 100;
+  };
+  sample.onplay = () => {
+    if (busy) sample.pause();
+    else player.pause();
+  };
+  player.addEventListener("play", () => sample.pause());
+  get("pickMusic").onclick = async () => {
+    const request = ++musicRequest;
+    get("pickMusic").disabled = true;
+    sample.pause();
+    try {
+      const selection = await invoke("choose_music");
+      if (!selection || request !== musicRequest || busy) return;
+      const [id, path, name] = selection;
+      musicId = id;
+      get("musicName").textContent = name;
+      sample.src = convertFileSrc(path);
+      level.oninput();
+      get("removeMusic").hidden = get("musicOptions").hidden = false;
+    } catch (error) {
+      if (request === musicRequest) status(String(error));
+    } finally {
+      if (request === musicRequest) get("pickMusic").disabled = false;
+    }
+  };
   function resetEffects() {
-    for (const field of fields.querySelectorAll("input")) {
+    removeMusic();
+    for (const field of fields.querySelectorAll("input[name]")) {
       field.value = field.defaultValue;
       field.checked = false;
     }
@@ -213,13 +259,21 @@
   get("resetEffects").onclick = resetEffects;
   function effects() {
     const result = { speed: Number(speed.value) };
-    for (const field of fields.querySelectorAll("input")) {
+    for (const field of fields.querySelectorAll("input[name]")) {
       if (!field.checkValidity()) {
         get("effects").open = true;
         field.reportValidity();
         return null;
       }
       result[field.name] = field.type === "checkbox" ? field.checked : field.valueAsNumber;
+    }
+    if (musicId !== undefined) {
+      if (!level.checkValidity()) {
+        get("effects").open = true;
+        level.reportValidity();
+        return null;
+      }
+      result.music = { id: musicId, level: level.valueAsNumber, duck: duck.checked };
     }
     result.volume /= 100;
     if (
@@ -349,7 +403,8 @@
     );
   };
   save.onclick = async () => {
-    if (!trimmer || busy) return;
+    if (!trimmer || busy || get("pickMusic").disabled) return;
+    sample.pause();
     const settings = effects();
     if (!settings) return;
     get("layerFields").disabled = true;

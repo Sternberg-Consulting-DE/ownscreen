@@ -105,8 +105,8 @@ pub fn playback(window: WebviewWindow, name: String) -> Result<String, String> {
 
 #[derive(Clone, Copy, Deserialize)]
 pub struct Part {
-    start: f64,
-    end: f64,
+    pub(crate) start: f64,
+    pub(crate) end: f64,
 }
 
 fn filters(parts: &[Part], mutes: &[Part]) -> Result<(String, String), String> {
@@ -265,7 +265,7 @@ fn whole_video(path: &Path, end: f64) -> bool {
             .is_ok_and(|length| length > 0. && end >= length && end - length < 0.001)
 }
 
-fn export(
+pub(crate) fn export(
     dir: &Path,
     name: &str,
     parts: &[Part],
@@ -275,11 +275,8 @@ fn export(
 ) -> Result<String, String> {
     let source = resolve(dir, name)?;
     let (mut video, mut audio) = filters(parts, mutes)?;
-    effects.apply(
-        &mut video,
-        &mut audio,
-        parts.iter().map(|p| p.end - p.start).sum(),
-    )?;
+    let duration: f64 = parts.iter().map(|p| p.end - p.start).sum();
+    effects.apply(&mut video, &mut audio, duration)?;
     let end = parts.last().unwrap().end;
     let start = parts[0].start;
     let stamp = std::time::SystemTime::now()
@@ -316,8 +313,22 @@ fn export(
             cmd.args(["-ss", &start.to_string(), "-t", &(end - start).to_string()]);
         }
         cmd.arg("-i").arg(&source);
+        let mixed = effects
+            .music
+            .as_ref()
+            .map(|music| {
+                music.attach(
+                    &mut cmd,
+                    &source,
+                    duration / effects.speed.unwrap_or(1.),
+                    start,
+                    &audio,
+                    effects.fade,
+                )
+            })
+            .transpose()?;
         let _layers = if effects.layers.is_empty() {
-            cmd.args(["-map", "0:v:0", "-map", "0:a:0?"]);
+            cmd.args(["-map", "0:v:0"]);
             if !fast {
                 cmd.args([
                     "-vf",
@@ -328,7 +339,14 @@ fn export(
             }
             Vec::new()
         } else {
-            crate::layers::attach(&mut cmd, &temp, &effects.layers, start, &video)?
+            crate::layers::attach(
+                &mut cmd,
+                &temp,
+                &effects.layers,
+                start,
+                &video,
+                if mixed.is_some() { 2 } else { 1 },
+            )?
         };
         if fast {
             cmd.args(["-c:v", "copy"]);
@@ -350,20 +368,32 @@ fn export(
                 cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]);
             }
         }
-        if fast
-            && mutes.is_empty()
-            && !effects.highpass
-            && !effects.normalize
-            && effects.volume.unwrap_or(1.) == 1.
-        {
-            cmd.args(["-c:a", "copy"]);
-        } else {
+        if let Some(graph) = mixed {
             cmd.args([
-                "-af",
-                &format!("asetpts=PTS+{start:.6}/TB,{audio}"),
+                "-filter_complex",
+                &graph,
+                "-map",
+                "[mixed]",
                 "-c:a",
                 if webm { "libopus" } else { "aac" },
             ]);
+        } else {
+            cmd.args(["-map", "0:a:0?"]);
+            if fast
+                && mutes.is_empty()
+                && !effects.highpass
+                && !effects.normalize
+                && effects.volume.unwrap_or(1.) == 1.
+            {
+                cmd.args(["-c:a", "copy"]);
+            } else {
+                cmd.args([
+                    "-af",
+                    &format!("asetpts=PTS+{start:.6}/TB,{audio}"),
+                    "-c:a",
+                    if webm { "libopus" } else { "aac" },
+                ]);
+            }
         }
         if !webm {
             cmd.args(["-movflags", "+faststart"]);
@@ -576,6 +606,7 @@ fn export_effects_sync() {
         fade: 0.3,
         normalize: true,
         highpass: true,
+        music: None,
         layers: Vec::new(),
     };
     let output = render_with(

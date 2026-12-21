@@ -256,3 +256,15 @@ body.live #browse {
 #reviewApply {
   width: 100%;
 }
+
+#musicSample {
+  width: 100%;
+}
+#musicName {
+  overflow-wrap: anywhere;
+}
+#musicOptions {
+  padding: 12px;
+  background: var(--bg-muted);
+  border-radius: var(--radius-card);
+}

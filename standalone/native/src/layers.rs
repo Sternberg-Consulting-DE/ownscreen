@@ -43,6 +43,7 @@ pub fn attach(
     layers: &[Layer],
     start: f64,
     filters: &str,
+    first_layer: usize,
 ) -> Result<Vec<NamedTempFile>, String> {
     if layers.len() > 12 || layers.iter().map(|l| l.png.len()).sum::<usize>() > 8_000_000 {
         return Err("Reduce the number or size of overlays.".into());
@@ -65,8 +66,9 @@ pub fn attach(
             .arg(file.path());
         files.push(file);
         let next = i + 1;
+        let input = i + first_layer;
         graph.push_str(&format!(
-            "[layer{i}][{next}:v:0]overlay=enable='gte(t,{:.6})*lt(t,{:.6})'[layer{next}];",
+            "[layer{i}][{input}:v:0]overlay=enable='gte(t,{:.6})*lt(t,{:.6})'[layer{next}];",
             layer.start, layer.end
         ));
     }
@@ -77,8 +79,6 @@ pub fn attach(
         &graph,
         "-map",
         "[edited]",
-        "-map",
-        "0:a:0?",
         "-fps_mode",
         "vfr",
     ]);

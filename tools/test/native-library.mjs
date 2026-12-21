@@ -153,3 +153,81 @@ test("Library filters media, groups selections, searches tags and requires confi
   assert.match(await page.textContent("#results"), /Test.png/);
   assert.deepEqual(await page.evaluate(() => window.moves), ["trash", "restore"]);
 });
+
+test("Music selection is local, cancellable, validated and reset when leaving the editor", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 520, height: 580 } });
+  page.setDefaultTimeout(5000);
+  await page.route("https://studio.test/**", route => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    if (path === "fixture") return route.fulfill({ status: 204 });
+    return route.fulfill({
+      path: fileURLToPath(new URL("../../standalone/native/ui/" + path, import.meta.url)),
+    });
+  });
+  await page.addInitScript(() => {
+    window.exports = [];
+    window.__TAURI__ = {
+      core: {
+        convertFileSrc: p => p,
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "recordings") return [{ name: "Sample.mp4", size: 10, modified: 1 }];
+          if (cmd === "choose_music")
+            return window.cancelMusic ? null : [42, "/fixture", "Music <test>.wav"];
+          if (cmd === "playback") return "/fixture";
+          if (cmd === "export_video") {
+            window.exports.push(data);
+            throw Error("Failed");
+          }
+          return false;
+        },
+      },
+    };
+  });
+  await page.goto("https://studio.test/index.html");
+  await page.click("#browse");
+  const open = async () => {
+    await page.click("#results button");
+    await page.waitForFunction(() => document.querySelector("#player").onloadedmetadata);
+    await page.evaluate(() => {
+      const video = document.querySelector("#player");
+      Object.defineProperty(video, "duration", { value: 10, configurable: true });
+      video.onerror = null;
+      video.onloadedmetadata();
+    });
+    await page.click("#effects summary");
+  };
+  await open();
+  await page.click("#pickMusic");
+  assert.equal(await page.textContent("#musicName"), "Music <test>.wav");
+  await page.fill("#musicVolume", "34");
+  await page.check("#musicDuck");
+  assert.equal(await page.evaluate(() => document.querySelector("#musicSample").volume), 0.34);
+  await page.evaluate(() => (window.cancelMusic = true));
+  await page.click("#pickMusic");
+  assert.equal(await page.isVisible("#musicOptions"), true);
+  await page.fill("#musicVolume", "101");
+  await page.click("#exportVideo");
+  assert.equal(await page.evaluate(() => window.exports.length), 0);
+  await page.fill("#musicVolume", "34");
+  await page.click("#exportVideo");
+  assert.deepEqual(await page.evaluate(() => window.exports[0].effects.music), {
+    id: 42,
+    level: 34,
+    duck: true,
+  });
+  await page.click("#removeMusic");
+  assert.equal(await page.getAttribute("#musicSample", "src"), null);
+  await page.click("#exportVideo");
+  assert.equal(await page.evaluate(() => window.exports[1].effects.music), undefined);
+  await page.evaluate(() => (window.cancelMusic = false));
+  await page.click("#pickMusic");
+  await page.click("#resetEffects");
+  assert.equal(await page.isVisible("#musicOptions"), false);
+  await page.click("#pickMusic");
+  await page.click("#back");
+  await open();
+  assert.equal(await page.isVisible("#musicOptions"), false);
+});

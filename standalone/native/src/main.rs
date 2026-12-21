@@ -16,6 +16,7 @@ mod local_ai;
 mod media;
 #[path = "../meetings/host.rs"]
 mod meetings;
+mod music;
 mod region;
 mod retention;
 mod storage;
@@ -245,6 +246,7 @@ fn main() {
             transcript::save_captions,
             assistant::summarize,
             library::playback,
+            music::choose_music,
             library::export_video,
             start,
             stop,

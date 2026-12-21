@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add local MP3, WAV, M4A, FLAC or Ogg music to edited desktop videos. Listen to the track, adjust its volume or lower it automatically under louder original audio. The music loops across cuts and muted passages in MP4 and WebM copies. Requires FFmpeg and ffprobe.
+
 - Keep looking for the meeting window after an empty source list or a temporary lookup failure within the existing 30-second join search. Stop on manual selection or when the system picker becomes available.
 
 - Offer a skippable desktop setup guide for recording permissions, storage, meeting reminders and a first recording. Resume later or reopen it in Settings. No automatic connections or recording.
