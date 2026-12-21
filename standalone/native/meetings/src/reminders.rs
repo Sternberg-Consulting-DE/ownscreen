@@ -43,44 +43,48 @@ impl Reminders {
     fn replace_group(
         &mut self,
         mut profiles: Vec<String>,
-        mut events: Vec<Event>,
+        events: Vec<Event>,
         selected: impl Fn(&str) -> bool,
     ) {
-        for id in self.priority.iter().filter(|id| !selected(id)) {
-            profiles.push(id.clone());
-            if let Some(items) = self.schedule.calendars.get(id) {
-                events.extend(items.iter().cloned());
+        // Keep other accounts' validated events in place. Only accept events
+        // from profiles belonging to this refresh, even for malformed input.
+        profiles.retain(|id| selected(id));
+        let mut groups = std::collections::HashMap::new();
+        for id in &profiles {
+            groups.insert(id.as_str(), Vec::new());
+        }
+        for event in events {
+            if let Some(group) = groups.get_mut(event.profile.as_str()) {
+                group.push(event);
             }
         }
-        self.replace(profiles, events);
-    }
-    pub fn replace(&mut self, profiles: Vec<String>, events: Vec<Event>) {
-        for id in &self.priority {
-            self.schedule.replace(id, Vec::new());
+        self.schedule.calendars.retain(|id, _| !selected(id));
+        for (id, group) in groups {
+            self.schedule.replace(id, group);
         }
-        for id in &profiles {
-            self.schedule.replace(
-                id,
-                events
-                    .iter()
-                    .filter(|e| e.profile == *id)
-                    .cloned()
-                    .collect(),
-            );
-        }
+        profiles.extend(self.priority.drain(..).filter(|id| !selected(id)));
         self.priority = profiles;
         if let Some((_, event, false)) = &self.current {
-            if !events.iter().any(|item| {
-                item.profile == event.profile
-                    && item.key() == event.key()
-                    && item.link == event.link
-                    && item.title == event.title
-                    && item.end == event.end
-            }) || !self.priority.contains(&event.profile)
+            if selected(&event.profile)
+                && !self
+                    .schedule
+                    .calendars
+                    .get(&event.profile)
+                    .is_some_and(|items| {
+                        items.iter().any(|item| {
+                            item.start == event.start
+                                && item.end == event.end
+                                && item.link == event.link
+                                && item.title == event.title
+                        })
+                    })
             {
                 self.current = None;
             }
         }
+    }
+    pub fn replace(&mut self, profiles: Vec<String>, events: Vec<Event>) {
+        self.replace_group(profiles, events, |_| true);
     }
     pub fn call(&mut self, platform: &'static str, now: i64) {
         if self

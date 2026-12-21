@@ -229,14 +229,15 @@ fn update(
     if guard.revision != revision {
         return Ok(());
     }
-    if let Ok(events) = &data {
+    let result = data.and_then(|events| {
         app.state::<Meetings>()
             .0
             .lock()
             .map_err(|e| e.to_string())?
-            .update_source(source.id(), events.clone());
-    }
-    let status = if data.is_ok() { "updated" } else { "failed" };
+            .update_source(source.id(), events);
+        Ok(())
+    });
+    let status = if result.is_ok() { "updated" } else { "failed" };
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.eval(format!(
             "window.dispatchEvent(new Event('ownscreen-{}-{status}'))",
@@ -245,7 +246,7 @@ fn update(
     }
     drop(guard);
     refresh(app)?;
-    data.map(|_| ())
+    result
 }
 
 #[tauri::command]

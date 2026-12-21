@@ -509,3 +509,61 @@ fn reminder_lookup_includes_exact_lead_and_excludes_exact_end() {
     assert!(schedule.upcoming(1199, 0, &profiles).is_empty());
     assert_eq!(schedule.upcoming(1200, 0, &profiles).len(), 1);
 }
+
+#[test]
+#[ignore = "manual release-mode source refresh benchmark"]
+fn benchmark_source_refresh() {
+    use std::{hint::black_box, time::Instant};
+    for count in [100, 1000, 10000] {
+        let mut r = reminders::Reminders::default();
+        r.update_source("outlook", vec![invite("outlook"); count]);
+        let mut samples = Vec::new();
+        for _ in 0..101 {
+            let source = vec![invite("google")];
+            let start = Instant::now();
+            black_box(&mut r).update_source("google", source);
+            samples.push(start.elapsed().as_nanos());
+        }
+        samples.sort_unstable();
+        println!(
+            "unchanged={count} median_ns={} p95_ns={}",
+            samples[50], samples[95]
+        );
+        r.update_source("google", vec![]);
+        assert!(r.refresh(1100, false).is_some());
+    }
+}
+
+#[test]
+fn partial_refresh_cannot_inject_or_replace_another_accounts_invitation() {
+    let mut r = reminders::Reminders::default();
+    r.update_source("outlook", vec![invite("outlook")]);
+    let first = r.refresh(1100, false).unwrap();
+    let mut foreign = invite("outlook");
+    foreign.title = "Wrong account".into();
+    r.update_source("google", vec![foreign.clone()]);
+    r.replace_local(vec!["local".into(), "outlook".into()], vec![foreign]);
+    assert_eq!(r.refresh(1101, false).unwrap().id, first.id);
+    assert_eq!(r.details().unwrap().title, "Demo");
+    r.update_source("outlook", vec![]);
+    assert!(r.refresh(1102, false).is_none());
+    assert_eq!(r.next_wake(1102), None);
+}
+
+#[test]
+fn partial_refresh_removes_missing_local_profiles_and_keeps_the_active_one() {
+    let mut r = reminders::Reminders::default();
+    let mut later = invite("b");
+    later.start += 30;
+    r.replace_local(
+        vec!["a".into(), "b".into()],
+        vec![invite("a"), later.clone()],
+    );
+    let first = r.refresh(1100, false).unwrap();
+    r.replace_local(vec!["a".into()], vec![invite("a")]);
+    assert_eq!(r.refresh(1101, false).unwrap().id, first.id);
+    r.replace_local(vec!["b".into()], vec![later]);
+    assert!(r.refresh(1102, false).is_none());
+    assert_eq!(r.next_wake(1102), Some(1110));
+    assert_ne!(r.refresh(1110, false).unwrap().id, first.id);
+}

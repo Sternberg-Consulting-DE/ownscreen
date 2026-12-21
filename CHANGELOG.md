@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop calendar refreshes reuse unchanged accounts and ignore events attributed to another source.
+
 - Desktop checks start and end times before parsing meeting links during reminder lookup, reducing work for large calendars.
 
 - Desktop call prompts revert to the app name when the linked calendar is disconnected or the invitation expires, changes or is cancelled. The detected call stays available.
