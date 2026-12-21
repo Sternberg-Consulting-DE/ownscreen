@@ -1,9 +1,6 @@
 // Rclone owns the credentials. Only account labels and provider types reach the UI.
 pub mod share;
-use crate::{
-    assistant::program,
-    library::{resolve, root},
-};
+use crate::{assistant::program, library::root, media::file as resolve};
 use serde::{Deserialize, Serialize};
 use std::{path::Path, process::Stdio, time::Duration};
 use tauri::WebviewWindow;
@@ -123,6 +120,25 @@ async fn copy(path: &Path, target: &str, mut report: impl FnMut(u8)) -> Result<(
     }
     Ok(())
 }
+#[derive(Deserialize)]
+pub struct Selection {
+    size: u64,
+    modified: u64,
+}
+impl Selection {
+    fn verify(&self, path: &Path) -> Result<(), String> {
+        let meta = path.symlink_metadata().map_err(|_| "File unavailable")?;
+        let stamp = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
+        if !meta.is_file() || meta.len() != self.size || stamp != Some(self.modified) {
+            return Err("The file changed since selection. Review it in the library.".into());
+        }
+        Ok(())
+    }
+}
 #[tauri::command]
 pub async fn upload_recording(
     window: WebviewWindow,
@@ -130,21 +146,60 @@ pub async fn upload_recording(
     remote: Remote,
     folder: String,
     progress: tauri::ipc::Channel<u8>,
+    selection: Option<Selection>,
 ) -> Result<u64, String> {
     let path = resolve(&root(&window)?, &name)?;
     let relative = destination(&folder, &name)?;
     if !accounts().await?.contains(&remote) {
         return Err("Choose an available account.".into());
     }
+    if let Some(item) = &selection {
+        item.verify(&path)?;
+    }
     copy(&path, &format!("{}:{relative}", remote.name), |n| {
         let _ = progress.send(n);
     })
     .await?;
+    if let Some(item) = &selection {
+        item.verify(&path)?;
+    }
     share::remember(path, name, remote, relative)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn collection_checks_local_media_before_sharing() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["test.mp4", "photo.png", "sound.m4a", "test.webm"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"sample").unwrap();
+            let file = resolve(dir.path(), name).unwrap();
+            let stamp = file
+                .metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let mut item = Selection {
+                size: 6,
+                modified: stamp,
+            };
+            item.verify(&file).unwrap();
+            item.modified += 1;
+            assert!(item.verify(&file).is_err());
+            item.modified = stamp;
+            std::fs::write(&file, b"changed").unwrap();
+            assert!(item.verify(&file).is_err());
+            std::fs::remove_file(&file).unwrap();
+            assert!(item.verify(&file).is_err());
+        }
+        for invalid in ["../x.mp4", "private.txt", ".hidden.png"] {
+            assert!(resolve(dir.path(), invalid).is_err());
+        }
+    }
     #[test]
     fn restrict_destination() {
         for path in [

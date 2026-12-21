@@ -186,11 +186,23 @@
     const grid = get("results").classList.toggle("grid");
     get("gridView").textContent = grid ? "List" : "Grid";
   };
+  get("shareCollection").onclick = () => {
+    const group = get("fileCollection").value;
+    if (!group || trash || busy) return;
+    const key = window.libraryKey();
+    const members = items.filter(item => item.group === group);
+    window.shareLibraryCollection(
+      group,
+      members,
+      name => !trash && key === window.libraryKey() && metadata(name).group === group,
+    );
+  };
   function display() {
     const query = get("find").value.trim().toLocaleLowerCase();
     const media = get("fileKind").value,
       order = get("fileOrder").value,
       collection = get("fileCollection").value;
+    get("shareCollection").hidden = trash || !collection;
     const matches = items.filter(
       item =>
         (!media || kind(item) === media) &&
@@ -382,6 +394,7 @@
     const request = version;
     resetSelection();
     get("libraryTitle").textContent = trash ? "OwnScreen trash" : "Recordings";
+    get("shareCollection").hidden = true;
     get("reviewBackup").hidden = trash;
     get("showTrash").textContent = trash ? "Back to library" : "Trash";
     get("files").hidden = false;

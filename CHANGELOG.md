@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Review and share desktop collections one file at a time with a chosen cloud account and view access. Stop after the current file, copy successful links and review skipped files or failures.
+
 - Save, rename, reuse or forget local sharing contacts separately for each cloud account. Open a draft for one recipient with the chosen link. The mail app handles sending.
 
 - After a desktop upload, optionally create and copy a view link for anyone with the link or for a OneDrive work or school organization. Check the uploaded file against the original first. Existing access stays unchanged.

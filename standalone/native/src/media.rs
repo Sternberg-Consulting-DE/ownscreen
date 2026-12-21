@@ -13,7 +13,7 @@ pub fn picture(name: &str) -> bool {
             .is_some_and(|stem| valid(&format!("{stem}.mp4")))
     })
 }
-fn file(dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn file(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if !(valid(name) || picture(name)) {
         return Err("Invalid media name".into());
     }

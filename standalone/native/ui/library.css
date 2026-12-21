@@ -302,3 +302,34 @@ body.live #browse {
   border: 1px solid var(--field);
   border-radius: var(--radius-button);
 }
+
+#collectionShare {
+  overflow-wrap: anywhere;
+}
+#collectionShare ul {
+  max-height: 150px;
+  overflow: auto;
+  padding-left: 20px;
+}
+#collectionShare label {
+  display: block;
+  margin: 14px 0;
+}
+#collectionFolder,
+#collectionLinks {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+  background: var(--bg);
+  color: inherit;
+  padding: 10px;
+  font: inherit;
+}
+#startCollection {
+  color: var(--on-accent);
+  background: var(--accent-bg);
+}

@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="facecam.css" />
     <script defer src="images.js"></script>
     <script defer src="contacts.js"></script>
+    <script defer src="collection.js"></script>
     <script defer src="cloud.js"></script>
     <script defer src="models.js"></script>
     <script defer src="automatic.js"></script>
@@ -305,6 +306,7 @@
           <select id="fileCollection" aria-label="Collection">
             <option value="">All collections</option>
           </select>
+          <button id="shareCollection" hidden>Share collection…</button>
           <button id="gridView">Grid</button>
           <button id="reviewBackup">Review backups</button>
           <button id="showTrash">Trash</button>
@@ -589,6 +591,27 @@
       <label>Summary<textarea id="summary" rows="5" spellcheck="false"></textarea></label>
       <button id="saveNotes" disabled>Save local text copy</button>
       <p id="notesState" role="status"></p>
+    </dialog>
+    <dialog id="collectionShare" aria-labelledby="collectionTitle">
+      <div class="row">
+        <h2 id="collectionTitle">Share collection</h2>
+        <button id="closeCollection">Close</button>
+      </div>
+      <p id="collectionCount"></p>
+      <ul id="collectionList"></ul>
+      <p>All files listed above will be uploaded, including separate audio tracks. Existing permissions stay in place. People with folder access may see uploaded files even if a link fails.</p>
+      <label>Cloud account<select id="collectionAccount"></select></label>
+      <label>Folder<input id="collectionFolder" type="text" maxlength="320" /></label>
+      <label>View access for each file<select id="collectionAccess"></select></label>
+      <p id="collectionWarning"></p>
+      <button id="startCollection" disabled>Upload and create links</button>
+      <button id="stopCollection" hidden>Stop after this file</button>
+      <p role="status" id="collectionStatus"></p>
+      <ul id="collectionErrors"></ul>
+      <div id="collectionResult" hidden>
+        <label>Links to copy<textarea id="collectionLinks" rows="6" readonly></textarea></label>
+        <button id="copyCollection">Copy links</button>
+      </div>
     </dialog>
     <dialog id="cloud" aria-labelledby="cloudTitle">
       <div class="row">
