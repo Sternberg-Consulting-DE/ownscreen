@@ -69,9 +69,13 @@ pub fn library(app: tauri::AppHandle, dir: PathBuf) {
             && std::fs::read_dir(&dir).unwrap().count() == 1
     );
     std::thread::spawn(move || {
+        let overlays = std::env::var_os("OWNSCREEN_LAYER_TEST").is_some();
         for _ in 0..80 {
             std::thread::sleep(Duration::from_millis(200));
             if let Some(window) = app.get_webview_window("main") {
+                if overlays {
+                    let _ = window.eval("window.testOverlays=true");
+                }
                 let _=window.eval(r##"(()=>{
                     if (!document.getElementById("browse")?.onclick) return;
                     if (!document.getElementById("library").open) return document.getElementById("browse").click();
@@ -79,6 +83,26 @@ pub fn library(app: tauri::AppHandle, dir: PathBuf) {
                     if (!document.getElementById("files").hidden) return button?.click();
                     const save=document.getElementById("exportVideo");
                     if (!save.disabled && !window.testStarted) {
+                        if (window.testOverlays) {
+                            const panel=document.getElementById("layers");
+                            panel.open=true;
+                            const apply=document.getElementById("layerApply");
+                            if (!apply.onclick) return;
+                            const fields=document.getElementById("layerFields").elements;
+                            fields.text.value="OwnScreen";
+                            fields.fontSize.value="110";
+                            fields.start.value="0.25";
+                            fields.end.value="1";
+                            apply.click();
+                            fields.type.value="highlight";
+                            fields.type.dispatchEvent(new Event("change"));
+                            fields.y.value="10";
+                            fields.color.value="#ff0000";
+                            fields.start.value="0.5";
+                            fields.end.value="1.25";
+                            apply.click();
+                            if(document.querySelectorAll("#layerList .row").length!==2) return;
+                        }
                         window.testStarted=true;
                         const input=document.getElementById("videoTrimEnd");
                         input.value="1.5";
