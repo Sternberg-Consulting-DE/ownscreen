@@ -27,6 +27,7 @@ mod take;
 mod tracks;
 mod transcript;
 mod tray;
+mod updates;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{ipc::Channel, Manager, State};
@@ -263,6 +264,8 @@ fn main() {
             music::choose_music,
             pauses::find_pauses,
             feedback::feedback_info,
+            updates::check_update,
+            updates::download_update,
             feedback::feedback_draft,
             pauses::cancel_pauses,
             library::export_video,

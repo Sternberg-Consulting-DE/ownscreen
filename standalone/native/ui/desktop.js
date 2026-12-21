@@ -73,10 +73,74 @@
   window.storageReady = window.storageInfo("status").catch(error => {
     get("storagePath").textContent = String(error);
   });
+  function addUpdates() {
+    const section = document.createElement("details");
+    section.id = "desktopUpdates";
+    const add = (tag, text, id) => {
+      const item = document.createElement(tag);
+      if (id) item.id = id;
+      item.textContent = text;
+      section.append(item);
+      return item;
+    };
+    add("summary", "Desktop updates");
+    add(
+      "p",
+      "Check GitHub for a signed desktop release. After verification, open the installer yourself from Downloads.",
+    );
+    const check = add("button", "Check for updates", "checkUpdate");
+    const download = add("button", "Download installer", "downloadUpdate");
+    const result = add("p", "", "updateResult");
+    result.setAttribute("role", "status");
+    download.hidden = true;
+    let offer;
+    async function run(save) {
+      if (check.disabled || (save && !offer)) return;
+      check.disabled = true;
+      download.hidden = true;
+      result.textContent = save ? "Downloading and verifying…" : "Checking signature…";
+      try {
+        if (save) {
+          const path = await call("download_update", {
+            version: offer.version,
+            sha256: offer.package.sha256,
+          });
+          result.textContent =
+            "Verified installer saved to " +
+            path +
+            ". Finish recording and quit OwnScreen before installing.";
+          return;
+        }
+        offer = await call("check_update");
+        if (!offer) {
+          result.textContent = "No newer signed release is available.";
+          return;
+        }
+        result.textContent =
+          "Signed release " +
+          offer.version +
+          " · " +
+          offer.filename +
+          " · " +
+          (offer.package.bytes / 1048576).toFixed(1) +
+          " MiB";
+        download.hidden = false;
+      } catch (error) {
+        result.textContent = error.message || String(error);
+      } finally {
+        if (download.hidden) offer = null;
+        check.disabled = false;
+      }
+    }
+    check.onclick = () => run(false);
+    download.onclick = () => run(true);
+    get("feedbackButton").before(section);
+  }
   window.openDesktopSettings = async section => {
     if (document.querySelector("dialog[open]")) return;
     await window.restoreStudio();
     if (document.querySelector("dialog[open]")) return;
+    if (!get("desktopUpdates")) addUpdates();
     dialog.showModal();
     if (section) {
       section.open = true;
