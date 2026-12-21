@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show only the active field for desktop recording tags, collections, renaming and relinking. Use the available width for the entered text.
+
 - Recheck Google and Outlook meeting details shortly before reminders. Retry failed calendar checks after 30 seconds, then back off to five minutes.
 
 - Review and copy a desktop feedback report or open it as a mail draft from Settings. App version, OS and architecture are optional.

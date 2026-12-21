@@ -42,7 +42,16 @@ test("Relink missing library details only by explicit selection in the current f
     await page.check('[aria-label="Select ' + name + '"]');
     await page.click("#relinkFile");
   }
+  await page.check('[aria-label="Select New.mp4"]');
+  for (const mode of ["tagFiles", "groupFiles", "renameFile"]) {
+    await page.click("#" + mode);
+    assert.ok(await page.isHidden("#missingFile"));
+    assert.ok((await page.locator("#fileValue").boundingBox()).width > 240);
+    await page.click("#cancelFiles");
+  }
   await choose();
+  assert.ok(await page.isHidden("#fileValue"));
+  assert.ok((await page.locator("#missingFile").boundingBox()).width > 240);
   assert.deepEqual(await page.locator("#missingFile option").allTextContents(), [
     "Old.mp4 · December · interview",
   ]);

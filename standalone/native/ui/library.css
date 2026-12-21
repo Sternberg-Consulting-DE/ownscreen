@@ -268,3 +268,21 @@ body.live #browse {
   background: var(--bg-muted);
   border-radius: var(--radius-card);
 }
+
+#missingFile[hidden] {
+  display: none;
+}
+#fileValue:not([hidden]),
+#missingFile:not([hidden]) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  height: auto;
+  padding: 9px 12px;
+  margin: 8px 0;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+}
