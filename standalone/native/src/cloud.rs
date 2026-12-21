@@ -1,4 +1,5 @@
 // Rclone owns the credentials. Only account labels and provider types reach the UI.
+pub mod share;
 use crate::{
     assistant::program,
     library::{resolve, root},
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{path::Path, process::Stdio, time::Duration};
 use tauri::WebviewWindow;
 use tokio::time::timeout;
-#[derive(Deserialize, Serialize, PartialEq, Debug)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Debug)]
 pub struct Remote {
     name: String,
     #[serde(rename = "type")]
@@ -129,7 +130,7 @@ pub async fn upload_recording(
     remote: Remote,
     folder: String,
     progress: tauri::ipc::Channel<u8>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let path = resolve(&root(&window)?, &name)?;
     let relative = destination(&folder, &name)?;
     if !accounts().await?.contains(&remote) {
@@ -138,7 +139,8 @@ pub async fn upload_recording(
     copy(&path, &format!("{}:{relative}", remote.name), |n| {
         let _ = progress.send(n);
     })
-    .await
+    .await?;
+    share::remember(path, name, remote, relative)
 }
 #[cfg(test)]
 mod tests {

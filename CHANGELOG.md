@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- After a desktop upload, optionally create and copy a view link for anyone with the link or for a OneDrive work or school organization. Check the uploaded file against the original first. Existing access stays unchanged.
+
 - Show only the active field for desktop recording tags, collections, renaming and relinking. Use the available width for the entered text.
 
 - Recheck Google and Outlook meeting details shortly before reminders. Retry failed calendar checks after 30 seconds, then back off to five minutes.

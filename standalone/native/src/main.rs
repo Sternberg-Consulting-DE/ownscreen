@@ -238,6 +238,7 @@ fn main() {
             assistant::assistant_status,
             cloud::cloud_accounts,
             cloud::upload_recording,
+            cloud::share::cloud_link,
             transcript::automatic::automatic_transcript,
             transcript::automatic::cancel_automatic,
             transcript::automatic::read_automatic,

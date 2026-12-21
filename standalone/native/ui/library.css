@@ -153,6 +153,7 @@ body.live #browse {
   display: block;
   margin: 14px 0;
 }
+#sharedUrl,
 #uploadFolder {
   font: inherit;
   font-weight: 400;
@@ -164,6 +165,11 @@ body.live #browse {
   border: 1px solid var(--field);
   border-radius: var(--radius-button);
 }
+#sharedUrl {
+  box-sizing: border-box;
+  height: auto;
+}
+#createLink,
 #sendFile {
   background: var(--accent-bg);
   color: var(--on-accent);

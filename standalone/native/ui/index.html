@@ -599,12 +599,22 @@
       <label>OneDrive or Google Drive<select id="destination"></select></label>
       <label>Folder<input id="uploadFolder" type="text" value="OwnScreen" maxlength="320" /></label>
       <p>
-        Accounts come from rclone. People with access to the folder may see this recording. No
-        sharing link is created.
+        Accounts come from rclone. People with access to the folder may see this recording. Uploading
+        alone does not create a sharing link.
       </p>
       <button id="sendFile" disabled>Upload original MP4</button>
       <progress id="uploadProgress" max="100" hidden aria-label="Upload progress"></progress>
       <p id="uploadState" role="status"></p>
+      <section id="linkOptions" hidden>
+        <label>Who can view this copy?<select id="linkAccess"></select></label>
+        <p id="accessInfo"></p>
+        <button type="button" id="createLink" disabled>Create view link</button>
+        <div id="linkResult" hidden>
+          <label>View link<input id="sharedUrl" type="text" readonly /></label>
+          <button type="button" id="copyLink">Copy link</button>
+        </div>
+        <p id="linkState" role="status"></p>
+      </section>
     </dialog>
     <dialog id="imageEditor" aria-labelledby="photoTitle">
       <div class="row">
