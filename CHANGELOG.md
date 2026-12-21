@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows uses native path separators when starting Codex and Claude Code from global npm installations.
+
 - Extension Studio keeps the first Quality and Format fields visible above the footer when opened with the keyboard in a short window.
 
 - Choose German, English, Spanish, French or the system language for desktop reminder actions and times in Meetings. Open reminders follow changes without reopening the invitation.
