@@ -65,27 +65,58 @@ fn destination(folder: &str, name: &str) -> Result<String, String> {
     }
     Ok(format!("{folder}/{name}"))
 }
-async fn copy(path: &Path, target: &str) -> Result<(), String> {
-    let status = timeout(
-        Duration::from_secs(7200),
-        program("rclone")?
-            .args([
-                "copyto",
-                "--immutable",
-                "--checksum",
-                "--ask-password=false",
-                "--",
-            ])
-            .arg(path)
-            .arg(target)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status(),
-    )
+// rclone logs may contain private paths and account information. Only a
+// percentage crosses IPC. Reserve completion for a successful process exit.
+fn percent(line: &[u8]) -> Option<u8> {
+    let log: serde_json::Value = serde_json::from_slice(line).ok()?;
+    let stats = log.get("stats")?;
+    let size = stats.get("totalBytes")?.as_u64()?;
+    let bytes = stats.get("bytes")?.as_u64()?;
+    if size == 0 {
+        return None;
+    }
+    Some(((u128::from(bytes) * 100 / u128::from(size)).min(99)) as u8)
+}
+async fn copy(path: &Path, target: &str, mut report: impl FnMut(u8)) -> Result<(), String> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let mut child = program("rclone")?
+        .args([
+            "copyto",
+            "--immutable",
+            "--checksum",
+            "--ask-password=false",
+            "--stats=1s",
+            "--stats-log-level=NOTICE",
+            "--use-json-log",
+            "--",
+        ])
+        .arg(path)
+        .arg(target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| "Cannot start rclone.")?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or("Cannot read upload statistics.")?;
+    let status = timeout(Duration::from_secs(7200), async {
+        let mut lines = BufReader::new(stderr).split(b'\n');
+        let mut last = None;
+        while let Some(line) = lines.next_segment().await? {
+            if let Some(value) = percent(&line) {
+                if last != Some(value) {
+                    report(value);
+                    last = Some(value);
+                }
+            }
+        }
+        child.wait().await
+    })
     .await
     .map_err(|_| "Upload timed out. Check the destination.")?
-    .map_err(|_| "Cannot start rclone.")?;
+    .map_err(|_| "Could not verify the upload.")?;
     if !status.success() {
         return Err("Upload failed. Check the connection, access and whether a different file already exists.".into());
     }
@@ -97,13 +128,17 @@ pub async fn upload_recording(
     name: String,
     remote: Remote,
     folder: String,
+    progress: tauri::ipc::Channel<u8>,
 ) -> Result<(), String> {
     let path = resolve(&root(&window)?, &name)?;
     let relative = destination(&folder, &name)?;
     if !accounts().await?.contains(&remote) {
         return Err("Choose an available account.".into());
     }
-    copy(&path, &format!("{}:{relative}", remote.name)).await
+    copy(&path, &format!("{}:{relative}", remote.name), |n| {
+        let _ = progress.send(n);
+    })
+    .await
 }
 #[cfg(test)]
 mod tests {
@@ -124,6 +159,20 @@ mod tests {
         assert!(!serde_json::to_string(&items).unwrap().contains("secret"));
     }
     #[test]
+    fn progress_ignores_unknown_totals_and_diagnostics() {
+        assert_eq!(
+            percent(br#"{"msg":"secret","stats":{"bytes":13,"totalBytes":20}}"#),
+            Some(65)
+        );
+        assert_eq!(
+            percent(br#"{"stats":{"bytes":15,"totalBytes":10}}"#),
+            Some(99)
+        );
+        assert_eq!(percent(br#"{"stats":{"bytes":0,"totalBytes":0}}"#), None);
+        assert_eq!(percent(br#"{"msg":"unrelated"}"#), None);
+        assert_eq!(percent(b"invalid"), None);
+    }
+    #[test]
     fn local_copy_only() {
         if std::env::var_os("OWNSCREEN_TEST_RCLONE").is_none() {
             return;
@@ -138,10 +187,14 @@ mod tests {
             let path = dir.path().join("a.mp4");
             std::fs::write(&path, b"fixture").unwrap();
             let target = dir.path().join("folder/b.mp4");
-            copy(&path, target.to_str().unwrap()).await.unwrap();
+            let mut updates = Vec::new();
+            copy(&path, target.to_str().unwrap(), |n| updates.push(n))
+                .await
+                .unwrap();
+            assert_eq!(updates.last(), Some(&99));
             assert_eq!(std::fs::read(&target).unwrap(), b"fixture");
             std::fs::write(&path, b"changed").unwrap();
-            assert!(copy(&path, target.to_str().unwrap()).await.is_err());
+            assert!(copy(&path, target.to_str().unwrap(), |_| {}).await.is_err());
             assert_eq!(std::fs::read(&target).unwrap(), b"fixture");
         });
     }

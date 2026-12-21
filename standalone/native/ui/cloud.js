@@ -60,14 +60,36 @@
     if (!remote || busy) return;
     busy = true;
     update();
+    const meter = get("uploadProgress");
+    const version = ++generation;
+    meter.removeAttribute("value");
+    meter.hidden = false;
     status("Uploading…");
     try {
-      await invoke("upload_recording", { remote, name, folder: folder.value });
+      const request = { remote, name, folder: folder.value };
+      const Channel = window.__TAURI__.core.Channel;
+      if (Channel) {
+        request.progress = new Channel();
+        request.progress.onmessage = value => {
+          if (
+            !busy ||
+            generation !== version ||
+            !Number.isInteger(value) ||
+            value < 0 ||
+            value > 99
+          )
+            return;
+          meter.value = value;
+          status("Uploading… " + value + "%");
+        };
+      }
+      await invoke("upload_recording", request);
       status("Copy saved to " + remote.name + " / " + folder.value);
       select.value = "";
     } catch (error) {
       status(String(error));
     } finally {
+      meter.hidden = true;
       busy = false;
       update();
     }
