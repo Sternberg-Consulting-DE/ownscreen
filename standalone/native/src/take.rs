@@ -30,7 +30,7 @@ pub(crate) fn destination(root: &Path, name: &str, stamp: u128) -> Result<PathBu
         if base.is_empty() { "OwnScreen" } else { base }
     )))
 }
-fn merge(dir: &Path, count: usize, output: &Path) -> Result<(), String> {
+pub(crate) fn merge(dir: &Path, count: usize, output: &Path) -> Result<(), String> {
     let source = if count == 1 {
         dir.join("1.mp4")
     } else {
@@ -72,6 +72,9 @@ impl Take {
         name: String,
         ended: Channel<String>,
     ) -> Result<Self, String> {
+        if options.separate && !(options.mic && options.audio) {
+            return Err("Separate tracks require microphone and system audio.".into());
+        }
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|e| e.to_string())?

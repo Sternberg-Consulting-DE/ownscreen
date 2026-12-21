@@ -432,6 +432,7 @@
         <button id="closeCloud">Close</button>
       </div>
       <p id="uploadName"></p>
+      <p>Uploading an original includes any separate audio tracks.</p>
       <label>OneDrive or Google Drive<select id="destination"></select></label>
       <label>Folder<input id="uploadFolder" type="text" value="OwnScreen" maxlength="320" /></label>
       <p>
@@ -598,6 +599,16 @@
               <label><input id="mic" type="checkbox" /> Microphone</label>
               <label><input id="audio" type="checkbox" /> System audio</label>
               <label><input id="cursor" type="checkbox" checked /> Cursor</label>
+            </div>
+            <div hidden id="trackOption">
+              <label
+                ><input id="separate" type="checkbox" /> Keep separate microphone and system
+                tracks</label
+              >
+              <p>
+                Requires FFmpeg. The original includes the mix and both sources. Edited copies keep
+                only the mix.
+              </p>
             </div>
           </div>
           <details id="timing">

@@ -135,6 +135,9 @@ async function capture(resuming = false) {
           height: Number(el("height").value),
           mic: el("mic").checked,
           audio: el("audio").checked,
+          ...(el("separate").checked && el("mic").checked && el("audio").checked
+            ? { separate: true }
+            : {}),
           cursor: el("cursor").checked,
         },
       });
@@ -153,6 +156,14 @@ function cancel() {
 const warning = el("warnAudio");
 warning.checked = localStorage.getItem("desktop.warnAudio") === "true";
 warning.onchange = () => localStorage.setItem("desktop.warnAudio", String(warning.checked));
+function updateTracks() {
+  const hidden = !el("mic").checked || !el("audio").checked;
+  el("trackOption").hidden = hidden;
+  if (hidden) el("separate").checked = false;
+}
+for (const id of ["mic", "audio"]) el(id).addEventListener("change", updateTracks);
+updateTracks();
+
 function checkSound() {
   const mode = el("captureMode").value;
   const screen = mode === "screen";
@@ -189,6 +200,7 @@ function checkSound() {
         mic.dispatchEvent(new Event("change"));
       }
       if (system) el("audio").checked = true;
+      updateTracks();
     }
     start();
   }

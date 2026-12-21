@@ -64,6 +64,7 @@ fn synthetic_recording_memory() {
         region: None,
         fps: 30,
         height: 720,
+        separate: false,
         mic: false,
         audio: false,
         cursor: false,

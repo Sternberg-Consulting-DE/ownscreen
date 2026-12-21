@@ -33,6 +33,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let options = Config {
         region: None,
         id: source.id,
+        separate: false,
         mic: false,
         audio: false,
         cursor: false,

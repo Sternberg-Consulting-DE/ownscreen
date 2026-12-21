@@ -1,3 +1,4 @@
+mod isolated;
 use crate::{Config, Source};
 use screencapturekit::{
     prelude::*,
@@ -45,6 +46,7 @@ pub fn sources() -> Result<Vec<Source>> {
 
 pub struct Session {
     stream: SCStream,
+    split: Option<isolated::Split>,
     _output: SCRecordingOutput,
     events: Receiver<std::result::Result<bool, String>>,
 }
@@ -77,7 +79,12 @@ impl Session {
             .with_captures_audio(options.audio)
             .with_excludes_current_process_audio(true)
             .with_captures_microphone(options.mic)?;
-        let stream = SCStream::new(&filter, &config)?;
+        let mut stream = SCStream::new(&filter, &config)?;
+        let split = if options.separate {
+            Some(isolated::Split::attach(&mut stream, path)?)
+        } else {
+            None
+        };
         let output = SCRecordingOutputConfiguration::new()?
             .with_output_url(path)?
             .with_video_codec(SCRecordingOutputCodec::H264)
@@ -105,6 +112,7 @@ impl Session {
         stream.start_capture()?;
         let session = Self {
             stream,
+            split,
             _output: recording,
             events,
         };
@@ -122,14 +130,19 @@ impl Session {
     }
     pub fn stop(self) -> Result<()> {
         if let Ok(event) = self.events.try_recv() {
-            return if event? {
-                Ok(())
-            } else {
-                Err("Unexpected start notification".into())
-            };
+            if !event? {
+                return Err("Unexpected start notification".into());
+            }
+        } else {
+            self.stream.stop_capture()?;
+            self.wait(true)?;
         }
-        self.stream.stop_capture()?;
-        self.wait(true)
+        drop(self.stream);
+        drop(self._output);
+        if let Some(split) = self.split {
+            split.finish()?;
+        }
+        Ok(())
     }
 }
 

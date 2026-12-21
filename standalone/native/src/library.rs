@@ -684,3 +684,7 @@ fn full_video_copy_and_webm_roundtrip() {
 
 #[cfg(test)]
 mod layer_tests;
+
+#[cfg(test)]
+#[path = "tracks_test.rs"]
+mod tracks_test;

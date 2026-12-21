@@ -16,6 +16,7 @@ mod meetings;
 mod region;
 mod storage;
 mod take;
+mod tracks;
 mod transcript;
 mod tray;
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,8 @@ struct Source {
 struct Config {
     region: Option<region::Region>,
     id: String,
+    #[serde(default)]
+    separate: bool,
     mic: bool,
     audio: bool,
     cursor: bool,

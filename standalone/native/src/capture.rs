@@ -479,6 +479,7 @@ fn record(
     }
     mux.args(["-map", "0:v", "-c:v", "copy"]);
     match tracks.len() {
+        2 if opts.separate => crate::tracks::map(&mut mux),
         2 => {
             mux.args([
                 "-filter_complex",
@@ -592,6 +593,7 @@ fn virtual_display() {
         region: Some(area),
         fps: 30,
         height: 720,
+        separate: false,
         mic: false,
         audio: false,
         cursor: false,

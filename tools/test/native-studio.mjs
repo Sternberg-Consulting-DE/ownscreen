@@ -350,3 +350,39 @@ test("Live names retain start time across pause and never hide the saved path af
   await page.waitForFunction(() => window.renames.length === 2);
   assert.match(await page.textContent("#status"), /Saved to \/captures\/demo.mp4.*Already exists/);
 });
+
+test("Separate audio is opt-in and resets when either input is disabled", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [{ id: "display-1", name: "Synthetic screen" }];
+          if (cmd === "active") return false;
+          if (cmd === "start") window.selection = data.options;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.selectOption("#source", "display-1");
+  await page.check("#mic");
+  assert.equal(await page.isVisible("#separate"), false);
+  await page.check("#audio");
+  for (const id of ["mic", "audio"]) {
+    assert.equal(await page.isChecked("#separate"), false);
+    await page.check("#separate");
+    await page.uncheck("#" + id);
+    assert.equal(await page.isVisible("#separate"), false);
+    await page.check("#" + id);
+  }
+  assert.equal(await page.isChecked("#separate"), false);
+  await page.check("#separate");
+  await page.click("#record");
+  await page.waitForSelector("body.live");
+  assert.equal(await page.evaluate(() => window.selection.separate), true);
+});
