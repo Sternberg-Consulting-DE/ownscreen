@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On macOS, recognize calls when one meeting app handles its microphone and playback in separate processes. Brief audio interruptions during device changes no longer immediately signal a hangup. Other apps’ audio stays separate.
+
 - Check for signed desktop updates in Settings. Builds with a trusted release key can save the verified installer for this platform in Downloads without replacing existing files. Installation remains manual. Preview builds without a key keep update checks disabled.
 
 - In Desktop Notes, check Codex usage and reset times on demand, find Claude Code’s usage command, retry sign-in and confirm before signing out of a shared CLI. Notes stay open.

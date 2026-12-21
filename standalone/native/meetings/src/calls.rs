@@ -1,15 +1,17 @@
 //! macOS CoreAudio process metadata. No audio streams, taps or samples are opened.
+mod streams;
 use crate::CallSignal;
 use std::{
     collections::HashSet,
     ffi::{c_char, c_void, CStr},
     ptr,
     sync::{
-        mpsc::{sync_channel, SyncSender},
+        mpsc::{sync_channel, RecvTimeoutError, SyncSender},
         OnceLock,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
+use streams::{Snapshot, Tracker};
 const SYSTEM: u32 = 1;
 const LIST: u32 = u32::from_be_bytes(*b"prs#");
 const BUNDLE: u32 = u32::from_be_bytes(*b"pbid");
@@ -80,9 +82,9 @@ fn read(id: u32, selector: u32, bytes: &mut [u8]) -> Option<usize> {
     };
     (result == 0 && (size as usize) <= bytes.len()).then_some(size as usize)
 }
-fn running(id: u32, selector: u32) -> bool {
+fn running(id: u32, selector: u32) -> Option<bool> {
     let mut bytes = [0; 4];
-    read(id, selector, &mut bytes) == Some(4) && u32::from_ne_bytes(bytes) != 0
+    (read(id, selector, &mut bytes) == Some(4)).then(|| u32::from_ne_bytes(bytes) != 0)
 }
 fn application(id: u32) -> Option<&'static str> {
     let mut value: *const c_void = ptr::null();
@@ -161,48 +163,64 @@ fn listen(id: u32, selector: u32, on: bool) {
         }
     }
 }
-// Recheck end notifications independently before finishing a recording.
-// Unknown device state must never be treated as a disconnected call.
+fn snapshot(ids: &HashSet<u32>) -> Snapshot {
+    let mut state = Snapshot::default();
+    for &id in ids {
+        if let Some(app) = application(id) {
+            state.add(app, running(id, INPUT), running(id, OUTPUT));
+        }
+    }
+    state
+}
+
 pub fn active(platform: &str) -> Option<bool> {
     let ids = processes()?;
     if ids.is_empty() {
         return None;
     }
-    for id in ids {
-        if application(id) != Some(platform) {
-            continue;
-        }
-        for selector in [INPUT, OUTPUT] {
-            let mut bytes = [0; 4];
-            if read(id, selector, &mut bytes)? != 4 {
-                return None;
-            }
-            if u32::from_ne_bytes(bytes) != 0 {
-                return Some(true);
-            }
-        }
-    }
-    Some(false)
+    snapshot(&ids).active(platform)
 }
 
+// Wait indefinitely in the steady state. A change that may start or end a
+// call arms a single deadline, shared by all clients awaiting confirmation.
 pub fn enable(on: bool, report: impl Fn(&'static str, CallSignal) + Send + 'static) {
     let tx = QUEUE.get_or_init(|| {
         let (tx, rx) = sync_channel(32);
         std::thread::spawn(move || {
             let mut watched = HashSet::new();
-            let mut announced = std::collections::HashMap::new();
-            let mut playback = HashSet::new();
+            let mut tracker = Tracker::default();
             let mut enabled = false;
-            while let Ok(event) = rx.recv() {
-                if let Event::Enable(flag) = event {
-                    if enabled == flag {
-                        continue;
+            let mut deadline: Option<Instant> = None;
+            let mut attempts = 0;
+            loop {
+                let event = match deadline.take() {
+                    None => match rx.recv() {
+                        Ok(event) => event,
+                        Err(_) => break,
+                    },
+                    Some(due) => {
+                        match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+                            Ok(event) => event,
+                            Err(RecvTimeoutError::Timeout) => Event::Changed,
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        }
                     }
-                    enabled = flag;
-                    listen(SYSTEM, LIST, enabled);
+                };
+                if let Event::Enable(flag) = event {
+                    if enabled != flag {
+                        enabled = flag;
+                        listen(SYSTEM, LIST, enabled);
+                    }
                 }
                 let ids = if enabled {
-                    let Some(ids) = processes() else { continue };
+                    let Some(ids) = processes().filter(|v| !v.is_empty()) else {
+                        // CoreAudio may briefly expose an empty list while devices change.
+                        if attempts < 3 {
+                            attempts += 1;
+                            deadline = Some(Instant::now() + Duration::from_millis(250));
+                        }
+                        continue;
+                    };
                     ids
                 } else {
                     HashSet::new()
@@ -213,37 +231,38 @@ pub fn enable(on: bool, report: impl Fn(&'static str, CallSignal) + Send + 'stat
                     }
                 }
                 watched = ids;
-                announced.retain(|id, &mut app| {
-                    let present =
-                        watched.contains(id) && (running(*id, INPUT) || running(*id, OUTPUT));
-                    if enabled && !present {
-                        report(app, CallSignal::Ended);
-                    }
-                    present
-                });
-                playback.retain(|id| watched.contains(id) && running(*id, OUTPUT));
-                for id in &watched {
-                    if announced.contains_key(id)
-                        || !running(*id, OUTPUT)
-                        || (playback.contains(id) && !running(*id, INPUT))
-                    {
-                        continue;
-                    }
-                    if let Some(app) = application(*id) {
-                        std::thread::sleep(Duration::from_millis(700));
-                        if running(*id, OUTPUT) && application(*id) == Some(app) {
-                            if running(*id, INPUT) {
-                                announced.insert(*id, app);
-                                report(app, CallSignal::Duplex);
-                            } else if playback.insert(*id) {
-                                report(app, CallSignal::Playback);
-                            }
-                        }
-                    }
+                if !enabled {
+                    attempts = 0;
+                    tracker = Tracker::default();
+                    continue;
+                }
+                let state = snapshot(&watched);
+                let retry = state.needs_retry();
+                let now = Instant::now();
+                tracker.observe(state, now, &report);
+                deadline = tracker.next();
+                if !retry {
+                    attempts = 0;
+                } else if attempts < 3 {
+                    attempts += 1;
+                    let due = now + Duration::from_millis(250);
+                    deadline = Some(deadline.map_or(due, |time| time.min(due)));
                 }
             }
         });
         tx
     });
     let _ = tx.send(Event::Enable(on));
+}
+
+#[test]
+#[ignore = "metadata-only smoke check on a Mac running CoreAudio"]
+fn local_audio_metadata() {
+    let start = Instant::now();
+    for _ in 0..100 {
+        let ids = processes().expect("CoreAudio process list");
+        assert!(!ids.is_empty());
+        std::hint::black_box(snapshot(&ids));
+    }
+    println!("100 CoreAudio metadata scans: {:?}", start.elapsed());
 }
