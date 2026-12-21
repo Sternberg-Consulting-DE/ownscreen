@@ -85,7 +85,11 @@ pub fn library(app: tauri::AppHandle, dir: PathBuf) {
                     if (!document.getElementById("browse")?.onclick) return;
                     if (!document.getElementById("library").open) return document.getElementById("browse").click();
                     const button=document.querySelector("#results button");
-                    if (!document.getElementById("files").hidden) return button?.click();
+                    if (!document.getElementById("files").hidden) {
+                        const frame=button?.querySelector(".filePreview canvas");
+                        if (!frame || frame.width>320 || frame.height>180) return;
+                        return button.click();
+                    }
                     const save=document.getElementById("exportVideo");
                     if (!save.disabled && !window.testStarted) {
                         if (window.testOverlays) {

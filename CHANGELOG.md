@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview screenshots and video frames in the desktop library. Only visible entries load, two at a time. Previews stay in memory and are released when scrolled out of view or closed.
+
 - macOS preview builds check the architecture of bundled helpers and libraries. The upgrade test requires a matching Mac to avoid launching Intel apps through Rosetta on Apple silicon.
 
 - Choose automatic sizing or 12–256 px for each text annotation in the desktop screenshot editor. Undo and redo preserve its size and colour.

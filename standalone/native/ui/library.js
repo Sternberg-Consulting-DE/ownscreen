@@ -28,6 +28,117 @@
       : item.name.endsWith(".m4a")
         ? "audio"
         : "image";
+  // Only decode visible rows. Drop full-size sources as soon as a frame is drawn.
+  let reading = 0;
+  function previews() {
+    const pending = new Set();
+    const active = new Map();
+    const observer = new IntersectionObserver(
+      entries => {
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) pending.add(target);
+          else {
+            pending.delete(target);
+            active.get(target)?.();
+            target.replaceChildren();
+          }
+        }
+        pump();
+      },
+      { root: dialog },
+    );
+    function pump() {
+      while (pending.size && active.size < 2 && reading < 2) {
+        const slot = pending.values().next().value;
+        pending.delete(slot);
+        if (slot.isConnected && !active.has(slot)) load(slot);
+      }
+    }
+    async function load(slot) {
+      const { name, type } = slot.dataset;
+      const video = type === "video";
+      const media = document.createElement(video ? "video" : "img");
+      let url;
+      function finish() {
+        if (active.get(slot) !== finish) return;
+        active.delete(slot);
+        clearTimeout(timer);
+        media.onload = media.onloadeddata = media.onerror = null;
+        media.removeAttribute("src");
+        if (video) media.load();
+        if (url) URL.revokeObjectURL(url);
+        queueMicrotask(pump);
+      }
+      active.set(slot, finish);
+      let timer;
+      media.onerror = finish;
+      const render = () => {
+        if (active.get(slot) !== finish) return;
+        try {
+          const width = video ? media.videoWidth : media.naturalWidth;
+          const height = video ? media.videoHeight : media.naturalHeight;
+          if (!width || !height) return;
+          const frame = document.createElement("canvas");
+          const scale = Math.min(320 / width, 180 / height, 1);
+          frame.width = Math.max(1, Math.round(width * scale));
+          frame.height = Math.max(1, Math.round(height * scale));
+          frame.getContext("2d").drawImage(media, 0, 0, frame.width, frame.height);
+          slot.replaceChildren(frame);
+        } finally {
+          finish();
+        }
+      };
+      try {
+        // Native reads cannot be cancelled. Count them across filter changes.
+        let source;
+        reading++;
+        try {
+          source = await invoke(video ? "playback" : "library_image", { name });
+        } finally {
+          reading--;
+          thumbnails?.pump();
+        }
+        if (active.get(slot) !== finish) return;
+        timer = setTimeout(finish, 5000);
+        if (video) {
+          media.muted = true;
+          media.playsInline = true;
+          media.preload = "auto";
+          media.onloadeddata = render;
+          media.src = convertFileSrc(source);
+        } else {
+          const type = name.endsWith(".png") ? "image/png" : "image/jpeg";
+          url = URL.createObjectURL(new Blob([source], { type }));
+          media.onload = render;
+          media.src = url;
+        }
+      } catch {
+        finish();
+      }
+    }
+    return {
+      pump,
+      add(button, item) {
+        const slot = document.createElement("span");
+        slot.className = "filePreview";
+        slot.setAttribute("aria-hidden", "true");
+        slot.dataset.name = item.name;
+        slot.dataset.type = kind(item);
+        button.prepend(slot);
+        observer.observe(slot);
+      },
+      dispose() {
+        observer.disconnect();
+        observer.takeRecords();
+        pending.clear();
+        for (const finish of active.values()) finish();
+        get("results")
+          .querySelectorAll(".filePreview")
+          .forEach(slot => slot.remove());
+      },
+    };
+  }
+  let thumbnails;
   function resetSelection() {
     selection.clear();
     controls();
@@ -217,6 +328,8 @@
       (matches.reduce((sum, item) => sum + item.size, 0) / 1048576).toFixed(1) +
       " MB";
     const list = get("results");
+    thumbnails?.dispose();
+    thumbnails = !trash && window.IntersectionObserver ? previews() : null;
     list.replaceChildren();
     for (const item of matches.slice(0, limit)) {
       const button = document.createElement("button");
@@ -229,6 +342,7 @@
         (item.size / 1048576).toFixed(1) +
         " MB";
       button.append(name, info);
+      if (kind(item) !== "audio") thumbnails?.add(button, item);
       if (item.tags || item.group)
         info.textContent += [item.group, item.tags]
           .filter(Boolean)
@@ -372,6 +486,8 @@
     }
   };
   function release() {
+    thumbnails?.dispose();
+    thumbnails = null;
     layers?.dispose();
     layers = null;
     panel.open = false;
