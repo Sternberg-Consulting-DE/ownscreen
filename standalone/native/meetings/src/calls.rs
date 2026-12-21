@@ -213,11 +213,11 @@ pub fn enable(on: bool, report: impl Fn(&'static str, CallSignal) + Send + 'stat
                     }
                 }
                 watched = ids;
-                announced.retain(|id, app| {
+                announced.retain(|id, &mut app| {
                     let present =
                         watched.contains(id) && (running(*id, INPUT) || running(*id, OUTPUT));
                     if enabled && !present {
-                        report(*app, CallSignal::Ended);
+                        report(app, CallSignal::Ended);
                     }
                     present
                 });
