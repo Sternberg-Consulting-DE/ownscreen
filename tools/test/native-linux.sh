@@ -14,5 +14,11 @@ ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" |
 ffmpeg -nostdin -v error -xerror -i "$1" -map 0:v -map 0:a -f null -
 # Exercise the real reminder window without opening a link or starting capture.
 unset OWNSCREEN_EDIT_FIXTURE
-OWNSCREEN_MEETING_FIXTURE=webex timeout 45 dbus-run-session -- xvfb-run -a /usr/bin/ownscreen |
+# Start D-Bus inside Xvfb so activated desktop services inherit DISPLAY.
+# Keep the reminder independent of any settings left by the editor.
+mkdir -p "$fixture/home"
+HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/config" XDG_DATA_HOME="$fixture/home/data" \
+  XDG_CACHE_HOME="$fixture/home/cache" OWNSCREEN_MEETING_FIXTURE=webex \
+  timeout 45 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset -nolisten tcp" \
+  dbus-run-session -- /usr/bin/ownscreen |
   grep -F 'Native meeting fixture snoozed'

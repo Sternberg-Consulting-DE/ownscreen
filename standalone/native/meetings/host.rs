@@ -369,15 +369,20 @@ pub fn simulate(app: AppHandle) {
                 presented = true;
                 let script = if webex {
                     r#"(() => {
+                        const stage = value => { document.title = "Fixture " + value; };
                         if (document.querySelector('#title')?.textContent !== 'OwnScreen fixture' ||
-                            document.querySelector('#platform')?.textContent !== 'Webex') return;
+                            document.querySelector('#platform')?.textContent !== 'Webex')
+                            return stage("waiting for title and platform, " + document.readyState);
+                        stage("checking buttons");
                         for (const id of ['record', 'join', 'later']) {
                             const button = document.getElementById(id);
-                            if (!button || button.disabled || !button.textContent.trim()) return;
+                            if (!button || button.disabled || !button.textContent.trim()) return stage(id + " unavailable");
                             const box = button.getBoundingClientRect();
                             if (!box.width || !box.height || box.left < 0 || box.top < 0 ||
-                                box.right > innerWidth || box.bottom > innerHeight) return;
+                                box.right > innerWidth || box.bottom > innerHeight)
+                                return stage(id + " outside " + innerWidth + "x" + innerHeight + " " + JSON.stringify(box));
                         }
+                        stage("snoozing");
                         document.querySelector('#later').click();
                     })()"#
                 } else if countdown {
@@ -407,6 +412,8 @@ pub fn simulate(app: AppHandle) {
                 return;
             }
         }
+        let stage = app.get_webview_window("meeting").map(|win| win.title());
+        eprintln!("Reminder timed out: presented={presented}, stage={stage:?}");
         app.exit(1);
     });
 }
