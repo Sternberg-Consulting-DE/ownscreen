@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep looking for the meeting window after an empty source list or a temporary lookup failure within the existing 30-second join search. Stop on manual selection or when the system picker becomes available.
+
 - Offer a skippable desktop setup guide for recording permissions, storage, meeting reminders and a first recording. Resume later or reopen it in Settings. No automatic connections or recording.
 
 - Restore desktop recording, appearance and transcription defaults from Settings after confirmation while idle. Keep recordings, folders, calendar connections, accounts, models and operating system settings.

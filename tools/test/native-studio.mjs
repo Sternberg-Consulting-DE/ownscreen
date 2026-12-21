@@ -480,3 +480,59 @@ test("screen bitrate targets persist, reach capture and can return to automatic"
     );
   }
 });
+
+test("Meeting lookup recovers from empty and failed scans with a bounded retry budget", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.scans = 0;
+    window.__TAURI__ = {
+      core: {
+        invoke: async cmd => {
+          if (cmd === "start") window.started = true;
+          if (cmd !== "sources") return;
+          window.scans++;
+          if (window.fail) throw Error("Check permissions");
+          return window.list || [];
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.waitForFunction(() => window.scans === 1);
+  const arm = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(new CustomEvent("ownscreen-meeting-armed", { detail: "Zoom" })),
+    );
+  await arm();
+  await page.evaluate(() => (window.fail = true));
+  await page.clock.runFor(1100);
+  await page.evaluate(() => {
+    window.fail = false;
+    window.list = [
+      { id: "display-1", name: "Screen" },
+      { id: "window-z", name: "Zoom Meeting" },
+    ];
+  });
+  await page.clock.runFor(2100);
+  assert.equal(await page.inputValue("#source"), "window-z");
+  assert.equal(await page.locator("#source option").count(), 3);
+  await page.evaluate(() => (window.fail = true));
+  await arm();
+  await page.clock.runFor(60000);
+  assert.equal(await page.evaluate(() => window.scans), 10);
+  assert.match(await page.textContent("#status"), /Check permissions/);
+  await arm();
+  await page.evaluate(() => {
+    window.fail = false;
+    window.list = [{ id: "portal", name: "Share" }];
+  });
+  await page.clock.runFor(60000);
+  assert.equal(await page.evaluate(() => window.scans), 12);
+  assert.equal(await page.locator("#source option").count(), 2);
+  assert.equal(await page.inputValue("#source"), "");
+  assert.equal(await page.evaluate(() => !!window.started), false);
+});

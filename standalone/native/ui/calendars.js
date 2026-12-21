@@ -157,12 +157,14 @@
       !refresh.matches(":disabled") &&
       mode.value === "screen" &&
       !source.value;
-    if (!ready() || source.options.length < 2) return;
+    if (!ready()) return;
     window.offerCallStop(event.detail);
     const pattern = platforms.get(event.detail);
     const items = [...source.options].map(o => ({ id: o.value, name: o.textContent }));
     source.focus();
-    if (suggest(items, pattern) || !pattern || items.some(o => o.id === "portal")) return;
+    // Preserve the permission error from refresh until a scan succeeds.
+    if (items.length > 1 && suggest(items, pattern)) return;
+    if (!pattern || items.some(o => o.id === "portal")) return;
     // A browser or desktop client may take several seconds to open after joining.
     // No timer is active outside this brief, user-initiated search.
     const delays = [1000, 2000, 4000, 8000, 15000];
@@ -174,9 +176,17 @@
       try {
         windows = await call("sources");
       } catch {
+        // A client may be replacing its lobby window. Keep the same retry budget.
+        if (valid() && delays.length) retry = setTimeout(check, delays.shift());
         return;
       }
-      if (!valid() || suggest(windows, pattern)) return;
+      if (!valid()) return;
+      // A previously empty list can recover, including the Wayland portal.
+      if (source.options.length === 1) {
+        for (const { id, name } of windows) source.add(new Option(name, id));
+      }
+      if (windows.length && (suggest(windows, pattern) || windows.some(o => o.id === "portal")))
+        return;
       if (delays.length) retry = setTimeout(check, delays.shift());
     }
     retry = setTimeout(check, delays.shift());
