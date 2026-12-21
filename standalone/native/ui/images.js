@@ -183,7 +183,16 @@
       ),
     };
   }
+  const textSize = document.createElement("select");
+  textSize.setAttribute("aria-label", "Text size");
+  textSize.add(new Option("Auto size", ""));
+  for (const px of [12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256]) {
+    textSize.add(new Option(px + " px", String(px)));
+  }
+  textSize.hidden = true;
+  get("caption").after(textSize);
   tool.onchange = () => {
+    textSize.hidden = tool.value !== "text";
     get("caption").hidden = tool.value !== "text";
   };
   overlay.onpointerdown = event => {
@@ -202,7 +211,7 @@
     if (tool.value === "text") {
       const text = get("caption").value.trim();
       if (!text) return get("caption").focus();
-      return commit({ ...action, text });
+      return commit({ ...action, text, fontSize: Number(textSize.value) || action.fontSize });
     }
     overlay.setPointerCapture(event.pointerId);
     draft = { ...action, points: [start], pointer: event.pointerId };
@@ -342,5 +351,6 @@
     canvas.width = overlay.width = 1;
     get("closePhoto").textContent = "Close";
     get("caption").value = "";
+    textSize.value = "";
   };
 })();

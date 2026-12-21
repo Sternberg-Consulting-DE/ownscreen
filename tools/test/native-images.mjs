@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
-test("Desktop screenshots redact actual pixels, undo, rotate, clear stale OCR and save PNG/JPEG only on request", async t => {
+async function openScreenshot(t) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 960, height: 800 } });
@@ -43,6 +43,10 @@ test("Desktop screenshots redact actual pixels, undo, rotate, clear stale OCR an
   await page.click("#photo");
   await page.click("#snap");
   await page.waitForSelector("#draft");
+  return page;
+}
+test("Desktop screenshots redact actual pixels, undo, rotate, clear stale OCR and save PNG/JPEG only on request", async t => {
+  const page = await openScreenshot(t);
   await page.click("#readText");
   await page.waitForSelector("#imageText");
   await page.selectOption("#tool", "redact");
@@ -72,4 +76,39 @@ test("Desktop screenshots redact actual pixels, undo, rotate, clear stale OCR an
     [137, 80, 78],
     [255, 216, 255],
   ]);
+});
+
+test("Text size and colour render on the screenshot and survive undo and redo", async t => {
+  const page = await openScreenshot(t);
+  const size = page.getByLabel("Text size", { exact: true });
+  assert.equal(await size.isVisible(), false);
+  await page.selectOption("#tool", "text");
+  assert.equal(await size.inputValue(), "");
+  await page.fill("#caption", "Hi");
+  await page.locator("#ink").evaluate(input => (input.value = "#0000ff"));
+  const draw = () => page.locator("#draft").click({ position: { x: 24, y: 24 } });
+  const bluePixels = () =>
+    page.locator("#drawing").evaluate(canvas => {
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      let blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 128 && data[i + 1] < 128 && data[i + 2] === 255) blue++;
+      }
+      return blue;
+    });
+  await draw();
+  const automatic = await bluePixels();
+  assert.ok(automatic > 0);
+  await page.click("#undoPhoto");
+  assert.equal(await bluePixels(), 0);
+  await size.selectOption("64");
+  await draw();
+  const large = await bluePixels();
+  assert.ok(large > automatic * 8);
+  await size.selectOption("12");
+  await page.selectOption("#tool", "step");
+  assert.equal(await size.isVisible(), false);
+  await page.click("#undoPhoto");
+  await page.click("#redoPhoto");
+  assert.equal(await bluePixels(), large);
 });

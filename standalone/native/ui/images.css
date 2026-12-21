@@ -118,3 +118,7 @@
   background: var(--accent-bg);
   color: var(--on-accent);
 }
+
+.photoBar select[hidden] {
+  display: none;
+}
