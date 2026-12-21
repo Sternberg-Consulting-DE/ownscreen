@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Analyze reviewed transcripts with optional OpenAI, Anthropic, Gemini or OpenRouter API access. Choose a model, set or remove a session key and confirm possible charges for each request. Local-only mode clears all API session keys.
+
 - Ask questions about an edited screenshot or imported image in the desktop editor. Review the exact image before choosing a local Ollama vision model or sending it through a signed-in Codex or Claude CLI. Copy answers without saving them.
 
 - Track a shape or solid cover over a moving area for up to 20 seconds in the desktop video editor. Cancel tracking, review the path and export the moving overlay with cuts and speed changes.

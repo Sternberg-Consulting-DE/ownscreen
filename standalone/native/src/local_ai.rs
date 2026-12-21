@@ -31,6 +31,7 @@ pub fn local_only(window: WebviewWindow, enabled: Option<bool>) -> Result<bool, 
     let file = preference(&window)?;
     match enabled {
         Some(true) => {
+            window.state::<crate::assistant::api::Keys>().clear()?;
             fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
             if !file.try_exists().map_err(|e| e.to_string())? {
                 fs::File::create_new(&file).map_err(|e| e.to_string())?;

@@ -12,10 +12,24 @@
   const status = msg => {
     get("notesState").textContent = msg;
   };
+  const key = get("apiKey"),
+    consent = get("apiConsent");
+  const paid = () => provider.selectedOptions[0]?.hasAttribute("data-api");
+  function revoke() {
+    consent.checked = false;
+    controls();
+  }
   function controls() {
     for (const item of dialog.querySelectorAll("button,textarea,select,input"))
       item.disabled = busy;
-    get("summarize").disabled = busy || !account || !text.value.trim();
+    get("summarize").disabled =
+      busy ||
+      !account ||
+      !text.value.trim() ||
+      (paid() && (!consent.checked || !model.value.trim() || !!key.value));
+    get("setApiKey").disabled = busy || !key.value.trim();
+    get("forgetApiKey").disabled = busy || !account;
+    consent.disabled = busy || !account || !!key.value || !model.value.trim() || !text.value.trim();
     get("saveNotes").disabled = busy || !text.value.trim();
     get("transcribe").disabled = busy || Boolean(text.value.trim());
     get("readSpeech").disabled = busy || Boolean(text.value.trim());
@@ -36,7 +50,7 @@
   }
   function changed() {
     dirty = true;
-    controls();
+    revoke();
   }
   text.oninput = summary.oninput = changed;
   const language = get("speechLanguage"),
@@ -84,9 +98,15 @@
     for (const option of provider.options) {
       if (option.value && option.value !== "ollama") option.disabled = only.checked;
     }
+    key.value = "";
+    consent.checked = false;
+    get("apiSettings").hidden = get("apiApproval").hidden = !paid() || only.checked;
+    get("modelTitle").textContent = paid() ? "API model ID (required)" : "Model (optional)";
+    model.placeholder = paid() ? "Enter the exact model ID" : "Use CLI default";
+    model.maxLength = paid() ? 160 : 96;
     model.parentElement.hidden = local() || only.checked;
     get("localModelLabel").hidden = !local();
-    get("onlineNotice").hidden = local() || only.checked;
+    get("onlineNotice").hidden = local() || only.checked || paid();
     question.oninput();
   }
   function policy(enabled) {
@@ -104,7 +124,38 @@
       status("");
     });
   installed.onchange = () => localStorage.setItem("ownscreen.model.ollama", installed.value);
+  key.oninput = model.oninput = revoke;
+  consent.onchange = controls;
+  function updateKey(value) {
+    return task("Checking session…", async () => {
+      account = "";
+      get("account").textContent = "";
+      const active = await invoke("api_key", { provider: provider.value, key: value });
+      account = active ? "session" : "";
+      get("account").textContent = active
+        ? "Session key set · checked on first request"
+        : "No session key set";
+      status("");
+    });
+  }
+  get("setApiKey").onclick = () => {
+    const entered = key.value.trim();
+    key.value = "";
+    consent.checked = false;
+    return updateKey(entered);
+  };
+  get("forgetApiKey").onclick = () => {
+    key.value = "";
+    consent.checked = false;
+    return updateKey("");
+  };
   question.oninput = () => {
+    revoke();
+    if (paid()) {
+      get("summarize").textContent =
+        "Send to " + provider.selectedOptions[0].textContent.split(" · ")[0];
+      return;
+    }
     if (local() || only.checked) {
       get("summarize").textContent = question.value.trim() ? "Ask locally" : "Summarize locally";
       return;
@@ -129,6 +180,7 @@
     get("account").textContent = "";
     controls();
     if (!provider.value) return;
+    if (paid()) return updateKey(null);
     if (local())
       return task("Checking Ollama…", async () => {
         installed.replaceChildren();
@@ -148,19 +200,31 @@
   };
   get("summarize").onclick = () =>
     task("Requesting analysis…", async () => {
-      const answer = local()
-        ? await invoke("local_summary", {
-            model: installed.value,
-            text: text.value,
-            question: question.value.trim() || null,
+      const approved = consent.checked;
+      consent.checked = false;
+      const answer = paid()
+        ? await invoke("api_summary", {
+            request: {
+              provider: provider.value,
+              model: model.value.trim(),
+              text: text.value,
+              question: question.value.trim() || null,
+              consent: approved,
+            },
           })
-        : await invoke("summarize", {
-            provider: provider.value,
-            account,
-            text: text.value,
-            ...(model.value.trim() ? { model: model.value.trim() } : {}),
-            ...(question.value.trim() ? { question: question.value.trim() } : {}),
-          });
+        : local()
+          ? await invoke("local_summary", {
+              model: installed.value,
+              text: text.value,
+              question: question.value.trim() || null,
+            })
+          : await invoke("summarize", {
+              provider: provider.value,
+              account,
+              text: text.value,
+              ...(model.value.trim() ? { model: model.value.trim() } : {}),
+              ...(question.value.trim() ? { question: question.value.trim() } : {}),
+            });
       const entry = question.value.trim() ? question.value.trim() + "\n" + answer : answer;
       summary.value = [summary.value, entry].filter(Boolean).join("\n\n");
       dirty = true;

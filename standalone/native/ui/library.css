@@ -333,3 +333,16 @@ body.live #browse {
   color: var(--on-accent);
   background: var(--accent-bg);
 }
+#notes #apiApproval[hidden] {
+  display: none;
+}
+#apiKey {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}

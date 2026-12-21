@@ -173,6 +173,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(assistant::api::Keys::default())
         .manage(tray::Desktop::default())
         .manage(compact::Layout::default())
         .setup(|_app| {
@@ -236,6 +237,8 @@ fn main() {
             local_ai::local_models,
             local_ai::local_summary,
             assistant::assistant_status,
+            assistant::api::api_key,
+            assistant::api::api_summary,
             assistant::vision::analyze_image,
             cloud::cloud_accounts,
             cloud::upload_recording,

@@ -570,11 +570,24 @@
           <option value="ollama">Ollama · local GGUF models</option>
           <option value="codex">Codex CLI · ChatGPT</option>
           <option value="claude">Claude Code</option>
+          <option value="openai" data-api>OpenAI API · metered</option>
+          <option value="anthropic" data-api>Anthropic API · metered</option>
+          <option value="gemini" data-api>Gemini API · metered</option>
+          <option value="openrouter" data-api>OpenRouter API · metered</option>
         </select></label
       >
       <p id="account"></p>
+      <section id="apiSettings" hidden>
+        <p>API use is billed separately from subscriptions. Keys stay in memory until removed,
+          local-only mode is enabled or OwnScreen quits.</p>
+        <label>API key<input id="apiKey" type="password" autocomplete="off" maxlength="1024" spellcheck="false" /></label>
+        <div class="row">
+          <button id="setApiKey">Use for this session</button>
+          <button id="forgetApiKey">Remove key</button>
+        </div>
+      </section>
       <label
-        >Model (optional)<input
+        ><span id="modelTitle">Model (optional)</span><input
           id="aiModel"
           type="text"
           maxlength="96"
@@ -593,6 +606,10 @@
         Send the reviewed transcript and your instructions using the selected subscription. Your
         provider’s usage limits and any enabled extra usage charges apply.
       </p>
+      <label id="apiApproval" hidden>
+        <input type="checkbox" id="apiConsent" /> Send this transcript and prompt to the selected
+        API once. I accept any charges for this request.
+      </label>
       <button disabled id="summarize">Send transcript and summarize</button>
       <label>Summary<textarea id="summary" rows="5" spellcheck="false"></textarea></label>
       <button id="saveNotes" disabled>Save local text copy</button>
