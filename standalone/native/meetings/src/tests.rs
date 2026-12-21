@@ -462,3 +462,50 @@ fn expired_or_replaced_invitation_cannot_label_an_existing_call() {
     r.call("Zoom", 1216);
     assert_eq!(r.details().unwrap().title, "Zoom");
 }
+
+#[test]
+#[ignore = "manual release-mode calendar lookup benchmark"]
+fn benchmark_upcoming_calendar_lookup() {
+    use std::{hint::black_box, time::Instant};
+    let profiles = vec!["a".to_owned()];
+    for count in [100, 1_000, 10_000] {
+        let mut schedule = Schedule::default();
+        let events = (0..count)
+            .map(|index| {
+                let start = 1_200 + (index - count / 2) * 900;
+                Event {
+                    start,
+                    end: start + 600,
+                    ..invite("a")
+                }
+            })
+            .collect();
+        schedule.replace("a", events);
+        let mut samples = vec![];
+        for _ in 0..101 {
+            let start = Instant::now();
+            let result = black_box(schedule.upcoming(black_box(1_100), 120, &profiles));
+            samples.push(start.elapsed().as_nanos());
+            assert_eq!(result.len(), 1);
+            assert_eq!(result[0].start, 1_200);
+        }
+        samples.sort_unstable();
+        println!(
+            "calendar entries={count} median_ns={} p95_ns={}",
+            samples[50], samples[95]
+        );
+    }
+}
+
+#[test]
+fn reminder_lookup_includes_exact_lead_and_excludes_exact_end() {
+    let mut schedule = Schedule::default();
+    let profiles = vec!["a".to_owned()];
+    schedule.replace("a", vec![invite("a")]);
+    assert!(schedule.upcoming(1079, 120, &profiles).is_empty());
+    assert_eq!(schedule.upcoming(1080, 120, &profiles).len(), 1);
+    assert_eq!(schedule.upcoming(1499, 120, &profiles).len(), 1);
+    assert!(schedule.upcoming(1500, 120, &profiles).is_empty());
+    assert!(schedule.upcoming(1199, 0, &profiles).is_empty());
+    assert_eq!(schedule.upcoming(1200, 0, &profiles).len(), 1);
+}

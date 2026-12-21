@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop checks start and end times before parsing meeting links during reminder lookup, reducing work for large calendars.
+
 - Desktop call prompts revert to the app name when the linked calendar is disconnected or the invitation expires, changes or is cancelled. The detected call stays available.
 
 - Desktop meeting reminders update the time remaining at one minute and at the start of the meeting, even when the calendar has not changed.

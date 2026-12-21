@@ -142,10 +142,12 @@ impl Schedule {
             .filter_map(|id| self.calendars.get(id))
             .flatten()
             .filter(|e| {
+                // Skip URL parsing and allocation outside the reminder window.
+                if e.start.saturating_sub(lead.into()) > now || now >= e.end {
+                    return false;
+                }
                 let Some(key) = e.key() else { return false };
-                e.start.saturating_sub(lead.into()) <= now
-                    && now < e.end
-                    && !self.dismissed.contains(&key)
+                !self.dismissed.contains(&key)
                     && self.snoozed.get(&key).is_none_or(|until| *until <= now)
                     && seen.insert(key)
             })
