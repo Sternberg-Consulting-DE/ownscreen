@@ -52,7 +52,10 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     tray.on_menu_event(|app, event| {
         let id = event.id().as_ref();
         if id == "quit" {
-            if crate::active(app.state()) || crate::library::exporting() {
+            if crate::active(app.state())
+                || crate::library::exporting()
+                || crate::transcript::automatic::busy()
+            {
                 show(app, "open");
             } else {
                 app.exit(0)

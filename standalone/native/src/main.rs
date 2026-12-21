@@ -212,6 +212,9 @@ fn main() {
             assistant::assistant_status,
             cloud::cloud_accounts,
             cloud::upload_recording,
+            transcript::automatic::automatic_transcript,
+            transcript::automatic::cancel_automatic,
+            transcript::automatic::read_automatic,
             transcript::local_transcript,
             transcript::save_notes,
             transcript::save_captions,
@@ -242,7 +245,10 @@ fn main() {
                             .eval("window.dispatchEvent(new Event('ownscreen-stop-preview'))");
                     }
                     let _ = win.hide();
-                } else if active(win.state()) || library::exporting() {
+                } else if active(win.state())
+                    || library::exporting()
+                    || transcript::automatic::busy()
+                {
                     api.prevent_close();
                 }
             }
@@ -255,7 +261,7 @@ fn main() {
                 tray::show(app, "open");
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                if active(app.state()) || library::exporting() {
+                if active(app.state()) || library::exporting() || transcript::automatic::busy() {
                     api.prevent_exit()
                 }
             }

@@ -6,6 +6,15 @@ use crate::{
 use std::{path::Path, process::Stdio, time::Duration};
 use tauri::WebviewWindow;
 use tokio::time::timeout;
+pub mod automatic;
+
+// Share one inference slot across manual and automatic jobs.
+static ENGINE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+fn model(dir: &Path) -> std::path::PathBuf {
+    std::env::var_os("OWNSCREEN_WHISPER_MODEL")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| dir.join("ggml.bin"))
+}
 
 #[derive(serde::Serialize)]
 struct Segment {
@@ -123,12 +132,18 @@ async fn verify_sources(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+enum Input<'a> {
+    Mix,
+    Background,
+    Speaker(&'a str, &'a mut Vec<Segment>),
+}
+
 async fn transcribe(
     path: &Path,
     model: &Path,
     language: &str,
     timestamps: bool,
-    mut source: Option<(&str, &mut Vec<Segment>)>,
+    mut source: Input<'_>,
     progress: impl Fn(u64),
 ) -> Result<String, String> {
     if !matches!(
@@ -151,6 +166,11 @@ async fn transcribe(
     let mut offset = 0u64;
     loop {
         let mut whisper = program("whisper-cli")?;
+        if matches!(source, Input::Background) {
+            // Leave capacity for a new recording, especially on smaller machines.
+            let cores = std::thread::available_parallelism().map_or(1, usize::from);
+            whisper.args(["--threads", &(cores / 2).clamp(1, 4).to_string()]);
+        }
         let status = program("ffmpeg")?
             .args([
                 "-nostdin",
@@ -173,7 +193,10 @@ async fn transcribe(
                 "-t",
                 "600",
                 "-map",
-                source.as_ref().map_or("0:a:0", |(stream, _)| *stream),
+                match &source {
+                    Input::Speaker(stream, _) => stream,
+                    _ => "0:a:0",
+                },
                 "-ac",
                 "1",
                 "-ar",
@@ -221,7 +244,7 @@ async fn transcribe(
         }
         let chunk = std::fs::read_to_string(&result).map_err(|_| "No transcript returned")?;
         std::fs::remove_file(&result).map_err(|_| "Temporary transcript is locked")?;
-        let chunk = if let Some((_, entries)) = source.as_mut() {
+        let chunk = if let Input::Speaker(_, entries) = &mut source {
             entries.extend(segments(&chunk, offset)?);
             String::new()
         } else if timestamps {
@@ -236,7 +259,7 @@ async fn transcribe(
         }
         offset += 600;
     }
-    if source.is_none() && text.trim().is_empty() {
+    if !matches!(source, Input::Speaker(..)) && text.trim().is_empty() {
         return Err("No speech recognized.".into());
     }
     Ok(text.trim().to_string())
@@ -252,9 +275,8 @@ pub async fn local_transcript(
 ) -> Result<serde_json::Value, String> {
     let dir = root(&window)?;
     let path = resolve(&dir, &name)?;
-    let model = std::env::var_os("OWNSCREEN_WHISPER_MODEL")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| dir.join("ggml.bin"));
+    let model = model(&dir);
+    let _engine = ENGINE.lock().await;
     let language = language.as_deref().unwrap_or("auto");
     let work = async {
         let progress = |offset: u64, track: u8| {
@@ -269,7 +291,7 @@ pub async fn local_transcript(
                 &model,
                 language,
                 true,
-                Some(("0:a:1", &mut others)),
+                Input::Speaker("0:a:1", &mut others),
                 |n| progress(n, 1),
             )
             .await?;
@@ -278,7 +300,7 @@ pub async fn local_transcript(
                 &model,
                 language,
                 true,
-                Some(("0:a:2", &mut me)),
+                Input::Speaker("0:a:2", &mut me),
                 |n| progress(n, 2),
             )
             .await?;
@@ -292,7 +314,7 @@ pub async fn local_transcript(
                 &model,
                 language,
                 timestamps.unwrap_or_default(),
-                None,
+                Input::Mix,
                 |n| progress(n, 0),
             )
             .await
@@ -377,7 +399,7 @@ mod tests {
                     &dir.join("tiny.bin"),
                     "en",
                     true,
-                    Some((track, &mut segments)),
+                    super::Input::Speaker(track, &mut segments),
                     |_| {},
                 ))
                 .unwrap();
@@ -391,7 +413,7 @@ mod tests {
                 &dir.join("tiny.bin"),
                 "auto",
                 false,
-                None,
+                super::Input::Mix,
                 |_| {},
             ))
             .unwrap()
@@ -403,7 +425,7 @@ mod tests {
                 &dir.join("tiny.bin"),
                 "en",
                 true,
-                None,
+                super::Input::Mix,
                 |offset| assert_eq!(offset, 0),
             ))
             .unwrap();

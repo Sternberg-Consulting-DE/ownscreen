@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="images.css" />
     <script defer src="images.js"></script>
     <script defer src="cloud.js"></script>
+    <script defer src="automatic.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
@@ -61,6 +62,24 @@
         ><input id="warnAudio" type="checkbox" /> Ask before recording without microphone or system
         audio</label
       >
+      <details id="automaticSettings">
+        <summary>Automatic transcription</summary>
+        <label
+          >After saving a recording<select id="autoSpeech">
+            <option value="off">Off</option>
+            <option value="meetings">Meetings (microphone and system audio)</option>
+            <option value="all">All recordings with audio</option>
+          </select></label
+        >
+        <p>
+          Uses FFmpeg, whisper-cli and your local model. The mix is transcribed using the language
+          and timestamps selected in Notes.
+        </p>
+        <p>
+          A separate .transcript.txt file stays in the recording folder even if the video is moved
+          or deleted. A synced folder can upload both files.
+        </p>
+      </details>
       <details id="storageSettings">
         <summary>Recordings folder</summary>
         <p>
@@ -381,6 +400,7 @@
         <label><input id="speechTimes" type="checkbox" /> Include timestamps</label>
       </div>
       <button id="transcribe">Transcribe on this device</button>
+      <button id="readSpeech">Load automatic transcript</button>
       <details id="captions">
         <summary>Subtitles</summary>
         <p>
@@ -649,6 +669,8 @@
         <button type="button" id="continueCall" hidden aria-live="polite"></button>
         <video hidden muted playsinline id="cameraView"></video>
         <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
+        <p id="autoSpeechStatus" role="status" hidden></p>
+        <button type="button" id="cancelSpeech" hidden>Cancel all automatic transcripts</button>
         <p id="spaceWarning" role="alert" hidden></p>
         <p id="status" role="status">Select a source to start recording.</p>
         <label hidden id="liveLabel"

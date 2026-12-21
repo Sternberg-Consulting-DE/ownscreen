@@ -18,6 +18,7 @@
     get("summarize").disabled = busy || !account || !text.value.trim();
     get("saveNotes").disabled = busy || !text.value.trim();
     get("transcribe").disabled = busy || Boolean(text.value.trim());
+    get("readSpeech").disabled = busy || Boolean(text.value.trim());
   }
   async function task(label, action) {
     if (busy) return;
@@ -49,6 +50,11 @@
     const source = ["locally", "system audio", "microphone"][event.detail.track || 0];
     if (busy && dialog.open) status("Transcribing " + source + " from minute " + offset / 60 + "…");
   });
+  get("readSpeech").onclick = () =>
+    task("Loading transcript…", async () => {
+      text.value = await invoke("read_automatic", { name });
+      status("Loaded the local transcript. Review it before sharing.");
+    });
   get("transcribe").onclick = () =>
     task("Transcribing locally…", async () => {
       const speakers = get("speechSources").checked;

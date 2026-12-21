@@ -34,14 +34,14 @@
     },
     async saved(path) {
       const value = live.value.trim();
-      if (!stamp && original === value) return "Saved to " + path;
+      if (!stamp && original === value) return { path, message: "Saved to " + path };
       const prefix = value.replace(/\.mp4$/i, "").trim() || "OwnScreen";
       const title = stamp ? prefix + " " + stamp : prefix;
       try {
         const renamed = await window.__TAURI__.core.invoke("name_saved_take", { path, title });
-        return "Saved to " + renamed;
+        return { path: renamed, message: "Saved to " + renamed };
       } catch (error) {
-        return "Saved to " + path + ". Could not rename. " + String(error);
+        return { path, message: "Saved to " + path + ". Could not rename. " + String(error) };
       }
     },
   };

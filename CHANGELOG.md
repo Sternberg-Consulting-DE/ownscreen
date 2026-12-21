@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Optionally transcribe desktop meetings or all recordings with audio locally after saving. Queue jobs one at a time, monitor or cancel them, and load the separate text file in Notes. Existing transcripts are never overwritten.
+
 - After joining from a desktop reminder, look again for a delayed meeting window for about 30 seconds. Suggest one matching window, offer a choice for several, and stop looking on manual selection. Recording still requires confirmation.
 
 - Label microphone and system speech in local desktop transcripts from separate-track originals. Combine simultaneous replies in timestamped captions and suppress overlapping microphone echoes.

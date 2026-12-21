@@ -98,7 +98,10 @@ function live() {
 el("source").onchange = () => show("idle", "Videos are saved locally as MP4.");
 el("refresh").onclick = refresh;
 async function capture(resuming = false) {
-  if (!resuming) window.takeNaming.begin();
+  if (!resuming) {
+    window.takeNaming.begin();
+    window.automaticSpeech.begin();
+  }
   show("starting", "Starting capture…");
   try {
     if (!window.deviceCapture.screen()) {
@@ -240,7 +243,12 @@ async function finish(discard) {
     const path = window.deviceCapture.screen()
       ? await invoke("stop", { discard })
       : await window.deviceCapture.finish(discard);
-    show("idle", discard ? "Recording discarded." : await window.takeNaming.saved(path));
+    if (discard) show("idle", "Recording discarded.");
+    else {
+      const saved = await window.takeNaming.saved(path);
+      show("idle", saved.message);
+      void window.automaticSpeech.saved(saved.path);
+    }
   } catch (error) {
     show("idle", String(error));
   }
