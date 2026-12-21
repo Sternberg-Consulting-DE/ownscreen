@@ -10,11 +10,7 @@ pub mod automatic;
 
 // Share one inference slot across manual and automatic jobs.
 static ENGINE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-fn model(dir: &Path) -> std::path::PathBuf {
-    std::env::var_os("OWNSCREEN_WHISPER_MODEL")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| dir.join("ggml.bin"))
-}
+pub mod models;
 
 #[derive(serde::Serialize)]
 struct Segment {
@@ -154,7 +150,7 @@ async fn transcribe(
     }
     if !model.is_file() {
         return Err(format!(
-            "Place a whisper.cpp model at {} or set OWNSCREEN_WHISPER_MODEL.",
+            "Download a speech model in Settings or place a whisper.cpp model at {}.",
             model.display()
         ));
     }
@@ -275,7 +271,7 @@ pub async fn local_transcript(
 ) -> Result<serde_json::Value, String> {
     let dir = root(&window)?;
     let path = resolve(&dir, &name)?;
-    let model = model(&dir);
+    let model = models::resolve(&window, &dir)?;
     let _engine = ENGINE.lock().await;
     let language = language.as_deref().unwrap_or("auto");
     let work = async {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Manage multilingual Whisper Tiny, Base and Small in desktop settings. Preview sizes, check local tools, download with progress and verification, switch models and remove installed weights with confirmation. Custom model paths remain separate.
+
 - Optionally transcribe desktop meetings or all recordings with audio locally after saving. Queue jobs one at a time, monitor or cancel them, and load the separate text file in Notes. Existing transcripts are never overwritten.
 
 - After joining from a desktop reminder, look again for a delayed meeting window for about 30 seconds. Suggest one matching window, offer a choice for several, and stop looking on manual selection. Recording still requires confirmation.

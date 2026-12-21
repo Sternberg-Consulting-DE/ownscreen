@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="images.css" />
     <script defer src="images.js"></script>
     <script defer src="cloud.js"></script>
+    <script defer src="models.js"></script>
     <script defer src="automatic.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="library.js"></script>
@@ -62,6 +63,25 @@
         ><input id="warnAudio" type="checkbox" /> Ask before recording without microphone or system
         audio</label
       >
+      <details id="speechModels">
+        <summary>Local speech models</summary>
+        <p>
+          Multilingual Whisper models run on this device. Tiny is the smallest. Larger models need
+          more memory and can improve accuracy.
+        </p>
+        <label>Model and download size<select id="speechModel"></select></label>
+        <p id="modelTools"></p>
+        <p>
+          Downloads only the selected model from Hugging Face using curl. No recording is sent. The
+          model stays on this computer until removed.
+        </p>
+        <div class="row">
+          <button id="useModel">Download and use</button>
+          <button id="removeModel" hidden>Remove model</button>
+          <button id="cancelModel" hidden>Cancel download</button>
+        </div>
+        <p id="modelStatus" role="status"></p>
+      </details>
       <details id="automaticSettings">
         <summary>Automatic transcription</summary>
         <label

@@ -139,7 +139,7 @@ pub async fn automatic_transcript(
 ) -> Result<String, String> {
     let dir = root(&window)?;
     let recording = Recording::new(&dir, path)?;
-    let model = super::model(&dir);
+    let model = super::models::resolve(&window, &dir)?;
     let job = {
         let mut jobs = JOBS.lock().map_err(|_| "Queue unavailable")?;
         jobs.retain(|j| !j.is_finished());

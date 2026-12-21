@@ -215,6 +215,8 @@ fn main() {
             transcript::automatic::automatic_transcript,
             transcript::automatic::cancel_automatic,
             transcript::automatic::read_automatic,
+            transcript::models::speech_models,
+            transcript::models::manage_speech_model,
             transcript::local_transcript,
             transcript::save_notes,
             transcript::save_captions,
