@@ -38,7 +38,8 @@ const words = {
     "Ya estoy en la reunión",
   ],
 };
-let busy = false,
+let revision = 0,
+  busy = false,
   meeting = null;
 function display(data) {
   meeting = data;
@@ -71,13 +72,16 @@ function display(data) {
 async function choose(action) {
   if (busy || !meeting) return;
   busy = true;
+  revision++;
   el("status").textContent = "";
   for (const button of document.querySelectorAll("button")) button.disabled = true;
   try {
     await invoke("meeting_action", { id: meeting.id, action });
   } catch (error) {
-    el("status").textContent = String(error);
     busy = false;
+    el("status").textContent = String(error);
+    // The host may have replaced the invitation while opening the old link.
+    reloadCard(meeting.id);
     for (const button of document.querySelectorAll("button")) button.disabled = false;
   }
 }
@@ -86,11 +90,17 @@ for (const name of ["record", "already", "join", "later", "dismiss"])
 window.addEventListener("keydown", event => {
   if (event.key === "Escape") choose("dismiss");
 });
-function reloadCard() {
+async function reloadCard(failedId) {
   if (busy) return;
-  invoke("meeting_details").then(display, error => {
-    el("status").textContent = String(error);
-  });
+  const request = ++revision;
+  try {
+    const data = await invoke("meeting_details");
+    if (request !== revision) return;
+    if (data.id !== failedId) el("status").textContent = "";
+    display(data);
+  } catch (error) {
+    if (request === revision) el("status").textContent = String(error);
+  }
 }
-window.addEventListener("ownscreen-card-refresh", reloadCard);
+window.addEventListener("ownscreen-card-refresh", () => reloadCard());
 reloadCard();

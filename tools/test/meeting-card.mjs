@@ -73,3 +73,82 @@ test("desktop reminder fits, treats the invitation as text and sends only one de
     await page.close();
   }
 });
+
+test("Only the newest invitation can replace a reminder, including after an action fails", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route("https://studio.test/*", route => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    const path =
+      {
+        "tokens.css": "chrome-extension/tokens.css",
+        "recorder.svg": "chrome-extension/icons/recorder.svg",
+      }[name] || "standalone/native/meetings/ui/" + name;
+    return route.fulfill({ path: fileURLToPath(new URL(path, root)) });
+  });
+  await page.addInitScript(() => {
+    window.actions = [];
+    window.reads = [];
+    window.refresh = () => window.dispatchEvent(new Event("ownscreen-card-refresh"));
+    window.answer = (index, id) =>
+      window.reads[index].resolve({
+        id,
+        title: "Meeting " + id,
+        platform: "Zoom",
+        joined: false,
+        possible: false,
+        start: 0,
+        detail: "",
+      });
+    window.__TAURI__ = {
+      core: {
+        invoke: (cmd, data) =>
+          new Promise((resolve, reject) => {
+            if (cmd === "meeting_details") window.reads.push({ resolve, reject });
+            else {
+              window.actions.push(data);
+              window.fail = () => reject("Launch failed");
+            }
+          }),
+      },
+    };
+  });
+  await page.goto("https://studio.test/meeting.html");
+  await page.evaluate(() => {
+    window.refresh();
+    window.refresh();
+    window.answer(2, 3);
+    window.answer(0, 1);
+    window.reads[1].reject("Outdated");
+  });
+  assert.equal(await page.textContent("#title"), "Meeting 3");
+  assert.equal(await page.textContent("#status"), "");
+  await page.evaluate(() => window.refresh());
+  await page.click("#join");
+  await page.evaluate(() => {
+    window.answer(3, 4);
+    window.refresh();
+    window.fail();
+  });
+  await page.waitForFunction(() => window.reads.length === 5);
+  assert.equal(await page.textContent("#title"), "Meeting 3");
+  await page.evaluate(() => window.answer(4, 3));
+  assert.equal(await page.textContent("#status"), "Launch failed");
+  await page.click("#join");
+  await page.evaluate(() => {
+    window.refresh();
+    window.fail();
+  });
+  await page.waitForFunction(() => window.reads.length === 6);
+  await page.evaluate(() => window.answer(5, 5));
+  assert.equal(await page.textContent("#title"), "Meeting 5");
+  assert.equal(await page.textContent("#status"), "");
+  await page.click("#record");
+  assert.deepEqual(await page.evaluate(() => window.actions), [
+    { id: 3, action: "join" },
+    { id: 3, action: "join" },
+    { id: 5, action: "record" },
+  ]);
+});
