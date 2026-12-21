@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In Desktop Notes, check Codex usage and reset times on demand, find Claude Code’s usage command, retry sign-in and confirm before signing out of a shared CLI. Notes stay open.
+
 - New browser screenshots only include the page address in image metadata when the date and URL header is enabled. Existing screenshots stay unchanged.
 
 - Prepare a Chrome tab recording, visible screenshot or scrolling screenshot from Desktop. In the chosen Chrome tab, use the new OwnScreen Desktop entry in extension settings to claim the two-minute request through the helper. Capture starts only after confirmation in Chrome.

@@ -1,5 +1,6 @@
 // Use the user's own installed CLI. Never read, copy or persist provider tokens.
 pub mod api;
+pub mod plans;
 pub mod vision;
 use serde::Deserialize;
 use serde_json::Value;

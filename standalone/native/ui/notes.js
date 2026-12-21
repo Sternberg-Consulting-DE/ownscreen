@@ -58,6 +58,11 @@
   function controls() {
     for (const item of dialog.querySelectorAll("button,textarea,select,input"))
       item.disabled = busy;
+    const plan = !only.checked && ["codex", "claude"].includes(provider.value);
+    get("planPanel").hidden = !plan;
+    get("checkUsage").hidden = !account || provider.value !== "codex";
+    get("logoutPlan").hidden = !account || !get("logoutConfirm").hidden;
+    get("retryPlan").hidden = !!account;
     get("summarize").disabled =
       busy ||
       !account ||
@@ -230,7 +235,39 @@
   const local = () => provider.value === "ollama";
   const only = get("localOnly"),
     installed = get("localModel");
+  function planControls() {
+    const panel = document.createElement("section");
+    panel.id = "planPanel";
+    panel.hidden = true;
+    function add(tag, id, label = "", parent = panel) {
+      const item = document.createElement(tag);
+      item.id = id;
+      item.textContent = label;
+      parent.append(item);
+      return item;
+    }
+    add("p", "planHint");
+    add("button", "checkUsage", "Check Codex usage");
+    add("button", "retryPlan", "Check sign-in again");
+    add("p", "planUsage").setAttribute("role", "status");
+    add("button", "logoutPlan");
+    const confirmation = add("div", "logoutConfirm");
+    confirmation.hidden = true;
+    add("p", "logoutWarning", "", confirmation);
+    add("button", "keepPlan", "Stay signed in", confirmation);
+    add("button", "confirmLogout", "Sign out of the shared CLI", confirmation);
+    get("account").after(panel);
+  }
+  planControls();
+  const planName = () => (provider.value === "codex" ? "Codex" : "Claude Code");
   function renderProvider() {
+    get("planUsage").textContent = "";
+    get("logoutConfirm").hidden = true;
+    get("logoutPlan").textContent = "Sign out of " + planName();
+    get("planHint").textContent =
+      provider.value === "codex"
+        ? "Sign in with codex login. Check usage on demand without sending your notes."
+        : "Sign in with claude auth login. In Claude Code, enter /usage to see your current limits.";
     for (const option of provider.options) {
       if (option.value && option.value !== "ollama") option.disabled = only.checked;
     }
@@ -336,6 +373,61 @@
       status("");
     });
   };
+  get("retryPlan").onclick = () => provider.onchange();
+  get("checkUsage").onclick = () =>
+    task("Checking usage…", async () => {
+      const display = get("planUsage");
+      display.textContent = "";
+      const { windows, allowed } = await invoke("codex_usage");
+      const rows = windows.map(({ used, minutes, reset }, index) => {
+        const label = !minutes
+          ? "Window " + (index + 1)
+          : minutes % 1440 === 0
+            ? minutes / 1440 + " d"
+            : minutes % 60 === 0
+              ? minutes / 60 + " h"
+              : minutes + " min";
+        const until = reset ? " · resets " + new Date(reset * 1000).toLocaleString() : "";
+        return label + " · " + used + "% used" + until;
+      });
+      if (allowed === false)
+        rows.unshift("Included usage unavailable. Check your plan before sending.");
+      if (allowed === true) rows.unshift("Included usage available.");
+      display.replaceChildren(
+        ...rows.map(row => {
+          const line = document.createElement("span");
+          line.textContent = row;
+          line.style.display = "block";
+          return line;
+        }),
+      );
+      status("Usage checked at " + new Date().toLocaleTimeString());
+    });
+  get("logoutPlan").onclick = () => {
+    get("logoutWarning").textContent =
+      "Signing out of " +
+      planName() +
+      " affects other apps and terminals using this login. Your notes will stay open.";
+    get("logoutConfirm").hidden = false;
+    controls();
+    get("keepPlan").focus();
+  };
+  get("keepPlan").onclick = () => {
+    get("logoutConfirm").hidden = true;
+    controls();
+    get("logoutPlan").focus();
+  };
+  get("confirmLogout").onclick = () =>
+    task("Signing out…", async () => {
+      if (!account || get("logoutConfirm").hidden || only.checked) return;
+      const label = planName();
+      get("logoutConfirm").hidden = true;
+      get("planUsage").textContent = "";
+      get("account").textContent = "";
+      account = "";
+      await invoke("assistant_logout", { provider: provider.value, confirmed: true });
+      status("Signed out of " + label + ".");
+    });
   get("summarize").onclick = () =>
     task("Requesting analysis…", async () => {
       const approved = consent.checked;

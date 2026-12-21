@@ -240,6 +240,8 @@ fn main() {
             local_ai::local_summary,
             browser::browser_capture,
             assistant::assistant_status,
+            assistant::plans::codex_usage,
+            assistant::plans::assistant_logout,
             assistant::api::api_key,
             assistant::api::api_summary,
             assistant::vision::analyze_image,
