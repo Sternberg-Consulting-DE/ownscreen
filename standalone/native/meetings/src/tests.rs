@@ -268,6 +268,7 @@ fn protected_invitation_matches_direct_room_and_opens_original() {
         "https://teams.cloud.microsoft/meet/123456?p=keep",
         "https://us01.zoom.us/j/12345?pwd=keep&lang=en",
         "https://demo.webex.com/meet/user",
+        "https://demo.webex.com/demo/j.php?MTID=11112222333344445555666677778888_I_123456",
     ] {
         let mut protected = Url::parse("https://eur01.safelinks.protection.outlook.com/").unwrap();
         protected
@@ -566,4 +567,58 @@ fn partial_refresh_removes_missing_local_profiles_and_keeps_the_active_one() {
     assert!(r.refresh(1102, false).is_none());
     assert_eq!(r.next_wake(1102), Some(1110));
     assert_ne!(r.refresh(1110, false).unwrap().id, first.id);
+}
+
+#[test]
+fn scheduled_webex_invitation_preserves_link_and_distinguishes_sites_and_instances() {
+    use crate::reminders::{Decision, Reminders};
+    let link = "https://demo.webex.com/demo/j.php?MTID=M11112222333344445555666677778888&lang=de";
+    let room = Room::from_link(link).unwrap();
+    assert_eq!(
+        Room::from_link(&link.replace("lang=de", "lang=en")).unwrap(),
+        room
+    );
+    for other in [
+        link.replace("demo.webex", "other.webex"),
+        link.replace("/demo/", "/other/"),
+        link.replace("1111", "2222"),
+        link.replace("8888", "8888_I_123456"),
+        "https://demo.webex.com/meet/demo".to_owned(),
+    ] {
+        assert_ne!(Room::from_link(&other).unwrap(), room);
+    }
+    let mut event = invite("a");
+    event.link = find_link(&format!("Webex:{}", link.replace('&', "&amp;"))).unwrap();
+    let mut r = Reminders::default();
+    r.update_source("a", vec![event]);
+    let card = r.refresh(1100, false).unwrap();
+    assert_eq!(card.platform, "Webex");
+    assert!(r.output_only("Webex", 1101));
+    assert_eq!(
+        r.decide(card.id, "record", 1102),
+        Ok(Decision::Open {
+            url: link.into(),
+            arm: true
+        })
+    );
+}
+
+#[test]
+fn scheduled_webex_rejects_ambiguous_ids_and_lookalikes() {
+    let base = "https://demo.webex.com/demo/j.php";
+    let id = "M11112222333344445555666677778888";
+    for link in [
+        base.to_owned(),
+        format!("{base}?MTID="),
+        format!("{base}?MTID=1234"),
+        format!("{base}?MTID={id}&mtid={id}"),
+        format!("{base}?MTID={id}_I_"),
+        format!("{base}?MTID={id}_I_other"),
+        format!("{base}?MTID={id}%2F"),
+        format!("{base}/redirect?MTID={id}"),
+        format!("https://demo.webex.com.invalid/demo/j.php?MTID={id}"),
+        format!("https://demo.webex.com/%2F/j.php?MTID={id}"),
+    ] {
+        assert!(Room::from_link(&link).is_none(), "{link}");
+    }
 }

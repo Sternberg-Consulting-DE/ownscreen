@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop meeting reminders now recognize scheduled Webex invitations with a meeting ID, including Outlook Safe Links, and keep the original join URL.
+
 - Desktop calendar refreshes reuse unchanged accounts and ignore events attributed to another source.
 
 - Desktop checks start and end times before parsing meeting links during reminder lookup, reducing work for large calendars.

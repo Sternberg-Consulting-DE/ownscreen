@@ -80,6 +80,33 @@ impl Room {
             {
                 Some(Self(format!("teams/{id}")))
             }
+            (_, [site, "j.php"]) if host.ends_with(".webex.com") => {
+                // Scheduled invitations identify the meeting in MTID. A series
+                // can also name a specific instance with a numeric suffix.
+                if !site
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                {
+                    return None;
+                }
+                let mut ids = url
+                    .query_pairs()
+                    .filter(|(key, _)| key.eq_ignore_ascii_case("MTID"));
+                let (key, id) = ids.next()?;
+                if key != "MTID" || ids.next().is_some() {
+                    return None;
+                }
+                let hash = match id.split_once("_I_") {
+                    Some((hash, instance)) if numeric(instance) => hash,
+                    Some(_) => return None,
+                    None => &id,
+                };
+                let hash = hash.strip_prefix('M').unwrap_or(hash);
+                if hash.len() != 32 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                Some(Self(format!("webex/{host}/{site}/{id}")))
+            }
             (_, ["meet", user]) if host.ends_with(".webex.com") => {
                 Some(Self(format!("{host}/{user}")))
             }
