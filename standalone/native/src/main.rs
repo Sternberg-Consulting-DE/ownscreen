@@ -239,6 +239,7 @@ fn main() {
             cloud::cloud_accounts,
             cloud::upload_recording,
             cloud::share::cloud_link,
+            cloud::share::link_draft,
             transcript::automatic::automatic_transcript,
             transcript::automatic::cancel_automatic,
             transcript::automatic::read_automatic,

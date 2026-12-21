@@ -40,7 +40,13 @@ pub async fn feedback_draft(window: WebviewWindow, text: String) -> Result<(), S
     if window.label() != "main" {
         return Err("Studio only".into());
     }
-    let url = draft(&text)?;
+    open_draft(draft(&text)?).await
+}
+
+pub(crate) async fn open_draft(url: String) -> Result<(), String> {
+    if !url.starts_with("mailto:") || url.len() > 1900 || url.chars().any(char::is_control) {
+        return Err("Cannot open this draft. Copy the link manually.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(not(target_os = "windows"))]
         let opened = std::process::Command::new(if cfg!(target_os = "macos") {
@@ -57,7 +63,7 @@ pub async fn feedback_draft(window: WebviewWindow, text: String) -> Result<(), S
                 core::HSTRING,
                 Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
             };
-            // SAFETY: fixed mail recipient and encoded body, no command shell.
+            // SAFETY: validated mail recipient and encoded body, no command shell.
             let result = unsafe {
                 ShellExecuteW(
                     None,
@@ -73,7 +79,7 @@ pub async fn feedback_draft(window: WebviewWindow, text: String) -> Result<(), S
         if opened {
             Ok(())
         } else {
-            Err("Cannot open mail. Copy the report instead.".into())
+            Err("Cannot open mail. Copy the text instead.".into())
         }
     })
     .await

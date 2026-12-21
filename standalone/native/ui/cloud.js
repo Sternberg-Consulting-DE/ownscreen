@@ -17,14 +17,15 @@
     create = get("createLink"),
     url = get("sharedUrl"),
     notice = get("linkState");
-  let receipt;
+  let receipt, uploadedAccount;
   function clearLink() {
-    receipt = null;
+    receipt = uploadedAccount = null;
     get("linkOptions").hidden = true;
     access.replaceChildren();
     access.onchange();
   }
   access.onchange = () => {
+    window.linkContactsUI.reset();
     url.value = "";
     notice.textContent = "";
     get("linkResult").hidden = true;
@@ -39,6 +40,7 @@
   function offerLink(id, remote) {
     if (!Number.isSafeInteger(id) || id < 1) return;
     receipt = id;
+    uploadedAccount = remote;
     access.replaceChildren(new Option("Choose access", ""));
     if (remote.type === "onedrive")
       access.add(new Option("My organization (work or school)", "organization"));
@@ -55,6 +57,7 @@
       "Checking the original against the uploaded copy and requesting a view link…";
     try {
       url.value = await invoke("cloud_link", { id: receipt, access: access.value });
+      window.linkContactsUI.setAccount(uploadedAccount);
       get("linkResult").hidden = false;
       notice.textContent = "View link ready. Nothing has been sent to other people.";
     } catch (error) {

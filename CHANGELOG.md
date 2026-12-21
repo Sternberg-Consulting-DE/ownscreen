@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Save, rename, reuse or forget local sharing contacts separately for each cloud account. Open a draft for one recipient with the chosen link. The mail app handles sending.
+
 - After a desktop upload, optionally create and copy a view link for anyone with the link or for a OneDrive work or school organization. Check the uploaded file against the original first. Existing access stays unchanged.
 
 - Show only the active field for desktop recording tags, collections, renaming and relinking. Use the available width for the entered text.

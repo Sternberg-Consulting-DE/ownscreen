@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="images.css" />
     <link rel="stylesheet" href="facecam.css" />
     <script defer src="images.js"></script>
+    <script defer src="contacts.js"></script>
     <script defer src="cloud.js"></script>
     <script defer src="models.js"></script>
     <script defer src="automatic.js"></script>
@@ -612,6 +613,19 @@
         <div id="linkResult" hidden>
           <label>View link<input id="sharedUrl" type="text" readonly /></label>
           <button type="button" id="copyLink">Copy link</button>
+          <details id="linkContacts">
+            <summary>Share by email</summary>
+            <p>Open a draft with the link above. This does not grant extra access or send email.</p>
+            <label>Saved for this account on this device<select id="linkSaved"></select></label>
+            <label>Email address<input type="email" id="linkRecipient" maxlength="254" autocomplete="off" required /></label>
+            <label>Name (optional)<input id="linkPerson" type="text" maxlength="100" autocomplete="off" /></label>
+            <div class="row">
+              <button type="button" id="saveContact">Save contact</button>
+              <button type="button" id="forgetContact">Forget contact</button>
+            </div>
+            <button type="button" id="draftLink">Open mail draft</button>
+            <p id="contactStatus" role="status"></p>
+          </details>
         </div>
         <p id="linkState" role="status"></p>
       </section>

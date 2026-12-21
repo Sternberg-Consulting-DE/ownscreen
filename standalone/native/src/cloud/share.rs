@@ -219,8 +219,77 @@ async fn grant(
     link(&output, &upload.remote.kind)
 }
 
+fn mail_link(recipient: &str, url: &str) -> Result<String, String> {
+    let invalid = "Enter one email address without a display name.";
+    let (user, domain) = recipient.split_once('@').ok_or(invalid)?;
+    if recipient.len() > 254
+        || user.is_empty()
+        || user.len() > 64
+        || user.starts_with('.')
+        || user.ends_with('.')
+        || user.contains("..")
+        || !user
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
+        || !domain.contains('.')
+        || domain.split('.').any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
+    {
+        return Err(invalid.into());
+    }
+    let checked = link(url.as_bytes(), "drive").or_else(|_| link(url.as_bytes(), "onedrive"))?;
+    let mut draft = tauri::Url::parse(&format!("mailto:{recipient}")).map_err(|_| invalid)?;
+    draft
+        .query_pairs_mut()
+        .append_pair("subject", "OwnScreen recording")
+        .append_pair("body", &checked);
+    let (to, query) = draft.as_str().split_once('?').ok_or(invalid)?;
+    Ok(format!("{to}?{}", query.replace('+', "%20")))
+}
+
+#[tauri::command]
+pub async fn link_draft(
+    window: WebviewWindow,
+    recipient: String,
+    url: String,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Studio only".into());
+    }
+    crate::feedback::open_draft(mail_link(&recipient, &url)?).await
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mail_recipient_and_link_are_separate() {
+        let link = "https://drive.google.com/open?id=abc+xyz&bcc=other";
+        let draft = super::mail_link("test+demo@example.org", link).unwrap();
+        let parsed = tauri::Url::parse(&draft).unwrap();
+        assert_eq!(parsed.path(), "test+demo@example.org");
+        assert_eq!(parsed.query_pairs().count(), 2);
+        assert_eq!(parsed.query_pairs().last().unwrap().1, link);
+        for address in [
+            "a@example.org,b@example.org",
+            "a@a.example?bcc=other",
+            "a%0d@example.org",
+            "user@example.org\n",
+            "a@a..org",
+            "@example.org",
+            "a@-b.net",
+        ] {
+            assert!(super::mail_link(address, link).is_err());
+        }
+        assert!(super::mail_link("a@example.org", "https://example.org/other").is_err());
+    }
+
     use super::*;
     #[test]
     fn validate_provider_results() {
