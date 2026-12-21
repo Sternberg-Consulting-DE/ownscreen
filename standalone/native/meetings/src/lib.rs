@@ -2,6 +2,13 @@
 use std::collections::{HashMap, HashSet};
 use url::Url;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallSignal {
+    Playback,
+    Duplex,
+    Ended,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Room(String);
 

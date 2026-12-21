@@ -122,6 +122,7 @@
       source.value = matches[0].value;
       source.dispatchEvent(new Event("change"));
     }
+    window.offerCallStop(event.detail);
     const hint = matches.length === 1 ? "verify the suggested window" : "select the meeting window";
     document.getElementById("status").textContent =
       "After joining, " + hint + " and confirm that everyone agrees before starting.";

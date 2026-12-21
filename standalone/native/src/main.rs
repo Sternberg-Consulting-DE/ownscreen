@@ -221,6 +221,7 @@ fn main() {
             take::take_state,
             take::pause,
             take::resume,
+            meetings::call_present,
             meetings::meeting_detection,
             meetings::meeting_action,
             meetings::meeting_details,

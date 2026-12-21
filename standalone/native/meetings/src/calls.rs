@@ -1,4 +1,5 @@
 //! macOS CoreAudio process metadata. No audio streams, taps or samples are opened.
+use crate::CallSignal;
 use std::{
     collections::HashSet,
     ffi::{c_char, c_void, CStr},
@@ -160,12 +161,36 @@ fn listen(id: u32, selector: u32, on: bool) {
         }
     }
 }
-pub fn enable(on: bool, report: impl Fn(&'static str, bool) + Send + 'static) {
+// Recheck end notifications independently before finishing a recording.
+// Unknown device state must never be treated as a disconnected call.
+pub fn active(platform: &str) -> Option<bool> {
+    let ids = processes()?;
+    if ids.is_empty() {
+        return None;
+    }
+    for id in ids {
+        if application(id) != Some(platform) {
+            continue;
+        }
+        for selector in [INPUT, OUTPUT] {
+            let mut bytes = [0; 4];
+            if read(id, selector, &mut bytes)? != 4 {
+                return None;
+            }
+            if u32::from_ne_bytes(bytes) != 0 {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
+}
+
+pub fn enable(on: bool, report: impl Fn(&'static str, CallSignal) + Send + 'static) {
     let tx = QUEUE.get_or_init(|| {
         let (tx, rx) = sync_channel(32);
         std::thread::spawn(move || {
             let mut watched = HashSet::new();
-            let mut announced = HashSet::new();
+            let mut announced = std::collections::HashMap::new();
             let mut playback = HashSet::new();
             let mut enabled = false;
             while let Ok(event) = rx.recv() {
@@ -188,12 +213,17 @@ pub fn enable(on: bool, report: impl Fn(&'static str, bool) + Send + 'static) {
                     }
                 }
                 watched = ids;
-                announced.retain(|id| {
-                    watched.contains(id) && (running(*id, INPUT) || running(*id, OUTPUT))
+                announced.retain(|id, app| {
+                    let present =
+                        watched.contains(id) && (running(*id, INPUT) || running(*id, OUTPUT));
+                    if enabled && !present {
+                        report(*app, CallSignal::Ended);
+                    }
+                    present
                 });
                 playback.retain(|id| watched.contains(id) && running(*id, OUTPUT));
                 for id in &watched {
-                    if announced.contains(id)
+                    if announced.contains_key(id)
                         || !running(*id, OUTPUT)
                         || (playback.contains(id) && !running(*id, INPUT))
                     {
@@ -203,10 +233,10 @@ pub fn enable(on: bool, report: impl Fn(&'static str, bool) + Send + 'static) {
                         std::thread::sleep(Duration::from_millis(700));
                         if running(*id, OUTPUT) && application(*id) == Some(app) {
                             if running(*id, INPUT) {
-                                announced.insert(*id);
-                                report(app, true);
+                                announced.insert(*id, app);
+                                report(app, CallSignal::Duplex);
                             } else if playback.insert(*id) {
-                                report(app, false);
+                                report(app, CallSignal::Playback);
                             }
                         }
                     }

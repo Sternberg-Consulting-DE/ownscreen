@@ -356,3 +356,11 @@ body.compact {
 .compact #spaceWarning:not([hidden]) ~ #status {
   display: none;
 }
+#continueCall {
+  width: 100%;
+  color: var(--on-accent);
+  background: var(--accent-bg);
+}
+.compact form:has(#continueCall:not([hidden])) #liveActions > * {
+  display: none;
+}

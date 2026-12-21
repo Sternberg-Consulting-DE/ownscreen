@@ -1,5 +1,7 @@
 // Output alone is only a hint for an existing calendar reminder.
 // No audio samples, document names or window titles are collected.
+#[cfg(not(target_os = "macos"))]
+use ownscreen_meetings::CallSignal;
 use std::collections::BTreeSet;
 type Apps = BTreeSet<&'static str>;
 
@@ -22,6 +24,13 @@ struct Detector {
     hinted: Apps,
 }
 impl Detector {
+    fn departed(&self, input: &Apps, output: &Apps) -> Apps {
+        self.reported
+            .iter()
+            .copied()
+            .filter(|app| !input.contains(app) && !output.contains(app))
+            .collect()
+    }
     fn hints(&mut self, input: &Apps, output: &Apps) -> Apps {
         self.hinted.retain(|app| output.contains(app));
         let hints = output
@@ -159,14 +168,14 @@ async fn streams(kind: &str) -> Option<Apps> {
     parse(&output.stdout)
 }
 #[cfg(target_os = "linux")]
-async fn snapshot() -> Option<(Apps, Apps)> {
+pub(crate) async fn snapshot() -> Option<(Apps, Apps)> {
     Some((
         streams("source-outputs").await?,
         streams("sink-inputs").await?,
     ))
 }
 #[cfg(target_os = "windows")]
-async fn snapshot() -> Option<(Apps, Apps)> {
+pub(crate) async fn snapshot() -> Option<(Apps, Apps)> {
     tokio::task::spawn_blocking(windows_activity::snapshot)
         .await
         .ok()?
@@ -175,7 +184,7 @@ async fn snapshot() -> Option<(Apps, Apps)> {
 #[cfg(not(target_os = "macos"))]
 pub async fn enable(
     enabled: bool,
-    notify: impl Fn(&'static str, bool) + Send + 'static,
+    notify: impl Fn(&'static str, CallSignal) + Send + 'static,
 ) -> Result<(), String> {
     use std::time::Duration;
     use tokio::sync::Mutex;
@@ -237,11 +246,14 @@ pub async fn enable(
             let Some((input, output)) = snapshot().await else {
                 continue;
             };
+            for app in detector.departed(&input, &output) {
+                notify(app, CallSignal::Ended);
+            }
             for app in detector.sample(&input, &output) {
-                notify(app, true);
+                notify(app, CallSignal::Duplex);
             }
             for app in detector.hints(&input, &output) {
-                notify(app, false);
+                notify(app, CallSignal::Playback);
             }
         }
     });
@@ -252,6 +264,22 @@ pub async fn enable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn departure_needs_confirmed_call_and_loss_of_both_streams() {
+        let mut d = Detector::default();
+        let apps = Apps::from(["Zoom", "Slack"]);
+        let zoom = Apps::from(["Zoom"]);
+        let silent = Apps::new();
+        d.sample(&apps, &apps);
+        assert!(d.departed(&silent, &silent).is_empty());
+        d.sample(&apps, &apps);
+        assert_eq!(d.departed(&zoom, &silent), Apps::from(["Slack"]));
+        assert_eq!(d.departed(&silent, &zoom), Apps::from(["Slack"]));
+        d.sample(&silent, &zoom);
+        assert_eq!(d.departed(&silent, &silent), zoom);
+        d.sample(&silent, &silent);
+        assert!(d.departed(&silent, &silent).is_empty());
+    }
     #[test]
     fn require_two_samples_and_both_directions() {
         let mut d = Detector::default();

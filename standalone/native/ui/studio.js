@@ -27,6 +27,7 @@ function resetDiscard() {
 function show(next, message) {
   phase = next;
   window.compactPhase(next);
+  window.callStopPhase(next);
   const sourceId = el("source").value;
   el("captureNotice").hidden =
     navigator.platform.startsWith("Mac") ||

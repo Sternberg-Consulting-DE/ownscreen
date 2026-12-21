@@ -17,6 +17,7 @@
     <script defer src="devices.js"></script>
     <script defer src="naming.js"></script>
     <script defer src="compact.js"></script>
+    <script defer src="call-stop.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -611,7 +612,11 @@
               >
             </div>
           </details>
+          <label hidden id="callOption"
+            ><input id="callStop" type="checkbox" /><span id="callStopLabel"></span
+          ></label>
         </fieldset>
+        <button type="button" id="continueCall" hidden aria-live="polite"></button>
         <video hidden muted playsinline id="cameraView"></video>
         <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
         <p id="spaceWarning" role="alert" hidden></p>

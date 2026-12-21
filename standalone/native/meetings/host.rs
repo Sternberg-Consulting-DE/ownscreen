@@ -1,4 +1,5 @@
 pub mod agenda;
+use ownscreen_meetings::CallSignal;
 // Commands are registered by the desktop host. Invitation URLs never enter the popup.
 use ownscreen_meetings::reminders::{Card, Decision, Reminders};
 use std::{
@@ -260,6 +261,21 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
 }
 
 #[tauri::command]
+pub async fn call_present(window: WebviewWindow, platform: String) -> Result<bool, String> {
+    check(&window, "main")?;
+    #[cfg(target_os = "macos")]
+    let active =
+        tauri::async_runtime::spawn_blocking(move || ownscreen_meetings::calls::active(&platform))
+            .await
+            .map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    let active = crate::activity::snapshot().await.map(|(input, output)| {
+        input.contains(platform.as_str()) || output.contains(platform.as_str())
+    });
+    active.ok_or_else(|| "Audio activity unavailable".into())
+}
+
+#[tauri::command]
 pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(), String> {
     check(&window, "main")?;
     let app = window.app_handle().clone();
@@ -271,12 +287,26 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
             .clear_call();
         refresh(&app)?;
     }
-    let report = move |platform: &'static str, duplex: bool| {
+    let report = move |platform: &'static str, signal: CallSignal| {
+        // Only a previously confirmed duplex session can send an end event.
         if crate::active(app.state()) {
+            if let Some(studio) = app.get_webview_window("main") {
+                let event = if signal == CallSignal::Ended {
+                    "ownscreen-call-ended"
+                } else {
+                    "ownscreen-call-returned"
+                };
+                let _ = studio.eval(format!(
+                    "window.dispatchEvent(new CustomEvent('{event}',{{detail:{platform:?}}}))"
+                ));
+            }
+            return;
+        }
+        if signal == CallSignal::Ended {
             return;
         }
         if let Ok(mut reminders) = app.state::<Meetings>().0.lock() {
-            if duplex {
+            if signal == CallSignal::Duplex {
                 reminders.call(platform, now());
             } else if !reminders.output_only(platform, now()) {
                 return;

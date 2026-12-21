@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- After a meeting prompt, optionally stop and save a desktop call recording when the detected app leaves audio. Both microphone and playback must have been active. A 15-second grace period precedes a 30-second warning with a Keep recording button. Reconnecting or pausing cancels the warning.
+
 - Add, preview, edit and remove timed text, arrows, rectangles, highlights and ellipses in Studio. MP4 and WebM copies keep them in sync with cuts and playback speed.
 
 - Collapse the desktop recorder manually or automatically when recording starts, move its controls to another display and restore Studio with Escape. A warning explains when controls may appear in a display recording.
