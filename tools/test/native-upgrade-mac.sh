@@ -3,6 +3,13 @@
 set -euo pipefail
 cpu=${1:?arm64 or x86_64}
 case "$cpu" in arm64|x86_64) ;; *) exit 2;; esac
+# A translated shell can report x86_64 on Apple silicon.
+host=$(uname -m)
+if [[ $(sysctl -n hw.optional.arm64 2>/dev/null || true) == 1 ]]; then host=arm64; fi
+if [[ "$cpu" != "$host" ]]; then
+  echo "Upgrade test needs a native $cpu Mac. Use tools/build/verify-mac-app.sh for static checks." >&2
+  exit 2
+fi
 old=${2:?previous DMG}
 new=${3:?replacement DMG}
 root=$(mktemp -d)
@@ -35,6 +42,7 @@ for image in "$old" "$new"; do
   codesign --verify --strict --deep "$app"
   binary="$app/Contents/MacOS/ownscreen"
   test "$(lipo -archs "$binary")" = "$cpu"
+  "$(dirname "$0")/../build/verify-mac-app.sh" "$cpu" "$app"
   if [[ -d "$root/previous.app" ]]; then
     if cmp -s "$root/previous.app/Contents/MacOS/ownscreen" "$binary"; then
       echo "Expected two different builds" >&2

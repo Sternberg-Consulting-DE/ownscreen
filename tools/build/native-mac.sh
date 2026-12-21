@@ -23,7 +23,7 @@ else
 fi
 app="$stage/OwnScreen.app"
 ditto "$build/bundle/macos/OwnScreen.app" "$app"
-lipo -verify_arch "$arch" "$app/Contents/MacOS/ownscreen"
+"../../tools/build/verify-mac-app.sh" "$arch" "$app"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ln -s /Applications "$stage/Applications"

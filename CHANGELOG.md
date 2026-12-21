@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- macOS preview builds check the architecture of bundled helpers and libraries. The upgrade test requires a matching Mac to avoid launching Intel apps through Rosetta on Apple silicon.
+
 - Choose automatic sizing or 12–256 px for each text annotation in the desktop screenshot editor. Undo and redo preserve its size and colour.
 
 - Desktop closes a detected call prompt when the call ends and restores any unanswered invitation. After dismissing a live prompt or choosing Record, reconnecting in the same app within 30 seconds does not prompt again. Other meeting apps keep their own reminders.
