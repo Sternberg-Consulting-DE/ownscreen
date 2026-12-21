@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recognize supported meeting invitations wrapped in Outlook Safe Links. Match duplicate reminders by the meeting room and open the original protected URL from the chosen invitation.
+
 - Add local MP3, WAV, M4A, FLAC or Ogg music to edited desktop videos. Listen to the track, adjust its volume or lower it automatically under louder original audio. The music loops across cuts and muted passages in MP4 and WebM copies. Requires FFmpeg and ffprobe.
 
 - Keep looking for the meeting window after an empty source list or a temporary lookup failure within the existing 30-second join search. Stop on manual selection or when the system picker becomes available.

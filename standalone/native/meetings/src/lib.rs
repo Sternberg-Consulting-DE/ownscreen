@@ -18,6 +18,31 @@ impl Room {
     }
     // Drop authentication and tracking queries for matching only. Open the original URL.
     pub fn from_link(link: &str) -> Option<Self> {
+        let url = Self::https(link)?;
+        let host = url.host_str()?;
+        if host == "safelinks.protection.outlook.com"
+            || host.ends_with(".safelinks.protection.outlook.com")
+        {
+            // Parse one layer locally for matching only. The browser still opens
+            // the complete protected invitation, never the decoded destination.
+            if url.path() != "/" {
+                return None;
+            }
+            let mut targets = url
+                .query_pairs()
+                .filter(|(name, _)| name.eq_ignore_ascii_case("url"));
+            let (name, target) = targets.next()?;
+            if name != "url" || targets.next().is_some() {
+                return None;
+            }
+            return Self::direct(&Self::https(&target)?);
+        }
+        Self::direct(&url)
+    }
+    fn https(link: &str) -> Option<Url> {
+        if link.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return None;
+        }
         let url = Url::parse(link).ok()?;
         if url.scheme() != "https"
             || url.port().is_some()
@@ -26,6 +51,9 @@ impl Room {
         {
             return None;
         }
+        Some(url)
+    }
+    fn direct(url: &Url) -> Option<Self> {
         let host = url.host_str()?;
         let path: Vec<_> = url.path_segments()?.filter(|s| !s.is_empty()).collect();
         let numeric = |text: &str| !text.is_empty() && text.bytes().all(|c| c.is_ascii_digit());

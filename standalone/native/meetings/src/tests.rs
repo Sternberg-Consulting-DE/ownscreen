@@ -258,3 +258,67 @@ fn meeting_label_does_not_need_a_space() {
     );
     assert_eq!(find_link("Join:https://zoom.us.example.invalid/j/12"), None);
 }
+
+#[test]
+fn protected_invitation_matches_direct_room_and_opens_original() {
+    use crate::reminders::*;
+    for direct in [
+        "https://meet.google.com/abc-defg-hij?authuser=1",
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting_test%40thread.v2/0?context=%7B%7D",
+        "https://teams.cloud.microsoft/meet/123456?p=keep",
+        "https://us01.zoom.us/j/12345?pwd=keep&lang=en",
+        "https://demo.webex.com/meet/user",
+    ] {
+        let mut protected = Url::parse("https://eur01.safelinks.protection.outlook.com/").unwrap();
+        protected
+            .query_pairs_mut()
+            .append_pair("url", direct)
+            .append_pair("data", "a+b")
+            .append_pair("sdata", "test");
+        let mut event = invite("a");
+        event.link = find_link(&format!(
+            "<a href=\"{}\">Join</a>",
+            protected.as_str().replace('&', "&amp;")
+        ))
+        .unwrap();
+        assert_eq!(event.link, protected.as_str());
+        let mut copy = invite("b");
+        copy.link = direct.into();
+        assert!(event.key().is_some());
+        assert_eq!(event.key(), copy.key());
+        let mut reminders = Reminders::default();
+        reminders.replace(vec!["a".into()], vec![event]);
+        let card = reminders.refresh(1100, false).unwrap();
+        let decision = reminders
+            .decide_with(card.id, "record", 1100, |url| {
+                assert_eq!(url, protected.as_str());
+                true
+            })
+            .unwrap();
+        assert_eq!(
+            decision,
+            Decision::Open {
+                url: protected.into(),
+                arm: true
+            }
+        );
+        reminders.replace(vec!["b".into()], vec![copy]);
+        assert!(reminders.refresh(1101, false).is_none());
+    }
+}
+#[test]
+fn unsupported_wrappers_are_not_meeting_rooms() {
+    for link in [
+        "https://safelinks.protection.outlook.com.invalid/?url=https%3A%2F%2Fzoom.us%2Fj%2F123",
+        "https://notsafelinks.protection.outlook.com/?url=https://zoom.us/j/123",
+        "https://safelinks.protection.outlook.com/other?url=https://zoom.us/j/123",
+        "https://safelinks.protection.outlook.com/?url=https://zoom.us/j/123&URL=https://example.org",
+        "https://safelinks.protection.outlook.com/?url=https://zoom.us/j/123&url=https://zoom.us/j/456",
+        "https://safelinks.protection.outlook.com/?url=https://safelinks.protection.outlook.com/?url=https://zoom.us/j/123",
+        "https://safelinks.protection.outlook.com/?url=https://zoom.us.invalid/j/123",
+        "https://safelinks.protection.outlook.com/?url=http://zoom.us/j/123",
+        "https://safelinks.protection.outlook.com/?url=https://user@zoom.us/j/123",
+        "https://safelinks.protection.outlook.com/?url=https://zoom.us/j/123%0A",
+        "https://safelinks.protection.outlook.com/?url=javascript:alert",
+    ] {assert_eq!(find_link(link),None,"{link}");}
+}
