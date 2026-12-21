@@ -96,3 +96,41 @@ export function helperSetupPrompt({ route, os, browser, language, labels }) {
     `If a step fails, ask me to copy the exact message and explain what it means.`,
   ].join("\n\n");
 }
+
+// Only compare an exact room. Never pass the page URL, query, or tab title
+// to the native messaging host. Older helpers leave the normal prompt intact.
+export async function desktopJoinedRoom(url, browser) {
+  if (!browser.runtime?.sendNativeMessage || !browser.permissions?.contains) return false;
+  let timer;
+  try {
+    const { protocol, hostname, pathname, username, password, port } = new URL(url);
+    if (protocol !== "https:" || port || username || password) return false;
+    let room;
+    const parts = pathname.split("/").filter(Boolean);
+    if (hostname === "meet.google.com" && parts.length === 1 && /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(parts[0]))
+      room = "meet/" + parts[0];
+    else if (/(^|\.)zoom\.us$/.test(hostname) && ["wc", "j"].includes(parts[0]) && /^\d+$/.test(parts[1]))
+      room = "zoom/" + parts[1];
+    else if (["teams.microsoft.com","teams.cloud.microsoft","teams.live.com"].includes(hostname) &&
+      parts.length === 2 && parts[0] === "meet" && /^\d+$/.test(parts[1]))
+      room = "teams/" + parts[1];
+    else if (["teams.microsoft.com","teams.cloud.microsoft"].includes(hostname) &&
+      parts[0] === "l" && parts[1] === "meetup-join" && parts[2]?.length > 8)
+      room = "teams/" + parts[2];
+    if (!room) return false;
+    const check = async () => {
+      if (!await browser.permissions.contains(permission)) return false;
+      const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(room));
+      const digest = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+      const reply = await browser.runtime.sendNativeMessage(HELPER_HOST, { type: "meeting.joined", digest });
+      return reply?.ok === true && reply.joined === true;
+    };
+    return await Promise.race([check(), new Promise(resolve => {
+      timer = setTimeout(() => resolve(false), 650);
+    })]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}

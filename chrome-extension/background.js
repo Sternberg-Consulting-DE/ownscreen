@@ -1,3 +1,4 @@
+import { desktopJoinedRoom } from "./ai-helper.js";
 import { badgeTime, canExpireVideo, CLOUD_DESTINATIONS, COUNTDOWN_SECONDS, externalCopyConfirmed, ECHO_CANCELLATION_KEY, messageRecording, echoCancellationEnabled, ExtensionStore, RECORDING_RETENTION_KEY, finalizeWebm, isFinishedVideo, isMeetingUrl, MEETING_ORIGINS, missingAudio, normalizeOptions, normalizeRecordingRetention, safeFilename, safeFolderName, screenshotSaveDestination, tabRegionAudioOf } from "./capture-core.js";
 import { CLOUD_PROVIDERS, createCloudStorage } from "./cloud-storage.js";
 import { normalizePreferences } from "./preferences.js";
@@ -794,7 +795,9 @@ async function meetingMessage(message, sender) {
   if (message.type === "MEETING_DETECTED") {
     const language = await uiLanguage();
     const text = Object.fromEntries(Object.entries(MEETING_TEXT).map(([key, value]) => [key, translateText(value, language)]));
-    return { prompt: !busy && !queuedPopupStart && !operation, text };
+    const joined = !busy && !queuedPopupStart && !operation && await desktopJoinedRoom(sender.url, chrome);
+    const available = state.status === "idle" || state.status === "error";
+    return { prompt: !joined && !busy && available && !queuedPopupStart && !operation, text };
   }
   // Same key as the options checkbox, so the settings show it as off.
   if (message.type === "MEETING_NEVER_REMIND") {

@@ -2,7 +2,8 @@
 // message is a 32-bit length in native byte order (little-endian on all
 // supported systems) followed by UTF-8 JSON.
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { mkdir, readdir, lstat } from "node:fs/promises";
 import { createChatGPT } from "./chatgpt.mjs";
 import { CLI_ROUTES, HelperError, cliStatus, runCli } from "./cli-routes.mjs";
 
@@ -55,6 +56,18 @@ export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUr
     try {
       await mkdir(folder, { recursive: true, mode: 0o700 });
       switch (message?.type) {
+        case "meeting.joined": {
+          const digest = message.digest;
+          if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return { ok: true, joined: false };
+          for (const name of await readdir(folder)) {
+            if (!name.startsWith("joined-" + digest + "-")) continue;
+            const info = await lstat(join(folder, name)).catch(() => null);
+            if (!info?.isFile() || info.size !== 0) continue;
+            const age = Date.now() - Math.floor(info.mtimeMs);
+            if (age >= 0 && age < 120_000) return { ok: true, joined: true };
+          }
+          return { ok: true, joined: false };
+        }
         case "status": {
           const [chatgptStatus, codex, claude] = await Promise.all([chatgpt.status(), cli.cliStatus("codex"), cli.cliStatus("claude")]);
           return { ok: true, version: HELPER_VERSION, chatgpt: chatgptStatus, codex, claude };

@@ -13,6 +13,9 @@ pub enum CallSignal {
 pub struct Room(String);
 
 impl Room {
+    pub fn match_key(&self) -> &str {
+        &self.0
+    }
     // Drop authentication and tracking queries for matching only. Open the original URL.
     pub fn from_link(link: &str) -> Option<Self> {
         let url = Url::parse(link).ok()?;

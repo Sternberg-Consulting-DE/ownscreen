@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- After opening a meeting from a desktop reminder, skip the duplicate extension prompt for that room for two minutes. Requires the updated local helper with native messaging enabled. Unmatched rooms and unavailable helpers keep the normal prompt.
+
 - Add an optional camera overlay to desktop screen recordings. Preview, drag, resize, mirror, round the corners, switch cameras or turn the camera off and back on during a take. Placement is remembered, camera access is opt-in per take. FFmpeg and ffprobe compose the saved video with the original audio tracks. Apple Silicon tries hardware encoding first, with software fallback.
 
 - Manage multilingual Whisper Tiny, Base and Small in desktop settings. Preview sizes, check local tools, download with progress and verification, switch models and remove installed weights with confirmation. Custom model paths remain separate.

@@ -1,4 +1,5 @@
 pub mod agenda;
+mod handoff;
 use ownscreen_meetings::CallSignal;
 // Commands are registered by the desktop host. Invitation URLs never enter the popup.
 use ownscreen_meetings::reminders::{Card, Decision, Reminders};
@@ -239,7 +240,10 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     .await
     .map_err(|e| e.to_string())??;
     let arm = match decision {
-        Decision::Open { arm, .. } => arm,
+        Decision::Open { arm, url } => {
+            handoff::joined(app, &url);
+            arm
+        }
         Decision::AskToRecord => true,
         Decision::Close => false,
     };

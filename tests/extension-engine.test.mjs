@@ -1,3 +1,4 @@
+import { desktopJoinedRoom } from "../chrome-extension/ai-helper.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -280,7 +281,7 @@ async function background(initial = {}, stored = {}, configureChrome = () => {})
     normalizeOptions: input => ({ source: "tab", ...input }), normalizePreferences, safeFilename: () => "fixture.webm", safeFolderName, translateText, crypto: webcrypto, URL, URLSearchParams,
     removeRecordingCountdown, renderRecordingCountdown, showClipboardNotice, renameRecording, ...recordingLinks,
     installGlobalErrorLogging, recordDiagnostic,
-    createBackgroundCloud, createBackgroundScreenshots, createBackgroundRetention,
+    desktopJoinedRoom, createBackgroundCloud, createBackgroundScreenshots, createBackgroundRetention,
     btoa: value => Buffer.from(value, "binary").toString("base64"), setTimeout, clearTimeout, setInterval, clearInterval, console });
   const source = (await readFile(new URL("../chrome-extension/background.js", import.meta.url), "utf8"))
     .replace(/^import[^\n]+\n/gm, "") + "\nglobalThis.engineTest={handle,ready,cleanExpiredRecordings,getState:()=>state,settled:()=>!queuedPopupStart&&!operation,menusSettled:()=>contextMenuUpdate};";
@@ -2730,4 +2731,22 @@ test("a video a stopped worker was still opening is let go after the restart", a
   await idle();
   assert.deepEqual(revoked(), [["video"]]);
   assert.equal(fake.closed, 1);
+});
+
+test("A desktop join suppresses only the matching prompt, with no URL sent to the helper", async () => {
+  const calls = [];
+  const run = await background({}, {}, browser => {
+    browser.permissions = { contains: async () => true };
+    browser.runtime.sendNativeMessage = async (host, message) => {
+      calls.push(message);
+      return { ok: true, joined: message.digest === "0fda202ad6af59e44672bc80b3f23d612692f0e7d7baa524fcb1abce0122fbae" };
+    };
+  });
+  run.enableMeetings();
+  const ask = url => run.api("MEETING_DETECTED", {}, { id: ID, url, tab: { id: 9, windowId: 5 }, frameId: 0 });
+  assert.equal((await ask("https://meet.google.com/abc-defg-hij?secret=private")).prompt, false);
+  assert.deepEqual(calls, [{ type: "meeting.joined", digest: "0fda202ad6af59e44672bc80b3f23d612692f0e7d7baa524fcb1abce0122fbae" }]);
+  assert.equal((await ask("https://meet.google.com/xyz-defg-hij")).prompt, true);
+  assert.equal((await ask("https://teams.microsoft.com/")).prompt, true);
+  assert.equal(calls.length, 2);
 });
