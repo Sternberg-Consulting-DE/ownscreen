@@ -1,7 +1,8 @@
 import { drawText, textStyle } from "./shared/video-text.js";
 import { imageDrawing } from "./shared/image-drawing.js";
 
-function draw(canvas, item) {
+function draw(canvas, item, time) {
+  if (item.path && time !== undefined) item = { ...item, ...item.position(item.path, time) };
   const ctx = canvas.getContext("2d");
   if (item.type === "text") {
     drawText(ctx, { ...item, style: textStyle(item) }, item.start);
@@ -9,6 +10,11 @@ function draw(canvas, item) {
   }
   const sx = canvas.width / 100,
     sy = canvas.height / 100;
+  if (item.type === "cover") {
+    ctx.fillStyle = item.color;
+    ctx.fillRect(item.x * sx, item.y * sy, item.width * sx, item.height * sy);
+    return;
+  }
   imageDrawing(canvas).drawShape(ctx, {
     type: item.type,
     color: item.color,
@@ -37,6 +43,11 @@ export function createLayers(player) {
   const fields = get("layerFields").elements,
     list = get("layerList"),
     overlay = get("videoOverlay");
+  const follow = get("followMotion"),
+    abort = get("stopMotion"),
+    panel = get("layerFields");
+  let job;
+  abort.onclick = () => job?.abort();
   const items = [],
     message = get("layerMessage"),
     apply = get("layerApply"),
@@ -51,7 +62,7 @@ export function createLayers(player) {
     for (let i = 0; i < items.length; i++) {
       if (time >= items[i].start && time < items[i].end) mask |= 1 << i;
     }
-    if (mask === visible) return;
+    if (mask === visible && !items.some((item, i) => item.path && mask & (1 << i))) return;
     visible = mask;
     overlay.hidden = !mask;
     if (!mask) return;
@@ -61,7 +72,7 @@ export function createLayers(player) {
     }
     overlay.getContext("2d").clearRect(0, 0, width, height);
     items.forEach((item, i) => {
-      if (mask & (1 << i)) draw(overlay, item);
+      if (mask & (1 << i)) draw(overlay, item, time);
     });
   }
   const refresh = () => paint(player.currentTime);
@@ -94,6 +105,8 @@ export function createLayers(player) {
       const field = fields[key];
       field.parentElement.hidden = field.disabled = key === "height" ? text : !text;
     }
+    get("motionOptions").hidden = text;
+    if (text) follow.checked = false;
     fields.width.min = text ? 15 : 1;
   }
   function startHere() {
@@ -103,6 +116,7 @@ export function createLayers(player) {
   }
   function reset() {
     editing = null;
+    follow.checked = false;
     for (const field of fields) {
       if (field.tagName === "SELECT") field.selectedIndex = 0;
       else if (field.defaultValue !== undefined) field.value = field.defaultValue;
@@ -124,7 +138,8 @@ export function createLayers(player) {
         "–" +
         item.end.toFixed(2) +
         " s · " +
-        (item.type === "text" ? item.text.slice(0, 55) : item.type);
+        (item.type === "text" ? item.text.slice(0, 55) : item.type) +
+        (item.path ? " · tracked" : "");
       row.append(title);
       function button(label, action) {
         const button = document.createElement("button");
@@ -135,7 +150,8 @@ export function createLayers(player) {
       }
       button("Edit", () => {
         editing = item;
-        for (const [key, value] of Object.entries(item)) fields[key].value = value;
+        for (const [key, value] of Object.entries(item)) if (fields[key]) fields[key].value = value;
+        follow.checked = !!item.path;
         typeChanged();
         message.textContent = "";
         cancel.hidden = false;
@@ -158,7 +174,7 @@ export function createLayers(player) {
   fields.type.onchange = typeChanged;
   get("layerNow").onclick = startHere;
   cancel.onclick = reset;
-  apply.onclick = () => {
+  apply.onclick = async () => {
     for (const field of fields) if (!field.reportValidity()) return;
     const item = {};
     for (const field of fields)
@@ -174,6 +190,47 @@ export function createLayers(player) {
       return fail("Choose a time range inside the recording.");
     if (item.x + item.width > 100 || (item.type !== "text" && item.y + item.height > 100))
       return fail("Keep the overlay inside the picture.");
+    if (follow.checked && item.type !== "text") {
+      if (item.end - item.start > 20) return fail("Choose at most 20 seconds to track.");
+      const controller = new AbortController();
+      job = controller;
+      player.pause();
+      panel.disabled = true;
+      abort.hidden = false;
+      fail("Tracking…");
+      try {
+        const { trackBlur, trackedPosition } = await import("./shared/video-motion.js");
+        const { signal } = controller;
+        signal.throwIfAborted();
+        item.path = await trackBlur({
+          url: player.currentSrc || player.src,
+          area: { x: 0, y: 0, width, height },
+          shape: item,
+          plan: [{ start: 0, end: duration, offset: 0, rate: 1 }],
+          signal,
+          progress: value => {
+            if (job === controller) fail("Tracking " + Math.round(value * 100) + "%");
+          },
+        });
+        signal.throwIfAborted();
+        item.path.at(-1).time = item.end;
+        item.position = trackedPosition;
+      } catch (error) {
+        if (job === controller)
+          fail(
+            controller.signal.aborted
+              ? "Tracking cancelled."
+              : "Tracking failed. Try a larger area with distinct edges or a shorter clip.",
+          );
+        return;
+      } finally {
+        if (job === controller) {
+          job = null;
+          panel.disabled = false;
+          abort.hidden = true;
+        }
+      }
+    }
     if (editing) items[items.indexOf(editing)] = item;
     else items.push(item);
     player.pause();
@@ -183,6 +240,7 @@ export function createLayers(player) {
   };
   reset();
   return {
+    tracking: () => !!job,
     count: () => items.length,
     async encode() {
       const canvas = document.createElement("canvas");
@@ -193,7 +251,12 @@ export function createLayers(player) {
         for (const item of items) {
           canvas.getContext("2d").clearRect(0, 0, width, height);
           draw(canvas, item);
-          layers.push({ start: item.start, end: item.end, png: await png(canvas) });
+          const motion = item.path?.map(({ time, x, y }) => ({
+            time,
+            x: x - item.x,
+            y: y - item.y,
+          }));
+          layers.push({ start: item.start, end: item.end, png: await png(canvas), motion });
         }
         return layers;
       } finally {
@@ -201,6 +264,13 @@ export function createLayers(player) {
       }
     },
     dispose() {
+      if (job) {
+        job.abort();
+        job = null;
+        panel.disabled = false;
+      }
+      abort.hidden = true;
+      abort.onclick = null;
       for (const [event, fn] of Object.entries(events)) player.removeEventListener(event, fn);
       items.length = 0;
       stop();

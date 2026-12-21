@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Track a shape or solid cover over a moving area for up to 20 seconds in the desktop video editor. Cancel tracking, review the path and export the moving overlay with cuts and speed changes.
+
 - Review and share desktop collections one file at a time with a chosen cloud account and view access. Stop after the current file, copy successful links and review skipped files or failures.
 
 - Save, rename, reuse or forget local sharing contacts separately for each cloud account. Open a draft for one recipient with the chosen link. The mail app handles sending.

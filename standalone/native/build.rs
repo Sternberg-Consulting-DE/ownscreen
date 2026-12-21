@@ -29,6 +29,7 @@ fn main() {
         "share-contacts.js",
         "video-audio.js",
         "video-text.js",
+        "video-motion.js",
         "transcript-core.js",
         "image-drawing.js",
         "video-trimmer.js",

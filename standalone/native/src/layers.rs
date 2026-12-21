@@ -10,6 +10,53 @@ pub struct Layer {
     pub start: f64,
     pub end: f64,
     pub png: String,
+    #[serde(default)]
+    pub motion: Vec<Offset>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct Offset {
+    pub time: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+// Use a balanced decision tree so only one interpolated interval is evaluated per frame.
+fn curve(points: &[Offset], axis: fn(&Offset) -> f64) -> String {
+    if let [a, b] = points {
+        let slope = (axis(b) - axis(a)) / (b.time - a.time);
+        return format!("({:.6}+(t-{:.6})*{:.6})", axis(a), a.time, slope);
+    }
+    let mid = points.len() / 2;
+    format!(
+        "if(lt(t,{:.6}),{},{})",
+        points[mid].time,
+        curve(&points[..=mid], axis),
+        curve(&points[mid..], axis)
+    )
+}
+
+fn movement(layer: &Layer) -> Result<String, String> {
+    let p = &layer.motion;
+    if p.is_empty() {
+        return Ok(String::new());
+    }
+    if !(2..=161).contains(&p.len())
+        || layer.end - layer.start > 20.
+        || p[0].time != layer.start
+        || p.last().unwrap().time != layer.end
+        || p.iter()
+            .any(|v| !(-100.0..=100.).contains(&v.x) || !(-100.0..=100.).contains(&v.y))
+        || p.windows(2)
+            .any(|v| !(0.001..=0.13).contains(&(v[1].time - v[0].time)))
+    {
+        return Err("Invalid motion path.".into());
+    }
+    Ok(format!(
+        "x='round(main_w*{}/100)':y='round(main_h*{}/100)':",
+        curve(p, |v| v.x),
+        curve(p, |v| v.y)
+    ))
 }
 
 fn image(layer: &Layer) -> Result<(Vec<u8>, u64), String> {
@@ -68,20 +115,29 @@ pub fn attach(
         let next = i + 1;
         let input = i + first_layer;
         graph.push_str(&format!(
-            "[layer{i}][{input}:v:0]overlay=enable='gte(t,{:.6})*lt(t,{:.6})'[layer{next}];",
-            layer.start, layer.end
+            "[layer{i}][{input}:v:0]overlay={}enable='gte(t,{:.6})*lt(t,{:.6})'[layer{next}];",
+            movement(layer)?,
+            layer.start,
+            layer.end
         ));
     }
     // Time ranges refer to the source timeline, before gap removal and speed changes.
     graph.push_str(&format!("[layer{}]{filters}[edited]", layers.len()));
-    cmd.args([
-        "-filter_complex",
-        &graph,
-        "-map",
-        "[edited]",
-        "-fps_mode",
-        "vfr",
-    ]);
+    // Long motion paths can exceed the Windows command line limit.
+    if graph.len() > 16000 {
+        let mut script = tempfile::Builder::new()
+            .suffix(".txt")
+            .tempfile_in(dir)
+            .map_err(|e| e.to_string())?;
+        script
+            .write_all(graph.as_bytes())
+            .map_err(|e| e.to_string())?;
+        cmd.arg("-filter_complex_script").arg(script.path());
+        files.push(script);
+    } else {
+        cmd.args(["-filter_complex", &graph]);
+    }
+    cmd.args(["-map", "[edited]", "-fps_mode", "vfr"]);
     Ok(files)
 }
 
@@ -91,6 +147,7 @@ fn malformed_images_and_invalid_times_are_rejected() {
         assert!(image(&Layer {
             start,
             end,
+            motion: vec![],
             png: STANDARD.encode(b"not a png")
         })
         .is_err());

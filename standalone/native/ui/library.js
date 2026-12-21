@@ -488,6 +488,7 @@
   };
   save.onclick = async () => {
     if (!trimmer || busy || get("pickMusic").disabled) return;
+    if (layers?.tracking()) return status("Finish or cancel motion tracking before exporting.");
     sample.pause();
     const settings = effects();
     if (!settings) return;

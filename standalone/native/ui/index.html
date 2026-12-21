@@ -353,6 +353,7 @@
                   <option value="text">Text</option>
                   <option value="arrow">Arrow</option>
                   <option value="rectangle">Rectangle</option>
+                  <option value="cover">Solid cover</option>
                   <option value="highlight">Highlight</option>
                   <option value="ellipse">Ellipse</option>
                 </select></label
@@ -390,12 +391,17 @@
               <label>Until (s)<input name="end" type="number" min="0" step="any" required /></label>
               <button id="layerNow" type="button">Start here</button>
             </div>
+            <label id="motionOptions" hidden>
+              <input type="checkbox" id="followMotion" /> Track motion for up to 20 seconds.
+              Review the entire path before sharing.
+            </label>
             <div class="row">
               <button id="layerApply" type="button">Add overlay</button
               ><button type="button" id="layerCancel" hidden>Cancel edit</button>
               <span role="status" id="layerMessage"></span>
             </div>
           </fieldset>
+          <button id="stopMotion" type="button" hidden>Cancel tracking</button>
         </details>
         <details id="effects">
           <summary>Video and sound</summary>

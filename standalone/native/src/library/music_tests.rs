@@ -164,6 +164,7 @@ fn music_export() {
         .unwrap();
     assert!(png.status.success());
     effects.layers.push(crate::layers::Layer {
+        motion: vec![],
         start: 0.,
         end: 4.,
         png: STANDARD.encode(png.stdout),
