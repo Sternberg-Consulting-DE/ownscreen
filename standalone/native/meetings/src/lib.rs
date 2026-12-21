@@ -216,6 +216,25 @@ pub mod calendar;
 pub fn find_link(text: &str) -> Option<String> {
     text.split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '(' | '['))
         .filter_map(|word| {
+            // A short label may be adjacent to a pasted URL. Do not search
+            // arbitrary redirect URLs or accept an embedded second scheme.
+            let word = word
+                .split_once(':')
+                .filter(|(label, link)| {
+                    matches!(
+                        label.to_ascii_lowercase().as_str(),
+                        "link"
+                            | "join"
+                            | "meeting"
+                            | "beitreten"
+                            | "teilnehmen"
+                            | "zoom"
+                            | "teams"
+                            | "webex"
+                            | "url"
+                    ) && link.starts_with("https://")
+                })
+                .map_or(word, |(_, link)| link);
             let word = word
                 .trim_end_matches(['.', ',', ')', ']', ';'])
                 .replace("&amp;", "&");

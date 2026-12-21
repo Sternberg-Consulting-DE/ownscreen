@@ -244,3 +244,17 @@ fn output_is_only_a_shortcut_for_a_matching_invitation() {
     );
     assert!(r.refresh(1109, false).is_none());
 }
+
+#[test]
+fn meeting_label_does_not_need_a_space() {
+    assert_eq!(find_link("javascript:https://zoom.us/j/12"), None);
+    assert_eq!(
+        find_link("Beitreten:https://zoom.us/j/12?pwd=keep").unwrap(),
+        "https://zoom.us/j/12?pwd=keep"
+    );
+    assert_eq!(
+        find_link("https://example.invalid/next:https://zoom.us/j/12"),
+        None
+    );
+    assert_eq!(find_link("Join:https://zoom.us.example.invalid/j/12"), None);
+}

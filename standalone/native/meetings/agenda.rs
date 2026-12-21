@@ -43,6 +43,34 @@ fn instant(value: &Value) -> Option<i64> {
     })
 }
 
+// Prefer provider-supplied video entry points over links pasted in a
+// description, which may include other rooms or an old forwarded invitation.
+fn meeting_link(item: &Value) -> Option<String> {
+    let video = item["conferenceData"]["entryPoints"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["entryPointType"] == "video")
+        .map(|entry| &entry["uri"]);
+    let locations = item["locations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|location| [&location["locationUri"], &location["displayName"]]);
+    [&item["onlineMeeting"]["joinUrl"], &item["hangoutLink"]]
+        .into_iter()
+        .chain(video)
+        .chain([
+            &item["location"]["locationUri"],
+            &item["location"]["displayName"],
+            &item["location"],
+        ])
+        .chain(locations)
+        .chain([&item["description"], &item["bodyPreview"]])
+        .filter_map(Value::as_str)
+        .find_map(find_link)
+}
+
 fn event(source: Source, item: &Value) -> Option<Event> {
     if item["status"] == "cancelled"
         || item["isCancelled"] == true
@@ -60,17 +88,7 @@ fn event(source: Source, item: &Value) -> Option<Event> {
     if end <= start {
         return None;
     }
-    let link = [
-        &item["onlineMeeting"]["joinUrl"],
-        &item["hangoutLink"],
-        &item["location"]["displayName"],
-        &item["location"],
-        &item["description"],
-        &item["bodyPreview"],
-    ]
-    .iter()
-    .filter_map(|v| v.as_str())
-    .find_map(find_link)?;
+    let link = meeting_link(item)?;
     let title = item[source.field("summary", "subject")]
         .as_str()
         .unwrap_or("Meeting")
@@ -105,7 +123,7 @@ Invoke-MgGraphRequest -Method GET -Uri $env:OWNSCREEN_VIEW -OutputType Json
 
 fn google_query(account: &str, from: &str, to: &str) -> String {
     json!({"calendarId":account,"singleEvents":true,"orderBy":"startTime","maxResults":2500,
-        "timeMin":from,"timeMax":to,"fields":"items(summary,start,end,status,hangoutLink,location,description,attendees(self,responseStatus))"}).to_string()
+        "timeMin":from,"timeMax":to,"fields":"items(summary,start,end,status,hangoutLink,conferenceData(entryPoints(entryPointType,uri)),location,description,attendees(self,responseStatus))"}).to_string()
 }
 
 async fn load(source: Source, account: &str) -> Result<Vec<Event>, String> {
@@ -132,7 +150,7 @@ async fn load(source: Source, account: &str) -> Result<Vec<Event>, String> {
             ]);
         }
         Source::Outlook => {
-            let view=format!("https://graph.microsoft.com/v1.0/me/calendar/calendarView?startDateTime={from}&endDateTime={to}&$top=1000&$orderby=start/dateTime&$select=subject,start,end,isCancelled,isAllDay,responseStatus,onlineMeeting,location,bodyPreview");
+            let view=format!("https://graph.microsoft.com/v1.0/me/calendar/calendarView?startDateTime={from}&endDateTime={to}&$top=1000&$orderby=start/dateTime&$select=subject,start,end,isCancelled,isAllDay,responseStatus,onlineMeeting,location,locations,bodyPreview");
             cmd.env("OWNSCREEN_VIEW", view)
                 .env("OWNSCREEN_ACCOUNT", account)
                 .args(["-NoProfile", "-NonInteractive", "-Command", GRAPH]);
@@ -255,6 +273,35 @@ pub async fn agenda_set(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn video_entry_precedes_old_link_and_skips_non_video_entries() {
+        let fields = google_query("test", "start", "end");
+        assert!(fields.contains("conferenceData(entryPoints(entryPointType,uri))"));
+        let mut item = json!({"conferenceData":{"entryPoints":[
+            {"entryPointType":"phone","uri":"https://zoom.us/j/11"},
+            {"entryPointType":"video","uri":"https://invalid.example/j/123"},
+            {"entryPointType":"video","uri":"https://zoom.us/j/33?pwd=keep"}
+        ]},"description":"https://zoom.us/j/22"});
+        assert_eq!(
+            meeting_link(&item).unwrap(),
+            "https://zoom.us/j/33?pwd=keep"
+        );
+        item["conferenceData"] = Value::Null;
+        assert_eq!(meeting_link(&item).unwrap(), "https://zoom.us/j/22");
+    }
+    #[test]
+    fn outlook_checks_all_locations_and_prefers_join_url() {
+        let mut item = json!({"location":{"displayName":"Office"},"locations":[
+            {"locationUri":"https://example.invalid/?url=https://zoom.us/j/11"},
+            {"locationUri":"https://teams.microsoft.com/meet/123456?p=keep"}
+        ]});
+        assert_eq!(
+            meeting_link(&item).unwrap(),
+            "https://teams.microsoft.com/meet/123456?p=keep"
+        );
+        item["onlineMeeting"] = json!({"joinUrl":"https://zoom.us/j/44"});
+        assert_eq!(meeting_link(&item).unwrap(), "https://zoom.us/j/44");
+    }
     #[test]
     fn google_offsets_declines_and_repeat_instances() {
         let mut item = json!({"summary":"Demo","hangoutLink":"https://meet.google.com/abc-defg-hij","start":{"dateTime":"2027-03-28T03:00:00+02:00"},"end":{"dateTime":"2027-03-28T03:30:00+02:00"}});

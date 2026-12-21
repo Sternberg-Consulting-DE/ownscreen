@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop reminders also check Google Calendar video entry points and Outlook location links. Direct meeting links take precedence over older links in forwarded notes. Recognize a meeting URL pasted immediately after a label.
+
 - Show progress while uploading a desktop recording to Google Drive or OneDrive. Completion is confirmed only after rclone finishes successfully.
 
 - Enable a sound reminder in desktop settings to check microphone and system audio before a screen recording, or microphone before a camera recording. Turn on missing sources, continue with the current selection, or cancel before the countdown.
