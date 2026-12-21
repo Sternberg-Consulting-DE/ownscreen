@@ -232,24 +232,82 @@ impl Microphone {
     }
 }
 
+// Restrict raw BGRA data before it crosses the encoder pipe. Keep full-width
+// contiguous frames zero-copy and batch short rows in the reusable writer.
+struct Pixels {
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+}
+impl Pixels {
+    fn new(
+        id: &str,
+        region: Option<crate::region::Region>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self> {
+        let (x, y, width, height) = if let Some(r) = region {
+            let r = r.checked(id, width, height)?;
+            (r.x, r.y, r.width, r.height)
+        } else {
+            (0, 0, width, height)
+        };
+        if width == 0 || height == 0 {
+            return Err("Empty frame".into());
+        }
+        Ok(Self {
+            x: x as usize,
+            y: y as usize,
+            width: width as usize,
+            height: height as usize,
+        })
+    }
+    fn size(&self) -> String {
+        format!("{}x{}", self.width, self.height)
+    }
+    fn write(&self, bytes: &[u8], stride: usize, out: &mut impl Write) -> Result<()> {
+        let row = self.width * 4;
+        let left = self.x * 4;
+        if stride < left + row || bytes.len() / stride < self.y + self.height {
+            return Err("Incomplete video frame".into());
+        }
+        let data = &bytes[stride * self.y..stride * (self.y + self.height)];
+        if stride == row {
+            out.write_all(data)?;
+        } else {
+            for line in data.chunks_exact(stride) {
+                out.write_all(&line[left..left + row])?;
+            }
+        }
+        Ok(())
+    }
+    fn send(&self, frame: &VideoFrame, out: &mut impl Write) -> Result<()> {
+        if frame.pixel_format != PixelFormat::Bgra8888
+            || (frame.stride as usize) < frame.width as usize * 4
+        {
+            return Err("Capture size or format changed".into());
+        }
+        let FrameData::Host(bytes) = &frame.data else {
+            return Err("CPU video frame expected".into());
+        };
+        self.write(bytes, frame.stride as usize, out)?;
+        out.flush()?;
+        Ok(())
+    }
+}
 struct Encoder {
+    pixels: Pixels,
+    input: Option<BufWriter<std::process::ChildStdin>>,
     child: Child,
     size: (u32, u32),
 }
 impl Encoder {
     fn start(options: &Config, frame: &VideoFrame, path: &Path) -> Result<Self> {
-        let (crop, w, h) = if let Some(region) = options.region {
-            let r = region.checked(&options.id, frame.width, frame.height)?;
-            (
-                format!("crop={}:{}:{}:{}:exact=1,", r.width, r.height, r.x, r.y),
-                r.width,
-                r.height,
-            )
-        } else {
-            (String::new(), frame.width, frame.height)
-        };
-        let (width, height) = crate::dimensions(w, h, options.height)?;
-        let input = format!("{}x{}", frame.width, frame.height);
+        let pixels = Pixels::new(&options.id, options.region, frame.width, frame.height)?;
+        let (width, height) =
+            crate::dimensions(pixels.width as u32, pixels.height as u32, options.height)?;
+        let input = pixels.size();
         let mut cmd = ffmpeg();
         cmd.args([
             "-f",
@@ -265,7 +323,7 @@ impl Encoder {
             "-i",
             "pipe:0",
             "-vf",
-            &format!("{crop}scale={width}:{height},format=yuv420p"),
+            &format!("scale={width}:{height},format=yuv420p"),
             "-fps_mode",
             "vfr",
             "-c:v",
@@ -279,20 +337,27 @@ impl Encoder {
             "-g",
             &(options.fps * 2).to_string(),
         ]);
-        let child = cmd.arg(path).stdin(Stdio::piped()).spawn()?;
+        let mut child = cmd.arg(path).stdin(Stdio::piped()).spawn()?;
+        let input = child
+            .stdin
+            .take()
+            .map(|stream| BufWriter::with_capacity(65536, stream));
         Ok(Self {
             child,
             size: (frame.width, frame.height),
+            pixels,
+            input,
         })
     }
     fn push(&mut self, frame: &VideoFrame) -> Result<()> {
         if self.size != (frame.width, frame.height) {
             return Err("Capture size changed".into());
         }
-        write_frame(frame, self.child.stdin.as_mut().ok_or("Encoder closed")?)
+        self.pixels
+            .send(frame, self.input.as_mut().ok_or("Encoder closed")?)
     }
     fn finish(&mut self) -> Result<()> {
-        drop(self.child.stdin.take());
+        drop(self.input.take());
         if !self.child.wait()?.success() {
             return Err("Video encoding failed".into());
         }
@@ -301,7 +366,7 @@ impl Encoder {
 }
 impl Drop for Encoder {
     fn drop(&mut self) {
-        drop(self.child.stdin.take());
+        drop(self.input.take());
         let _ = self.child.wait();
     }
 }
@@ -419,30 +484,6 @@ fn record(
     Ok(())
 }
 
-fn write_frame(frame: &VideoFrame, input: &mut impl Write) -> Result<()> {
-    if frame.pixel_format != PixelFormat::Bgra8888 {
-        return Err("Capture size or format changed".into());
-    }
-    let FrameData::Host(bytes) = &frame.data else {
-        return Err("CPU video frame expected".into());
-    };
-
-    let stride = frame.stride as usize;
-    let row = frame.width as usize * 4;
-    if stride < row || bytes.len() < stride * frame.height as usize {
-        return Err("Incomplete video frame".into());
-    }
-    let data = &bytes[..stride * frame.height as usize];
-    if stride == row {
-        input.write_all(data)?;
-    } else {
-        for pixels in data.chunks_exact(stride) {
-            input.write_all(&pixels[..row])?;
-        }
-    }
-    Ok(())
-}
-
 pub fn screenshot(
     id: &str,
     cursor: bool,
@@ -476,12 +517,7 @@ pub fn screenshot(
         }
     };
     session.stop()?;
-    let mut filters = Vec::new();
-    if let Some(selection) = region {
-        let r = selection.checked(id, frame.width, frame.height)?;
-        filters.push("-vf".to_string());
-        filters.push(format!("crop={}:{}:{}:{}", r.width, r.height, r.x, r.y));
-    }
+    let pixels = Pixels::new(id, region, frame.width, frame.height)?;
     let mut child = crate::library::encoder()?
         .args([
             "-f",
@@ -489,7 +525,7 @@ pub fn screenshot(
             "-pixel_format",
             "bgra",
             "-video_size",
-            &format!("{}x{}", frame.width, frame.height),
+            &pixels.size(),
             "-i",
             "pipe:0",
             "-frames:v",
@@ -497,12 +533,11 @@ pub fn screenshot(
             "-pix_fmt",
             "rgb24",
         ])
-        .args(filters)
         .arg(path)
         .stdin(Stdio::piped())
         .spawn()?;
     let mut input = child.stdin.take().ok_or("Encoder unavailable")?;
-    let result = write_frame(&frame, &mut input);
+    let result = pixels.send(&frame, &mut BufWriter::with_capacity(65536, &mut input));
     drop(input);
     let status = child.wait()?;
     result?;
@@ -564,4 +599,26 @@ fn virtual_display() {
             assert!((2.5..4.5).contains(&duration));
         }
     }
+}
+
+#[test]
+fn selected_pixels_exclude_neighboring_content_and_padding() {
+    let bytes: Vec<u8> = (0..80).collect();
+    let pixels = Pixels {
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 2,
+    };
+    let mut out = Vec::new();
+    pixels.write(&bytes, 20, &mut out).unwrap();
+    assert_eq!(out, [&bytes[24..32], &bytes[44..52]].concat());
+    assert!(pixels.write(&bytes[..59], 20, &mut out).is_err());
+    assert!(pixels.write(&bytes, 8, &mut out).is_err());
+    out.clear();
+    Pixels::new("display-1", None, 4, 5)
+        .unwrap()
+        .write(&bytes, 16, &mut out)
+        .unwrap();
+    assert_eq!(out, bytes);
 }

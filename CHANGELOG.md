@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows and Linux send only the selected pixels to the encoder for area recordings and screenshots.
+
 - Edit a recording name while recording or paused. Optionally append the local start date and time in your preferred format. A duplicate name keeps the original file intact.
 
 - Choose installed Ollama GGUF models for local transcript summaries and questions. Local AI only blocks subscription analysis and sign-in checks until you turn it off.
