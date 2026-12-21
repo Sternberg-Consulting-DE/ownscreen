@@ -55,6 +55,32 @@ test("Preview scales reverse drag to source pixels and rejects invalid or stale 
   await page.click("#previewSource");
   await page.waitForSelector("#previewCanvas");
   await page.click("#cancelPreview");
+  await page.click("#photo");
+  await page.check("#snapDirect");
+  await page.selectOption("#snapDelay", "3");
+  await page.click("#snap");
+  await page.click("#cancelSnap");
+  await page.waitForFunction(() =>
+    document.getElementById("photoStatus").textContent.includes("cancelled"),
+  );
+  assert.equal(
+    await page.evaluate(() => window.calls.filter(c => c.cmd === "screenshot").length),
+    2,
+  );
+  await page.click("#snap");
+  await page.waitForFunction(() => window.calls.some(c => c.cmd === "save_image"));
+  assert.equal(await page.isHidden("#paper"), true);
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.filter(c => c.cmd === "screenshot").at(-1).data.region),
+    { x: 100, y: 150, width: 600, height: 500, sourceWidth: 1600, sourceHeight: 900 },
+  );
+  assert.equal(
+    await page.evaluate(
+      () => window.calls.filter(c => c.cmd === "screenshot").at(-1).data.nativePixels,
+    ),
+    true,
+  );
+  await page.click("#closePhoto");
   await page.click("#record");
   assert.deepEqual(
     await page.evaluate(() => window.calls.find(c => c.cmd === "start").data.options.region),

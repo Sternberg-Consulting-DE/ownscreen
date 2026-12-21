@@ -28,7 +28,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("New output required".into());
     }
     if env::var_os("OWNSCREEN_TEST_SHOT").is_some() {
-        return capture::screenshot(&source.id, false, &path);
+        return capture::screenshot(&source.id, false, &path, None, true);
     }
     let options = Config {
         region: None,

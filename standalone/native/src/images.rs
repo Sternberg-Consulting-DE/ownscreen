@@ -9,6 +9,8 @@ pub async fn screenshot(
     window: WebviewWindow,
     id: String,
     cursor: bool,
+    region: Option<crate::region::Region>,
+    native_pixels: Option<bool>,
 ) -> Result<Response, String> {
     if window.label() != "main" {
         return Err("Studio only".into());
@@ -16,7 +18,8 @@ pub async fn screenshot(
     tauri::async_runtime::spawn_blocking(move || {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
         let file = dir.path().join("shot.png");
-        capture::screenshot(&id, cursor, &file).map_err(|e| e.to_string())?;
+        capture::screenshot(&id, cursor, &file, region, native_pixels.unwrap_or(false))
+            .map_err(|e| e.to_string())?;
         fs::read(file).map(Response::new).map_err(|e| e.to_string())
     })
     .await

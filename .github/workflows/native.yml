@@ -42,6 +42,10 @@ jobs:
         env:
           OWNSCREEN_TEST_FFMPEG: "1"
         run: cargo test --locked --release exports_with_gaps_and_silence
+      - name: Capture a screenshot and video on a virtual Linux display
+        if: runner.os == 'Linux'
+        working-directory: standalone/native
+        run: OWNSCREEN_TEST_XVFB=1 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --release --locked virtual_display -- --ignored
       - name: Test the desktop user interface
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |

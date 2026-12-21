@@ -443,7 +443,13 @@ fn write_frame(frame: &VideoFrame, input: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
-pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
+pub fn screenshot(
+    id: &str,
+    cursor: bool,
+    path: &Path,
+    region: Option<crate::region::Region>,
+    _native_pixels: bool,
+) -> Result<()> {
     let (_, target) = targets()?
         .into_iter()
         .find(|(item, _)| item.id == id)
@@ -470,6 +476,12 @@ pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
         }
     };
     session.stop()?;
+    let mut filters = Vec::new();
+    if let Some(selection) = region {
+        let r = selection.checked(id, frame.width, frame.height)?;
+        filters.push("-vf".to_string());
+        filters.push(format!("crop={}:{}:{}:{}", r.width, r.height, r.x, r.y));
+    }
     let mut child = crate::library::encoder()?
         .args([
             "-f",
@@ -485,6 +497,7 @@ pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
             "-pix_fmt",
             "rgb24",
         ])
+        .args(filters)
         .arg(path)
         .stdin(Stdio::piped())
         .spawn()?;
@@ -497,4 +510,58 @@ pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
         return Err("Screenshot encoding failed".into());
     }
     Ok(())
+}
+
+#[cfg(all(target_os = "linux", test))]
+#[test]
+#[ignore = "only inside an isolated Xvfb display"]
+fn virtual_display() {
+    assert_eq!(std::env::var("OWNSCREEN_TEST_XVFB").as_deref(), Ok("1"));
+    let src = sources()
+        .unwrap()
+        .into_iter()
+        .find(|s| s.id.starts_with("display-"))
+        .unwrap();
+    assert!(src.name.contains("1280 × 1024"));
+    let dir = tempfile::tempdir().unwrap();
+    let area = serde_json::from_str(
+        r#"{"x":10,"y":10,"width":500,"height":400,"sourceWidth":1280,"sourceHeight":1024}"#,
+    )
+    .unwrap();
+    let photo = dir.path().join("area.png");
+    screenshot(&src.id, false, &photo, Some(area), true).unwrap();
+    let movie = dir.path().join("area.mp4");
+    let cfg = Config {
+        id: src.id,
+        region: Some(area),
+        fps: 30,
+        height: 720,
+        mic: false,
+        audio: false,
+        cursor: false,
+    };
+    let session = Session::start(&cfg, &movie, |e| println!("{e}")).unwrap();
+    thread::sleep(Duration::from_secs(3));
+    session.stop().unwrap();
+    for (file, video) in [(photo, false), (movie, true)] {
+        let info = Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=width,height,duration,nb_frames",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(file)
+            .output()
+            .unwrap();
+        let line = String::from_utf8(info.stdout).unwrap();
+        println!("{line}");
+        assert!(line.starts_with("500,400,"));
+        if video {
+            let duration: f64 = line.split(',').nth(2).unwrap().parse().unwrap();
+            assert!((2.5..4.5).contains(&duration));
+        }
+    }
 }

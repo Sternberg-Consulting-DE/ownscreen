@@ -346,6 +346,16 @@
         <button id="closePhoto">Close</button>
       </div>
       <div class="photoBar">
+        <label
+          >Delay<select id="snapDelay">
+            <option value="0">None</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+            <option value="10">10 seconds</option>
+          </select></label
+        >
+        <label><input type="checkbox" id="snapDirect" /> Save PNG without editing</label>
+        <button id="cancelSnap" hidden>Cancel countdown</button>
         <button id="snap">Capture source</button>
         <button id="importPhoto">Open image</button>
         <input id="photoFile" type="file" hidden accept="image/png,image/jpeg,image/webp" />

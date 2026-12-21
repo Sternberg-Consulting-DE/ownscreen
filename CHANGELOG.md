@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Capture the selected display area, set a cancellable screenshot delay, or save PNG directly. macOS screenshots use native pixel density.
+
 - Linux Debian packages include the GStreamer plugin for local video playback and trimming.
 
 - Desktop settings let you choose the local OwnScreen library, restore the default or ask before every recording. Low storage is reported below 2 GiB. Disconnected drives require reconnection or an explicit folder change.

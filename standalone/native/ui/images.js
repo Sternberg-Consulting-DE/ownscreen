@@ -21,6 +21,8 @@
     get("photoTools").disabled = busy || !image;
     get("undoPhoto").disabled = busy || !past.length;
     get("redoPhoto").disabled = busy || !future.length;
+    get("snapDelay").disabled = get("snapDirect").disabled = busy;
+    get("snap").textContent = window.captureRegion?.().region ? "Capture area" : "Capture source";
     get("snap").disabled = busy || !get("source").value || dirty;
     get("importPhoto").disabled = busy || dirty;
     get("closePhoto").disabled = busy;
@@ -110,12 +112,42 @@
         false,
       );
     });
+  let cancelTimer;
+  get("cancelSnap").onclick = () => cancelTimer?.();
+  async function countdown() {
+    const cancel = get("cancelSnap");
+    try {
+      for (let seconds = Number(get("snapDelay").value); seconds > 0; seconds--) {
+        cancel.hidden = false;
+        status("Capturing in " + seconds + "…");
+        const proceed = await new Promise(resolve => {
+          const timer = setTimeout(() => resolve(true), 1000);
+          cancelTimer = () => {
+            clearTimeout(timer);
+            resolve(false);
+          };
+        });
+        if (!proceed) return false;
+      }
+      return true;
+    } finally {
+      cancel.hidden = true;
+      cancelTimer = null;
+    }
+  }
   get("snap").onclick = () =>
     work(async () => {
       const id = get("source").value,
         cursor = get("cursor").checked;
+      const area = window.captureRegion?.() || {};
+      if (!(await countdown())) return status("Capture cancelled.");
+      if (get("source").value !== id) return status("Source changed. Choose again.");
       status("Capturing…");
-      const data = await invoke("screenshot", { id, cursor });
+      const data = await invoke("screenshot", { id, cursor, nativePixels: true, ...area });
+      if (get("snapDirect").checked) {
+        const path = await invoke("save_image", data);
+        return status("Saved to " + path);
+      }
       await showImage(new Blob([data], { type: "image/png" }), true);
     });
   get("importPhoto").onclick = () => get("photoFile").click();
@@ -259,6 +291,11 @@
     dialog.close();
   };
   dialog.oncancel = e => {
+    if (cancelTimer) {
+      e.preventDefault();
+      cancelTimer();
+      return;
+    }
     if (busy || dirty) {
       e.preventDefault();
       status("Save a copy or use Close to discard.");

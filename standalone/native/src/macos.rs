@@ -176,11 +176,36 @@ fn source(id: &str) -> Result<(SCContentFilter, u32, u32)> {
 
     Ok((filter, width, height))
 }
-pub fn screenshot(id: &str, cursor: bool, path: &Path) -> Result<()> {
+pub fn screenshot(
+    id: &str,
+    cursor: bool,
+    path: &Path,
+    region: Option<crate::region::Region>,
+    native_pixels: bool,
+) -> Result<()> {
     let (filter, width, height) = source(id)?;
-    let config = SCStreamConfiguration::new()
-        .with_width(width)
-        .with_height(height)
+    let mut config = SCStreamConfiguration::new();
+    let (width, height) = if let Some(selection) = region {
+        let r = selection.checked(id, width, height)?;
+        config.set_source_rect(CGRect::new(
+            r.x.into(),
+            r.y.into(),
+            r.width.into(),
+            r.height.into(),
+        ));
+        (r.width, r.height)
+    } else {
+        (width, height)
+    };
+    // Preview coordinates stay in points, as required by ScreenCaptureKit's source rect.
+    let scale = if native_pixels {
+        filter.point_pixel_scale().max(1.0)
+    } else {
+        1.0
+    };
+    let config = config
+        .with_width((width as f32 * scale).round() as u32)
+        .with_height((height as f32 * scale).round() as u32)
         .with_shows_cursor(cursor);
     let image =
         screencapturekit::screenshot_manager::SCScreenshotManager::capture_image(&filter, &config)?;
