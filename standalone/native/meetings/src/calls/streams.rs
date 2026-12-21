@@ -75,6 +75,7 @@ impl Client {
                 self.pending = None;
                 match signal {
                     CallSignal::Playback => self.hinted = true,
+                    CallSignal::PlaybackStopped => self.hinted = false,
                     CallSignal::Duplex => self.announced = true,
                     CallSignal::Ended => self.announced = false,
                 }
@@ -90,6 +91,14 @@ impl Client {
 #[derive(Default)]
 pub(super) struct Tracker(BTreeMap<App, Client>);
 impl Tracker {
+    // A playback shortcut is provisional. Withdrawing it must never be
+    // reported as the end of a confirmed call.
+    pub fn lost_hints<'a>(&'a self, snapshot: &'a Snapshot) -> impl Iterator<Item = App> + 'a {
+        self.0.iter().filter_map(|(&app, client)| {
+            let s = snapshot.0.get(app).copied().unwrap_or_default();
+            (client.hinted && !client.announced && !s.output && !s.uncertain).then_some(app)
+        })
+    }
     pub fn observe(
         &mut self,
         snapshot: Snapshot,
@@ -173,6 +182,30 @@ mod tests {
             |_, _| panic!(),
         );
         assert!(tracker.next().is_none());
+    }
+    #[test]
+    fn withdraw_only_playback_hints_on_reliable_silence() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        for t in [start, start + STABLE] {
+            tracker.observe(
+                sample(&[("Zoom", false, true), ("Slack", false, true)]),
+                t,
+                |_, s| assert_eq!(s, CallSignal::Playback),
+            );
+        }
+        let mut uncertain = Snapshot::default();
+        uncertain.add("Zoom", None, Some(false));
+        uncertain.add("Slack", Some(false), Some(true));
+        assert_eq!(tracker.lost_hints(&uncertain).count(), 0);
+        tracker.observe(uncertain, start + STABLE, |_, _| panic!());
+        let joined = || sample(&[("Slack", true, true)]);
+        assert_eq!(tracker.lost_hints(&joined()).collect::<Vec<_>>(), ["Zoom"]);
+        tracker.observe(joined(), start + STABLE, |_, _| panic!());
+        tracker.observe(joined(), start + STABLE * 2, |app, s| {
+            assert_eq!((app, s), ("Slack", CallSignal::Duplex))
+        });
+        assert_eq!(tracker.lost_hints(&Snapshot::default()).count(), 0);
     }
     #[test]
     fn failed_read_never_confirms_a_hangup() {

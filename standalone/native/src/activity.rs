@@ -33,6 +33,12 @@ impl Detector {
             .filter(|app| !input.contains(app) && !output.contains(app))
             .collect()
     }
+    fn lost_hints<'a>(&'a self, output: &'a Apps) -> impl Iterator<Item = &'static str> + 'a {
+        self.hinted
+            .difference(output)
+            .copied()
+            .filter(|app| !self.reported.contains(app))
+    }
     fn hints(&mut self, input: &Apps, output: &Apps) -> Apps {
         self.hinted.retain(|app| output.contains(app));
         let hints = output
@@ -245,6 +251,9 @@ pub async fn enable(
                 retry_snapshot = false;
                 retry_delay = 1;
             }
+            for app in detector.lost_hints(&output) {
+                notify(app, CallSignal::PlaybackStopped);
+            }
             for app in detector.departed(&input, &output) {
                 notify(app, CallSignal::Ended);
             }
@@ -263,6 +272,23 @@ pub async fn enable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stopped_ringtone_is_not_a_hangup_and_does_not_clear_confirmed_clients() {
+        let mut detector = Detector::default();
+        let both = Apps::from(["Zoom", "Slack"]);
+        let silent = Apps::new();
+        let zoom = Apps::from(["Zoom"]);
+        detector.hints(&silent, &both);
+        assert_eq!(detector.hints(&silent, &both), both);
+        assert_eq!(detector.lost_hints(&zoom).collect::<Vec<_>>(), ["Slack"]);
+        assert!(detector.departed(&silent, &zoom).is_empty());
+        detector.hints(&silent, &zoom);
+        assert_eq!(detector.lost_hints(&zoom).count(), 0);
+        detector.sample(&zoom, &zoom);
+        assert_eq!(detector.sample(&zoom, &zoom), zoom);
+        assert_eq!(detector.lost_hints(&silent).count(), 0);
+        assert_eq!(detector.departed(&silent, &silent), zoom);
+    }
     #[test]
     fn departure_needs_confirmed_call_and_loss_of_both_streams() {
         let mut d = Detector::default();

@@ -375,3 +375,23 @@ fn reconnect_does_not_hide_the_next_invitation() {
     assert!(r.end_call("Zoom"));
     assert!(!r.details().unwrap().possible);
 }
+
+#[test]
+fn ringtone_stops_without_dismissing_invitation_or_live_prompt() {
+    let mut r = reminders::Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    let id = r.refresh(1100, false).unwrap().id;
+    assert!(r.output_only("Google Meet", 1101));
+    assert!(!r.clear_hint("Zoom"));
+    assert!(r.details().unwrap().possible);
+    assert!(r.clear_hint("Google Meet"));
+    assert!(!r.clear_hint("Google Meet"));
+    assert!(r.decide(id, "already", 1102).is_err());
+    assert!(r.output_only("Google Meet", 1103));
+    r.call("Google Meet", 1104);
+    assert!(r.clear_hint("Google Meet"));
+    assert!(r.details().unwrap().joined);
+    assert!(r.end_call("Google Meet"));
+    assert_eq!(r.refresh(1105, false).unwrap().id, id);
+    assert!(r.decide(id, "join", 1106).is_ok());
+}

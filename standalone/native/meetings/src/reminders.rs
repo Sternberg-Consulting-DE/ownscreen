@@ -129,6 +129,9 @@ impl Reminders {
         if ended {
             self.live = None;
         }
+        self.clear_hint(platform) || ended
+    }
+    pub fn clear_hint(&mut self, platform: &str) -> bool {
         // Another app's live card can be covering a calendar shortcut.
         if self.possible_id.is_some()
             && self
@@ -138,7 +141,7 @@ impl Reminders {
             self.possible_id = None;
             return true;
         }
-        ended
+        false
     }
     pub fn clear_call(&mut self) {
         self.possible_id = None;

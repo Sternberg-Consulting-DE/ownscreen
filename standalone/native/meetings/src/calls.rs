@@ -239,6 +239,9 @@ pub fn enable(on: bool, report: impl Fn(&'static str, CallSignal) + Send + 'stat
                 let state = snapshot(&watched);
                 let retry = state.needs_retry();
                 let now = Instant::now();
+                for app in tracker.lost_hints(&state) {
+                    report(app, CallSignal::PlaybackStopped);
+                }
                 tracker.observe(state, now, &report);
                 deadline = tracker.next();
                 if !retry {

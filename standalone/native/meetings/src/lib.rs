@@ -5,6 +5,7 @@ use url::Url;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallSignal {
     Playback,
+    PlaybackStopped,
     Duplex,
     Ended,
 }

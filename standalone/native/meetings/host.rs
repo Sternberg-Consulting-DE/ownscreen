@@ -292,6 +292,18 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
         refresh(&app)?;
     }
     let report = move |platform: &'static str, signal: CallSignal| {
+        // A ringtone ending must neither stop a recording nor cancel a pending stop.
+        if signal == CallSignal::PlaybackStopped {
+            let changed = app
+                .state::<Meetings>()
+                .0
+                .lock()
+                .is_ok_and(|mut reminders| reminders.clear_hint(platform));
+            if changed {
+                let _ = refresh(&app);
+            }
+            return;
+        }
         // Only a previously confirmed duplex session can send an end event.
         if crate::active(app.state()) {
             if let Some(studio) = app.get_webview_window("main") {

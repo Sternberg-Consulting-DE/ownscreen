@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When a meeting app stops playing a ringtone, Desktop removes the matching “I’m already in the meeting” shortcut. The invitation stays available and the end of a ringtone cannot stop a recording.
+
 - Rename a desktop library collection across all its files, including those hidden by search or filters. The library checks for conflicting names and changed membership before saving. File names, tags and favourites stay intact.
 
 - Preview screenshots and video frames in the desktop library. Only visible entries load, two at a time. Previews stay in memory and are released when scrolled out of view or closed.
