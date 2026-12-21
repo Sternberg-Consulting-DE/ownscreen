@@ -370,3 +370,26 @@ body.live #browse {
   min-height: 0;
   object-fit: contain;
 }
+
+#collectionRename {
+  width: min(420px, 94vw);
+}
+#collectionRename input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--field);
+  border-radius: var(--radius-button);
+  padding: 10px;
+}
+#collectionRename output {
+  display: block;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+#collectionRename .row {
+  justify-content: flex-end;
+}

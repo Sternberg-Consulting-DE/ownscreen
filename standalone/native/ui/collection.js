@@ -187,3 +187,100 @@
     }
   };
 })();
+
+// The desktop library stores collection names on individual files. Recheck
+// membership before applying the change, including rows hidden by filters.
+window.setupCollectionRename = ({ members, key, refresh }) => {
+  const select = document.getElementById("fileCollection");
+  const button = document.createElement("button");
+  button.hidden = true;
+  button.id = "renameCollection";
+  button.textContent = "Rename collection…";
+  document.getElementById("shareCollection").before(button);
+  const dialog = document.createElement("dialog");
+  dialog.id = "collectionRename";
+  dialog.setAttribute("aria-labelledby", "renameTitle");
+  dialog.innerHTML = `
+    <form>
+      <h2 id="renameTitle">Rename collection</h2>
+      <p></p>
+      <label>New name<input type="text" maxlength="180" required /></label>
+      <output role="alert"></output>
+      <div class="row">
+        <button type="button">Cancel</button>
+        <button type="submit">Rename</button>
+      </div>
+    </form>`;
+  document.body.append(dialog);
+  const field = dialog.querySelector("input");
+  const form = dialog.querySelector("form");
+  const message = dialog.querySelector("output");
+  const cancel = dialog.querySelector("button");
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = event => {
+    if (form.inert) event.preventDefault();
+  };
+  button.onclick = () => {
+    const group = select.value;
+    const names = new Set(members(group));
+    if (!group || !names.size || button.hidden) return;
+    const folder = window.libraryKey();
+    dialog.querySelector("p").textContent =
+      names.size === 1
+        ? "This collection contains one item. Its file name stays the same."
+        : `This affects all ${names.size} items, including those hidden by filters. File names stay the same.`;
+    field.value = group;
+    message.textContent = "";
+    dialog.showModal();
+    field.select();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (form.inert) return;
+      const next = field.value.trim();
+      if (!next || next === group) {
+        message.textContent = "Enter a different name.";
+        return;
+      }
+      form.inert = true;
+      try {
+        const files = await window.__TAURI__.core.invoke("recordings");
+        if (folder !== window.libraryKey() || select.value !== group || button.hidden)
+          throw Error("Library changed. Reopen the collection.");
+        const updates = [];
+        for (const { name } of files) {
+          const id = key(name);
+          const raw = localStorage.getItem(id);
+          if (!raw) continue;
+          const data = JSON.parse(raw);
+          if (data.group === next) throw Error("A collection with this name already exists.");
+          if (data.group !== group) continue;
+          if (!names.has(name)) throw Error("Collection changed. Reopen the library.");
+          updates.push({ id, raw, value: JSON.stringify({ ...data, group: next }) });
+        }
+        if (updates.length !== names.size) throw Error("Collection changed. Reopen the library.");
+        let written = 0;
+        try {
+          for (const { id, value } of updates) {
+            localStorage.setItem(id, value);
+            written++;
+          }
+        } catch {
+          while (written) {
+            const { id, raw } = updates[--written];
+            localStorage.setItem(id, raw);
+          }
+          throw Error("Could not save the collection. Previous names restored.");
+        }
+        select.selectedOptions[0].value = next;
+        select.selectedOptions[0].textContent = next;
+        dialog.close();
+        await refresh();
+      } catch (error) {
+        message.textContent = error.message || String(error);
+      } finally {
+        form.inert = false;
+      }
+    };
+  };
+  return button;
+};

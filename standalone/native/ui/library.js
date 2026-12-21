@@ -297,6 +297,11 @@
     const grid = get("results").classList.toggle("grid");
     get("gridView").textContent = grid ? "List" : "Grid";
   };
+  const renameCollection = window.setupCollectionRename({
+    members: group => items.filter(item => item.group === group).map(item => item.name),
+    key: name => annotationKey(name, false),
+    refresh: browse,
+  });
   get("shareCollection").onclick = () => {
     const group = get("fileCollection").value;
     if (!group || trash || busy) return;
@@ -313,7 +318,7 @@
     const media = get("fileKind").value,
       order = get("fileOrder").value,
       collection = get("fileCollection").value;
-    get("shareCollection").hidden = trash || !collection;
+    renameCollection.hidden = get("shareCollection").hidden = trash || !collection;
     const matches = items.filter(
       item =>
         (!media || kind(item) === media) &&
@@ -510,7 +515,7 @@
     const request = version;
     resetSelection();
     get("libraryTitle").textContent = trash ? "OwnScreen trash" : "Recordings";
-    get("shareCollection").hidden = true;
+    renameCollection.hidden = get("shareCollection").hidden = true;
     get("reviewBackup").hidden = trash;
     get("showTrash").textContent = trash ? "Back to library" : "Trash";
     get("files").hidden = false;
