@@ -22,7 +22,11 @@
   const metadata = name =>
     JSON.parse(localStorage.getItem(annotationKey(name)) || '{"tags":"","group":""}');
   const kind = item =>
-    item.name.endsWith(".mp4") ? "video" : item.name.endsWith(".m4a") ? "audio" : "image";
+    item.name.endsWith(".mp4") || item.name.endsWith(".webm")
+      ? "video"
+      : item.name.endsWith(".m4a")
+        ? "audio"
+        : "image";
   function resetSelection() {
     selection.clear();
     controls();
@@ -261,7 +265,7 @@
     const request = version;
     current = name;
     const audioOnly = name.endsWith(".m4a");
-    get("effects").hidden = save.hidden = audioOnly;
+    get("exportFormat").hidden = get("effects").hidden = save.hidden = audioOnly;
     get("libraryTitle").textContent = name;
     get("files").hidden = true;
     get("edit").hidden = false;
@@ -316,7 +320,7 @@
     if (!trimmer || busy) return;
     const settings = effects();
     if (!settings) return;
-    fields.disabled = true;
+    get("exportFormat").disabled = fields.disabled = true;
     busy = true;
     player.pause();
     trimmer.setDisabled(true);
@@ -328,6 +332,7 @@
         parts: trimmer.segments(),
         mutes: trimmer.value().mutes,
         effects: settings,
+        webm: get("exportFormat").value === "webm",
       });
       status("Saved " + name);
       get("find").value = "";
@@ -335,7 +340,7 @@
       status(String(error));
     } finally {
       busy = false;
-      fields.disabled = false;
+      get("exportFormat").disabled = fields.disabled = false;
       trimmer.setDisabled(false);
       save.disabled = get("back").disabled = get("closeLibrary").disabled = false;
     }

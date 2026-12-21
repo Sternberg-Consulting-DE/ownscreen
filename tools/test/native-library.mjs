@@ -69,6 +69,12 @@ test("Library paginates metadata, searches locally, reuses cuts, and keeps edits
   );
   const data = await page.evaluate(() => window.calls.find(c => c.cmd === "export_video").data);
   assert.equal(data.name, "Demo 34.mp4");
+  assert.equal(data.webm, false);
+  await page.selectOption("#exportFormat", "webm");
+  await page.click("#exportVideo");
+  await page.waitForFunction(() =>
+    window.calls.some(c => c.cmd === "export_video" && c.data.webm === true),
+  );
   assert.deepEqual(data.effects, {
     speed: 1.5,
     volume: 0.8,

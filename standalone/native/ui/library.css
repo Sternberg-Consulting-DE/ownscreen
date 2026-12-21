@@ -176,3 +176,11 @@ body.live #browse {
 #effectFields label {
   margin: 4px 0;
 }
+
+#exportFormat {
+  width: auto;
+  margin: 0;
+}
+#edit > .row {
+  flex-wrap: wrap;
+}

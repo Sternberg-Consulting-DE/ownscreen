@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop exports WebM with VP9 and Opus. Untrimmed MP4 recordings reuse the original video stream for audio-only edits when ffprobe confirms the full duration.
+
 - Join and record now restores a minimized Studio, clears previous screen selections and suggests a window only when there is a single matching client. Calendar reminders expire five minutes after start and no longer suppress unrelated calls.
 
 - Edit timestamped transcript lines and save local SRT or WebVTT subtitles. Optionally match the current cuts and playback speed using the extension caption engine.

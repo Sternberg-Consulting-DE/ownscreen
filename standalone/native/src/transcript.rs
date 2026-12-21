@@ -91,7 +91,11 @@ async fn transcribe(
                 "-ss",
                 &offset.to_string(),
                 "-f",
-                "mov",
+                if path.extension().is_some_and(|ext| ext == "webm") {
+                    "webm"
+                } else {
+                    "mov"
+                },
                 "-i",
             ])
             .arg(path)

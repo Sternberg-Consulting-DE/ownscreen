@@ -26,7 +26,7 @@ pub(crate) fn root(window: &WebviewWindow) -> Result<PathBuf, String> {
     Ok(path)
 }
 pub(crate) fn valid(name: &str) -> bool {
-    (name.ends_with(".mp4") || name.ends_with(".m4a"))
+    (name.ends_with(".mp4") || name.ends_with(".m4a") || name.ends_with(".webm"))
         && !name.starts_with('.')
         && name.len() > 4
         && name.len() <= 240
@@ -214,12 +214,64 @@ pub(crate) fn encoder() -> Result<Command, String> {
 fn render(dir: &Path, name: &str, parts: &[Part], mutes: &[Part]) -> Result<String, String> {
     render_with(dir, name, parts, mutes, &Default::default())
 }
+#[cfg(test)]
 fn render_with(
     dir: &Path,
     name: &str,
     parts: &[Part],
     mutes: &[Part],
     effects: &crate::effects::Effects,
+) -> Result<String, String> {
+    export(dir, name, parts, mutes, effects, false)
+}
+
+// Copying the entire stream is safe only if no frames are excluded by the edit.
+// Missing ffprobe or uncertain duration always goes through the normal filter path.
+fn whole_video(path: &Path, end: f64) -> bool {
+    let Ok(cmd) = encoder() else { return false };
+    let probe = Path::new(cmd.get_program()).with_file_name(if cfg!(windows) {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
+    });
+    let mut command = Command::new(probe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let Ok(output) = command
+        .args([
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "mov",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .output()
+    else {
+        return false;
+    };
+    output.status.success()
+        && String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .parse::<f64>()
+            .is_ok_and(|length| length > 0. && end >= length && end - length < 0.001)
+}
+
+fn export(
+    dir: &Path,
+    name: &str,
+    parts: &[Part],
+    mutes: &[Part],
+    effects: &crate::effects::Effects,
+    webm: bool,
 ) -> Result<String, String> {
     let source = resolve(dir, name)?;
     let (mut video, mut audio) = filters(parts, mutes)?;
@@ -234,56 +286,98 @@ fn render_with(
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_nanos();
-    let output = format!("Edit-{stamp}.mp4");
+    let ext = if webm { "webm" } else { "mp4" };
+    let output = format!("Edit-{stamp}.{ext}");
     let temp = dir.join(format!(".render-{stamp}"));
     fs::create_dir(&temp).map_err(|e| e.to_string())?;
-    let file = temp.join("result.mp4");
-    let result = (|| {
-        let status = encoder()?
-            .args([
-                "-protocol_whitelist",
-                "file",
-                "-f",
-                "mov",
-                "-ss",
-                &start.to_string(),
-                "-t",
-                &(end - start).to_string(),
-                "-i",
-            ])
-            .arg(source)
-            .args([
-                "-map",
-                "0:v:0",
-                "-map",
-                "0:a:0?",
+    let file = temp.join(format!("result.{ext}"));
+    let copy = !webm
+        && name.ends_with(".mp4")
+        && parts.len() == 1
+        && start == 0.
+        && effects.speed.unwrap_or(1.) == 1.
+        && effects.fade == 0.
+        && [effects.left, effects.top, effects.right, effects.bottom] == [0; 4]
+        && whole_video(&source, end);
+    let run = |fast: bool| -> Result<bool, String> {
+        let mut cmd = encoder()?;
+        cmd.args([
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            if name.ends_with(".webm") {
+                "webm"
+            } else {
+                "mov"
+            },
+        ]);
+        if !fast {
+            cmd.args(["-ss", &start.to_string(), "-t", &(end - start).to_string()]);
+        }
+        cmd.arg("-i")
+            .arg(&source)
+            .args(["-map", "0:v:0", "-map", "0:a:0?"]);
+        if fast {
+            cmd.args(["-c:v", "copy"]);
+        } else {
+            cmd.args([
                 "-vf",
                 &format!("setpts=PTS+{start:.6}/TB,{video}"),
-                "-af",
-                &format!("asetpts=PTS+{start:.6}/TB,{audio}"),
-                "-c:v",
-                "libx264",
-                "-preset",
-                "veryfast",
-                "-crf",
-                "18",
                 "-fps_mode",
                 "vfr",
+            ]);
+            if webm {
+                cmd.args([
+                    "-c:v",
+                    "libvpx-vp9",
+                    "-row-mt",
+                    "1",
+                    "-cpu-used",
+                    "5",
+                    "-crf",
+                    "30",
+                    "-b:v",
+                    "0",
+                ]);
+            } else {
+                cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]);
+            }
+        }
+        if fast
+            && mutes.is_empty()
+            && !effects.highpass
+            && !effects.normalize
+            && effects.volume.unwrap_or(1.) == 1.
+        {
+            cmd.args(["-c:a", "copy"]);
+        } else {
+            cmd.args([
+                "-af",
+                &format!("asetpts=PTS+{start:.6}/TB,{audio}"),
                 "-c:a",
-                "aac",
-                "-movflags",
-                "+faststart",
-                "-map_metadata",
-                "-1",
-            ])
+                if webm { "libopus" } else { "aac" },
+            ]);
+        }
+        if !webm {
+            cmd.args(["-movflags", "+faststart"]);
+        }
+        Ok(cmd
+            .args(["-map_metadata", "-1"])
             .arg(&file)
             .stdin(Stdio::null())
             .status()
-            .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(
-                "Could not export this video. Check FFmpeg and available disk space.".into(),
-            );
+            .map_err(|e| e.to_string())?
+            .success())
+    };
+    let result = (|| {
+        if !run(copy)? {
+            if !copy {
+                return Err("Cannot export. Check FFmpeg codec support and disk space.".into());
+            }
+            let _ = fs::remove_file(&file);
+            if !run(false)? {
+                return Err("Cannot export. Check FFmpeg and disk space.".into());
+            }
         }
         fs::hard_link(&file, dir.join(&output)).map_err(|e| e.to_string())?;
         Ok(output)
@@ -304,13 +398,21 @@ pub async fn export_video(
     parts: Vec<Part>,
     mutes: Vec<Part>,
     effects: Option<crate::effects::Effects>,
+    webm: Option<bool>,
 ) -> Result<String, String> {
     let dir = root(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = EXPORT
             .try_lock()
             .map_err(|_| "An export is already running")?;
-        render_with(&dir, &name, &parts, &mutes, &effects.unwrap_or_default())
+        export(
+            &dir,
+            &name,
+            &parts,
+            &mutes,
+            &effects.unwrap_or_default(),
+            webm.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -510,4 +612,64 @@ fn export_effects_sync() {
         (times[0] - 2.).abs() < 0.08 && (times[0] - times[1]).abs() < 0.08,
         "{times:?}"
     );
+}
+
+#[test]
+fn full_video_copy_and_webm_roundtrip() {
+    if std::env::var_os("OWNSCREEN_TEST_FFMPEG").is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("clip.mp4");
+    assert!(encoder()
+        .unwrap()
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=30:duration=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=2",
+            "-c:v",
+            "libx264",
+            "-c:a",
+            "aac"
+        ])
+        .arg(&src)
+        .status()
+        .unwrap()
+        .success());
+    assert!(whole_video(&src, 2.));
+    assert!(!whole_video(&src, 1.99));
+    let parts = [Part { start: 0., end: 2. }];
+    let options = crate::effects::Effects {
+        volume: Some(0.5),
+        ..Default::default()
+    };
+    let copy = export(dir.path(), "clip.mp4", &parts, &[], &options, false).unwrap();
+    let packets = |path: &Path| {
+        let output = encoder()
+            .unwrap()
+            .arg("-i")
+            .arg(path)
+            .args(["-map", "0:v", "-c:v", "copy", "-f", "h264", "-"])
+            .output()
+            .unwrap();
+        assert!(output.status.success() && !output.stdout.is_empty());
+        output.stdout
+    };
+    assert_eq!(packets(&src), packets(&dir.path().join(copy)));
+    let webm = export(dir.path(), "clip.mp4", &parts, &[], &options, true).unwrap();
+    assert!(webm.ends_with(".webm"));
+    let back = export(dir.path(), &webm, &parts, &[], &Default::default(), false).unwrap();
+    assert!(encoder()
+        .unwrap()
+        .args(["-xerror", "-i"])
+        .arg(dir.path().join(back))
+        .args(["-map", "0:v", "-map", "0:a", "-f", "null", "-"])
+        .status()
+        .unwrap()
+        .success());
 }
