@@ -97,8 +97,10 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           source_dir=standalone/native/target/${{ matrix.target }}/release/bundle/macos
+          tools/test/native-mac-arch.sh
+          tools/build/verify-mac-app.sh "$(uname -m)" "$source_dir/OwnScreen.app"
           codesign --sign - --force "$source_dir/OwnScreen.app"
-          codesign --verify --strict "$source_dir/OwnScreen.app"
+          codesign --verify --strict --deep "$source_dir/OwnScreen.app"
           hdiutil create -volname OwnScreen -srcfolder "$source_dir" OwnScreen.dmg
           hdiutil verify OwnScreen.dmg
       - uses: actions/upload-artifact@v7
