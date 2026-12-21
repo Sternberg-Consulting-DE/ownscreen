@@ -3,6 +3,8 @@ name = "ownscreen"
 version = "0.1.0"
 edition = "2021"
 publish = false
+authors = ["OwnScreen developers <noreply@github.com>"]
+description = "Local screen and window recording preview"
 license = "GPL-3.0-or-later"
 
 [dependencies]
@@ -29,6 +31,7 @@ screencapturekit = {version = "=12.0.2", features = ["macos_15_0"] }
 
 [features]
 smoke = []
+custom-protocol = ["tauri/custom-protocol"]
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 cpal = "=0.16.0"

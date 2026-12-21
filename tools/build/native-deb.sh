@@ -1,5 +1,5 @@
 #!/bin/sh
-# Package a previously built Linux binary. The architecture is read from the ELF.
+# Tauri patches the executable and embeds its architecture-specific asset plugin.
 set -eu
 cd "$(dirname "$0")/../.."
 binary="${1:?Pass a Linux OwnScreen executable}"
@@ -9,32 +9,21 @@ case "$(file -b "$binary")" in
   *) echo "Expected an AArch64 or x86-64 Linux executable" >&2; exit 1 ;;
 esac
 mkdir -p artifacts/desktop
-root=$(mktemp -d artifacts/desktop/deb-XXXXXXXX)
+root=$(mktemp -d "$PWD/artifacts/desktop/deb-XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
-mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/128x128/apps" "$root/usr/share/doc/ownscreen"
-install -m 755 "$binary" "$root/usr/bin/ownscreen"
-install -m 644 chrome-extension/icons/recorder-128.png "$root/usr/share/icons/hicolor/128x128/apps/ownscreen.png"
-install -m 644 LICENSE "$root/usr/share/doc/ownscreen/copyright"
-install -m 644 THIRD_PARTY_NOTICES.md "$root/usr/share/doc/ownscreen/"
-cat > "$root/DEBIAN/control" <<CONTROL
-Package: ownscreen
-Version: 0.1.0~preview5
-Architecture: $arch
-Maintainer: OwnScreen developers <noreply@github.com>
-Section: video
-Priority: optional
-Depends: ffmpeg, pulseaudio-utils, xdg-utils, libayatana-appindicator3-1, gstreamer1.0-libav, gstreamer1.0-plugins-good, libwebkit2gtk-4.1-0, libgtk-3-0, libpipewire-0.3-0, libasound2, libxdo3, libssl3, libxfixes3, libx11-6
-Description: Local screen and window recording preview
- Records video to local MP4 files with optional microphone and system audio.
-CONTROL
-cat > "$root/usr/share/applications/ownscreen.desktop" <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=OwnScreen
-Exec=ownscreen
-Icon=ownscreen
-Terminal=false
-Categories=AudioVideo;Recorder;
-DESKTOP
-chmod 755 "$root"
-dpkg-deb --root-owner-group --build "$root" "artifacts/desktop/OwnScreen-preview-$arch.deb"
+mkdir -p "$root/release"
+install -m 755 "$binary" "$root/release/ownscreen"
+(
+  cd standalone/native
+  export CARGO_TARGET_DIR="$root"
+  if command -v tauri >/dev/null && [ "$(tauri --version)" = "tauri-cli 2.13.1" ]; then
+    tauri bundle --bundles deb --no-sign
+  else
+    npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri bundle --bundles deb --no-sign
+  fi
+)
+set -- "$root"/release/bundle/deb/*.deb
+test "$#" -eq 1
+test "$(dpkg-deb -f "$1" Architecture)" = "$arch"
+dpkg-deb -c "$1" | grep 'usr/lib/OwnScreen/gstreamer-1.0/libgsttauriasset.so$'
+mv "$1" "artifacts/desktop/OwnScreen-preview-$arch.deb"

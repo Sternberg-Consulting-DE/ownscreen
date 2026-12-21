@@ -138,7 +138,7 @@ async fn stop(window: tauri::WebviewWindow, discard: Option<bool>) -> Result<Str
 fn active(state: State<'_, Recorder>) -> bool {
     devices::active() || state.0.try_lock().map_or(true, |guard| guard.is_some())
 }
-#[cfg(all(target_os = "macos", feature = "smoke"))]
+#[cfg(feature = "smoke")]
 mod smoke;
 fn main() {
     #[cfg(all(target_os = "macos", feature = "smoke"))]
@@ -154,7 +154,7 @@ fn main() {
             if tray::install(_app.handle()).is_err() {
                 eprintln!("System tray unavailable");
             }
-            #[cfg(all(target_os = "macos", feature = "smoke"))]
+            #[cfg(feature = "smoke")]
             if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
                 smoke::library(_app.handle().clone(), dir.into());
             }

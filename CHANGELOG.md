@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux Debian packages include the GStreamer plugin for local video playback and trimming.
+
 - Desktop settings let you choose the local OwnScreen library, restore the default or ask before every recording. Low storage is reported below 2 GiB. Disconnected drives require reconnection or an explicit folder change.
 
 - Desktop exports WebM with VP9 and Opus. Untrimmed MP4 recordings reuse the original video stream for audio-only edits when ffprobe confirms the full duration.

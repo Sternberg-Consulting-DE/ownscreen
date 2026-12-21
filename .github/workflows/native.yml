@@ -29,7 +29,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libpipewire-0.3-dev libasound2-dev libclang-dev clang libxdo-dev ffmpeg
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libpipewire-0.3-dev libasound2-dev libclang-dev clang libxdo-dev ffmpeg xvfb xauth dbus-x11
       - run: rustup target add ${{ matrix.target }}
       - name: Host Rust tests
         working-directory: standalone/native
@@ -48,6 +48,14 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           node --test tools/test/native-*.mjs tools/test/meeting-card.mjs
+      - name: Install test package and trim a synthetic video
+        if: runner.os == 'Linux'
+        run: |
+          cd standalone/native
+          npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --features smoke --bundles deb --no-sign -- --locked
+          sudo apt-get install -y ./target/release/bundle/deb/*.deb
+          cd ../..
+          tools/test/native-linux.sh
       - name: Build unsigned preview
         working-directory: standalone/native
         run: npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --no-sign -- --locked

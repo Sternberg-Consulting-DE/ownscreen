@@ -1,13 +1,16 @@
 // Explicit opt-in test binary, never compiled into normal installations.
 use super::*;
-use std::{env, time::Duration};
+use std::time::Duration;
 
+#[cfg(target_os = "macos")]
 #[link(name = "AppKit", kind = "framework")]
 extern "C" {
     fn NSApplicationLoad() -> bool;
 }
 
+#[cfg(target_os = "macos")]
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    use std::env;
     // SAFETY: Called once on the main thread, before using AppKit.
     if !unsafe { NSApplicationLoad() } {
         return Err("AppKit unavailable".into());
