@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Detect quiet passages locally with FFmpeg and preview or export them at double speed in desktop videos. Keep normal timing around speech and apply the edited timeline to subtitle exports.
+
 - Resume Linux call detection after a PulseAudio or PipeWire service restart. Retry failed activity reads without treating missing information as a hangup.
 
 - Recognize supported meeting invitations wrapped in Outlook Safe Links. Match duplicate reminders by the meeting room and open the original protected URL from the chosen invitation.

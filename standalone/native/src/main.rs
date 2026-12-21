@@ -17,6 +17,7 @@ mod media;
 #[path = "../meetings/host.rs"]
 mod meetings;
 mod music;
+mod pauses;
 mod region;
 mod retention;
 mod storage;
@@ -247,6 +248,8 @@ fn main() {
             assistant::summarize,
             library::playback,
             music::choose_music,
+            pauses::find_pauses,
+            pauses::cancel_pauses,
             library::export_video,
             start,
             stop,

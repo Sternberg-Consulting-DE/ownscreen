@@ -16,6 +16,7 @@
     <script defer src="automatic.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="retention.js"></script>
+    <script defer src="pauses.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
     <script defer src="devices.js"></script>
@@ -411,6 +412,14 @@
                 <label><input type="checkbox" name="normalize" /> Normalize loudness</label>
                 <label><input type="checkbox" name="highpass" /> Reduce rumble</label>
               </div>
+              <div class="row fileBar">
+                <button id="speedPauses" type="button" disabled>Find and speed up pauses</button>
+                <span role="status" id="pauseInfo"></span>
+              </div>
+              <p>
+                Double the speed of quiet passages lasting at least one second. Speech stays at
+                normal speed. Check the preview for soft voices before saving.
+              </p>
               <div class="row fileBar">
                 <strong>Background music</strong>
                 <button type="button" id="pickMusic">Choose audio file</button>

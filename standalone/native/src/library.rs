@@ -103,7 +103,7 @@ pub fn playback(window: WebviewWindow, name: String) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, Debug, PartialEq)]
 pub struct Part {
     pub(crate) start: f64,
     pub(crate) end: f64,
@@ -275,7 +275,7 @@ pub(crate) fn export(
 ) -> Result<String, String> {
     let source = resolve(dir, name)?;
     let (mut video, mut audio) = filters(parts, mutes)?;
-    let duration: f64 = parts.iter().map(|p| p.end - p.start).sum();
+    let duration = crate::pauses::compress(parts, &effects.pauses, &mut video, &mut audio)?;
     effects.apply(&mut video, &mut audio, duration)?;
     let end = parts.last().unwrap().end;
     let start = parts[0].start;
@@ -288,7 +288,8 @@ pub(crate) fn export(
     let temp = dir.join(format!(".render-{stamp}"));
     fs::create_dir(&temp).map_err(|e| e.to_string())?;
     let file = temp.join(format!("result.{ext}"));
-    let copy = effects.layers.is_empty()
+    let copy = effects.pauses.is_empty()
+        && effects.layers.is_empty()
         && !webm
         && name.ends_with(".mp4")
         && parts.len() == 1
@@ -606,6 +607,7 @@ fn export_effects_sync() {
         fade: 0.3,
         normalize: true,
         highpass: true,
+        pauses: Vec::new(),
         music: None,
         layers: Vec::new(),
     };

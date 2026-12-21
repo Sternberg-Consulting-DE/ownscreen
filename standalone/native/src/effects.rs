@@ -13,6 +13,7 @@ pub struct Effects {
     pub fade: f64,
     pub normalize: bool,
     pub highpass: bool,
+    pub pauses: Vec<crate::library::Part>,
     pub music: Option<crate::music::Music>,
     pub layers: Vec<crate::layers::Layer>,
 }

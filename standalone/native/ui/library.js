@@ -247,7 +247,11 @@
       if (request === musicRequest) get("pickMusic").disabled = false;
     }
   };
+  get("speedPauses").onclick = () => {
+    if (trimmer && !busy) window.pauseEdit.toggle(current, () => trimmer.segments());
+  };
   function resetEffects() {
+    window.pauseEdit.reset();
     removeMusic();
     for (const field of fields.querySelectorAll("input[name]")) {
       field.value = field.defaultValue;
@@ -274,6 +278,10 @@
         return null;
       }
       result.music = { id: musicId, level: level.valueAsNumber, duck: duck.checked };
+    }
+    if (!window.pauseEdit.configure(result)) {
+      status("Wait for pause analysis or cancel it before saving.");
+      return null;
     }
     result.volume /= 100;
     if (
@@ -304,6 +312,7 @@
     resetEffects();
     get("effects").open = false;
     version++;
+    get("speedPauses").disabled = true;
     trimmer?.dispose();
     trimmer = null;
     player.onloadedmetadata = player.onerror = null;
@@ -377,8 +386,12 @@
           video: player,
           duration: player.duration,
           objectUrl: url,
-          onChange: () => status(""),
+          onChange: () => {
+            status("");
+            if (trimmer) window.pauseEdit.update(trimmer.segments());
+          },
         });
+        get("speedPauses").disabled = false;
         get("timeline").append(trimmer.element);
         get("previewVideoEditButton").onclick = () =>
           trimmer.preview().catch(error => status(String(error)));
@@ -399,7 +412,10 @@
     player.pause();
     window.openNotes(
       current,
-      trimmer ? trimmer.segments().map(p => ({ ...p, rate: Number(speed.value) })) : null,
+      trimmer
+        ? (window.pauseEdit.timeline() ??
+            trimmer.segments().map(p => ({ ...p, rate: Number(speed.value) })))
+        : null,
     );
   };
   save.onclick = async () => {

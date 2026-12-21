@@ -231,3 +231,119 @@ test("Music selection is local, cancellable, validated and reset when leaving th
   await open();
   assert.equal(await page.isVisible("#musicOptions"), false);
 });
+
+test("Pause analysis previews and exports only quiet intervals and ignores cancelled results", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 520, height: 580 } });
+  page.setDefaultTimeout(5000);
+  await page.route("https://studio.test/**", route => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    if (path === "fixture") return route.fulfill({ status: 204 });
+    return route.fulfill({
+      path: fileURLToPath(new URL("../../standalone/native/ui/" + path, import.meta.url)),
+    });
+  });
+  await page.addInitScript(() => {
+    window.exports = [];
+    window.__TAURI__ = {
+      core: {
+        convertFileSrc: p => p,
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "recordings") return [{ name: "Sample.mp4", size: 10, modified: 1 }];
+          if (cmd === "find_pauses") {
+            if (window.hold) return new Promise(done => (window.releaseScan = done));
+            if (window.denied) throw Error("Missing FFmpeg");
+            return window.gaps;
+          }
+          if (cmd === "cancel_pauses") window.cancelled = data.id;
+          if (cmd === "playback") return "/fixture";
+          if (cmd === "export_video") {
+            window.exports.push(data);
+            throw Error("Failed");
+          }
+          return false;
+        },
+      },
+    };
+  });
+  await page.goto("https://studio.test/index.html");
+  await page.click("#browse");
+  const open = async () => {
+    await page.click("#results button");
+    await page.waitForFunction(() => document.querySelector("#player").onloadedmetadata);
+    await page.evaluate(() => {
+      const video = document.querySelector("#player");
+      Object.defineProperty(video, "duration", { value: 10, configurable: true });
+      video.onerror = null;
+      video.onloadedmetadata();
+    });
+    await page.click("#effects summary");
+  };
+  await open();
+  await page.selectOption("#effects [name=speed]", "1.5");
+  const button = page.locator("#speedPauses");
+  await page.evaluate(() => (window.denied = true));
+  await button.click();
+  await page.waitForFunction(() =>
+    document.querySelector("#pauseInfo").textContent.includes("Missing FFmpeg"),
+  );
+  await page.evaluate(() => {
+    window.denied = false;
+    window.gaps = [];
+  });
+  await button.click();
+  await page.waitForFunction(() =>
+    document.querySelector("#pauseInfo").textContent.includes("No pauses"),
+  );
+  await page.evaluate(() => (window.hold = true));
+  await button.click();
+  await page.click("#exportVideo");
+  assert.equal(await page.evaluate(() => window.exports.length), 0);
+  await button.click();
+  await page.evaluate(() => {
+    window.releaseScan([{ start: 0, end: 8 }]);
+    window.hold = false;
+    window.gaps = [{ start: 1.2, end: 3.2 }];
+  });
+  assert.ok(await page.evaluate(() => window.cancelled));
+  assert.equal(await page.isDisabled("#effects [name=speed]"), false);
+  await button.click();
+  await page.waitForFunction(() =>
+    document.querySelector("#pauseInfo").textContent.includes("9.00 s total"),
+  );
+  const preview = time =>
+    page.evaluate(time => {
+      const player = document.querySelector("#player");
+      Object.defineProperty(player, "currentTime", {
+        value: time,
+        configurable: true,
+        writable: true,
+      });
+      player.dispatchEvent(new Event("timeupdate"));
+      return player.playbackRate;
+    }, time);
+  assert.equal(await page.inputValue("#effects [name=speed]"), "1");
+  assert.equal(await preview(0.5), 1);
+  assert.equal(await preview(2), 2);
+  assert.equal(await preview(4), 1);
+  assert.deepEqual(
+    await page.evaluate(() => window.pauseEdit.timeline().map(p => p.rate)),
+    [1, 2, 1],
+  );
+  await page.click("#exportVideo");
+  const result = await page.evaluate(() => window.exports[0].effects);
+  assert.equal(result.speed, 1);
+  assert.deepEqual(result.pauses, [{ start: 1.2, end: 3.2 }]);
+  await page.evaluate(() => window.pauseEdit.update([{ start: 1.18, end: 3.22 }]));
+  assert.equal(await preview(1.19), 1);
+  assert.equal(await preview(1.22), 2);
+  assert.equal(await preview(3.21), 1);
+  await button.click();
+  assert.equal(await preview(2), 1.5);
+  await button.click();
+  await page.click("#back");
+  await open();
+  assert.equal(await page.evaluate(() => window.pauseEdit.timeline()), null);
+});
