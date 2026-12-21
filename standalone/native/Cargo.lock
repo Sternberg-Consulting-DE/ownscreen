@@ -2733,6 +2733,7 @@ dependencies = [
  "base64 0.21.7",
  "cpal",
  "fs2",
+ "gdk",
  "ownscreen-meetings",
  "pinray",
  "reqwest",

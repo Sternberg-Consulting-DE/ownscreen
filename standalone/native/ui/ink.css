@@ -1,0 +1,51 @@
+body.layer,
+.layer canvas {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  touch-action: none;
+}
+.layer.drawing canvas {
+  cursor: crosshair;
+}
+#ring {
+  position: fixed;
+  left: -19px;
+  top: -19px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid #ffd028;
+  background: rgba(255, 213, 35, 0.2);
+  pointer-events: none;
+  box-shadow: 0 0 0 1px #181c2477;
+  will-change: transform;
+}
+#inkTools:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+#inkTools button {
+  padding: 7px 11px;
+}
+#inkTools button[aria-pressed="true"] {
+  color: white;
+  background: #b72b44;
+}
+#inkTools small {
+  flex: 1 0 100%;
+  line-height: 1.45;
+}
+.compact #inkTools:not([hidden]) {
+  display: none;
+}
+body:not(.compact) #showInk {
+  display: none;
+}

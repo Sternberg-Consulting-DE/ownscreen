@@ -135,6 +135,10 @@ impl Take {
                 0
             }
     }
+    pub(crate) fn drawing_source(&self) -> Option<&str> {
+        (self.session.is_some() && self.options.id.starts_with("display-"))
+            .then_some(&self.options.id)
+    }
     pub(crate) fn face_begin(
         &mut self,
         webm: bool,
@@ -204,6 +208,7 @@ pub async fn pause(window: WebviewWindow) -> Result<u64, String> {
     if window.label() != "main" {
         return Err("Studio only".into());
     }
+    crate::ink::close(window.app_handle());
     tauri::async_runtime::spawn_blocking(move || {
         let state = window.state::<Recorder>();
         let mut guard = state.0.lock().map_err(|e| e.to_string())?;

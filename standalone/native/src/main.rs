@@ -8,6 +8,7 @@ mod devices;
 mod effects;
 mod facecam;
 mod images;
+mod ink;
 mod layers;
 mod library;
 mod local_ai;
@@ -77,6 +78,10 @@ async fn sources(window: tauri::WebviewWindow) -> Result<Vec<Source>, String> {
         .map_err(|e| e.to_string())?
 }
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(all(feature = "smoke", target_os = "linux"))]
+    if let Some(dir) = std::env::var_os("OWNSCREEN_INK_DIR") {
+        return Ok(dir.into());
+    }
     #[cfg(feature = "smoke")]
     if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
         return Ok(dir.into());
@@ -136,6 +141,7 @@ async fn stop(window: tauri::WebviewWindow, discard: Option<bool>) -> Result<Str
         return Err("Studio only".into());
     }
     let app = window.app_handle().clone();
+    ink::close(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Recorder>();
         let mut active = state.0.lock().map_err(|e| e.to_string())?;
@@ -163,6 +169,10 @@ fn main() {
         .manage(tray::Desktop::default())
         .manage(compact::Layout::default())
         .setup(|_app| {
+            #[cfg(all(feature = "smoke", target_os = "linux"))]
+            if let Some(dir) = std::env::var_os("OWNSCREEN_INK_DIR") {
+                smoke::drawing(_app.handle().clone(), dir.into());
+            }
             #[cfg(all(feature = "smoke", target_os = "macos"))]
             if let Some(dir) = std::env::var_os("OWNSCREEN_COMPACT_DIR") {
                 smoke::compact(
@@ -186,6 +196,7 @@ fn main() {
         })
         .manage(Recorder::default())
         .manage(images::Ocr::default())
+        .manage(ink::Ink::default())
         .manage(meetings::Meetings::default())
         .manage(meetings::agenda::Jobs::default())
         .invoke_handler(tauri::generate_handler![
@@ -233,6 +244,8 @@ fn main() {
             take::take_state,
             take::pause,
             take::resume,
+            ink::ink_control,
+            ink::ink_cursor,
             meetings::call_present,
             meetings::meeting_detection,
             meetings::meeting_action,
@@ -244,6 +257,11 @@ fn main() {
         ])
         .on_window_event(|win, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if win.label() == "ink" {
+                    api.prevent_close();
+                    ink::close(win.app_handle());
+                    return;
+                }
                 if win.label() == "main" && tray::background(win.app_handle()) {
                     api.prevent_close();
                     if let Some(studio) = win.get_webview_window("main") {

@@ -22,6 +22,8 @@
     <script defer src="compact.js"></script>
     <script defer src="call-stop.js"></script>
     <script defer src="facecam.js"></script>
+    <link rel="stylesheet" href="ink.css" />
+    <script defer src="ink-controls.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -740,7 +742,21 @@
         <label hidden id="liveLabel"
           >Save as<input id="liveName" maxlength="100" placeholder="OwnScreen"
         /></label>
+        <div hidden id="inkTools" role="group" aria-label="On-screen annotations">
+          <button type="button" id="pen" data-action="draw" aria-pressed="false">Draw</button>
+          <button type="button" id="undoInk" data-action="undo" disabled>Undo</button>
+          <button type="button" id="clearInk" data-action="clear" disabled>Clear</button>
+          <button type="button" id="halo" data-action="halo" aria-pressed="false">
+            Highlight cursor
+          </button>
+          <button type="button" id="closeInk" data-action="close" disabled>Remove layer</button>
+          <small
+            >Draw on the recorded display. Esc or right-click returns control. Ctrl/⌘ Z undoes a
+            stroke. Delete clears all. Pause removes the layer.</small
+          >
+        </div>
         <div class="row" hidden id="liveActions">
+          <button type="button" hidden id="showInk" title="Open drawing tools">Draw</button>
           <span id="compactTimer" hidden aria-label="Elapsed time">00:00</span>
           <button type="button" hidden id="compact">Compact</button>
           <button type="button" hidden id="moveControls" title="Move controls to the next display">

@@ -27,6 +27,7 @@ function resetDiscard() {
 function show(next, message) {
   phase = next;
   window.facecam.phase(next);
+  window.inkPhase(next);
   window.compactPhase(next);
   window.callStopPhase(next);
   const sourceId = el("source").value;

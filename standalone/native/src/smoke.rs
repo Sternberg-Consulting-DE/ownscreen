@@ -256,3 +256,64 @@ fn speech(app: tauri::AppHandle, dir: &std::path::Path) {
     eprintln!("Local speech smoke test failed or timed out");
     app.exit(1);
 }
+
+#[cfg(target_os = "linux")]
+pub fn drawing(app: tauri::AppHandle, dir: PathBuf) {
+    assert!(dir.is_absolute() && std::fs::read_dir(&dir).unwrap().next().is_none());
+    assert_eq!(
+        std::env::var("DISPLAY").unwrap(),
+        std::env::var("OWNSCREEN_XVFB_DISPLAY").unwrap()
+    );
+    assert!(std::env::var_os("WAYLAND_DISPLAY").is_none());
+    assert!(std::process::Command::new("xdotool")
+        .args([
+            "search",
+            "--onlyvisible",
+            "--name",
+            "^OwnScreen Synthetic Fixture$"
+        ])
+        .status()
+        .unwrap()
+        .success());
+    std::thread::spawn(move || {
+        let main = app.get_webview_window("main").unwrap();
+        let mut seen = false;
+        for _ in 0..160 {
+            std::thread::sleep(Duration::from_millis(250));
+            let _=main.eval(r#"(()=>{
+                const field=id=>document.getElementById(id);
+                const src=field('source');
+                const option=src && [...src.options].find(o=>o.value.startsWith('display-')&&o.textContent.includes('1280 × 720'));
+                if(!option||!src.onchange||window.inkTest)return;
+                window.inkTest=true;
+                src.value=option.value;src.onchange();
+                for(const id of ['mic','audio','askStorage','autoCompact'])field(id).checked=false;
+                field('countdown').value='0';
+                field('record').click();
+                const timer=setInterval(()=>{
+                    if(phase!=='live')return;
+                    clearInterval(timer);
+                    const target=document.createElement('button');
+                    target.textContent='Synthetic target';
+                    target.style.cssText='position:fixed;inset:0 auto auto 0;width:250px;height:190px;z-index:1000;background:blue';
+                    target.onclick=()=>field('halo').click();
+                    document.body.append(target);
+                    field('pen').click();
+                },100);
+            })()"#);
+            if !seen && app.get_webview_window("ink").is_some() {
+                seen = true;
+                println!("Drawing layer created");
+            }
+            if seen && dir.join("finish").exists() && active(app.state()) {
+                let _ = main.eval("if(phase==='live')document.getElementById('record').click()");
+            }
+            if seen && !active(app.state()) && app.get_webview_window("ink").is_none() {
+                println!("Drawing layer removed");
+                app.exit(0);
+                return;
+            }
+        }
+        app.exit(1);
+    });
+}

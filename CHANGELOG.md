@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draw on a display or selected area during desktop recording. Undo strokes, clear annotations, highlight the cursor, and return to normal clicks with Escape or right-click. Pausing or stopping removes the layer. Requires a composited desktop on Linux X11. Window and Wayland portal capture do not offer these tools.
+
 - After opening a meeting from a desktop reminder, skip the duplicate extension prompt for that room for two minutes. Requires the updated local helper with native messaging enabled. Unmatched rooms and unavailable helpers keep the normal prompt.
 
 - Add an optional camera overlay to desktop screen recordings. Preview, drag, resize, mirror, round the corners, switch cameras or turn the camera off and back on during a take. Placement is remembered, camera access is opt-in per take. FFmpeg and ffprobe compose the saved video with the original audio tracks. Apple Silicon tries hardware encoding first, with software fallback.
