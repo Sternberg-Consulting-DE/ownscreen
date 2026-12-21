@@ -250,6 +250,7 @@ fn main() {
             transcript::models::speech_models,
             transcript::models::manage_speech_model,
             transcript::local_transcript,
+            transcript::online::speech_clip,
             transcript::save_notes,
             transcript::save_captions,
             assistant::summarize,

@@ -7,6 +7,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 use tauri::WebviewWindow;
 use tokio::time::timeout;
 pub mod automatic;
+pub mod online;
 
 // Share one inference slot across manual and automatic jobs.
 static ENGINE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

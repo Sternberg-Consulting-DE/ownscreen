@@ -41,7 +41,7 @@ impl Keys {
         }
         Ok(saved.contains_key(&provider))
     }
-    fn get(&self, provider: Api) -> Result<String, String> {
+    pub(crate) fn get(&self, provider: Api) -> Result<String, String> {
         self.0
             .lock()
             .map_err(|_| MISSING)?
@@ -65,7 +65,7 @@ pub fn api_key(
     keys.update(provider, key)
 }
 impl Api {
-    fn url(self) -> &'static str {
+    pub(crate) fn url(self) -> &'static str {
         match self {
             Self::OpenAi => "https://api.openai.com/v1/chat/completions",
             Self::Anthropic => "https://api.anthropic.com/v1/messages",
@@ -109,7 +109,7 @@ impl Api {
         let data = Value::String(body.to_string());
         format!("{auth}\nheader = \"Content-Type: application/json\"\ndata-raw = {data}\n")
     }
-    fn answer(self, bytes: &[u8]) -> Result<String, String> {
+    pub(crate) fn response(bytes: &[u8]) -> Result<Value, String> {
         let (body, code) = bytes.split_last_chunk::<3>().ok_or(FAILED)?;
         match code {
             b"200" => {}
@@ -121,6 +121,10 @@ impl Api {
         if !data["error"].is_null() {
             return Err(INVALID.into());
         }
+        Ok(data)
+    }
+    pub(crate) fn answer(self, bytes: &[u8]) -> Result<String, String> {
+        let data = Self::response(bytes)?;
         let content = if self == Self::Anthropic {
             if !matches!(
                 data["stop_reason"].as_str(),

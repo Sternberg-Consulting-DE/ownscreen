@@ -15,7 +15,43 @@
   const key = get("apiKey"),
     consent = get("apiConsent");
   const paid = () => provider.selectedOptions[0]?.hasAttribute("data-api");
+  const online = get("onlineSpeech"),
+    audioConsent = get("speechConsent"),
+    speechModel = get("remoteModel"),
+    track = get("remoteTrack"),
+    stopAudio = get("stopSpeech"),
+    sendAudio = get("sendSpeech"),
+    progress = get("remoteProgress");
+  const defaults = {
+    openai: "whisper-1",
+    gemini: "gemini-2.5-flash",
+    openrouter: "~google/gemini-flash-latest",
+  };
+  let resume = null,
+    stopRequested = false;
+  const signature = () =>
+    JSON.stringify([
+      name,
+      provider.value,
+      speechModel.value.trim(),
+      track.value,
+      language.value,
+      times.checked,
+    ]);
+  function resetAudio() {
+    audioConsent.checked = false;
+    online.open = false;
+    online.hidden = !paid() || !Object.hasOwn(defaults, provider.value);
+    speechModel.value = defaults[provider.value] || "";
+    track.value = "mix";
+    get("remoteHelp").textContent =
+      provider.value === "openai"
+        ? "Use whisper-1 or gpt-4o-transcribe-diarize. Speaker labels may change between clips."
+        : "Choose a model that accepts WAV input.";
+    progress.textContent = "";
+  }
   function revoke() {
+    audioConsent.checked = false;
     consent.checked = false;
     controls();
   }
@@ -30,6 +66,19 @@
     get("setApiKey").disabled = busy || !key.value.trim();
     get("forgetApiKey").disabled = busy || !account;
     consent.disabled = busy || !account || !!key.value || !model.value.trim() || !text.value.trim();
+    const continuing = resume && resume.signature === signature();
+    audioConsent.disabled =
+      busy ||
+      online.hidden ||
+      !account ||
+      !!key.value ||
+      !speechModel.value.trim() ||
+      (!continuing && !!text.value.trim());
+    sendAudio.disabled = audioConsent.disabled || !audioConsent.checked;
+    sendAudio.textContent =
+      (continuing ? "Resume from minute " + resume.offset / 60 + " via " : "Transcribe via ") +
+      provider.value;
+    stopAudio.disabled = stopRequested;
     get("saveNotes").disabled = busy || !text.value.trim();
     get("transcribe").disabled = busy || Boolean(text.value.trim());
     get("readSpeech").disabled = busy || Boolean(text.value.trim());
@@ -52,9 +101,92 @@
     dirty = true;
     revoke();
   }
-  text.oninput = summary.oninput = changed;
+  summary.oninput = changed;
+  text.oninput = () => {
+    resume = null;
+    changed();
+  };
+  speechModel.oninput = track.onchange = revoke;
+  audioConsent.onchange = controls;
+  stopAudio.onclick = () => {
+    stopRequested = true;
+    stopAudio.disabled = true;
+  };
+  function clock(seconds) {
+    const ms = Math.round(seconds * 1000);
+    return (
+      [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60]
+        .map(n => String(n).padStart(2, "0"))
+        .join(":") +
+      "." +
+      String(ms % 1000).padStart(3, "0")
+    );
+  }
+  sendAudio.onclick = () => {
+    if (sendAudio.disabled || !audioConsent.checked) return;
+    const id = signature();
+    const options = {
+      provider: provider.value,
+      model: speechModel.value.trim(),
+      name,
+      track: track.value,
+      language: language.value,
+      consent: true,
+    };
+    audioConsent.checked = consent.checked = false;
+    stopRequested = false;
+    task("Transcribing online…", async () => {
+      if (resume?.signature !== id) resume = { signature: id, offset: 0, revision: null };
+      stopAudio.hidden = false;
+      try {
+        while (!stopRequested) {
+          progress.textContent =
+            "Sending " +
+            options.track +
+            " audio from minute " +
+            resume.offset / 60 +
+            " to " +
+            options.provider +
+            "…";
+          const clip = await invoke("speech_clip", {
+            request: { ...options, offset: resume.offset, revision: resume.revision },
+          });
+          const lines = clip.segments.map(
+            row => (times.checked ? "[" + clock(row.start) + "] " : "") + row.text,
+          );
+          if (lines.length) {
+            text.value = [text.value, ...lines].filter(Boolean).join("\n");
+            dirty = true;
+          }
+          if (clip.next === null) {
+            resume = null;
+            progress.textContent = text.value
+              ? "Finished. Review the transcript before saving."
+              : "No speech detected.";
+            status(progress.textContent);
+            return;
+          }
+          resume = { signature: id, offset: clip.next, revision: clip.revision };
+        }
+        progress.textContent =
+          "Stopped. Confirm again to resume from minute " + resume.offset / 60 + ".";
+        status(progress.textContent);
+      } catch (error) {
+        progress.textContent =
+          "Stopped at minute " +
+          resume.offset / 60 +
+          ". Retrying may incur another charge. " +
+          String(error);
+        throw error;
+      } finally {
+        stopAudio.hidden = true;
+      }
+    });
+  };
   const language = get("speechLanguage"),
     times = get("speechTimes");
+  language.addEventListener("change", revoke);
+  times.addEventListener("change", revoke);
   language.value = localStorage.getItem("ownscreen.speechLanguage") || "auto";
   times.checked = localStorage.getItem("ownscreen.speechTimes") === "true";
   language.onchange = () => localStorage.setItem("ownscreen.speechLanguage", language.value);
@@ -67,12 +199,16 @@
   get("readSpeech").onclick = () =>
     task("Loading transcript…", async () => {
       text.value = await invoke("read_automatic", { name });
+      resume = null;
+      audioConsent.checked = false;
       status("Loaded the local transcript. Review it before sharing.");
     });
   get("transcribe").onclick = () =>
     task("Transcribing locally…", async () => {
       const speakers = get("speechSources").checked;
       const formatter = speakers ? await import("./speakers.js") : null;
+      resume = null;
+      audioConsent.checked = false;
       const result = await invoke("local_transcript", {
         ...(speakers ? { speakers: true } : {}),
         name,
@@ -98,6 +234,7 @@
     for (const option of provider.options) {
       if (option.value && option.value !== "ollama") option.disabled = only.checked;
     }
+    resetAudio();
     key.value = "";
     consent.checked = false;
     get("apiSettings").hidden = get("apiApproval").hidden = !paid() || only.checked;
@@ -127,6 +264,7 @@
   key.oninput = model.oninput = revoke;
   consent.onchange = controls;
   function updateKey(value) {
+    audioConsent.checked = false;
     return task("Checking session…", async () => {
       account = "";
       get("account").textContent = "";
@@ -251,6 +389,8 @@
     get("account").textContent = "";
     model.value = question.value = "";
     renderProvider();
+    resume = null;
+    get("speechFile").textContent = "";
     dialog.close();
   }
   get("closeNotes").onclick = close;
@@ -270,6 +410,8 @@
       });
   }
   window.openNotes = (file, edits = null) => {
+    resume = null;
+    get("speechFile").textContent = file;
     timeline = edits;
     get("speechSources").checked = false;
     get("editedCaptions").checked = false;

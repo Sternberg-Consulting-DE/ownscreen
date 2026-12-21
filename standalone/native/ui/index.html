@@ -548,6 +548,7 @@
       </div>
       <button id="transcribe">Transcribe on this device</button>
       <button id="readSpeech">Load automatic transcript</button>
+      <p>For cloud transcription, choose OpenAI, Gemini or OpenRouter API under Optional analysis below.</p>
       <details id="captions">
         <summary>Subtitles</summary>
         <p>
@@ -585,6 +586,24 @@
           <button id="setApiKey">Use for this session</button>
           <button id="forgetApiKey">Remove key</button>
         </div>
+        <details id="onlineSpeech" hidden>
+          <summary>Transcribe original audio online</summary>
+          <p id="speechFile"></p>
+          <p>Includes parts removed during editing. Only the selected audio is sent, in two-minute
+            clips. The spoken language and timestamp choices above apply. Automatic transcription stays local.</p>
+          <label>Audio to send<select id="remoteTrack">
+            <option value="mix">Main audio · may include all voices</option>
+            <option value="microphone">Microphone only · separate track required</option>
+            <option value="system">System only · separate track required</option>
+          </select></label>
+          <label>Transcription model<input id="remoteModel" type="text" maxlength="160" /></label>
+          <p id="remoteHelp"></p>
+          <label><input type="checkbox" id="speechConsent" /> I agree to send this audio to the
+            selected API and accept charges for all remaining clips.</label>
+          <button id="sendSpeech" disabled>Transcribe online</button>
+          <button id="stopSpeech" hidden>Stop after this clip</button>
+          <p id="remoteProgress" role="status"></p>
+        </details>
       </section>
       <label
         ><span id="modelTitle">Model (optional)</span><input

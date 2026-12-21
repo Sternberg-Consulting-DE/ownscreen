@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Optionally transcribe the original mix, microphone or system audio with OpenAI, Gemini or OpenRouter. Confirm audio sharing and costs separately. Stop between two-minute clips and resume without losing completed sections. Automatic transcription stays local.
+
 - Analyze reviewed transcripts with optional OpenAI, Anthropic, Gemini or OpenRouter API access. Choose a model, set or remove a session key and confirm possible charges for each request. Local-only mode clears all API session keys.
 
 - Ask questions about an edited screenshot or imported image in the desktop editor. Review the exact image before choosing a local Ollama vision model or sending it through a signed-in Codex or Claude CLI. Copy answers without saving them.

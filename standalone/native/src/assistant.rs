@@ -99,14 +99,18 @@ pub fn program(name: &str) -> Result<Command, String> {
     cmd.kill_on_drop(true);
     Ok(cmd)
 }
-async fn run(
+async fn run(command: Command, input: &str, seconds: u64) -> Result<std::process::Output, String> {
+    let dir = tempfile::tempdir().map_err(|_| "Temporary folder unavailable")?;
+    run_in(command, input, seconds, dir.path()).await
+}
+pub(crate) async fn run_in(
     mut command: Command,
     input: &str,
     seconds: u64,
+    dir: &std::path::Path,
 ) -> Result<std::process::Output, String> {
-    let dir = tempfile::tempdir().map_err(|_| "Temporary folder unavailable")?;
     command
-        .current_dir(dir.path())
+        .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
