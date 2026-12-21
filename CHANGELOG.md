@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edit a recording name while recording or paused. Optionally append the local start date and time in your preferred format. A duplicate name keeps the original file intact.
+
 - Choose installed Ollama GGUF models for local transcript summaries and questions. Local AI only blocks subscription analysis and sign-in checks until you turn it off.
 
 - With call detection enabled, audio output from a matching meeting app adds an “I’m already in the meeting” shortcut to a calendar reminder, even when the microphone is muted. Recording still requires confirmation.

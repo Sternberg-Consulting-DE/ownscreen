@@ -33,7 +33,7 @@ function show(next, message) {
   window.updatePreview();
   el("photo").disabled = next !== "idle";
   el("browse").disabled = next !== "idle";
-  el("liveActions").hidden = !taking;
+  el("liveActions").hidden = el("liveLabel").hidden = !taking;
   el("pause").textContent = next === "paused" ? "Resume" : "Pause";
   el("record").disabled =
     !taking &&
@@ -91,6 +91,7 @@ function live() {
 el("source").onchange = () => show("idle", "Videos are saved locally as MP4.");
 el("refresh").onclick = refresh;
 async function capture(resuming = false) {
+  if (!resuming) window.takeNaming.begin();
   show("starting", "Starting capture…");
   try {
     if (!window.deviceCapture.screen()) {
@@ -174,7 +175,7 @@ async function finish(discard) {
     const path = window.deviceCapture.screen()
       ? await invoke("stop", { discard })
       : await window.deviceCapture.finish(discard);
-    show("idle", discard ? "Recording discarded." : "Saved to " + path);
+    show("idle", discard ? "Recording discarded." : await window.takeNaming.saved(path));
   } catch (error) {
     show("idle", String(error));
   }

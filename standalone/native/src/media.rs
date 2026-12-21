@@ -145,3 +145,27 @@ fn recover_files_without_overwrite() {
     assert!(!picture(".png"));
     assert!(!picture("file.svg"));
 }
+
+// Apply the display name only after the original is safely published. A name
+// collision or disconnected folder must never prevent capture from finishing.
+#[tauri::command]
+pub async fn name_saved_take(
+    window: WebviewWindow,
+    path: PathBuf,
+    title: String,
+) -> Result<String, String> {
+    let dir = root(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if path.parent() != Some(dir.as_path()) {
+            return Err("The library changed.".into());
+        }
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or("Invalid recording")?;
+        let updated = change(&dir, name, "rename", &title)?;
+        Ok(dir.join(updated).display().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

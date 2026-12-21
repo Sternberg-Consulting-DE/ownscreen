@@ -15,6 +15,7 @@
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
     <script defer src="devices.js"></script>
+    <script defer src="naming.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="desktop.js"></script>
     <script defer src="agenda.js"></script>
@@ -63,6 +64,23 @@
         </div>
         <label
           ><input type="checkbox" id="askStorage" /> Choose a folder before each recording</label
+        >
+      </details>
+      <details>
+        <summary>Recording filenames</summary>
+        <label
+          >Date format<select id="filenameDate">
+            <option value="unique">Unique number (default)</option>
+            <option value="ymd">YYYY-MM-DD</option>
+            <option value="dmy">DD-MM-YYYY</option>
+            <option value="mdy">MM-DD-YYYY</option>
+          </select></label
+        >
+        <label
+          >Time with date<select id="filenameClock">
+            <option value="24">24 hours</option>
+            <option value="12">12 hours</option>
+          </select></label
         >
       </details>
       <p id="settingsStatus" role="status"></p>
@@ -529,6 +547,9 @@
         <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
         <p id="spaceWarning" role="alert" hidden></p>
         <p id="status" role="status">Select a source to start recording.</p>
+        <label hidden id="liveLabel"
+          >Save as<input id="liveName" maxlength="100" placeholder="OwnScreen"
+        /></label>
         <div class="row" hidden id="liveActions">
           <button type="button" hidden id="muteDevice">Mute</button>
           <button type="button" id="pause">Pause</button>

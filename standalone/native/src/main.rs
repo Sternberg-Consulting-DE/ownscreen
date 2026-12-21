@@ -185,6 +185,7 @@ fn main() {
             library::recordings,
             media::library_image,
             media::media_action,
+            media::name_saved_take,
             media::trash_items,
             local_ai::local_only,
             local_ai::local_models,

@@ -300,3 +300,53 @@ test("Joining clears a previously selected display and suggests only an unambigu
   assert.equal(await page.isDisabled("#record"), true);
   assert.equal(await page.evaluate(() => window.calls.includes("start")), false);
 });
+
+test("Live names retain start time across pause and never hide the saved path after collisions", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.renames = [];
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [{ id: "display-1", name: "Demo" }];
+          if (cmd === "pause") return 333;
+          if (cmd === "stop") return "/captures/demo.mp4";
+          if (cmd === "name_saved_take") {
+            window.renames.push(data);
+            if (window.renames.length > 1) throw Error("Already exists");
+            return "/captures/" + data.title + ".mp4";
+          }
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.click("#settingsButton");
+  await page.locator("#desktop summary").filter({ hasText: "Recording filenames" }).click();
+  await page.selectOption("#filenameDate", "dmy");
+  await page.selectOption("#filenameClock", "12");
+  await page.click("#closeSettings");
+  await page.reload();
+  await page.selectOption("#source", "display-1");
+  await page.click("#record");
+  await page.waitForSelector("#liveName");
+  await page.evaluate(() => window.takeNaming.begin(new Date(2026, 11, 21, 0, 4, 5)));
+  await page.fill("#liveName", "Standup");
+  await page.click("#pause");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await page.click("#record");
+  await page.waitForFunction(() => window.renames.length === 1);
+  assert.equal(
+    await page.textContent("#status"),
+    "Saved to /captures/Standup 21-12-2026 12-04-05 AM.mp4",
+  );
+  await page.click("#record");
+  await page.fill("#liveName", "Standup");
+  await page.click("#record");
+  await page.waitForFunction(() => window.renames.length === 2);
+  assert.match(await page.textContent("#status"), /Saved to \/captures\/demo.mp4.*Already exists/);
+});
