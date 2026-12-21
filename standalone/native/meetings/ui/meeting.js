@@ -43,22 +43,22 @@ let revision = 0,
   meeting = null;
 function display(data) {
   meeting = data;
-  const lang = navigator.language.split("-")[0];
+  const saved = localStorage.getItem("ownscreen.reminderLanguage");
+  const locale = Object.hasOwn(words, saved) ? saved : navigator.language;
+  const lang = locale.split("-")[0];
   const labels = words[lang] || words.en;
   document.documentElement.lang = words[lang] ? lang : "en";
   el("title").textContent = data.title;
   el("title").title = data.title;
   el("platform").textContent = data.platform;
   el("source").textContent = data.detail;
-  const time = new Intl.DateTimeFormat(navigator.language, { hour: "2-digit", minute: "2-digit" });
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
   el("time").textContent = data.start
     ? time.format(data.start * 1000) + " – " + time.format(data.end * 1000)
     : "";
   const minutes = Math.ceil((data.start * 1000 - Date.now()) / 60000);
   el("when").textContent =
-    minutes > 0
-      ? new Intl.RelativeTimeFormat(navigator.language).format(minutes, "minute")
-      : labels[4];
+    minutes > 0 ? new Intl.RelativeTimeFormat(locale).format(minutes, "minute") : labels[4];
   el("record").querySelector("span").textContent = labels[data.joined ? 5 : 0];
   el("already").hidden = !data.possible || data.joined;
   el("already").textContent = labels[6];
@@ -87,6 +87,10 @@ async function choose(action) {
 }
 for (const name of ["record", "already", "join", "later", "dismiss"])
   el(name).onclick = () => choose(name);
+window.addEventListener("storage", event => {
+  if (meeting && (event.key === "ownscreen.reminderLanguage" || event.key === null))
+    display(meeting);
+});
 window.addEventListener("keydown", event => {
   if (event.key === "Escape") choose("dismiss");
 });

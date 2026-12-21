@@ -152,3 +152,65 @@ test("Only the newest invitation can replace a reminder, including after an acti
     { id: 5, action: "record" },
   ]);
 });
+
+test("Changing the reminder language updates the current card without another invitation", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ locale: "es-ES", timezoneId: "UTC" });
+  const settings = await context.newPage();
+  const card = await context.newPage();
+  await context.route("https://studio.test/**", route => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    const dir = name.startsWith("meeting.") ? "meetings/ui/" : "ui/";
+    return route.fulfill({ path: fileURLToPath(new URL("standalone/native/" + dir + name, root)) });
+  });
+  await context.addInitScript(() => {
+    window.requests = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async cmd => {
+          window.requests.push(cmd);
+          if (cmd === "meeting_details")
+            return {
+              id: "a",
+              title: "Review",
+              platform: "Teams",
+              detail: "",
+              start: 50400,
+              end: 54000,
+            };
+          if (cmd === "sources") return [];
+          if (cmd === "active") return false;
+        },
+      },
+    };
+  });
+  await settings.goto("https://studio.test/index.html");
+  await settings.click("#calendarButton");
+  await settings.selectOption("#reminderLanguage", "de");
+  await settings.reload();
+  assert.equal(await settings.inputValue("#reminderLanguage"), "de");
+  await settings.click("#calendarButton");
+  await card.goto("https://studio.test/meeting.html");
+  await card.waitForSelector("main");
+  assert.equal(await card.textContent("#record span"), "Beitreten & aufnehmen");
+  assert.equal(await card.textContent("#time"), "14:00 – 15:00");
+  for (const [language, label] of [
+    ["fr", "Rejoindre uniquement"],
+    ["en", "Join only"],
+    ["es", "Solo unirme"],
+    ["de", "Nur beitreten"],
+    ["system", "Solo unirme"],
+  ]) {
+    await settings.selectOption("#reminderLanguage", language);
+    await card.waitForFunction(text => document.getElementById("join").textContent === text, label);
+  }
+  assert.equal(await card.getAttribute("html", "lang"), "es");
+  assert.deepEqual(await card.evaluate(() => window.requests), ["meeting_details"]);
+  await settings.evaluate(() => localStorage.setItem("ownscreen.reminderLanguage", "constructor"));
+  await settings.reload();
+  assert.equal(await settings.inputValue("#reminderLanguage"), "system");
+  await card.reload();
+  await card.waitForSelector("main");
+  assert.equal(await card.textContent("#join"), "Solo unirme");
+});

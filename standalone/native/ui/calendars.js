@@ -1,5 +1,14 @@
 (() => {
   const button = document.getElementById("calendarButton");
+  const language = document.getElementById("reminderLanguage");
+  const languageKey = "ownscreen.reminderLanguage";
+  const savedLanguage = localStorage.getItem(languageKey);
+  if ([...language.options].some(option => option.value === savedLanguage))
+    language.value = savedLanguage;
+  language.onchange = () => {
+    if (language.value === "system") localStorage.removeItem(languageKey);
+    else localStorage.setItem(languageKey, language.value);
+  };
   const mac = navigator.platform.startsWith("Mac");
   document.getElementById("connect").hidden = !mac;
   if (!mac)
