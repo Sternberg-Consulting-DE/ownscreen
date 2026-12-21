@@ -373,6 +373,11 @@
             <option value="zh">中文</option>
           </select></label
         >
+        <label><input id="speechSources" type="checkbox" /> Label speakers by audio source</label>
+        <p>
+          Requires an original with separate tracks and ffprobe. Me is your microphone. Others is
+          all system audio.
+        </p>
         <label><input id="speechTimes" type="checkbox" /> Include timestamps</label>
       </div>
       <button id="transcribe">Transcribe on this device</button>

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -187,4 +188,50 @@ test("Local AI only reopens with online providers blocked and never sends a prom
   await page.uncheck("#localOnly");
   assert.equal(await page.isDisabled('#provider option[value="codex"]'), false);
   assert.equal(await page.isDisabled("#summarize"), true);
+});
+
+test("Speaker labels use shared echo suppression and preserve simultaneous replies", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route("https://studio.test/**", route =>
+    route.fulfill({
+      path: fileURLToPath(
+        new URL(
+          "../../standalone/native/ui/" + new URL(route.request().url()).pathname.slice(1),
+          import.meta.url,
+        ),
+      ),
+    }),
+  );
+  await page.addInitScript(() => {
+    window.__TAURI__ = {
+      core: {
+        invoke: async (cmd, data) => {
+          if (cmd === "sources") return [];
+          if (cmd === "local_transcript" && data.speakers)
+            return {
+              others: [{ start: 0, end: 2, text: "Guten Morgen" }],
+              me: [
+                { start: 0.1, end: 2, text: "Guten Morgen!" },
+                { start: 0.25, end: 0.9, text: "Hallo" },
+                { start: 3.25, end: 5, text: "Alles klar" },
+              ],
+            };
+        },
+      },
+    };
+  });
+  await page.goto("https://studio.test/index.html");
+  await page.evaluate(() => window.openNotes("meeting.mp4"));
+  await page.check("#speechSources");
+  await page.check("#speechTimes");
+  await page.selectOption("#speechLanguage", "de");
+  await page.click("#transcribe");
+  await page.waitForFunction(() => document.querySelector("#transcript").value);
+  assert.equal(
+    await page.inputValue("#transcript"),
+    "[00:00:00.000] Andere: Guten Morgen · Ich: Hallo\n[00:00:03.250] Ich: Alles klar",
+  );
 });

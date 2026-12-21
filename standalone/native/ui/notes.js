@@ -45,15 +45,27 @@
   language.onchange = () => localStorage.setItem("ownscreen.speechLanguage", language.value);
   times.onchange = () => localStorage.setItem("ownscreen.speechTimes", String(times.checked));
   window.addEventListener("ownscreen-transcribing", event => {
-    if (busy && dialog.open) status("Transcribing locally from minute " + event.detail / 60 + "…");
+    const offset = event.detail.offset ?? event.detail;
+    const source = ["locally", "system audio", "microphone"][event.detail.track || 0];
+    if (busy && dialog.open) status("Transcribing " + source + " from minute " + offset / 60 + "…");
   });
   get("transcribe").onclick = () =>
     task("Transcribing locally…", async () => {
-      text.value = await invoke("local_transcript", {
+      const speakers = get("speechSources").checked;
+      const formatter = speakers ? await import("./speakers.js") : null;
+      const result = await invoke("local_transcript", {
+        ...(speakers ? { speakers: true } : {}),
         name,
         language: language.value,
         timestamps: times.checked,
       });
+      text.value = speakers
+        ? formatter.speakerText(
+            result,
+            times.checked,
+            language.value === "auto" ? navigator.language : language.value,
+          )
+        : result;
       dirty = true;
       status("Review the transcript before sharing.");
     });
@@ -189,6 +201,7 @@
   }
   window.openNotes = (file, edits = null) => {
     timeline = edits;
+    get("speechSources").checked = false;
     get("editedCaptions").checked = false;
     get("editedCaptions").parentElement.hidden = !edits;
     get("captions").open = false;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Label microphone and system speech in local desktop transcripts from separate-track originals. Combine simultaneous replies in timestamped captions and suppress overlapping microphone echoes.
+
 - Optionally keep separate microphone and system tracks alongside the default mix in desktop screen recordings with FFmpeg. Original uploads include all tracks. Edited videos keep only the mix.
 
 - Reduce memory use during Windows and Linux screen recordings by limiting FFmpeg filter and H.264 worker counts according to available CPU capacity, output size and frame rate.

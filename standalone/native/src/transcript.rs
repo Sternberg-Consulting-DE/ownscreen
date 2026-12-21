@@ -7,7 +7,36 @@ use std::{path::Path, process::Stdio, time::Duration};
 use tauri::WebviewWindow;
 use tokio::time::timeout;
 
-fn timestamped(srt: &str, offset: u64) -> Result<String, String> {
+#[derive(serde::Serialize)]
+struct Segment {
+    start: f64,
+    end: f64,
+    text: String,
+}
+
+fn seconds(clock: &str, offset: u64) -> Result<f64, String> {
+    let invalid = "Invalid speech timestamps";
+    let (clock, fraction) = clock.split_once(',').ok_or(invalid)?;
+    let parts = clock
+        .split(':')
+        .map(str::parse::<u64>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| invalid)?;
+    let [0, minutes, seconds] = parts.as_slice() else {
+        return Err(invalid.into());
+    };
+    if *minutes > 10
+        || *seconds >= 60
+        || fraction.len() != 3
+        || !fraction.bytes().all(|c| c.is_ascii_digit())
+    {
+        return Err(invalid.into());
+    }
+    Ok((offset + minutes * 60 + seconds) as f64
+        + fraction.parse::<u32>().map_err(|_| invalid)? as f64 / 1000.)
+}
+
+fn segments(srt: &str, offset: u64) -> Result<Vec<Segment>, String> {
     let mut entries = Vec::new();
     for block in srt
         .replace("\r\n", "\n")
@@ -17,41 +46,81 @@ fn timestamped(srt: &str, offset: u64) -> Result<String, String> {
         let mut lines = block.trim().lines();
         let invalid = "Invalid speech timestamps";
         lines.next().ok_or(invalid)?;
-        let (start, _) = lines
+        let (start, end) = lines
             .next()
             .and_then(|line| line.split_once(" --> "))
             .ok_or(invalid)?;
-        let (clock, fraction) = start.split_once(',').ok_or(invalid)?;
-        let parts = clock
-            .split(':')
-            .map(str::parse::<u64>)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| invalid)?;
-        let [hours, minutes, seconds] = parts.as_slice() else {
-            return Err(invalid.into());
-        };
-        if *hours != 0
-            || *minutes > 10
-            || *seconds >= 60
-            || fraction.len() != 3
-            || !fraction.bytes().all(|c| c.is_ascii_digit())
-        {
+        let start = seconds(start, offset)?;
+        let end = seconds(end, offset)?;
+        if end < start {
             return Err(invalid.into());
         }
-        let t = offset + minutes * 60 + seconds;
-        let words = lines.collect::<Vec<_>>().join(" ");
-        if !words.trim().is_empty() {
-            entries.push(format!(
-                "[{:02}:{:02}:{:02}.{}] {}",
+        let text = lines.collect::<Vec<_>>().join(" ").trim().to_owned();
+        if !text.is_empty() {
+            entries.push(Segment { start, end, text });
+        }
+    }
+    Ok(entries)
+}
+
+fn timestamped(srt: &str, offset: u64) -> Result<String, String> {
+    Ok(segments(srt, offset)?
+        .into_iter()
+        .map(|item| {
+            let ms = (item.start * 1000.).round() as u64;
+            let t = ms / 1000;
+            format!(
+                "[{:02}:{:02}:{:02}.{:03}] {}",
                 t / 3600,
                 (t / 60) % 60,
                 t % 60,
-                fraction,
-                words.trim()
-            ));
-        }
+                ms % 1000,
+                item.text
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+async fn verify_sources(path: &Path) -> Result<(), String> {
+    let invalid="Choose an original with separate microphone and system tracks, or turn off speaker labels.";
+    if !path.extension().is_some_and(|v| v == "mp4") {
+        return Err(invalid.into());
     }
-    Ok(entries.join("\n"))
+    let result = program("ffprobe")?
+        .args([
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "mov",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream_tags=handler_name",
+            "-of",
+            "json",
+            "-i",
+        ])
+        .arg(path)
+        .output()
+        .await
+        .map_err(|_| "Cannot start ffprobe")?;
+    if !result.status.success() {
+        return Err(invalid.into());
+    }
+    let info: serde_json::Value = serde_json::from_slice(&result.stdout).map_err(|_| invalid)?;
+    let tracks = info["streams"].as_array().ok_or(invalid)?;
+    if tracks.len() != 3
+        || tracks
+            .iter()
+            .zip(["OwnScreen Mix", "OwnScreen System", "OwnScreen Microphone"])
+            .any(|(track, name)| track["tags"]["handler_name"] != name)
+    {
+        return Err(invalid.into());
+    }
+    Ok(())
 }
 
 async fn transcribe(
@@ -59,6 +128,7 @@ async fn transcribe(
     model: &Path,
     language: &str,
     timestamps: bool,
+    mut source: Option<(&str, &mut Vec<Segment>)>,
     progress: impl Fn(u64),
 ) -> Result<String, String> {
     if !matches!(
@@ -103,7 +173,7 @@ async fn transcribe(
                 "-t",
                 "600",
                 "-map",
-                "0:a:0",
+                source.as_ref().map_or("0:a:0", |(stream, _)| *stream),
                 "-ac",
                 "1",
                 "-ar",
@@ -151,7 +221,10 @@ async fn transcribe(
         }
         let chunk = std::fs::read_to_string(&result).map_err(|_| "No transcript returned")?;
         std::fs::remove_file(&result).map_err(|_| "Temporary transcript is locked")?;
-        let chunk = if timestamps {
+        let chunk = if let Some((_, entries)) = source.as_mut() {
+            entries.extend(segments(&chunk, offset)?);
+            String::new()
+        } else if timestamps {
             timestamped(&chunk, offset)?
         } else {
             chunk
@@ -163,7 +236,7 @@ async fn transcribe(
         }
         offset += 600;
     }
-    if text.trim().is_empty() {
+    if source.is_none() && text.trim().is_empty() {
         return Err("No speech recognized.".into());
     }
     Ok(text.trim().to_string())
@@ -175,15 +248,58 @@ pub async fn local_transcript(
     name: String,
     language: Option<String>,
     timestamps: Option<bool>,
-) -> Result<String, String> {
+    speakers: Option<bool>,
+) -> Result<serde_json::Value, String> {
     let dir = root(&window)?;
     let path = resolve(&dir, &name)?;
     let model = std::env::var_os("OWNSCREEN_WHISPER_MODEL")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| dir.join("ggml.bin"));
-    timeout(Duration::from_secs(7200), transcribe(&path, &model, language.as_deref().unwrap_or("auto"),timestamps.unwrap_or_default(),|offset|{
-        let _=window.eval(format!("window.dispatchEvent(new CustomEvent('ownscreen-transcribing',{{detail:{offset}}}))"));
-    }))
+    let language = language.as_deref().unwrap_or("auto");
+    let work = async {
+        let progress = |offset: u64, track: u8| {
+            let _=window.eval(format!("window.dispatchEvent(new CustomEvent('ownscreen-transcribing',{{detail:{{offset:{offset},track:{track}}}}}))"));
+        };
+        if speakers.unwrap_or_default() {
+            verify_sources(&path).await?;
+            let mut others = Vec::new();
+            let mut me = Vec::new();
+            transcribe(
+                &path,
+                &model,
+                language,
+                true,
+                Some(("0:a:1", &mut others)),
+                |n| progress(n, 1),
+            )
+            .await?;
+            transcribe(
+                &path,
+                &model,
+                language,
+                true,
+                Some(("0:a:2", &mut me)),
+                |n| progress(n, 2),
+            )
+            .await?;
+            if me.is_empty() && others.is_empty() {
+                return Err("No speech recognized.".to_string());
+            }
+            Ok(serde_json::json!({"me":me,"others":others}))
+        } else {
+            transcribe(
+                &path,
+                &model,
+                language,
+                timestamps.unwrap_or_default(),
+                None,
+                |n| progress(n, 0),
+            )
+            .await
+            .map(serde_json::Value::String)
+        }
+    };
+    timeout(Duration::from_secs(7200), work)
         .await
         .map_err(|_| "Transcription timed out")?
 }
@@ -241,12 +357,41 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
+        let fixture = dir.join("fixture.mp4");
+        assert!(runtime.block_on(super::verify_sources(&fixture)).is_err());
+        let tmp = tempfile::tempdir().unwrap();
+        let original = tmp.path().join("original.mp4");
+        let mut cmd = crate::library::encoder().unwrap();
+        for _ in 0..3 {
+            cmd.arg("-i").arg(&fixture);
+        }
+        cmd.args(["-map", "0:v:0?", "-c:v", "copy"]);
+        crate::tracks::map(&mut cmd);
+        assert!(cmd.arg(&original).status().unwrap().success());
+        runtime.block_on(super::verify_sources(&original)).unwrap();
+        for track in ["0:a:1", "0:a:2"] {
+            let mut segments = Vec::new();
+            runtime
+                .block_on(super::transcribe(
+                    &original,
+                    &dir.join("tiny.bin"),
+                    "en",
+                    true,
+                    Some((track, &mut segments)),
+                    |_| {},
+                ))
+                .unwrap();
+            assert!(segments
+                .iter()
+                .any(|s| s.text.to_lowercase().contains("monday") && s.end > s.start));
+        }
         let text = runtime
             .block_on(super::transcribe(
                 &dir.join("fixture.mp4"),
                 &dir.join("tiny.bin"),
                 "auto",
                 false,
+                None,
                 |_| {},
             ))
             .unwrap()
@@ -258,6 +403,7 @@ mod tests {
                 &dir.join("tiny.bin"),
                 "en",
                 true,
+                None,
                 |offset| assert_eq!(offset, 0),
             ))
             .unwrap();
