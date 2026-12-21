@@ -51,7 +51,7 @@ impl Effects {
             audio.push_str(&format!(",atempo={speed:.6}"));
         }
         if self.normalize {
-            audio.push_str(",loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000");
+            audio.push_str(",loudnorm=I=-16:TP=-1.5:LRA=11,aformat=sample_rates=48000:channel_layouts=stereo");
         }
         if volume != 1. {
             audio.push_str(&format!(",volume={volume:.6}"));
