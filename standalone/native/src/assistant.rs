@@ -1,4 +1,5 @@
 // Use the user's own installed CLI. Never read, copy or persist provider tokens.
+pub mod vision;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Duration};
@@ -168,7 +169,7 @@ impl Provider {
             }
         }
     }
-    fn request(self, model: &str) -> Result<Command, String> {
+    fn command(self, model: &str, system: &str, stream: bool) -> Result<Command, String> {
         let model = model_name(model)?;
         let mut cmd = self.tool()?;
         match self {
@@ -190,12 +191,12 @@ impl Provider {
                 "-c",
                 "web_search=\"disabled\"",
                 "-c",
-                &format!("developer_instructions={SYSTEM:?}"),
+                &format!("developer_instructions={system:?}"),
             ]),
             Self::Claude => cmd.args([
                 "-p",
                 "--output-format",
-                "json",
+                if stream { "stream-json" } else { "json" },
                 "--tools",
                 "",
                 "--strict-mcp-config",
@@ -203,12 +204,16 @@ impl Provider {
                 "",
                 "--no-session-persistence",
                 "--system-prompt",
-                SYSTEM,
+                system,
             ]),
         };
         if !model.is_empty() {
             cmd.args(["--model", model]);
         }
+        Ok(cmd)
+    }
+    fn request(self, model: &str) -> Result<Command, String> {
+        let mut cmd = self.command(model, SYSTEM, false)?;
         if matches!(self, Self::Codex) {
             cmd.arg("-");
         }

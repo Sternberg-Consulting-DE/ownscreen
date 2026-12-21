@@ -236,6 +236,7 @@ fn main() {
             local_ai::local_models,
             local_ai::local_summary,
             assistant::assistant_status,
+            assistant::vision::analyze_image,
             cloud::cloud_accounts,
             cloud::upload_recording,
             cloud::share::cloud_link,

@@ -723,6 +723,7 @@
             <option value="spa">Español</option>
           </select>
           <button id="readText">Recognize text</button>
+          <button id="inspectPhoto">Ask AI…</button>
         </div>
       </fieldset>
       <button id="cancelOcr" hidden>Cancel recognition</button>
@@ -733,6 +734,25 @@
         </div>
       </section>
       <p id="photoStatus" role="status"></p>
+    </dialog>
+    <dialog id="vision" aria-labelledby="visionTitle">
+      <div class="row">
+        <h2 id="visionTitle">Ask about this image</h2>
+        <button id="visionClose">Close</button>
+      </div>
+      <img id="visionPreview" alt="Edited image to analyze" />
+      <p>Review this JPEG copy. Only this image and your question go to the selected model.</p>
+      <label>Provider<select id="visionProvider"></select></label>
+      <label hidden>Local vision model<select id="visionLocal"></select></label>
+      <label hidden>Model (optional)<input id="visionModel" maxlength="96" /></label>
+      <label>Question<textarea id="visionQuestion" rows="3" maxlength="8000"></textarea></label>
+      <p id="visionNotice"></p>
+      <button id="visionSend" disabled>Analyze image</button>
+      <p id="visionStatus" role="status"></p>
+      <section id="visionResult" hidden>
+        <textarea id="visionAnswer" rows="7" aria-label="Answer" readonly></textarea>
+        <button id="visionCopy">Copy answer</button>
+      </section>
     </dialog>
     <dialog id="sourcePreview" aria-labelledby="previewTitle">
       <div class="row">

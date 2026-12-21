@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ask questions about an edited screenshot or imported image in the desktop editor. Review the exact image before choosing a local Ollama vision model or sending it through a signed-in Codex or Claude CLI. Copy answers without saving them.
+
 - Track a shape or solid cover over a moving area for up to 20 seconds in the desktop video editor. Cancel tracking, review the path and export the moving overlay with cuts and speed changes.
 
 - Review and share desktop collections one file at a time with a chosen cloud account and view access. Stop after the current file, copy successful links and review skipped files or failures.

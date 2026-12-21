@@ -301,6 +301,11 @@
       status("Save a copy or use Close to discard.");
     }
   };
+  get("inspectPhoto").onclick = () =>
+    work(async () => {
+      const { inspect } = await import("./vision.js");
+      await inspect(canvas);
+    });
   get("readText").onclick = () =>
     work(async () => {
       clearText();

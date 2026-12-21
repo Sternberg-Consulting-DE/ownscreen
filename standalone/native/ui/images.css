@@ -89,3 +89,32 @@
   background: var(--bg);
   padding: 12px;
 }
+#vision {
+  width: min(620px, 93vw);
+  max-height: 92vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#visionPreview {
+  display: block;
+  max-width: 100%;
+  max-height: 32vh;
+  margin: 12px auto;
+}
+#vision textarea,
+#vision input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 12px;
+  padding: 10px;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--field);
+  background: var(--bg);
+  border-radius: var(--radius-button);
+}
+#visionSend {
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}

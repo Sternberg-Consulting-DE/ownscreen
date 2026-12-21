@@ -120,6 +120,19 @@ pub async fn local_summary(
         return Err("Enter a transcript up to 200 KB.".into());
     }
     let prompt = crate::assistant::payload(&text, question.as_deref())?;
+    generate(model, crate::assistant::SYSTEM, prompt, None).await
+}
+fn vision(info: &Value) -> bool {
+    info["capabilities"]
+        .as_array()
+        .is_some_and(|caps| caps.iter().any(|v| v == "vision"))
+}
+pub(crate) async fn generate(
+    model: String,
+    system: &str,
+    prompt: String,
+    image: Option<String>,
+) -> Result<String, String> {
     let client = client()?;
     if !list(&client).await?.contains(&model) {
         return Err(UNAVAILABLE.into());
@@ -133,10 +146,14 @@ pub async fn local_summary(
     if !local(&info) {
         return Err(UNAVAILABLE.into());
     }
-    let response = read(client.post(format!("{BASE}/generate")).json(
-        &json!({"model":model,"system":crate::assistant::SYSTEM,"prompt":prompt,"stream":false}),
-    ))
-    .await?;
+    let mut body = json!({"model":model,"system":system,"prompt":prompt,"stream":false});
+    if let Some(image) = image {
+        if !vision(&info) {
+            return Err("Choose a local Ollama model with vision support.".into());
+        }
+        body["images"] = json!([image]);
+    }
+    let response = read(client.post(format!("{BASE}/generate")).json(&body)).await?;
     response["response"]
         .as_str()
         .map(str::trim)
@@ -172,6 +189,12 @@ mod tests {
                 assert_eq!(response.status().as_u16(), 307);
             });
         server.join().unwrap();
+    }
+    #[test]
+    fn only_explicit_vision_capability_accepts_images() {
+        assert!(vision(&json!({"capabilities":["completion","vision"]})));
+        assert!(!vision(&json!({"capabilities":["completion"]})));
+        assert!(!vision(&json!({})));
     }
     #[test]
     fn reject_remote_models_and_block_online_analysis() {
