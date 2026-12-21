@@ -22,6 +22,7 @@
     <script defer src="pauses.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
+    <script defer src="mic-recovery.js"></script>
     <script defer src="devices.js"></script>
     <script defer src="naming.js"></script>
     <script defer src="compact.js"></script>
@@ -513,6 +514,16 @@
         </div>
       </section>
       <p role="status" id="fileMessage"></p>
+    </dialog>
+    <dialog id="replaceMic" aria-labelledby="replaceMicTitle">
+      <h2 id="replaceMicTitle">Reconnect microphone</h2>
+      <p>Audio is silent while the microphone is disconnected. Choose an input to continue in the same file.</p>
+      <label>Microphone<select id="replacementMic"></select></label>
+      <p id="replaceStatus" role="status"></p>
+      <div class="row">
+        <button type="button" id="connectMic">Connect</button>
+        <button type="button" id="cancelMic">Close</button>
+      </div>
     </dialog>
     <dialog id="notes" aria-labelledby="notesTitle">
       <div class="row">
@@ -1016,6 +1027,7 @@
           <button type="button" hidden id="moveControls" title="Move controls to the next display">
             Next display
           </button>
+          <button type="button" hidden id="recoverMic" aria-label="Reconnect microphone">Mic lost</button>
           <button type="button" hidden id="muteDevice">Mute</button>
           <button type="button" id="pause">Pause</button>
           <button type="button" id="discard">Discard</button>

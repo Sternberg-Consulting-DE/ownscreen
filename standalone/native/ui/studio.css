@@ -423,3 +423,14 @@ body.compact {
   padding: 10px;
   border-radius: 8px;
 }
+#recoverMic {
+  background: var(--rec);
+  color: white;
+}
+#replaceMic {
+  max-height: 90vh;
+  overflow: auto;
+}
+#replaceMic .row {
+  flex-wrap: wrap;
+}

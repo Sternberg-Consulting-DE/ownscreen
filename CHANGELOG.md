@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When a microphone disconnects during a camera or audio recording, choose a replacement and keep recording into the same file on systems with Web Audio support. The gap is silent and the previous mute state is preserved. Device previews close on disconnection.
+
 - Optionally transcribe the original mix, microphone or system audio with OpenAI, Gemini or OpenRouter. Confirm audio sharing and costs separately. Stop between two-minute clips and resume without losing completed sections. Automatic transcription stays local.
 
 - Analyze reviewed transcripts with optional OpenAI, Anthropic, Gemini or OpenRouter API access. Choose a model, set or remove a session key and confirm possible charges for each request. Local-only mode clears all API session keys.

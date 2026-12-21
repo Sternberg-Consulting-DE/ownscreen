@@ -13,11 +13,17 @@
     write,
     failure,
     context,
+    input,
+    analyser,
+    bridge,
     frame,
     bytes = 0,
     revision = 0;
   function release() {
     revision++;
+    bridge?.dispose();
+    bridge = null;
+    input = analyser = null;
     cancelAnimationFrame(frame);
     if (context) context.close().catch(() => {});
     context = null;
@@ -85,6 +91,13 @@
       throw Error("Device selection changed.");
     }
     stream = result;
+    for (const track of result.getTracks())
+      track.onended = () => {
+        if (stream !== result || recorder) return;
+        release();
+        get("status").textContent = "Device disconnected. Choose a device and preview again.";
+        devices().catch(() => {});
+      };
     devices().catch(() => {});
     if (stream.getVideoTracks().length) {
       video.srcObject = stream;
@@ -93,9 +106,10 @@
     }
     if (stream.getAudioTracks().length && window.AudioContext) {
       context = new AudioContext();
-      const analyser = context.createAnalyser();
+      analyser = context.createAnalyser();
       analyser.fftSize = 512;
-      context.createMediaStreamSource(stream).connect(analyser);
+      input = context.createMediaStreamSource(stream);
+      input.connect(analyser);
       const values = new Float32Array(analyser.fftSize);
       meter.hidden = false;
       function updateLevel() {
@@ -132,6 +146,7 @@
     if (!recorder) release();
   });
   get("muteDevice").onclick = () => {
+    if (bridge) return bridge.toggleMute();
     for (const track of stream?.getAudioTracks() || []) {
       track.enabled = !track.enabled;
       get("muteDevice").textContent = track.enabled ? "Mute" : "Unmute";
@@ -147,7 +162,13 @@
         : ["video/mp4", "video/webm;codecs=vp8,opus", "video/webm"];
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
       if (!mimeType) throw Error("This webview cannot encode the selected device.");
-      recorder = new MediaRecorder(media, { mimeType });
+      if (context?.createMediaStreamDestination && media.getAudioTracks().length) {
+        if (context.state === "suspended") await context.resume().catch(() => {});
+        if (context?.state === "running" && stream === media)
+          bridge = window.recoverableMic({ media, context, input, analyser });
+      }
+      if (stream !== media) throw Error("Device disconnected. Choose another device.");
+      recorder = new MediaRecorder(bridge?.output || media, { mimeType });
       await invoke("device_begin", {
         name: get("takeName").value,
         audio,
@@ -167,7 +188,7 @@
         failure = e.error || Error("Device recording failed");
         ended();
       };
-      for (const track of media.getTracks()) track.onended = () => ended();
+      for (const track of recorder.stream.getTracks()) track.onended = ended;
       recorder.ondataavailable = ({ data }) => {
         if (!data.size || failure) return;
         bytes += data.size;
@@ -188,9 +209,10 @@
             bytes -= data.size;
           });
       };
-      get("muteDevice").hidden = !media.getAudioTracks().length;
+      get("muteDevice").hidden = !media.getAudioTracks().length || Boolean(bridge?.lost());
       get("muteDevice").textContent = "Mute";
       recorder.start(1000);
+      if (recorder.stream.getTracks().some(track => track.readyState === "ended")) ended();
     } catch (err) {
       if (started) await invoke("device_finish", { discard: true }).catch(() => {});
       recorder = null;
