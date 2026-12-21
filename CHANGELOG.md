@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop Settings now offers separate global shortcuts for start/stop and pause/resume. Choose a letter with Alt+Shift or Control+Alt. Existing Alt+Shift+R preferences are preserved and conflicting changes leave the old shortcut active.
+
 - Windows desktop also detects global npm installations of Codex and Claude Code for subscription access when a standalone executable is unavailable.
 
 - Desktop drops expired snoozes and dismissals on reminder refresh and skips link checks for meetings that started over five minutes ago.

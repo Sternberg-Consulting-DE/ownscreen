@@ -88,7 +88,9 @@ async fn sources(window: tauri::WebviewWindow) -> Result<Vec<Source>, String> {
 }
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     #[cfg(all(feature = "smoke", target_os = "linux"))]
-    if let Some(dir) = std::env::var_os("OWNSCREEN_INK_DIR") {
+    if let Some(dir) =
+        std::env::var_os("OWNSCREEN_INK_DIR").or_else(|| std::env::var_os("OWNSCREEN_KEYS_DIR"))
+    {
         return Ok(dir.into());
     }
     #[cfg(feature = "smoke")]
@@ -183,6 +185,10 @@ fn main() {
             #[cfg(all(feature = "smoke", target_os = "linux"))]
             if let Some(dir) = std::env::var_os("OWNSCREEN_INK_DIR") {
                 smoke::drawing(_app.handle().clone(), dir.into());
+            }
+            #[cfg(all(feature = "smoke", target_os = "linux"))]
+            if let Some(dir) = std::env::var_os("OWNSCREEN_KEYS_DIR") {
+                smoke::shortcuts(_app.handle().clone(), dir.into());
             }
             #[cfg(all(feature = "smoke", target_os = "macos"))]
             if let Some(dir) = std::env::var_os("OWNSCREEN_COMPACT_DIR") {

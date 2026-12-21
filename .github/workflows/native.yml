@@ -30,7 +30,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libpipewire-0.3-dev libasound2-dev libclang-dev clang libxdo-dev ffmpeg xvfb xauth dbus-x11 xdotool xcompmgr
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libpipewire-0.3-dev libasound2-dev libclang-dev clang libxdo-dev ffmpeg xvfb xauth dbus-x11 xdotool xcompmgr procps
       - name: Verify native architecture
         shell: bash
         run: |
@@ -79,6 +79,7 @@ jobs:
           tools/test/native-linux.sh
           tools/test/native-overlay.sh /usr/bin/ownscreen
           tools/test/native-ink.sh
+          tools/test/native-keys.sh
           mkdir "$RUNNER_TEMP/upgrade"
           tools/test/native-upgrade.sh prepare "$RUNNER_TEMP/upgrade"
       - name: Build an older test version for Windows upgrades

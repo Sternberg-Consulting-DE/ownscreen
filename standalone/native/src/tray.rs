@@ -1,3 +1,4 @@
+mod keys;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -9,6 +10,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[derive(Default)]
 pub struct Desktop {
+    bindings: keys::Bindings,
     available: AtomicBool,
     background: AtomicBool,
 }
@@ -89,6 +91,7 @@ pub async fn desktop_setting(
     window: WebviewWindow,
     setting: String,
     enabled: bool,
+    binding: Option<String>,
 ) -> Result<(), String> {
     let app = studio(&window)?;
     match setting.as_str() {
@@ -108,21 +111,8 @@ pub async fn desktop_setting(
             }
             .map_err(|e| e.to_string())?;
         }
-        "shortcut" => {
-            let shortcut = "Alt+Shift+R";
-            let keys = app.global_shortcut();
-            if enabled {
-                if !keys.is_registered(shortcut) {
-                    keys.on_shortcut(shortcut, |app, _, event| {
-                        if event.state == ShortcutState::Pressed {
-                            show(app, "toggle")
-                        }
-                    })
-                    .map_err(|_| "Shortcut is unavailable or already in use.".to_string())?;
-                }
-            } else if keys.is_registered(shortcut) {
-                keys.unregister(shortcut).map_err(|e| e.to_string())?;
-            }
+        "shortcut" | "pauseShortcut" => {
+            keys::configure(app, setting == "pauseShortcut", enabled, binding.as_deref())?;
         }
         _ => return Err("Unknown preference".into()),
     }

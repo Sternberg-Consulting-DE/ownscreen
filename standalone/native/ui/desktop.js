@@ -29,11 +29,59 @@
       input.disabled = false;
     }
   }
-  for (const setting of ["background", "login", "shortcut"]) {
+  for (const setting of ["background", "login"]) {
     const input = get(setting);
     input.onchange = () => set(setting, input.checked);
     if (setting !== "login" && localStorage.getItem(key(setting)) === "true") set(setting, true);
   }
+  const shortcutStatus = get("shortcutStatus");
+  const shortcuts = ["shortcut", "pauseShortcut"];
+  const mac = navigator.platform.startsWith("Mac");
+  const errors = new Map();
+  for (const setting of shortcuts) {
+    const input = get(setting);
+    const select = get(setting + "Key");
+    const preference = key(select.id);
+    for (const modifiers of ["Alt+Shift+", "Control+Alt+"]) {
+      for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+        const value = modifiers + letter;
+        const label = value.replace("Alt", mac ? "Option" : "Alt").replaceAll("+", " + ");
+        select.add(new Option(label, value));
+      }
+    }
+    select.value = localStorage.getItem(preference) || "";
+    if (!select.value) select.value = setting === "shortcut" ? "Alt+Shift+R" : "Alt+Shift+P";
+    let saved = select.value;
+    let active = false;
+    async function change(enabled) {
+      input.disabled = select.disabled = true;
+      const binding = select.value;
+      try {
+        if (enabled || active) await call("desktop_setting", { setting, enabled, binding });
+        active = enabled;
+        saved = binding;
+        localStorage.setItem(preference, saved);
+        localStorage.setItem(key(setting), String(active));
+        errors.delete(setting);
+      } catch (error) {
+        if (!active) localStorage.removeItem(key(setting));
+        errors.set(setting, error.message || String(error));
+      } finally {
+        input.checked = active;
+        select.value = saved;
+        input.disabled = select.disabled = false;
+        shortcutStatus.textContent = [...errors.values()].join(" ");
+        shortcutStatus.hidden = !errors.size;
+        status(shortcutStatus.textContent);
+      }
+    }
+    input.onchange = () => change(input.checked);
+    select.onchange = () => change(active);
+    if (localStorage.getItem(key(setting)) === "true") change(true);
+  }
+  window.addEventListener("ownscreen-pause", () => {
+    if (document.body.classList.contains("live")) get("pause").click();
+  });
   const ask = get("askStorage");
   ask.checked = localStorage.getItem(key("ask")) === "true";
   ask.onchange = () => localStorage.setItem(key("ask"), String(ask.checked));

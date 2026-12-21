@@ -205,6 +205,21 @@ dialog h2 {
   display: block;
   margin-top: 18px;
 }
+.shortcut-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 16px;
+}
+#desktop .shortcut-row label {
+  margin: 0;
+  flex: 1 1 175px;
+}
+#desktop .shortcut-row select {
+  width: auto;
+  max-width: 100%;
+}
 #desktop input {
   vertical-align: middle;
 }

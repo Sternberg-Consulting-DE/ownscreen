@@ -322,3 +322,42 @@ pub fn drawing(app: tauri::AppHandle, dir: PathBuf) {
         app.exit(1);
     });
 }
+
+#[cfg(target_os = "linux")]
+pub fn shortcuts(app: tauri::AppHandle, dir: PathBuf) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    assert!(dir.is_absolute() && std::fs::read_dir(&dir).unwrap().next().is_none());
+    assert_eq!(
+        std::env::var("OWNSCREEN_XVFB_DISPLAY").unwrap(),
+        std::env::var("DISPLAY").unwrap()
+    );
+    assert!(std::env::var_os("WAYLAND_DISPLAY").is_none());
+    std::thread::spawn(move || {
+        let win = app.get_webview_window("main").unwrap();
+        for _ in 0..160 {
+            std::thread::sleep(Duration::from_millis(250));
+            let _ = win.eval(r#"(()=>{
+                const field=id=>document.getElementById(id);
+                const src=field('source');
+                const option=src && [...src.options].find(o=>o.value.startsWith('display-')&&o.textContent.includes('1280 × 720'));
+                if(!option||!src.onchange||!field('pauseShortcut').onchange||window.keyTest)return;
+                window.keyTest=true;
+                src.value=option.value;src.onchange();
+                for(const id of ['mic','audio','askStorage','autoCompact','warnAudio'])field(id).checked=false;
+                field('countdown').value='0';
+                for(const [id,letter] of [['shortcut','T'],['pauseShortcut','P']]){
+                    field(id+'Key').value='Alt+Shift+'+letter;
+                    field(id).click();
+                }
+            })()"#);
+            if ["Alt+Shift+T", "Alt+Shift+P"]
+                .iter()
+                .all(|key| app.global_shortcut().is_registered(*key))
+            {
+                std::fs::write(dir.join("ready"), "").unwrap();
+                return;
+            }
+        }
+        app.exit(1)
+    });
+}

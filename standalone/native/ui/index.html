@@ -63,10 +63,15 @@
         menu bar.
       </p>
       <label><input id="login" type="checkbox" /> Open at login</label>
-      <label
-        ><input id="shortcut" type="checkbox" /> Use Alt / Option + Shift + R to start or
-        stop</label
-      >
+      <div class="shortcut-row">
+        <label><input id="shortcut" type="checkbox" /> Start or stop recording</label>
+        <select id="shortcutKey" aria-label="Start or stop shortcut"></select>
+      </div>
+      <div class="shortcut-row">
+        <label><input id="pauseShortcut" type="checkbox" /> Pause or resume recording</label>
+        <select id="pauseShortcutKey" aria-label="Pause or resume shortcut"></select>
+      </div>
+      <p id="shortcutStatus" role="status" hidden></p>
       <label
         ><input id="autoCompact" type="checkbox" /> Switch to compact controls when recording
         starts</label
