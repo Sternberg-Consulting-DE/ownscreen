@@ -58,6 +58,10 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: standalone/native
         run: OWNSCREEN_TEST_XVFB=1 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --release --locked virtual_display -- --ignored
+      - name: Verify full-size and cropped PNGs at double density
+        if: runner.os == 'Linux'
+        working-directory: standalone/native
+        run: OWNSCREEN_TEST_XVFB=1 GDK_SCALE=2 xvfb-run -a -s "-screen 0 2560x1440x24 -dpi 192 -noreset" cargo test --release --locked double_density_png -- --ignored
       - name: Test the desktop user interface
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |

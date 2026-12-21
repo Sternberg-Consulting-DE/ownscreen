@@ -658,3 +658,6 @@ fn encoder_pool_is_bounded_by_output_and_cpu_budget() {
     assert_eq!(encoder_threads(3840, 2160, 60, 3), 3);
     assert_eq!(encoder_threads(640, 360, 30, 1), 1);
 }
+
+#[cfg(test)]
+mod hidpi;
