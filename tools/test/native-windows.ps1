@@ -31,26 +31,57 @@ if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
 $installers = @(Get-ChildItem "standalone/native/target/$Target/release/bundle/nsis/*.exe")
 if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
 $directory = Join-Path $env:RUNNER_TEMP "OwnScreen-$([Guid]::NewGuid())"
-$installer = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$directory" -PassThru -Wait
-if ($installer.ExitCode -ne 0) { throw "Installation failed with code $($installer.ExitCode)" }
-$app = Join-Path $directory 'ownscreen.exe'
-Assert-OwnScreenMachine $app
-$process = Start-Process -FilePath $app -PassThru
-try {
-    for ($attempt = 0; $attempt -lt 90; $attempt++) {
-        Start-Sleep -Milliseconds 500
-        $process.Refresh()
-        if ($process.HasExited) { throw "OwnScreen exited with code $($process.ExitCode)" }
-        if ($process.MainWindowTitle -eq 'OwnScreen' -and $process.Responding) {
-            Write-Output "OwnScreen $Target window responded"
-            return
+function Install-OwnScreenPreview {
+    $installer = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$directory" -PassThru -Wait
+    if ($installer.ExitCode -ne 0) { throw "Installation failed with code $($installer.ExitCode)" }
+    $app = Join-Path $directory 'ownscreen.exe'
+    Assert-OwnScreenMachine $app
+    $process = Start-Process -FilePath $app -PassThru
+    try {
+        for ($attempt = 0; $attempt -lt 90; $attempt++) {
+            Start-Sleep -Milliseconds 500
+            $process.Refresh()
+            if ($process.HasExited) { throw "OwnScreen exited with code $($process.ExitCode)" }
+            if ($process.MainWindowTitle -eq 'OwnScreen' -and $process.Responding) {
+                Write-Output "OwnScreen $Target window responded"
+                return
+            }
         }
+        throw 'No responsive OwnScreen window after 45 seconds'
+    } finally {
+        if (!$process.HasExited) {
+            $null = $process.CloseMainWindow()
+            if (!$process.WaitForExit(5000)) { $process.Kill() }
+        }
+        $process.Dispose()
     }
-    throw 'No responsive OwnScreen window after 45 seconds'
-} finally {
-    if (!$process.HasExited) {
-        $null = $process.CloseMainWindow()
-        if (!$process.WaitForExit(5000)) { $process.Kill() }
-    }
-    $process.Dispose()
 }
+
+Install-OwnScreenPreview
+# Preserve user data outside the program directory when setup runs again.
+# Random bytes test file integrity only. Media decoding is tested separately.
+$videos = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyVideos, [Environment+SpecialFolderOption]::Create)
+if (!$videos) { throw 'Missing Videos directory' }
+$library = Join-Path $videos 'OwnScreen'
+$custom = Join-Path $env:RUNNER_TEMP "Custom library $([Guid]::NewGuid())"
+$config = Join-Path $env:APPDATA 'com.sternberg-consulting.ownscreen'
+foreach ($folder in @($library, $custom, $config)) {
+    $null = [IO.Directory]::CreateDirectory($folder)
+}
+$setting = Join-Path $config 'library.json'
+$original = Join-Path $library "Original-$([Guid]::NewGuid()).mp4"
+$copy = Join-Path $custom 'Before.mp4'
+$notes = Join-Path $custom 'Notes.txt'
+if (Test-Path -LiteralPath $setting) { throw 'Refusing to overwrite an existing library choice' }
+[IO.File]::WriteAllText($setting, (ConvertTo-Json -InputObject $custom -Compress))
+[IO.File]::WriteAllBytes($original, [Security.Cryptography.RandomNumberGenerator]::GetBytes(8192))
+Copy-Item -LiteralPath $original -Destination $copy
+[IO.File]::WriteAllText($notes, 'Before the upgrade')
+$before = Get-FileHash -Algorithm SHA256 -LiteralPath @($setting, $original, $copy, $notes)
+Install-OwnScreenPreview
+foreach ($item in $before) {
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $item.Path).Hash -ne $item.Hash) {
+        throw "Reinstallation changed $($item.Path)"
+    }
+}
+Write-Output "OwnScreen $Target preserved both recording folders, notes and settings on reinstall"
