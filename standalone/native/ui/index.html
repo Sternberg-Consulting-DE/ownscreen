@@ -677,6 +677,17 @@
                 </select></label
               >
             </div>
+            <label
+              >Target video bitrate<select id="bitrate">
+                <option value="Auto">Automatic</option>
+                <option value="Compact">Compact · 2.5 Mbps</option>
+                <option value="Standard">Standard · 4 Mbps</option>
+                <option value="High">High · 8 Mbps</option>
+              </select></label
+            >
+            <p id="rateNotice" hidden>
+              Custom targets use FFmpeg when saving on Mac. Automatic saves fastest.
+            </p>
             <div class="row options">
               <label><input id="mic" type="checkbox" /> Microphone</label>
               <label><input id="audio" type="checkbox" /> System audio</label>

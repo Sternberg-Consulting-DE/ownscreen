@@ -76,6 +76,10 @@ impl Take {
         if options.separate && !(options.mic && options.audio) {
             return Err("Separate tracks require microphone and system audio.".into());
         }
+        #[cfg(target_os = "macos")]
+        if options.bitrate != crate::bitrate::Rate::Auto {
+            library::encoder()?;
+        }
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|e| e.to_string())?
@@ -174,12 +178,29 @@ impl Take {
         self.face_end(true)?;
         if !discard {
             let retained = |e: String| format!("{e}. Segments retained at {}", self.dir.display());
-            if self.camera.has_clips() {
+            let overlay = self.camera.has_clips();
+            if overlay
+                || (cfg!(target_os = "macos") && self.options.bitrate != crate::bitrate::Rate::Auto)
+            {
                 let screen = self.dir.join("screen.mp4");
                 merge(&self.dir, self.count, &screen).map_err(retained)?;
-                self.camera
-                    .compose(&self.dir, self.count, &screen, &self.output)
-                    .map_err(retained)?;
+                if overlay {
+                    self.camera
+                        .compose(
+                            &self.dir,
+                            self.count,
+                            &screen,
+                            &self.output,
+                            self.options.bitrate,
+                        )
+                        .map_err(retained)?;
+                } else {
+                    #[cfg(target_os = "macos")]
+                    self.options
+                        .bitrate
+                        .convert(&self.dir, &screen, &self.output)
+                        .map_err(retained)?;
+                }
                 let _ = fs::remove_file(screen);
             } else {
                 merge(&self.dir, self.count, &self.output).map_err(retained)?;

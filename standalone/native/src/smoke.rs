@@ -39,6 +39,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         cursor: false,
         height: 720,
         fps: 30,
+        bitrate: Default::default(),
     };
     if env::var_os("OWNSCREEN_TEST_PAUSE").is_some() {
         let mut recording = take::Take::new(

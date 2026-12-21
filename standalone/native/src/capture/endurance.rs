@@ -63,6 +63,7 @@ fn synthetic_recording_memory() {
         id: src.id,
         region: None,
         fps: 30,
+        bitrate: Default::default(),
         height: 720,
         separate: false,
         mic: false,

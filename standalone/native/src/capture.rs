@@ -351,13 +351,12 @@ impl Encoder {
             &threads.to_string(),
             "-preset",
             "veryfast",
-            "-crf",
-            "20",
             "-movflags",
             "+frag_keyframe+empty_moov",
             "-g",
             &(options.fps * 2).to_string(),
         ]);
+        options.bitrate.live(&mut cmd);
         let mut child = cmd.arg(path).stdin(Stdio::piped()).spawn()?;
         let input = child
             .stdin
@@ -592,6 +591,7 @@ fn virtual_display() {
         id: src.id,
         region: Some(area),
         fps: 30,
+        bitrate: Default::default(),
         height: 720,
         separate: false,
         mic: false,

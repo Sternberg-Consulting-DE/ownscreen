@@ -2,6 +2,7 @@
 #[cfg(any(not(target_os = "macos"), test))]
 mod activity;
 mod assistant;
+mod bitrate;
 mod cloud;
 mod compact;
 mod devices;
@@ -49,6 +50,8 @@ struct Config {
     cursor: bool,
     height: u32,
     fps: u32,
+    #[serde(default)]
+    bitrate: bitrate::Rate,
 }
 
 fn dimensions(width: u32, height: u32, limit: u32) -> Result<(u32, u32), String> {

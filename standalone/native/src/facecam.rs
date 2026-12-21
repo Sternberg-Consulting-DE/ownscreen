@@ -114,6 +114,7 @@ impl Camera {
         count: usize,
         screen: &Path,
         output: &Path,
+        bitrate: crate::bitrate::Rate,
     ) -> Result<(), String> {
         let mut offsets = vec![0.0];
         let mut side = 0;
@@ -187,7 +188,6 @@ impl Camera {
         if graph.is_empty() {
             return Err("No camera frames overlapped the screen".into());
         }
-        let rendered = dir.join("composed.mp4");
         cmd.args([
             "-filter_complex",
             graph.trim_end_matches(';'),
@@ -204,37 +204,7 @@ impl Camera {
             "-movflags",
             "+faststart",
         ]);
-        // Keep the same input graph for a software retry if the hardware session is busy.
-        let mut accelerated = false;
-        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            let hardware = dir.join("composed-hw.mp4");
-            accelerated = Command::new(cmd.get_program())
-                .args(cmd.get_args())
-                .args(["-c:v", "h264_videotoolbox", "-q:v", "65", "-allow_sw", "0"])
-                .arg(&hardware)
-                .status()
-                .is_ok_and(|s| s.success());
-            if accelerated {
-                fs::rename(hardware, &rendered).map_err(|e| e.to_string())?;
-            } else {
-                let _ = fs::remove_file(hardware);
-            }
-        }
-        if !accelerated
-            && !cmd
-                .args([
-                    "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
-                ])
-                .arg(&rendered)
-                .status()
-                .map_err(|e| e.to_string())?
-                .success()
-        {
-            return Err("Could not compose camera and screen".into());
-        }
-        fs::hard_link(&rendered, output).map_err(|e| e.to_string())?;
-        let _ = fs::remove_file(rendered);
-        Ok(())
+        bitrate.render(cmd, dir, output)
     }
 }
 
@@ -488,7 +458,9 @@ mod tests {
             camera.end(800, false).unwrap();
         }
         let output = dir.join("result.mp4");
-        camera.compose(dir, 2, &screen, &output).unwrap();
+        camera
+            .compose(dir, 2, &screen, &output, Default::default())
+            .unwrap();
         let first = frame(&output, "0.5");
         assert!(!red(&first, 4, 4));
         assert!(red(&first, 20, 40));

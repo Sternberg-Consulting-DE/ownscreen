@@ -442,3 +442,41 @@ test("Late meeting windows are suggested without overriding manual choices or re
   assert.equal(await page.evaluate(() => window.scans), scans + 5);
   assert.equal(await page.evaluate(() => !!window.started), false);
 });
+
+test("screen bitrate targets persist, reach capture and can return to automatic", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 620 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (cmd, data) => {
+          if (cmd === "active") return false;
+          if (cmd === "sources") return [{ id: "window-1-42", name: "Fixture" }];
+          if (cmd === "start") {
+            window.lastStart = data.options;
+            throw Error("Test capture");
+          }
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  assert.equal(await page.inputValue("#bitrate"), "Auto");
+  for (const rate of ["Compact", "Standard", "High", "Auto"]) {
+    await page.selectOption("#bitrate", rate);
+    await page.reload();
+    assert.equal(await page.inputValue("#bitrate"), rate);
+    assert.equal(await page.isVisible("#rateNotice"), rate !== "Auto");
+    await page.selectOption("#source", "window-1-42");
+    await page.click("#record");
+    await page.waitForFunction(() => window.lastStart);
+    assert.equal(
+      await page.evaluate(() => window.lastStart.bitrate),
+      rate === "Auto" ? undefined : rate,
+    );
+  }
+});

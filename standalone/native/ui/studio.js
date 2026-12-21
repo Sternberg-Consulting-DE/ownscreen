@@ -6,7 +6,7 @@ let currentChannel,
   elapsed = 0,
   phase = "idle",
   confirmDiscard = false;
-const settings = ["height", "fps", "cursor", "limit", "countdown"];
+const settings = ["height", "fps", "bitrate", "cursor", "limit", "countdown"];
 for (const key of settings) {
   const field = el(key);
   const stored = localStorage.getItem("record." + key);
@@ -20,6 +20,11 @@ for (const key of settings) {
       field.type === "checkbox" ? String(field.checked) : field.value,
     );
 }
+function rateNotice() {
+  el("rateNotice").hidden = !navigator.platform.startsWith("Mac") || el("bitrate").value === "Auto";
+}
+el("bitrate").addEventListener("change", rateNotice);
+rateNotice();
 function resetDiscard() {
   confirmDiscard = false;
   el("discard").textContent = "Discard";
@@ -137,6 +142,7 @@ async function capture(resuming = false) {
         options: {
           id: el("source").value,
           ...window.captureRegion(),
+          ...(el("bitrate").value === "Auto" ? {} : { bitrate: el("bitrate").value }),
           fps: Number(el("fps").value),
           height: Number(el("height").value),
           mic: el("mic").checked,

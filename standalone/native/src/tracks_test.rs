@@ -154,6 +154,7 @@ fn virtual_audio_sources() {
         id: src.id,
         region: None,
         fps: 30,
+        bitrate: Default::default(),
         height: 720,
         separate: true,
         mic: true,
