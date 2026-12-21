@@ -38,6 +38,14 @@ jobs:
             aarch64-*/ARM64|x86_64-*/X64) ;;
             *) echo "Unexpected runner architecture $RUNNER_ARCH"; exit 1 ;;
           esac
+      - name: Select an SDK with Metal tensor support on Intel
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
       - name: Use native Windows ARM64 Rust tools
         if: matrix.target == 'aarch64-pc-windows-msvc'
         run: |
