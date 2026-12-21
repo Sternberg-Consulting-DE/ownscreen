@@ -23,14 +23,29 @@ function Assert-OwnScreenMachine([string]$Path) {
         $reader.Dispose()
     }
 }
+# Tauri stamps the NSIS payload and restores the build output afterwards.
+# Derive the expected digest in memory. Never change either executable.
+function Get-OwnScreenNsisHash([string]$Path) {
+    $encoding = [Text.Encoding]::Latin1
+    $raw = $encoding.GetString([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Path).Path))
+    $marker = '__TAURI_BUNDLE_TYPE_VAR_UNK'
+    $offset = $raw.IndexOf($marker, [StringComparison]::Ordinal)
+    if ($offset -lt 0 -or $offset -ne $raw.LastIndexOf($marker, [StringComparison]::Ordinal)) {
+        throw 'Expected a single Tauri bundle marker'
+    }
+    $payload = $encoding.GetBytes($raw.Replace($marker, '__TAURI_BUNDLE_TYPE_VAR_NSS'))
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($payload))
+}
 function Assert-OwnScreenBuild([string]$Path, [string]$Expected, [string]$Previous) {
     Assert-OwnScreenMachine $Path
     if ($Expected) {
         $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
-        if ($actual -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $Expected).Hash) {
+        if ($actual -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $Expected).Hash -and
+            $actual -ne (Get-OwnScreenNsisHash $Expected)) {
             throw 'Installed executable does not match the requested build'
         }
-        if ($Previous -and $actual -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $Previous).Hash) {
+        if ($Previous -and ($actual -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $Previous).Hash -or
+            $actual -eq (Get-OwnScreenNsisHash $Previous))) {
             throw 'Upgrade did not replace the previous executable'
         }
     }
@@ -49,10 +64,20 @@ $baseline = Join-Path $env:RUNNER_TEMP 'OwnScreen-baseline'
 $oldApp = Join-Path $baseline 'ownscreen.exe'
 $newApp = "standalone/native/target/$Target/release/ownscreen.exe"
 function Install-OwnScreenPreview([string]$Setup, [string]$Expected, [string]$Previous) {
+    # Compare the installed file byte-for-byte with the independent NSIS extraction too.
+    $unpacked = Join-Path $env:RUNNER_TEMP ("payload-" + [Guid]::NewGuid())
+    & 7z x -y "-o$unpacked" $Setup '-ir!ownscreen.exe' | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot extract NSIS payload' }
+    $payload = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter ownscreen.exe)
+    if ($payload.Count -ne 1) { throw 'Expected exactly one packaged application' }
+    Assert-OwnScreenBuild $payload[0].FullName $Expected $Previous
     $installer = Start-Process -FilePath $Setup -ArgumentList "/S /D=$directory" -PassThru -Wait
     if ($installer.ExitCode -ne 0) { throw "Installation failed with code $($installer.ExitCode)" }
     $app = Join-Path $directory 'ownscreen.exe'
     Assert-OwnScreenBuild $app $Expected $Previous
+    if ((Get-FileHash -LiteralPath $app).Hash -ne (Get-FileHash -LiteralPath $payload[0].FullName).Hash) {
+        throw 'Installed file differs from extracted NSIS payload'
+    }
     $process = Start-Process -FilePath $app -PassThru
     try {
         for ($attempt = 0; $attempt -lt 90; $attempt++) {
