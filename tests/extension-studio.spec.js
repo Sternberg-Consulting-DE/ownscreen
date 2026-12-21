@@ -674,6 +674,28 @@ test("at 320×360 Quality opened from the keyboard keeps its focused field in vi
   }).toBe(true);
 });
 
+test("keyboard pickers stay clear of the footer after the opening animation", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 360 });
+  await popup(page, idle, { host: true });
+  await page.evaluate(() => window.__setLanguage("es"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.getByRole("radio", { name: /pestaña/i }).first().check();
+  for (const picker of ["quality", "format"]) {
+    await page.locator(`#${picker}Button`).focus();
+    await page.keyboard.press("Enter");
+    const panel = page.locator(`#${picker}Panel`);
+    const field = panel.locator("select, input, button").first();
+    await expect(field).toBeFocused();
+    await panel.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+    await expect.poll(() => field.evaluate(element => {
+      const area = document.getElementById("setupBody").getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return Math.min(rect.top - area.top, area.bottom - rect.bottom);
+    }), picker).toBeGreaterThanOrEqual(-0.5);
+    await page.keyboard.press("Escape");
+  }
+});
+
 const destTipInside = async (page, tile) => {
   await tile.hover();
   const tip = tile.locator(".dest-tip");

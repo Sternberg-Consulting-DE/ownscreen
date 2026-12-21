@@ -23,7 +23,12 @@ function reveal(panel, opener, keepField) {
   const area = scroller.getBoundingClientRect(), above = opener.getBoundingClientRect().top - area.top;
   let delta = above < 0 ? above : Math.max(0, Math.min(panel.getBoundingClientRect().bottom - area.bottom, above));
   const field = keepField && panel.contains(document.activeElement) ? document.activeElement.getBoundingClientRect() : null;
-  if (field) delta = Math.min(Math.max(delta, field.bottom - area.bottom), field.top - area.top);
+  if (field) {
+    // Respect the setup's scroll padding even while the reveal animation
+    // still places the field slightly above its final position.
+    const padding = parseFloat(getComputedStyle(scroller).scrollPaddingBottom) || 0;
+    delta = Math.min(Math.max(delta, field.bottom + padding - area.bottom), field.top - area.top);
+  }
   scroller.scrollTop += delta;
 }
 
