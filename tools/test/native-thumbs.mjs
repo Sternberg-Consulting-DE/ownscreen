@@ -83,6 +83,13 @@ test("Library renders visible image and video frames, drops stale requests and s
   await frame("Picture.png").waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => window.requests.includes("Sound.m4a")), false);
   await page.click("#gridView");
+  // The first viewport can already have requested the broken image. Start
+  // this check with no observed rows so only the new filter can satisfy it.
+  await page.fill("#find", "no matching file");
+  assert.equal(await page.locator("#results button").count(), 0);
+  await page.evaluate(() => {
+    window.requests = [];
+  });
   await page.fill("#find", "Broken");
   await page.waitForFunction(() => window.requests.includes("Broken.jpg"));
   assert.equal(await page.locator("#results button").count(), 1);
