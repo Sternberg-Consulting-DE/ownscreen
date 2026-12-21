@@ -307,7 +307,10 @@
   };
   get("notesButton").onclick = () => {
     player.pause();
-    window.openNotes(current);
+    window.openNotes(
+      current,
+      trimmer ? trimmer.segments().map(p => ({ ...p, rate: Number(speed.value) })) : null,
+    );
   };
   save.onclick = async () => {
     if (!trimmer || busy) return;

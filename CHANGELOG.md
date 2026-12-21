@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Edit timestamped transcript lines and save local SRT or WebVTT subtitles. Optionally match the current cuts and playback speed using the extension caption engine.
+
 - Normalized desktop video exports now specify a stereo output layout for compatibility with Linux FFmpeg.
 
 - Desktop adds camera and microphone-only modes on webviews with device access and MediaRecorder. Select devices, preview the camera, mirror the preview, monitor microphone levels, request echo cancellation and mute during capture. Recordings use local FFmpeg to finalize MP4 or M4A files. Audio appears in the library with playback, transcription and upload.

@@ -259,6 +259,20 @@
         <label><input id="speechTimes" type="checkbox" /> Include timestamps</label>
       </div>
       <button id="transcribe">Transcribe on this device</button>
+      <details id="captions">
+        <summary>Subtitles</summary>
+        <p>
+          Edit one line per caption in the transcript. Use [00:00:01.000] followed by the text. Each
+          caption ends at the next timestamp or after five seconds. Add an end time with
+          [00:00:01.000 - 00:00:03.000].
+        </p>
+        <label
+          ><input type="checkbox" id="editedCaptions" /> Match current video cuts and speed</label
+        >
+        <div class="row">
+          <button id="saveSrt">Save SRT</button><button id="saveVtt">Save WebVTT</button>
+        </div>
+      </details>
       <label>Transcript<textarea id="transcript" rows="6" spellcheck="false"></textarea></label>
       <label
         >Optional online summary<select id="provider">

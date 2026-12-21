@@ -185,6 +185,7 @@ fn main() {
             cloud::upload_recording,
             transcript::local_transcript,
             transcript::save_notes,
+            transcript::save_captions,
             assistant::summarize,
             library::playback,
             library::export_video,

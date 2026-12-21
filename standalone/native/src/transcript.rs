@@ -260,3 +260,51 @@ mod tests {
         assert!(stamped.starts_with("[00:00:") && stamped.to_lowercase().contains("monday"));
     }
 }
+
+#[tauri::command]
+pub async fn save_captions(
+    window: WebviewWindow,
+    name: String,
+    format: String,
+    data: String,
+) -> Result<String, String> {
+    let dir = root(&window)?;
+    resolve(&dir, &name)?;
+    tauri::async_runtime::spawn_blocking(move || write_captions(&dir, &name, &format, &data))
+        .await
+        .map_err(|e| e.to_string())?
+}
+fn write_captions(dir: &Path, name: &str, format: &str, data: &str) -> Result<String, String> {
+    use std::io::Write;
+    if !matches!(format, "srt" | "vtt")
+        || data.len() > 4_000_000
+        || !data.contains(" --> ")
+        || (format == "vtt" && !data.starts_with("WEBVTT\n"))
+    {
+        return Err("Invalid captions".into());
+    }
+    let prefix: String = name.chars().take(40).collect();
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("{prefix}-"))
+        .suffix(&format!(".{format}"))
+        .tempfile_in(dir)
+        .map_err(|e| e.to_string())?;
+    file.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+    let (_, path) = file.keep().map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+#[test]
+fn caption_files_do_not_overwrite() {
+    let dir = tempfile::tempdir().unwrap();
+    let save = |ext| {
+        write_captions(
+            dir.path(),
+            "Test.mp4",
+            ext,
+            "1\n00:00:01,000 --> 00:00:02,000\nHi",
+        )
+    };
+    assert_ne!(save("srt").unwrap(), save("srt").unwrap());
+    assert!(save("vtt").is_err());
+    assert!(save("../other").is_err());
+}

@@ -123,7 +123,21 @@
     if (!dirty) close();
     else status("Save a copy or use Close to discard unsaved notes.");
   };
-  window.openNotes = file => {
+  let timeline;
+  for (const format of ["srt", "vtt"]) {
+    get(format === "srt" ? "saveSrt" : "saveVtt").onclick = () =>
+      task("Saving captions…", async () => {
+        const { captions } = await import("./captions.js");
+        const data = captions(text.value, format, get("editedCaptions").checked ? timeline : null);
+        const path = await invoke("save_captions", { name, format, data });
+        status("Saved to " + path);
+      });
+  }
+  window.openNotes = (file, edits = null) => {
+    timeline = edits;
+    get("editedCaptions").checked = false;
+    get("editedCaptions").parentElement.hidden = !edits;
+    get("captions").open = false;
     name = file;
     dirty = false;
     get("closeNotes").textContent = "Close";
