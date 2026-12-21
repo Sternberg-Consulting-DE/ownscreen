@@ -2,6 +2,8 @@
 pub mod api;
 pub mod plans;
 pub mod vision;
+#[cfg(any(windows, test))]
+mod windows;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Duration};
@@ -84,13 +86,21 @@ pub fn program(name: &str) -> Result<Command, String> {
         paths.push(home.join(".local/bin"));
     }
     let filename = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    let path = paths
+    let native = paths
         .iter()
         .filter(|p| p.is_absolute())
         .map(|p| p.join(&filename))
         .find(|p| p.is_file())
-        .ok_or_else(|| format!("Install {filename} and make it available on PATH."))?;
-    let mut cmd = Command::new(path);
+        .map(Command::new);
+    #[cfg(windows)]
+    let native = native.or_else(|| {
+        if let Some(base) = std::env::var_os("APPDATA").map(PathBuf::from) {
+            paths.push(base.join("npm"));
+        }
+        windows::npm_tool(name, &paths)
+    });
+    let mut cmd =
+        native.ok_or_else(|| format!("Install {filename} and make it available on PATH."))?;
     cmd.env(
         "PATH",
         std::env::join_paths(paths).map_err(|_| "Invalid PATH")?,

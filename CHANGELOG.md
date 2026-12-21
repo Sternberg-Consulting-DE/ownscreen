@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows desktop also detects global npm installations of Codex and Claude Code for subscription access when a standalone executable is unavailable.
+
 - Desktop drops expired snoozes and dismissals on reminder refresh and skips link checks for meetings that started over five minutes ago.
 
 - Desktop meeting reminders now recognize scheduled Webex invitations with a meeting ID, including Outlook Safe Links, and keep the original join URL.
