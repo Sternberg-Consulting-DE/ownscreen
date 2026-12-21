@@ -622,3 +622,6 @@ fn selected_pixels_exclude_neighboring_content_and_padding() {
         .unwrap();
     assert_eq!(out, bytes);
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod endurance;
