@@ -8,6 +8,7 @@ mod compact;
 mod devices;
 mod effects;
 mod facecam;
+mod feedback;
 mod images;
 mod ink;
 mod layers;
@@ -249,6 +250,8 @@ fn main() {
             library::playback,
             music::choose_music,
             pauses::find_pauses,
+            feedback::feedback_info,
+            feedback::feedback_draft,
             pauses::cancel_pauses,
             library::export_video,
             start,

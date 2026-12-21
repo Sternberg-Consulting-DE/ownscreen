@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Review and copy a desktop feedback report or open it as a mail draft from Settings. App version, OS and architecture are optional.
+
 - Reconnect tags and collection membership after renaming a desktop recording or image outside OwnScreen. Select its new name in the same library and choose Relink tags.
 
 - Detect quiet passages locally with FFmpeg and preview or export them at double speed in desktop videos. Keep normal timing around speech and apply the edited timeline to subtitle exports.

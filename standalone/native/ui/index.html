@@ -16,6 +16,7 @@
     <script defer src="automatic.js"></script>
     <script defer src="notes.js"></script>
     <script defer src="retention.js"></script>
+    <script defer src="feedback.js"></script>
     <script defer src="pauses.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
@@ -139,9 +140,26 @@
           </select></label
         >
       </details>
+      <button id="feedbackButton">Feedback…</button>
       <button id="replayGuide">Setup guide</button>
       <button id="restoreDefaults">Restore recording defaults…</button>
       <p id="settingsStatus" role="status"></p>
+    </dialog>
+    <dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
+      <div class="row">
+        <h2 id="feedbackTitle">Feedback</h2>
+        <button id="closeFeedback">Close</button>
+      </div>
+      <p>Describe an issue or idea. Leave out passwords and private details.</p>
+      <textarea id="feedbackText" aria-label="Your message" rows="5" maxlength="1500"></textarea>
+      <label><input id="feedbackInclude" type="checkbox" disabled /> Include app version, operating system and architecture</label>
+      <p>Draft for <span id="feedbackAddress"></span>. You decide when to send it in your mail app.</p>
+      <textarea id="feedbackPreview" aria-label="Draft preview" rows="6" readonly></textarea>
+      <div class="row">
+        <button id="copyFeedback">Copy report</button>
+        <button id="draftFeedback">Open mail draft</button>
+      </div>
+      <p role="status" id="feedbackResult"></p>
     </dialog>
     <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
       <h2 id="resetTitle">Restore recording defaults?</h2>

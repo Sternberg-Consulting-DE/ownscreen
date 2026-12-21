@@ -412,3 +412,14 @@ body.compact {
   background: var(--accent-bg);
   color: var(--on-accent);
 }
+
+#feedbackDialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+}
