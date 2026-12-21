@@ -265,7 +265,7 @@ body:not([data-status=recording]) .timer{color:var(--muted)}
    the logo and buttons (controls.js measures and moves it last, so the Tab order matches). */
 .app-heading[data-wrap]{flex-wrap:wrap;row-gap:8px}
 .app-heading[data-wrap]>.mode-tabs{flex:1 1 100%}
-.app-heading[data-wrap]>.mode-tabs>button{flex:1 1 0;justify-content:center}
+.app-heading[data-wrap]>.mode-tabs>button{flex:1 1 auto;justify-content:center}
 /* Narrow windows: Save to takes its own row below Quality and Format, so no label is cut. */
 @media(max-width:399px){
   .quick-row{grid-template-columns:1fr 1fr}

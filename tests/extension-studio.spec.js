@@ -632,6 +632,19 @@ test("from 320 to 420 px the header and settings row fit without overlap or cut 
   await expect(page.locator("#recordTab")).toBeFocused();
 });
 
+test("wrapped French screenshot label can use spare width from the shorter recording label", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await popup(page, idle, { host: true });
+  await page.evaluate(() => window.__setLanguage("fr"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  // Exercise wider glyph metrics even on hosts with narrow system fonts.
+  await page.addStyleTag({ content: "#screenshotTab > span:last-child { letter-spacing: 1.6px }" });
+  await expect(page.locator("#appHeading")).toHaveAttribute("data-wrap", "");
+  expect(await crowdedHeader(page)).toEqual([]);
+  const tabs = await page.locator("#modeTabs button").evaluateAll(items => items.map(item => item.getBoundingClientRect().width));
+  expect(tabs[1]).toBeGreaterThan(tabs[0]);
+});
+
 test("French mode labels still fit after only the window height changes", async ({ page }) => {
   await page.setViewportSize({ width: 414, height: 360 });
   await popup(page, idle, { host: true });

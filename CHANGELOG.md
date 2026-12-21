@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wrapped Studio tabs share spare width according to label length so the French screenshot label fits at 320 px with wider system fonts.
+
 - Windows uses native path separators when starting Codex and Claude Code from global npm installations.
 
 - Extension Studio keeps the first Quality and Format fields visible above the footer when opened with the keyboard in a short window.
