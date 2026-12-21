@@ -1,6 +1,8 @@
 use super::{Event, Room, Schedule};
 use serde::Serialize;
 
+const LATE_SECONDS: i64 = 300;
+
 #[derive(Clone, Serialize)]
 pub struct Card {
     pub id: u64,
@@ -118,7 +120,7 @@ impl Reminders {
             || card.platform != platform
             || card.end <= now
             || card.start > now + 120
-            || card.start < now - 300
+            || card.start < now.saturating_sub(LATE_SECONDS)
         {
             return false;
         }
@@ -162,7 +164,7 @@ impl Reminders {
                         [
                             event.start.saturating_sub(60),
                             event.start,
-                            event.start.saturating_add(301),
+                            event.start.saturating_add(LATE_SECONDS + 1),
                         ]
                     })
                     .filter(|t| *t > now),
@@ -170,6 +172,13 @@ impl Reminders {
             .min()
     }
     pub fn refresh(&mut self, now: i64, recording: bool) -> Option<Card> {
+        // Keep dismissals through brief calendar outages, but never carry room
+        // identifiers past the last instant the occurrence could reappear.
+        let earliest = now.saturating_sub(LATE_SECONDS);
+        self.schedule.dismissed.retain(|key| key.start >= earliest);
+        self.schedule
+            .snoozed
+            .retain(|key, until| key.start >= earliest && *until > now);
         if recording || self.live.as_ref().is_some_and(|c| c.end <= now) {
             self.live = None;
         }
@@ -178,16 +187,16 @@ impl Reminders {
             return None;
         }
         if self.current.as_ref().is_some_and(|(_, event, joined)| {
-            !joined && (event.end <= now || event.start < now - 300)
+            !joined && (event.end <= now || event.start < earliest)
         }) {
             self.current = None;
         }
         if self.current.is_none() && self.live.is_none() {
             let event = self
                 .schedule
-                .upcoming(now, 120, &self.priority)
+                .upcoming_since(now, 120, &self.priority, earliest)
                 .into_iter()
-                .find(|e| e.start >= now - 300)?
+                .next()?
                 .clone();
             self.next += 1;
             self.current = Some((self.next, event, false));
@@ -261,7 +270,9 @@ impl Reminders {
             return Ok(decision);
         }
         let (current, event, joined) = self.current.as_ref().ok_or("No pending meeting")?;
-        if id != *current || (!joined && (now >= event.end || event.start < now - 300)) {
+        if id != *current
+            || (!joined && (now >= event.end || event.start < now.saturating_sub(LATE_SECONDS)))
+        {
             return Err("Meeting has changed");
         }
         let key = event.key().ok_or("Invalid meeting")?;
@@ -313,4 +324,68 @@ fn calendar_updates_are_isolated_and_deduplicated() {
     r.decide(card.id, "dismiss", 21).unwrap();
     r.update_source("outlook", vec![event("outlook")]);
     assert!(r.refresh(22, false).is_none());
+}
+
+#[test]
+fn reminder_history_expires_without_resurfacing_dismissed_calls() {
+    let event = Event {
+        profile: "local".into(),
+        title: "Demo".into(),
+        link: "https://meet.google.com/abc-defg-hij".into(),
+        start: 1200,
+        end: 3000,
+    };
+    let mut r = Reminders::default();
+    r.update_source("local", vec![event.clone()]);
+    let card = r.refresh(1100, false).unwrap();
+    r.decide(card.id, "later", 1100).unwrap();
+    assert!(r.refresh(1159, false).is_none());
+    assert_eq!(r.schedule.snoozed.len(), 1);
+    let card = r.refresh(1160, false).unwrap();
+    assert!(r.schedule.snoozed.is_empty());
+    r.decide(card.id, "dismiss", 1160).unwrap();
+    r.update_source("local", vec![]);
+    r.refresh(1300, false);
+    r.update_source("local", vec![event.clone()]);
+    assert!(r.refresh(1500, false).is_none());
+    assert_eq!(r.schedule.dismissed.len(), 1);
+    assert!(r.refresh(1501, true).is_none());
+    assert!(r.schedule.dismissed.is_empty());
+    assert!(r.refresh(1502, false).is_none());
+    let mut next = event.clone();
+    next.start = 1600;
+    r.update_source("local", vec![event, next]);
+    assert_eq!(r.refresh(1503, false).unwrap().start, 1600);
+}
+
+#[test]
+#[ignore = "manual release-mode benchmark for long-running meetings"]
+fn benchmark_late_reminders() {
+    use std::{hint::black_box, time::Instant};
+    let mut r = Reminders::default();
+    let event = Event {
+        profile: "local".into(),
+        title: "Demo".into(),
+        link: "https://meet.google.com/abc-defg-hij".into(),
+        start: 1200,
+        end: 50000,
+    };
+    let events = (0..10000)
+        .map(|i| Event {
+            start: event.start + i,
+            ..event.clone()
+        })
+        .collect();
+    r.update_source("local", events);
+    let mut samples = Vec::new();
+    for _ in 0..101 {
+        let start = Instant::now();
+        assert!(black_box(&mut r).refresh(12000, false).is_none());
+        samples.push(start.elapsed().as_nanos());
+    }
+    samples.sort_unstable();
+    println!(
+        "late reminders median_ns={} p95_ns={}",
+        samples[50], samples[95]
+    );
 }

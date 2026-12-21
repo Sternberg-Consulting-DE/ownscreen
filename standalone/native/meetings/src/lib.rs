@@ -163,6 +163,15 @@ impl Schedule {
         self.snoozed.insert(key, until);
     }
     pub fn upcoming(&self, now: i64, lead: u32, profiles: &[String]) -> Vec<&Event> {
+        self.upcoming_since(now, lead, profiles, i64::MIN)
+    }
+    fn upcoming_since(
+        &self,
+        now: i64,
+        lead: u32,
+        profiles: &[String],
+        earliest: i64,
+    ) -> Vec<&Event> {
         let mut seen = HashSet::new();
         let mut events: Vec<_> = profiles
             .iter()
@@ -170,7 +179,7 @@ impl Schedule {
             .flatten()
             .filter(|e| {
                 // Skip URL parsing and allocation outside the reminder window.
-                if e.start.saturating_sub(lead.into()) > now || now >= e.end {
+                if e.start < earliest || e.start.saturating_sub(lead.into()) > now || now >= e.end {
                     return false;
                 }
                 let Some(key) = e.key() else { return false };
