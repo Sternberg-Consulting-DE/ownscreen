@@ -218,3 +218,29 @@ fn expired_card_yields_to_next_meeting_and_join_does_not_silence_other_apps() {
     reminders.call("Zoom", 1503);
     assert_eq!(reminders.refresh(1503, false).unwrap().platform, "Zoom");
 }
+
+#[test]
+fn output_is_only_a_shortcut_for_a_matching_invitation() {
+    use crate::reminders::*;
+    let mut r = Reminders::default();
+    assert!(!r.output_only("Zoom", 1100));
+    let mut event = invite("a");
+    event.link = "https://zoom.us/j/123".into();
+    r.replace(vec!["a".into()], vec![event]);
+    let id = r.refresh(1100, false).unwrap().id;
+    assert!(!r.output_only("Microsoft Teams", 1101));
+    assert!(r.decide(id, "already", 1102).is_err());
+    assert!(r.output_only("Zoom", 1103));
+    assert!(!r.output_only("Zoom", 1104));
+    let card = r.refresh(1105, false).unwrap();
+    assert!(card.possible && !card.joined);
+    r.clear_call();
+    assert!(r.decide(id, "already", 1106).is_err());
+    assert!(r.output_only("Zoom", 1107));
+    assert_eq!(
+        r.decide_with(id, "already", 1108, |_| panic!("must not reopen link"))
+            .unwrap(),
+        Decision::AskToRecord
+    );
+    assert!(r.refresh(1109, false).is_none());
+}

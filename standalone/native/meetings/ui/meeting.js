@@ -59,6 +59,8 @@ function display(data) {
       ? new Intl.RelativeTimeFormat(navigator.language).format(minutes, "minute")
       : labels[4];
   el("record").querySelector("span").textContent = labels[data.joined ? 5 : 0];
+  el("already").hidden = !data.possible || data.joined;
+  el("already").textContent = labels[6];
   el("join").textContent = labels[1];
   el("join").hidden = data.joined;
   el("later").hidden = data.joined;
@@ -79,7 +81,8 @@ async function choose(action) {
     for (const button of document.querySelectorAll("button")) button.disabled = false;
   }
 }
-for (const name of ["record", "join", "later", "dismiss"]) el(name).onclick = () => choose(name);
+for (const name of ["record", "already", "join", "later", "dismiss"])
+  el(name).onclick = () => choose(name);
 window.addEventListener("keydown", event => {
   if (event.key === "Escape") choose("dismiss");
 });

@@ -123,3 +123,10 @@ footer {
   color: var(--error-text);
   overflow-wrap: anywhere;
 }
+
+#already {
+  width: 100%;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  padding: 7px;
+}

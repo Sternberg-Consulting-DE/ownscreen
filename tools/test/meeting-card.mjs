@@ -11,6 +11,7 @@ test("desktop reminder fits, treats the invitation as text and sends only one de
     ["fr", "join", false],
     ["es", "later", false],
     ["en", "dismiss", true],
+    ["de", "already", false],
   ]) {
     const page = await browser.newPage({
       locale,
@@ -27,30 +28,35 @@ test("desktop reminder fits, treats the invitation as text and sends only one de
         }[name] || "standalone/native/meetings/ui/" + name;
       return route.fulfill({ path: fileURLToPath(new URL(path, root)) });
     });
-    await page.addInitScript(joined => {
-      window.actions = [];
-      window.__TAURI__ = {
-        core: {
-          invoke: async (cmd, data) => {
-            if (cmd === "meeting_details")
-              return {
-                id: "test",
-                title:
-                  "<b>Planning</b> 2027 • Product status and upcoming milestones for the entire department",
-                platform: "Microsoft Teams",
-                start: Date.now() / 1000 + 117,
-                end: Date.now() / 1000 + 3717,
-                detail: "Screen + microphone",
-                joined,
-              };
-            window.actions.push(data);
+    await page.addInitScript(
+      ([joined, possible]) => {
+        window.actions = [];
+        window.__TAURI__ = {
+          core: {
+            invoke: async (cmd, data) => {
+              if (cmd === "meeting_details")
+                return {
+                  id: "test",
+                  title:
+                    "<b>Planning</b> 2027 • Product status and upcoming milestones for the entire department",
+                  platform: "Microsoft Teams",
+                  start: Date.now() / 1000 + 117,
+                  end: Date.now() / 1000 + 3717,
+                  detail: "Screen + microphone",
+                  joined,
+                  possible,
+                };
+              window.actions.push(data);
+            },
           },
-        },
-      };
-    }, joined);
+        };
+      },
+      [joined, action === "already"],
+    );
     await page.goto("https://studio.test/meeting.html");
     await page.waitForSelector("main");
     assert.equal(await page.locator("#title b").count(), 0);
+    assert.equal(await page.isVisible("#already"), action === "already");
     assert.equal(await page.locator("#join").isHidden(), joined);
     assert.equal(
       await page.evaluate(

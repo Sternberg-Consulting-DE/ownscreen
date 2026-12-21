@@ -271,12 +271,16 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
             .clear_call();
         refresh(&app)?;
     }
-    let report = move |platform| {
+    let report = move |platform: &'static str, duplex: bool| {
         if crate::active(app.state()) {
             return;
         }
         if let Ok(mut reminders) = app.state::<Meetings>().0.lock() {
-            reminders.call(platform, now());
+            if duplex {
+                reminders.call(platform, now());
+            } else if !reminders.output_only(platform, now()) {
+                return;
+            }
         }
         let _ = refresh(&app);
     };

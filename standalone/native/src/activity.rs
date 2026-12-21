@@ -1,4 +1,4 @@
-// Only known meeting clients with active input and output are considered.
+// Output alone is only a hint for an existing calendar reminder.
 // No audio samples, document names or window titles are collected.
 use std::collections::BTreeSet;
 type Apps = BTreeSet<&'static str>;
@@ -18,8 +18,22 @@ fn platform(binary: &str) -> Option<&'static str> {
 struct Detector {
     previous: Apps,
     reported: Apps,
+    output: Apps,
+    hinted: Apps,
 }
 impl Detector {
+    fn hints(&mut self, input: &Apps, output: &Apps) -> Apps {
+        self.hinted.retain(|app| output.contains(app));
+        let hints = output
+            .intersection(&self.output)
+            .copied()
+            .filter(|app| {
+                !input.contains(app) && !self.reported.contains(app) && self.hinted.insert(*app)
+            })
+            .collect();
+        self.output = output.clone();
+        hints
+    }
     fn sample(&mut self, input: &Apps, output: &Apps) -> Apps {
         self.reported
             .retain(|app| input.contains(app) || output.contains(app));
@@ -161,7 +175,7 @@ async fn snapshot() -> Option<(Apps, Apps)> {
 #[cfg(not(target_os = "macos"))]
 pub async fn enable(
     enabled: bool,
-    notify: impl Fn(&'static str) + Send + 'static,
+    notify: impl Fn(&'static str, bool) + Send + 'static,
 ) -> Result<(), String> {
     use std::time::Duration;
     use tokio::sync::Mutex;
@@ -187,6 +201,7 @@ pub async fn enable(
     let task = tokio::spawn(async move {
         let mut detector = Detector::default();
         detector.sample(&input, &output);
+        detector.hints(&input, &output);
         #[cfg(target_os = "linux")]
         let mut lines = {
             use tokio::io::AsyncBufReadExt;
@@ -197,7 +212,12 @@ pub async fn enable(
         };
         loop {
             #[cfg(target_os = "linux")]
-            if detector.previous.is_subset(&detector.reported) {
+            if detector.previous.is_subset(&detector.reported)
+                && detector
+                    .output
+                    .iter()
+                    .all(|a| detector.reported.contains(a) || detector.hinted.contains(a))
+            {
                 loop {
                     match lines.next_line().await {
                         Ok(Some(s)) if s.contains("source-output") || s.contains("sink-input") => {
@@ -218,7 +238,10 @@ pub async fn enable(
                 continue;
             };
             for app in detector.sample(&input, &output) {
-                notify(app);
+                notify(app, true);
+            }
+            for app in detector.hints(&input, &output) {
+                notify(app, false);
             }
         }
     });
@@ -242,6 +265,19 @@ mod tests {
         assert!(d.sample(&zoom, &zoom).is_empty());
         d.sample(&silent, &silent);
         d.sample(&zoom, &zoom);
+        assert_eq!(d.sample(&zoom, &zoom), zoom);
+    }
+    #[test]
+    fn muted_hint_requires_stable_playback_and_allows_later_confirmation() {
+        let mut d = Detector::default();
+        let zoom = Apps::from(["Zoom"]);
+        let silent = Apps::new();
+        assert!(d.hints(&silent, &zoom).is_empty());
+        assert!(d.hints(&silent, &silent).is_empty());
+        assert!(d.hints(&silent, &zoom).is_empty());
+        assert_eq!(d.hints(&silent, &zoom), zoom);
+        assert!(d.hints(&silent, &zoom).is_empty());
+        assert!(d.sample(&zoom, &zoom).is_empty());
         assert_eq!(d.sample(&zoom, &zoom), zoom);
     }
     #[test]

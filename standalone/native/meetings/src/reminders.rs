@@ -9,6 +9,7 @@ pub struct Card {
     pub start: i64,
     pub end: i64,
     pub joined: bool,
+    pub possible: bool,
     pub detail: String,
 }
 
@@ -26,6 +27,7 @@ pub struct Reminders {
     current: Option<(u64, Event, bool)>,
     next: u64,
     live: Option<Card>,
+    possible_id: Option<u64>,
     suppress_until: Option<(&'static str, i64)>,
 }
 
@@ -99,10 +101,30 @@ impl Reminders {
             start: 0,
             end: now + 60,
             joined: true,
+            possible: false,
             detail: String::new(),
         });
     }
+    // Output alone could be a ringtone. Offer a manual shortcut only on the
+    // matching invitation. Keep its join link, snooze and normal expiry intact.
+    pub fn output_only(&mut self, platform: &str, now: i64) -> bool {
+        let Some(card) = self.details() else {
+            return false;
+        };
+        if card.joined
+            || card.possible
+            || card.platform != platform
+            || card.end <= now
+            || card.start > now + 120
+            || card.start < now - 300
+        {
+            return false;
+        }
+        self.possible_id = Some(card.id);
+        true
+    }
     pub fn clear_call(&mut self) {
+        self.possible_id = None;
         self.live = None;
     }
     pub fn next_wake(&self, now: i64) -> Option<i64> {
@@ -162,6 +184,7 @@ impl Reminders {
             start: event.start,
             end: event.end,
             joined: *joined,
+            possible: self.possible_id == Some(*id),
             detail: String::new(),
         })
     }
@@ -208,6 +231,7 @@ impl Reminders {
                 return Ok(Decision::Close);
             }
             "dismiss" => Decision::Close,
+            "already" if self.possible_id == Some(id) => Decision::AskToRecord,
             "record" if *joined => Decision::AskToRecord,
             "join" | "record" if !joined => Decision::Open {
                 url: event.link.clone(),

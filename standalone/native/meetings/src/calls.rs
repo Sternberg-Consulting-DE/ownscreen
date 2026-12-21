@@ -160,12 +160,13 @@ fn listen(id: u32, selector: u32, on: bool) {
         }
     }
 }
-pub fn enable(on: bool, report: impl Fn(&'static str) + Send + 'static) {
+pub fn enable(on: bool, report: impl Fn(&'static str, bool) + Send + 'static) {
     let tx = QUEUE.get_or_init(|| {
         let (tx, rx) = sync_channel(32);
         std::thread::spawn(move || {
             let mut watched = HashSet::new();
             let mut announced = HashSet::new();
+            let mut playback = HashSet::new();
             let mut enabled = false;
             while let Ok(event) = rx.recv() {
                 if let Event::Enable(flag) = event {
@@ -190,18 +191,23 @@ pub fn enable(on: bool, report: impl Fn(&'static str) + Send + 'static) {
                 announced.retain(|id| {
                     watched.contains(id) && (running(*id, INPUT) || running(*id, OUTPUT))
                 });
+                playback.retain(|id| watched.contains(id) && running(*id, OUTPUT));
                 for id in &watched {
-                    if announced.contains(id) || !running(*id, INPUT) || !running(*id, OUTPUT) {
+                    if announced.contains(id)
+                        || !running(*id, OUTPUT)
+                        || (playback.contains(id) && !running(*id, INPUT))
+                    {
                         continue;
                     }
                     if let Some(app) = application(*id) {
                         std::thread::sleep(Duration::from_millis(700));
-                        if running(*id, INPUT)
-                            && running(*id, OUTPUT)
-                            && application(*id) == Some(app)
-                        {
-                            announced.insert(*id);
-                            report(app);
+                        if running(*id, OUTPUT) && application(*id) == Some(app) {
+                            if running(*id, INPUT) {
+                                announced.insert(*id);
+                                report(app, true);
+                            } else if playback.insert(*id) {
+                                report(app, false);
+                            }
                         }
                     }
                 }
