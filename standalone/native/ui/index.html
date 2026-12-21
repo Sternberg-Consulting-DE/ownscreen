@@ -296,6 +296,7 @@
             <output id="countSelected"></output>
             <button id="showFile">Show in folder</button>
             <button id="renameFile">Rename</button>
+            <button id="relinkFile">Relink tags</button>
             <button id="tagFiles">Tags</button>
             <button id="groupFiles">Collection</button>
             <button id="removeFiles">Move to trash</button>
@@ -303,6 +304,7 @@
           </div>
           <div id="fileEntry" hidden>
             <label for="fileValue" id="filePrompt"></label>
+            <select id="missingFile" aria-labelledby="filePrompt" hidden></select>
             <input id="fileValue" type="text" maxlength="180" />
             <button id="applyFiles">Apply</button>
             <button id="cancelFiles">Cancel</button>

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reconnect tags and collection membership after renaming a desktop recording or image outside OwnScreen. Select its new name in the same library and choose Relink tags.
+
 - Detect quiet passages locally with FFmpeg and preview or export them at double speed in desktop videos. Keep normal timing around speech and apply the edited timeline to subtitle exports.
 
 - Resume Linux call detection after a PulseAudio or PipeWire service restart. Retry failed activity reads without treating missing information as a hangup.

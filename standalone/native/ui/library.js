@@ -35,19 +35,70 @@
   function controls() {
     action = "";
     get("fileEntry").hidden = true;
+    get("relinkFile").hidden = trash || selection.size !== 1;
     get("fileActions").hidden = !selection.size;
     get("countSelected").textContent = selection.size + " selected";
     get("renameFile").hidden = get("showFile").hidden = trash || selection.size !== 1;
     get("groupFiles").hidden = get("tagFiles").hidden = trash;
     get("removeFiles").textContent = trash ? "Restore" : "Move to trash";
   }
+  const missing = get("missingFile");
+  function candidates(target, files) {
+    const prefix = annotationKey("", false);
+    const suffix = target.slice(target.lastIndexOf("."));
+    const available = new Set(files.map(file => file.name));
+    return Object.keys(localStorage)
+      .filter(key => key.startsWith(prefix) && key.endsWith(suffix))
+      .map(key => key.slice(prefix.length))
+      .filter(name => {
+        // Custom folder keys contain a separator that cannot occur in a media name.
+        if (name.includes("|") || available.has(name)) return false;
+        const data = metadata(name);
+        return data.tags || data.group || data.favorite;
+      })
+      .sort();
+  }
+  async function relink(target) {
+    const source = missing.value;
+    const folder = window.libraryKey();
+    const files = await invoke("recordings");
+    if (
+      trash ||
+      folder !== window.libraryKey() ||
+      !files.some(file => file.name === target) ||
+      !candidates(target, files).includes(source)
+    ) {
+      throw new Error("Files changed. Select the recording again.");
+    }
+    const currentData = metadata(target);
+    if (currentData.tags || currentData.group || currentData.favorite)
+      throw new Error("This item already has library details. Nothing was changed.");
+    localStorage.setItem(annotationKey(target), JSON.stringify(metadata(source)));
+    localStorage.removeItem(annotationKey(source));
+  }
   function edit(mode) {
     action = mode;
     const name = [...selection][0];
     const field = get("fileValue");
-    field.hidden = mode === "trash" || mode === "restore";
+    missing.hidden = mode !== "relink";
+    if (mode === "relink") {
+      const names = candidates(name, items);
+      if (!names.length) {
+        controls();
+        status("No missing files with saved tags or collections of this type in this folder.");
+        return;
+      }
+      missing.replaceChildren(
+        ...names.map(old => {
+          const data = metadata(old);
+          return new Option([old, data.group, data.tags].filter(Boolean).join(" · "), old);
+        }),
+      );
+    }
+    field.hidden = mode === "relink" || mode === "trash" || mode === "restore";
     get("fileEntry").hidden = false;
     get("filePrompt").textContent = {
+      relink: "Move tags and collection from a missing file to " + name + "? Files stay in place.",
       rename: "New name without extension",
       tags: "Replace tags (comma separated)",
       group: "Collection name (leave blank to remove)",
@@ -60,6 +111,8 @@
         : selection.size === 1
           ? metadata(name)[mode] || ""
           : "";
+    get("filePrompt").htmlFor = missing.hidden ? "fileValue" : "missingFile";
+    if (!missing.hidden) missing.focus();
     if (!field.hidden) field.focus();
   }
   async function perform(mode) {
@@ -72,7 +125,8 @@
     get("closeLibrary").disabled = true;
     try {
       for (const name of names) {
-        if (mode === "tags" || mode === "group") {
+        if (mode === "relink") await relink(name);
+        else if (mode === "tags" || mode === "group") {
           localStorage.setItem(
             annotationKey(name),
             JSON.stringify({ ...metadata(name), [mode]: value }),
@@ -99,6 +153,7 @@
     }
   }
   get("showFile").onclick = () => perform("reveal");
+  get("relinkFile").onclick = () => edit("relink");
   get("renameFile").onclick = () => edit("rename");
   get("groupFiles").onclick = () => edit("group");
   get("tagFiles").onclick = () => edit("tags");
