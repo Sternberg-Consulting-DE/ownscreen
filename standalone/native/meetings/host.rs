@@ -389,7 +389,7 @@ pub fn simulate(app: AppHandle) {
                     r#"(() => {
                         if (document.querySelector('#title')?.textContent !== 'OwnScreen fixture') return;
                         const when = document.querySelector('#when').textContent;
-                        const initial = new Intl.RelativeTimeFormat(navigator.language).format(1, 'minute');
+                        const initial = new Intl.RelativeTimeFormat(reminderLocale()).format(1, 'minute');
                         if (when === initial) window.seenUpcoming = true;
                         if (window.seenUpcoming && ['Now','Jetzt','Maintenant','Ahora'].includes(when))
                             document.querySelector('#later').click();

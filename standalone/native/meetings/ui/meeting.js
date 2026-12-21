@@ -41,10 +41,19 @@ const words = {
 let revision = 0,
   busy = false,
   meeting = null;
+function reminderLocale() {
+  const saved = localStorage.getItem("ownscreen.reminderLanguage");
+  if (Object.hasOwn(words, saved)) return saved;
+  // WebKitGTK may return the POSIX locale "C", which Intl rejects.
+  try {
+    return Intl.getCanonicalLocales(navigator.language)[0] || "en";
+  } catch {
+    return "en";
+  }
+}
 function display(data) {
   meeting = data;
-  const saved = localStorage.getItem("ownscreen.reminderLanguage");
-  const locale = Object.hasOwn(words, saved) ? saved : navigator.language;
+  const locale = reminderLocale();
   const lang = locale.split("-")[0];
   const labels = words[lang] || words.en;
   document.documentElement.lang = words[lang] ? lang : "en";

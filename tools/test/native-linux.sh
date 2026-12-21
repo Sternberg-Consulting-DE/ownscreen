@@ -20,5 +20,5 @@ mkdir -p "$fixture/home"
 HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/config" XDG_DATA_HOME="$fixture/home/data" \
   XDG_CACHE_HOME="$fixture/home/cache" OWNSCREEN_MEETING_FIXTURE=webex \
   timeout 45 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset -nolisten tcp" \
-  dbus-run-session -- /usr/bin/ownscreen |
-  grep -F 'Native meeting fixture snoozed'
+  dbus-run-session -- /usr/bin/ownscreen | tee "$fixture/reminder.log"
+grep -F 'Native meeting fixture snoozed' "$fixture/reminder.log"

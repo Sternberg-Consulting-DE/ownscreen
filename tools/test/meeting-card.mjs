@@ -12,12 +12,15 @@ test("desktop reminder fits, treats the invitation as text and sends only one de
     ["es", "later", false],
     ["en", "dismiss", true],
     ["de", "already", false],
+    ["C", "later", false],
   ]) {
     const page = await browser.newPage({
-      locale,
+      locale: locale === "C" ? "en" : locale,
       viewport: { width: 440, height: 392 },
       colorScheme: locale === "de" ? "dark" : "light",
     });
+    if (locale === "C")
+      await page.addInitScript(() => Object.defineProperty(navigator, "language", { value: "C" }));
     page.setDefaultTimeout(4000);
     await page.route("https://studio.test/*", route => {
       const name = new URL(route.request().url()).pathname.slice(1);
@@ -55,6 +58,12 @@ test("desktop reminder fits, treats the invitation as text and sends only one de
     );
     await page.goto("https://studio.test/meeting.html");
     await page.waitForSelector("main");
+    if (locale === "C") {
+      assert.equal(await page.getAttribute("html", "lang"), "en");
+      assert.equal(await page.textContent("#record span"), "Join & record");
+      assert.match(await page.textContent("#when"), /2 minutes/);
+      assert.match(await page.textContent("#time"), / – /);
+    }
     assert.equal(await page.locator("#title b").count(), 0);
     assert.equal(await page.isVisible("#already"), action === "already");
     assert.equal(await page.locator("#join").isHidden(), joined);
