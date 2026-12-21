@@ -1,7 +1,9 @@
 # Check the installed app itself. NSIS launchers can be 32-bit on both targets.
 param(
     [Parameter(Mandatory)][string]$Target,
-    [string]$InspectOnly
+    [string]$InspectOnly,
+    [string]$ExpectedBuild,
+    [string]$PreviousBuild
 )
 $ErrorActionPreference = 'Stop'
 function Assert-OwnScreenMachine([string]$Path) {
@@ -21,8 +23,20 @@ function Assert-OwnScreenMachine([string]$Path) {
         $reader.Dispose()
     }
 }
+function Assert-OwnScreenBuild([string]$Path, [string]$Expected, [string]$Previous) {
+    Assert-OwnScreenMachine $Path
+    if ($Expected) {
+        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+        if ($actual -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $Expected).Hash) {
+            throw 'Installed executable does not match the requested build'
+        }
+        if ($Previous -and $actual -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $Previous).Hash) {
+            throw 'Upgrade did not replace the previous executable'
+        }
+    }
+}
 if ($InspectOnly) {
-    Assert-OwnScreenMachine $InspectOnly
+    Assert-OwnScreenBuild $InspectOnly $ExpectedBuild $PreviousBuild
     return
 }
 if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -31,11 +45,14 @@ if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
 $installers = @(Get-ChildItem "standalone/native/target/$Target/release/bundle/nsis/*.exe")
 if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
 $directory = Join-Path $env:RUNNER_TEMP "OwnScreen-$([Guid]::NewGuid())"
-function Install-OwnScreenPreview {
-    $installer = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$directory" -PassThru -Wait
+$baseline = Join-Path $env:RUNNER_TEMP 'OwnScreen-baseline'
+$oldApp = Join-Path $baseline 'ownscreen.exe'
+$newApp = "standalone/native/target/$Target/release/ownscreen.exe"
+function Install-OwnScreenPreview([string]$Setup, [string]$Expected, [string]$Previous) {
+    $installer = Start-Process -FilePath $Setup -ArgumentList "/S /D=$directory" -PassThru -Wait
     if ($installer.ExitCode -ne 0) { throw "Installation failed with code $($installer.ExitCode)" }
     $app = Join-Path $directory 'ownscreen.exe'
-    Assert-OwnScreenMachine $app
+    Assert-OwnScreenBuild $app $Expected $Previous
     $process = Start-Process -FilePath $app -PassThru
     try {
         for ($attempt = 0; $attempt -lt 90; $attempt++) {
@@ -51,13 +68,13 @@ function Install-OwnScreenPreview {
     } finally {
         if (!$process.HasExited) {
             $null = $process.CloseMainWindow()
-            if (!$process.WaitForExit(5000)) { $process.Kill() }
+            if (!$process.WaitForExit(5000)) { $process.Kill(); $process.WaitForExit() }
         }
         $process.Dispose()
     }
 }
 
-Install-OwnScreenPreview
+Install-OwnScreenPreview (Join-Path $baseline 'setup.exe') $oldApp
 # Preserve user data outside the program directory when setup runs again.
 # Random bytes test file integrity only. Media decoding is tested separately.
 $videos = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyVideos, [Environment+SpecialFolderOption]::Create)
@@ -78,10 +95,12 @@ if (Test-Path -LiteralPath $setting) { throw 'Refusing to overwrite an existing 
 Copy-Item -LiteralPath $original -Destination $copy
 [IO.File]::WriteAllText($notes, 'Before the upgrade')
 $before = Get-FileHash -Algorithm SHA256 -LiteralPath @($setting, $original, $copy, $notes)
-Install-OwnScreenPreview
-foreach ($item in $before) {
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $item.Path).Hash -ne $item.Hash) {
-        throw "Reinstallation changed $($item.Path)"
+foreach ($step in @('upgrade', 'reinstall')) {
+    Install-OwnScreenPreview $installers[0].FullName $newApp $oldApp
+    foreach ($item in $before) {
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $item.Path).Hash -ne $item.Hash) {
+            throw "$step changed $($item.Path)"
+        }
     }
+    Write-Output "OwnScreen $Target preserved both recording folders, notes and settings on $step"
 }
-Write-Output "OwnScreen $Target preserved both recording folders, notes and settings on reinstall"

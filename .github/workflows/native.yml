@@ -80,6 +80,10 @@ jobs:
           tools/test/native-overlay.sh /usr/bin/ownscreen
           mkdir "$RUNNER_TEMP/upgrade"
           tools/test/native-upgrade.sh prepare "$RUNNER_TEMP/upgrade"
+      - name: Build an older test version for Windows upgrades
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/test/native-windows-baseline.ps1 -Target '${{ matrix.target }}'
       - name: Build unsigned preview
         working-directory: standalone/native
         run: npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --no-sign -- --locked
@@ -88,11 +92,14 @@ jobs:
         run: |
           sudo apt-get install -y --reinstall ./standalone/native/target/${{ matrix.target }}/release/bundle/deb/*.deb
           tools/test/native-upgrade.sh verify "$RUNNER_TEMP/upgrade"
-      - name: Install Windows preview and check the running app
+      - name: Check Windows installation, upgrade and reinstall
         if: runner.os == 'Windows'
         timeout-minutes: 5
         shell: pwsh
-        run: ./tools/test/native-windows.ps1 -Target '${{ matrix.target }}'
+        run: |
+          $target = '${{ matrix.target }}'
+          ./tools/test/native-windows-check.ps1 -Target $target -Previous "$env:RUNNER_TEMP/OwnScreen-baseline/ownscreen.exe" -Current "standalone/native/target/$target/release/ownscreen.exe"
+          ./tools/test/native-windows.ps1 -Target $target
       - name: Prepare macOS disk image
         if: runner.os == 'macOS'
         run: |
