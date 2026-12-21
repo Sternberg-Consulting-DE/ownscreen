@@ -34,7 +34,7 @@
     });
     window.addEventListener("ownscreen-" + source + "-failed", () => {
       if (saved())
-        status.textContent = "Refresh failed. Check your login. Retrying in five minutes.";
+        status.textContent = "Refresh failed. Check your login. Retrying automatically.";
     });
     controls.set(source, () => (saved() ? set("") : Promise.resolve()));
     if (saved()) {

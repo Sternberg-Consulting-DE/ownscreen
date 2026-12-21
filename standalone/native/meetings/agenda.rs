@@ -169,6 +169,39 @@ async fn load(source: Source, account: &str) -> Result<Vec<Event>, String> {
     decode(source, &output.stdout)
 }
 
+// Recheck before the two-minute reminder, leaving time for the calendar client.
+// No polling increase for idle calendars. Failures back off independently.
+#[derive(Default)]
+struct Refresh {
+    failures: u8,
+}
+impl Refresh {
+    fn next(&mut self, response: &Result<Vec<Event>, String>, now: i64) -> Duration {
+        let seconds = match response {
+            Ok(events) => {
+                self.failures = 0;
+                events
+                    .iter()
+                    .map(|event| event.start.saturating_sub(now))
+                    .filter(|until| *until > 150)
+                    .map(|until| (until - 150).clamp(30, 300) as u64)
+                    .min()
+                    .unwrap_or(300)
+            }
+            Err(_) => {
+                self.failures = self.failures.saturating_add(1);
+                match self.failures {
+                    1 => 30,
+                    2 => 60,
+                    3 => 120,
+                    _ => 300,
+                }
+            }
+        };
+        Duration::from_secs(seconds)
+    }
+}
+
 #[derive(Default)]
 struct Job {
     revision: u64,
@@ -252,6 +285,8 @@ pub async fn agenda_set(
         return Ok(());
     }
     let initial = load(source, &account).await;
+    let mut schedule = Refresh::default();
+    let mut delay = schedule.next(&initial, now());
     let result = update(&app, source, revision, initial);
     let mut guard = job(&jobs, source).lock().map_err(|e| e.to_string())?;
     if guard.revision == revision {
@@ -259,8 +294,9 @@ pub async fn agenda_set(
         guard.worker = Some(
             tokio::spawn(async move {
                 loop {
-                    tokio::time::sleep(Duration::from_secs(300)).await;
+                    tokio::time::sleep(delay).await;
                     let data = load(source, &account).await;
+                    delay = schedule.next(&data, now());
                     let _ = update(&handle, source, revision, data);
                 }
             })
@@ -273,6 +309,35 @@ pub async fn agenda_set(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn calendar_rechecks_upcoming_rooms_and_backs_off_on_failures() {
+        let mut schedule = Refresh::default();
+        let mut delay = |times: &[i64]| {
+            let events = times
+                .iter()
+                .map(|start| Event {
+                    profile: "demo".into(),
+                    title: "Demo".into(),
+                    link: "https://zoom.us/j/123".into(),
+                    start: *start,
+                    end: *start + 600,
+                })
+                .collect();
+            schedule.next(&Ok(events), 1000).as_secs()
+        };
+        assert_eq!(delay(&[]), 300);
+        assert_eq!(delay(&[900, 1150, 1600]), 300);
+        assert_eq!(delay(&[1400, 1200, 1300]), 50);
+        assert_eq!(delay(&[1151]), 30);
+        for seconds in [30, 60, 120, 300, 300] {
+            assert_eq!(
+                schedule.next(&Err("offline".into()), 1000).as_secs(),
+                seconds
+            );
+        }
+        assert_eq!(schedule.next(&Ok(vec![]), 1000).as_secs(), 300);
+        assert_eq!(schedule.next(&Err("offline".into()), 1000).as_secs(), 30);
+    }
     #[test]
     fn video_entry_precedes_old_link_and_skips_non_video_entries() {
         let fields = google_query("test", "start", "end");

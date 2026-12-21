@@ -247,6 +247,10 @@ test("Calendar clients require explicit selection, isolate errors and disconnect
   await page.click("#outlookAgenda button");
   assert.match(await page.textContent("#outlookAgenda output"), /Sign-in required/);
   assert.match(await page.textContent("#googleAgenda output"), /updated/);
+  await page.evaluate(() => window.dispatchEvent(new Event("ownscreen-google-failed")));
+  assert.match(await page.textContent("#googleAgenda output"), /Retrying automatically/);
+  await page.evaluate(() => window.dispatchEvent(new Event("ownscreen-google-updated")));
+  assert.match(await page.textContent("#googleAgenda output"), /updated/);
   await page.click("#outlookAgenda button");
   assert.equal(await page.isDisabled("#googleAddress"), true);
   await page.click("#disconnect");

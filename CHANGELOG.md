@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recheck Google and Outlook meeting details shortly before reminders. Retry failed calendar checks after 30 seconds, then back off to five minutes.
+
 - Review and copy a desktop feedback report or open it as a mail draft from Settings. App version, OS and architecture are optional.
 
 - Reconnect tags and collection membership after renaming a desktop recording or image outside OwnScreen. Select its new name in the same library and choose Relink tags.
