@@ -395,3 +395,26 @@ fn ringtone_stops_without_dismissing_invitation_or_live_prompt() {
     assert_eq!(r.refresh(1105, false).unwrap().id, id);
     assert!(r.decide(id, "join", 1106).is_ok());
 }
+
+#[test]
+fn invitation_clock_wakes_at_label_changes_and_skips_elapsed_deadlines() {
+    let mut reminders = reminders::Reminders::default();
+    let mut event = invite("a");
+    event.end = 1800;
+    reminders.replace(vec!["a".into()], vec![event.clone()]);
+    assert_eq!(reminders.next_wake(1079), Some(1080));
+    let id = reminders.refresh(1080, false).unwrap().id;
+    assert_eq!(reminders.next_wake(1080), Some(1140));
+    assert_eq!(reminders.refresh(1140, false).unwrap().id, id);
+    assert_eq!(reminders.next_wake(1140), Some(1200));
+    assert_eq!(reminders.refresh(1200, false).unwrap().id, id);
+    assert_eq!(reminders.next_wake(1200), Some(1501));
+    event.start = 1317;
+    reminders.replace(vec!["a".into()], vec![event]);
+    assert_ne!(reminders.refresh(1201, false).unwrap().id, id);
+    assert_eq!(reminders.next_wake(1201), Some(1257));
+    assert_eq!(reminders.next_wake(1269), Some(1317));
+    assert_eq!(reminders.next_wake(1330), Some(1618));
+    reminders.refresh(1330, true);
+    assert_eq!(reminders.next_wake(1330), Some(1800));
+}

@@ -154,8 +154,16 @@ impl Reminders {
             .chain(self.live.as_ref().map(|c| c.end))
             .chain(
                 self.current
-                    .as_ref()
-                    .map(|(_, event, _)| event.start + 301)
+                    .iter()
+                    // The card opens at most two minutes early. Update the label
+                    // only at its two transitions, then expire the invitation.
+                    .flat_map(|(_, event, _)| {
+                        [
+                            event.start.saturating_sub(60),
+                            event.start,
+                            event.start.saturating_add(301),
+                        ]
+                    })
                     .filter(|t| *t > now),
             )
             .min()

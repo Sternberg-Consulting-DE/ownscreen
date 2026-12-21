@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop meeting reminders update the time remaining at one minute and at the start of the meeting, even when the calendar has not changed.
+
 - Desktop meeting reminders ignore late responses from earlier calendar refreshes and reload the current invitation after a failed action. A failed link can still be retried.
 
 - When a meeting app stops playing a ringtone, Desktop removes the matching “I’m already in the meeting” shortcut. The invitation stays available and the end of a ringtone cannot stop a recording.

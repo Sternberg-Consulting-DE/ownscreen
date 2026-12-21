@@ -339,13 +339,14 @@ pub async fn meeting_detection(window: WebviewWindow, enabled: bool) -> Result<(
 pub fn simulate(app: AppHandle) {
     use ownscreen_meetings::Event;
     std::thread::spawn(move || {
+        let countdown = std::env::var("OWNSCREEN_MEETING_FIXTURE").as_deref() == Ok("countdown");
         let profile = "fixture".to_string();
         let time = now();
         let e = Event {
             profile: profile.clone(),
             title: "OwnScreen fixture".into(),
             link: "https://meet.google.com/abc-defg-hij".into(),
-            start: time + 122,
+            start: time + if countdown { 6 } else { 122 },
             end: time + 900,
         };
         app.state::<Meetings>()
@@ -360,7 +361,19 @@ pub fn simulate(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(200));
             if let Some(win) = app.get_webview_window("meeting") {
                 presented = true;
-                let _=win.eval("if(document.querySelector('#title')?.textContent==='OwnScreen fixture'){document.querySelector('#later').click()}");
+                let script = if countdown {
+                    r#"(() => {
+                        if (document.querySelector('#title')?.textContent !== 'OwnScreen fixture') return;
+                        const when = document.querySelector('#when').textContent;
+                        const initial = new Intl.RelativeTimeFormat(navigator.language).format(1, 'minute');
+                        if (when === initial) window.seenUpcoming = true;
+                        if (window.seenUpcoming && ['Now','Jetzt','Maintenant','Ahora'].includes(when))
+                            document.querySelector('#later').click();
+                    })()"#
+                } else {
+                    "if(document.querySelector('#title')?.textContent==='OwnScreen fixture'){document.querySelector('#later').click()}"
+                };
+                let _ = win.eval(script);
             } else if presented
                 && app
                     .state::<Meetings>()
