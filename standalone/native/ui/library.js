@@ -18,7 +18,7 @@
     action = "";
   const selection = new Set();
   const annotationKey = (name, removed = trash) =>
-    (removed ? "ownscreen.trash." : "ownscreen.media.") + name;
+    (removed ? "ownscreen.trash." : "ownscreen.media.") + window.libraryKey() + name;
   const metadata = name =>
     JSON.parse(localStorage.getItem(annotationKey(name)) || '{"tags":"","group":""}');
   const kind = item =>
@@ -245,6 +245,7 @@
     if (!dialog.open) dialog.showModal();
     get("find").focus();
     try {
+      await window.storageReady;
       const list = await invoke(trash ? "trash_items" : "recordings");
       if (request !== version) return;
       items = list.map(item => ({ ...item, ...metadata(item.name) }));

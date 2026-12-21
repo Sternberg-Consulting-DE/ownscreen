@@ -71,10 +71,18 @@ function displayTime(ms) {
 }
 function live() {
   const start = (startedAt = performance.now());
+  let spaceChecked = performance.now();
   displayTime(elapsed);
   const limit = Number(el("limit").value) * 60000;
   timer = setInterval(() => {
     const ms = elapsed + performance.now() - start;
+    if (performance.now() - spaceChecked >= 60000) {
+      spaceChecked = performance.now();
+      window.storageInfo("status").catch(error => {
+        el("spaceWarning").hidden = false;
+        el("spaceWarning").textContent = String(error);
+      });
+    }
     displayTime(ms);
     if (limit && ms >= limit) finish(false);
   }, 250);
@@ -134,7 +142,17 @@ function cancel() {
   window.deviceCapture.release();
   show("idle", "Countdown cancelled.");
 }
-function start() {
+async function start() {
+  if (el("askStorage").checked) {
+    show("loading", "Choose the recording folder…");
+    try {
+      if (!(await window.storageInfo("choose"))) return cancel();
+    } catch (error) {
+      window.deviceCapture.release();
+      show("idle", String(error));
+      return;
+    }
+  }
   let seconds = Number(el("countdown").value);
   if (!seconds) return capture();
   const tick = () => show("counting", "Recording starts in " + seconds + "…");

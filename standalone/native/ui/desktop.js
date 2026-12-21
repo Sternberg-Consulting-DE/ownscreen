@@ -34,6 +34,45 @@
     input.onchange = () => set(setting, input.checked);
     if (setting !== "login" && localStorage.getItem(key(setting)) === "true") set(setting, true);
   }
+  const ask = get("askStorage");
+  ask.checked = localStorage.getItem(key("ask")) === "true";
+  ask.onchange = () => localStorage.setItem(key("ask"), String(ask.checked));
+  let libraryKey = "",
+    revision = 0;
+  window.libraryKey = () => libraryKey;
+  window.storageInfo = async action => {
+    const request = ++revision;
+    const result = await call("storage_folder", { action });
+    if (!result || request !== revision) return false;
+    const [path, free, custom] = result;
+    const size = (free / 1073741824).toFixed(1) + " GB";
+    get("storagePath").textContent = path + " · " + size + " available";
+    const warning = get("spaceWarning");
+    warning.hidden = free >= 2 * 1073741824;
+    warning.textContent = warning.hidden
+      ? ""
+      : "Low storage. " + size + " remaining. Free space or choose another folder.";
+    libraryKey = custom ? path + "|" : "";
+    return true;
+  };
+  const folderAction = async action => {
+    get("chooseStorage").disabled = get("defaultStorage").disabled = true;
+    try {
+      await window.storageInfo(action);
+    } catch (error) {
+      get("storagePath").textContent = String(error);
+    } finally {
+      get("chooseStorage").disabled = get("defaultStorage").disabled = false;
+    }
+  };
+  get("chooseStorage").onclick = () => folderAction("choose");
+  get("defaultStorage").onclick = () => folderAction("default");
+  get("storageSettings").ontoggle = () => {
+    if (get("storageSettings").open) folderAction("status");
+  };
+  window.storageReady = window.storageInfo("status").catch(error => {
+    get("storagePath").textContent = String(error);
+  });
   get("settingsButton").onclick = async () => {
     if (document.querySelector("dialog[open]")) return;
     dialog.showModal();

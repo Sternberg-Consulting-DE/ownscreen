@@ -50,6 +50,21 @@
         ><input id="shortcut" type="checkbox" /> Use Alt / Option + Shift + R to start or
         stop</label
       >
+      <details id="storageSettings">
+        <summary>Recordings folder</summary>
+        <p>
+          OwnScreen uses an OwnScreen subfolder. Existing files stay where they are. Choose a local
+          folder to keep recordings off cloud storage.
+        </p>
+        <p id="storagePath" role="status"></p>
+        <div class="row">
+          <button id="chooseStorage">Choose folder</button
+          ><button id="defaultStorage">Use default</button>
+        </div>
+        <label
+          ><input type="checkbox" id="askStorage" /> Choose a folder before each recording</label
+        >
+      </details>
       <p id="settingsStatus" role="status"></p>
     </dialog>
     <dialog id="calendars">
@@ -498,6 +513,7 @@
         </fieldset>
         <video hidden muted playsinline id="cameraView"></video>
         <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
+        <p id="spaceWarning" role="alert" hidden></p>
         <p id="status" role="status">Select a source to start recording.</p>
         <div class="row" hidden id="liveActions">
           <button type="button" hidden id="muteDevice">Mute</button>

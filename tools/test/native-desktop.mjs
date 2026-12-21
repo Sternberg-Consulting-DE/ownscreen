@@ -54,3 +54,41 @@ test("Desktop preferences are opt-in, restore independently and never auto-recor
     discard: false,
   });
 });
+
+test("Folder preferences warn about low storage and canceled prompts stop the shortcut before capture", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (cmd, data) => {
+          window.calls.push({ cmd, data });
+          if (cmd === "sources") return [{ id: "display-1", name: "Screen" }];
+          if (cmd === "desktop_info") return [true, false];
+          if (cmd === "storage_folder") {
+            if (data.action === "choose") return null;
+            if (data.action === "default") return ["Videos/OwnScreen", 5 * 1024 ** 3, false];
+            return ["USB/OwnScreen", 1024 ** 3, true];
+          }
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.waitForSelector("#spaceWarning");
+  await page.click("#settingsButton");
+  await page.click("#storageSettings summary");
+  await page.check("#askStorage");
+  await page.click("#defaultStorage");
+  await page.waitForSelector("#spaceWarning", { state: "hidden" });
+  await page.click("#closeSettings");
+  await page.selectOption("#source", "display-1");
+  await page.evaluate(() => window.dispatchEvent(new Event("ownscreen-toggle")));
+  await page.waitForFunction(() => window.calls.some(c => c.data?.action === "choose"));
+  assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "start")), false);
+  assert.equal(await page.isDisabled("#record"), false);
+});

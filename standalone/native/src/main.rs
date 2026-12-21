@@ -11,6 +11,7 @@ mod media;
 #[path = "../meetings/host.rs"]
 mod meetings;
 mod region;
+mod storage;
 mod take;
 mod transcript;
 mod tray;
@@ -72,6 +73,9 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     #[cfg(feature = "smoke")]
     if let Some(dir) = std::env::var_os("OWNSCREEN_EDIT_FIXTURE") {
         return Ok(dir.into());
+    }
+    if let Some(selected) = storage::chosen(app)? {
+        return Ok(selected);
     }
     let root = app
         .path()
@@ -166,6 +170,7 @@ fn main() {
         .manage(meetings::agenda::Jobs::default())
         .invoke_handler(tauri::generate_handler![
             tray::desktop_info,
+            storage::storage_folder,
             tray::desktop_setting,
             devices::device_begin,
             devices::device_append,
