@@ -418,3 +418,47 @@ fn invitation_clock_wakes_at_label_changes_and_skips_elapsed_deadlines() {
     reminders.refresh(1330, true);
     assert_eq!(reminders.next_wake(1330), Some(1800));
 }
+
+#[test]
+fn live_prompt_drops_revoked_calendar_title_and_keeps_the_call() {
+    let mut r = reminders::Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    r.refresh(1100, false).unwrap();
+    r.call("Google Meet", 1101);
+    let call = r.details().unwrap();
+    assert_eq!(call.title, "Demo");
+    r.replace(vec![], vec![]);
+    assert_eq!(r.details().unwrap().title, "Google Meet");
+    let current = r.refresh(1102, false).unwrap();
+    assert_eq!(current.id, call.id);
+    assert!(current.joined);
+    assert_eq!(
+        r.decide(current.id, "record", 1103),
+        Ok(reminders::Decision::AskToRecord)
+    );
+}
+
+#[test]
+fn expired_or_replaced_invitation_cannot_label_an_existing_call() {
+    let mut r = reminders::Reminders::default();
+    let mut event = invite("a");
+    event.end = 1210;
+    r.replace(vec!["a".into()], vec![event.clone()]);
+    r.refresh(1201, false).unwrap();
+    r.call("Google Meet", 1202);
+    assert_eq!(r.details().unwrap().title, "Demo");
+    assert_eq!(r.refresh(1210, false).unwrap().title, "Google Meet");
+    r.end_call("Google Meet");
+    event.end = 1500;
+    r.replace(vec!["a".into()], vec![event.clone()]);
+    r.refresh(1211, false).unwrap();
+    r.call("Google Meet", 1212);
+    event.title = "Replacement".into();
+    r.replace(vec!["a".into()], vec![event]);
+    let live = r.refresh(1213, false).unwrap();
+    assert_eq!(live.title, "Google Meet");
+    r.decide(live.id, "dismiss", 1214).unwrap();
+    assert_eq!(r.refresh(1215, false).unwrap().title, "Replacement");
+    r.call("Zoom", 1216);
+    assert_eq!(r.details().unwrap().title, "Zoom");
+}

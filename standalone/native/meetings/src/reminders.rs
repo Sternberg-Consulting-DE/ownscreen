@@ -91,14 +91,11 @@ impl Reminders {
         {
             return;
         }
-        let matching = self.details().filter(|c| c.platform == platform);
         self.next += 1;
         self.live = Some(Card {
             id: self.next,
             platform,
-            title: matching
-                .map(|card| card.title)
-                .unwrap_or_else(|| platform.into()),
+            title: platform.into(),
             start: 0,
             end: now + 60,
             joined: true,
@@ -195,7 +192,13 @@ impl Reminders {
     }
     pub fn details(&self) -> Option<Card> {
         if let Some(card) = self.live.as_ref() {
-            return Some(card.clone());
+            // Never retain a calendar title in the independent audio prompt.
+            // The invitation can expire or be revoked while the call continues.
+            let mut live = card.clone();
+            if let Some(invite) = self.invitation().filter(|c| c.platform == live.platform) {
+                live.title = invite.title;
+            }
+            return Some(live);
         }
         self.invitation()
     }
