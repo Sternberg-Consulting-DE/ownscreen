@@ -133,7 +133,7 @@ export function createBackgroundScreenshots({
       }
       await ensureOffscreen();
       const request = { name: String(options.name || preferences.filenamePrefix + (tab.title ? " – " + tab.title : "")).slice(0, 120),
-        sourceUrl: tab.url, viewportWidth: metrics.width, viewportHeight: metrics.height, devicePixelRatio: metrics.dpr,
+        ...(preferences.addDateUrl === true ? { sourceUrl: tab.url } : {}), viewportWidth: metrics.width, viewportHeight: metrics.height, devicePixelRatio: metrics.dpr,
         captureMode: options.mode || "visible", preferences, saveDestination: options.saveDestination };
       const delaySeconds = Math.min(10, Math.max(0, Number(options.delaySeconds) || 0));
       if (delaySeconds) await delay(delaySeconds * 1000);

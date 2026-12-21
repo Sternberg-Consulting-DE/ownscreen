@@ -903,7 +903,7 @@ async function image(message) {
     blob = await output.convertToBlob({ type, quality: .94 });
   }
   const saved = await ExtensionStore.putBlob({ name: message.name || "Screenshot", kind: "image", mimeType: blob.type || type, width, height, durationMs: 0,
-    sourceUrl: message.sourceUrl, captureMode: message.captureMode, saveDestination: message.saveDestination || "cloud" }, blob);
+    ...(preferences.addDateUrl === true ? { sourceUrl: message.sourceUrl } : {}), captureMode: message.captureMode, saveDestination: message.saveDestination || "cloud" }, blob);
   return { recording: saved };
 }
 async function captureDisplayImage(message) {

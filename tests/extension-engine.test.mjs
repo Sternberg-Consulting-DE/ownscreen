@@ -2750,3 +2750,11 @@ test("A desktop join suppresses only the matching prompt, with no URL sent to th
   assert.equal((await ask("https://teams.microsoft.com/")).prompt, true);
   assert.equal(calls.length, 2);
 });
+
+test("only an explicit date and URL header passes the page address to screenshot processing", async () => {
+  for (const addDateUrl of [undefined, false, true]) {
+    const run = await background({ status: "idle" }, {}, withPreferences({ addDateUrl }));
+    await run.api("CAPTURE_SCREENSHOT", { options: { mode: "visible" } });
+    assert.deepEqual(run.savedImages, [addDateUrl ? "https://fixture.test/" : undefined]);
+  }
+});
