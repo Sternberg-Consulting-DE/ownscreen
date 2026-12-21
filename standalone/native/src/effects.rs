@@ -13,6 +13,7 @@ pub struct Effects {
     pub fade: f64,
     pub normalize: bool,
     pub highpass: bool,
+    pub layers: Vec<crate::layers::Layer>,
 }
 impl Effects {
     pub fn apply(

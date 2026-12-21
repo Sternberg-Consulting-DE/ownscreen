@@ -291,7 +291,8 @@ fn export(
     let temp = dir.join(format!(".render-{stamp}"));
     fs::create_dir(&temp).map_err(|e| e.to_string())?;
     let file = temp.join(format!("result.{ext}"));
-    let copy = !webm
+    let copy = effects.layers.is_empty()
+        && !webm
         && name.ends_with(".mp4")
         && parts.len() == 1
         && start == 0.
@@ -314,18 +315,24 @@ fn export(
         if !fast {
             cmd.args(["-ss", &start.to_string(), "-t", &(end - start).to_string()]);
         }
-        cmd.arg("-i")
-            .arg(&source)
-            .args(["-map", "0:v:0", "-map", "0:a:0?"]);
+        cmd.arg("-i").arg(&source);
+        let _layers = if effects.layers.is_empty() {
+            cmd.args(["-map", "0:v:0", "-map", "0:a:0?"]);
+            if !fast {
+                cmd.args([
+                    "-vf",
+                    &format!("setpts=PTS+{start:.6}/TB,{video}"),
+                    "-fps_mode",
+                    "vfr",
+                ]);
+            }
+            Vec::new()
+        } else {
+            crate::layers::attach(&mut cmd, &temp, &effects.layers, start, &video)?
+        };
         if fast {
             cmd.args(["-c:v", "copy"]);
         } else {
-            cmd.args([
-                "-vf",
-                &format!("setpts=PTS+{start:.6}/TB,{video}"),
-                "-fps_mode",
-                "vfr",
-            ]);
             if webm {
                 cmd.args([
                     "-c:v",
@@ -569,6 +576,7 @@ fn export_effects_sync() {
         fade: 0.3,
         normalize: true,
         highpass: true,
+        layers: Vec::new(),
     };
     let output = render_with(
         dir.path(),
@@ -673,3 +681,6 @@ fn full_video_copy_and_webm_roundtrip() {
         .unwrap()
         .success());
 }
+
+#[cfg(test)]
+mod layer_tests;

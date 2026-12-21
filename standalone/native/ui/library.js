@@ -11,6 +11,7 @@
     limit = 30,
     version = 0,
     trimmer,
+    layers,
     current,
     busy = false;
 
@@ -217,7 +218,22 @@
     }
     return result;
   }
+  const panel = get("layers");
+  panel.ontoggle = async () => {
+    if (!panel.open || layers || !trimmer) return;
+    const request = version;
+    try {
+      const { createLayers } = await import("./layers.js");
+      if (request === version && panel.open && !layers) layers = createLayers(player);
+    } catch (error) {
+      if (request === version) status(String(error));
+    }
+  };
   function release() {
+    layers?.dispose();
+    layers = null;
+    panel.open = false;
+    panel.hidden = true;
     resetEffects();
     get("effects").open = false;
     version++;
@@ -298,6 +314,7 @@
         get("timeline").append(trimmer.element);
         get("previewVideoEditButton").onclick = () =>
           trimmer.preview().catch(error => status(String(error)));
+        panel.hidden = !player.videoWidth;
         save.disabled = false;
         status("Exports require FFmpeg. The original stays unchanged.");
       };
@@ -321,6 +338,7 @@
     if (!trimmer || busy) return;
     const settings = effects();
     if (!settings) return;
+    get("layerFields").disabled = true;
     get("exportFormat").disabled = fields.disabled = true;
     busy = true;
     player.pause();
@@ -328,6 +346,7 @@
     save.disabled = get("back").disabled = get("closeLibrary").disabled = true;
     status("Saving edited copy…");
     try {
+      if (layers?.count()) settings.layers = await layers.encode();
       const name = await invoke("export_video", {
         name: current,
         parts: trimmer.segments(),
@@ -341,6 +360,7 @@
       status(String(error));
     } finally {
       busy = false;
+      get("layerFields").disabled = false;
       get("exportFormat").disabled = fields.disabled = false;
       trimmer.setDisabled(false);
       save.disabled = get("back").disabled = get("closeLibrary").disabled = false;

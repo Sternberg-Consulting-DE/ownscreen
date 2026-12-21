@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add, preview, edit and remove timed text, arrows, rectangles, highlights and ellipses in Studio. MP4 and WebM copies keep them in sync with cuts and playback speed.
+
 - Collapse the desktop recorder manually or automatically when recording starts, move its controls to another display and restore Studio with Escape. A warning explains when controls may appear in a display recording.
 
 - Windows and Linux send only the selected pixels to the encoder for area recordings and screenshots.

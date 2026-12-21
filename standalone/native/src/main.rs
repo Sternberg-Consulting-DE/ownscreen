@@ -7,6 +7,7 @@ mod compact;
 mod devices;
 mod effects;
 mod images;
+mod layers;
 mod library;
 mod local_ai;
 mod media;

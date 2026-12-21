@@ -202,8 +202,68 @@
         <button id="more" hidden>Show more</button>
       </section>
       <section id="edit" hidden>
-        <video controls playsinline preload="metadata" id="player"></video>
+        <div id="videoStage">
+          <video controls playsinline preload="metadata" id="player"></video>
+          <canvas hidden id="videoOverlay"></canvas>
+        </div>
         <div id="timeline"></div>
+        <details id="layers" hidden>
+          <summary>Text and shapes</summary>
+          <p>
+            Times refer to the original recording. Position and size are percentages of the picture.
+          </p>
+          <fieldset id="layerFields">
+            <div id="layerList"></div>
+            <div class="row">
+              <label
+                >Overlay<select name="type">
+                  <option value="text">Text</option>
+                  <option value="arrow">Arrow</option>
+                  <option value="rectangle">Rectangle</option>
+                  <option value="highlight">Highlight</option>
+                  <option value="ellipse">Ellipse</option>
+                </select></label
+              >
+              <label>Color<input type="color" name="color" value="#ffffff" /></label>
+              <label
+                >Font size<input
+                  type="number"
+                  name="fontSize"
+                  min="12"
+                  max="160"
+                  value="54"
+                  required
+              /></label>
+            </div>
+            <label>Text<textarea rows="2" maxlength="500" name="text" required></textarea></label>
+            <div class="row">
+              <label
+                >Left %<input name="x" type="number" min="0" max="99" value="10" required
+              /></label>
+              <label
+                >Y %<input name="y" type="number" min="0" max="99" value="70" required
+              /></label>
+              <label
+                >Width %<input name="width" type="number" min="1" max="100" value="80" required
+              /></label>
+              <label
+                >Height %<input name="height" type="number" min="1" max="100" value="20" required
+              /></label>
+            </div>
+            <div class="row">
+              <label
+                >From (s)<input name="start" type="number" min="0" step="any" required
+              /></label>
+              <label>Until (s)<input name="end" type="number" min="0" step="any" required /></label>
+              <button id="layerNow" type="button">Start here</button>
+            </div>
+            <div class="row">
+              <button id="layerApply" type="button">Add overlay</button
+              ><button type="button" id="layerCancel" hidden>Cancel edit</button>
+              <span role="status" id="layerMessage"></span>
+            </div>
+          </fieldset>
+        </details>
         <details id="effects">
           <summary>Video and sound</summary>
           <p>Speed changes during playback. All edits apply to the exported copy.</p>

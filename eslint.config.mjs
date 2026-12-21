@@ -95,7 +95,7 @@ export default [
     },
   },
   {
-    files: ["standalone/native/ui/shared/*.js", "standalone/native/ui/captions.js"],
+    files: ["standalone/native/ui/shared/*.js", "standalone/native/ui/{captions,layers}.js"],
     languageOptions: { sourceType: "module" },
   },
   {
