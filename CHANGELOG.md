@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- After joining from a desktop reminder, look again for a delayed meeting window for about 30 seconds. Suggest one matching window, offer a choice for several, and stop looking on manual selection. Recording still requires confirmation.
+
 - Label microphone and system speech in local desktop transcripts from separate-track originals. Combine simultaneous replies in timestamped captions and suppress overlapping microphone echoes.
 
 - Optionally keep separate microphone and system tracks alongside the default mix in desktop screen recordings with FFmpeg. Original uploads include all tracks. Edited videos keep only the mix.

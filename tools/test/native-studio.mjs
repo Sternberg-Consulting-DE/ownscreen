@@ -386,3 +386,59 @@ test("Separate audio is opt-in and resets when either input is disabled", async 
   await page.waitForSelector("body.live");
   assert.equal(await page.evaluate(() => window.selection.separate), true);
 });
+
+test("Late meeting windows are suggested without overriding manual choices or recording", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.__TAURI__ = {
+      core: {
+        invoke: async cmd => {
+          if (cmd === "sources") {
+            window.scans = (window.scans || 0) + 1;
+            if (window.hold) return new Promise(resolve => (window.release = resolve));
+            return [{ id: "display-1", name: "Screen" }, ...(window.extra || [])];
+          }
+          if (cmd === "start") window.started = true;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.waitForFunction(() => document.querySelector("#source").options.length === 2);
+  const arm = () =>
+    page.evaluate(() => {
+      window.extra = [];
+      window.dispatchEvent(new CustomEvent("ownscreen-meeting-armed", { detail: "Zoom" }));
+    });
+  await arm();
+  await page.evaluate(() => (window.extra = [{ id: "window-a", name: "Zoom Meeting" }]));
+  await page.clock.fastForward(1100);
+  assert.equal(await page.inputValue("#source"), "window-a");
+  await arm();
+  await page.evaluate(
+    () =>
+      (window.extra = [
+        { id: "window-a", name: "Zoom Meeting" },
+        { id: "window-b", name: "Zoom Webinar" },
+      ]),
+  );
+  await page.clock.fastForward(1100);
+  assert.equal(await page.inputValue("#source"), "");
+  assert.equal(await page.locator("#source option").count(), 4);
+  await arm();
+  await page.evaluate(() => (window.hold = true));
+  await page.clock.fastForward(1100);
+  await page.selectOption("#source", "display-1");
+  await page.evaluate(() => window.release([{ id: "window-a", name: "Zoom Meeting" }]));
+  assert.equal(await page.inputValue("#source"), "display-1");
+  await page.evaluate(() => (window.hold = false));
+  await arm();
+  const scans = await page.evaluate(() => window.scans);
+  await page.clock.runFor(60000);
+  assert.equal(await page.evaluate(() => window.scans), scans + 5);
+  assert.equal(await page.evaluate(() => !!window.started), false);
+});

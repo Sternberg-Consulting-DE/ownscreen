@@ -105,28 +105,81 @@
     ["FaceTime", /\bFaceTime\b/i],
     ["Discord", /\bDiscord\b/i],
   ]);
-  window.addEventListener("ownscreen-meeting-armed", async event => {
-    const refresh = document.getElementById("refresh");
-    if (refresh.matches(":disabled")) return;
-    const source = document.getElementById("source");
-    source.value = "";
-    document.getElementById("captureMode").value = "screen";
-    document.getElementById("captureMode").onchange();
-    await window.refresh();
-    if (refresh.matches(":disabled") || !source.options.length) return;
-    const pattern = platforms.get(event.detail);
-    const matches = [...source.options].filter(
-      o => o.value.startsWith("window-") && pattern?.test(o.textContent),
-    );
+  const source = document.getElementById("source");
+  const refresh = document.getElementById("refresh");
+  const mode = document.getElementById("captureMode");
+  const status = document.getElementById("status");
+  let search = 0,
+    retry;
+  function cancelSearch() {
+    search++;
+    clearTimeout(retry);
+  }
+  for (const input of [source, mode]) input.addEventListener("change", cancelSearch);
+  for (const id of ["refresh", "record", "photo", "browse"])
+    document.getElementById(id).addEventListener("click", cancelSearch);
+  source.addEventListener("pointerdown", cancelSearch);
+  source.addEventListener("keydown", cancelSearch);
+  window.addEventListener("pagehide", cancelSearch);
+
+  function suggest(items, pattern) {
+    const matches = items.filter(item => item.id.startsWith("window-") && pattern?.test(item.name));
     if (matches.length === 1) {
-      source.value = matches[0].value;
+      const { id, name } = matches[0];
+      let option = [...source.options].find(item => item.value === id);
+      if (!option) {
+        option = new Option(name, id);
+        source.add(option);
+      } else option.textContent = name;
+      source.value = id;
       source.dispatchEvent(new Event("change"));
+    } else if (matches.length > 1) {
+      // Make late arrivals available without guessing between two meetings.
+      for (const { name, id } of matches) {
+        if (![...source.options].some(o => o.value === id)) source.add(new Option(name, id));
+      }
     }
-    window.offerCallStop(event.detail);
     const hint = matches.length === 1 ? "verify the suggested window" : "select the meeting window";
-    document.getElementById("status").textContent =
+    status.textContent =
       "After joining, " + hint + " and confirm that everyone agrees before starting.";
+    return matches.length > 0;
+  }
+  window.addEventListener("ownscreen-meeting-armed", async event => {
+    cancelSearch();
+    if (refresh.matches(":disabled")) return;
+    const ticket = search;
+    source.value = "";
+    mode.value = "screen";
+    mode.onchange();
+    await window.refresh();
+    const ready = () =>
+      ticket === search &&
+      !refresh.matches(":disabled") &&
+      mode.value === "screen" &&
+      !source.value;
+    if (!ready() || source.options.length < 2) return;
+    window.offerCallStop(event.detail);
+    const pattern = platforms.get(event.detail);
+    const items = [...source.options].map(o => ({ id: o.value, name: o.textContent }));
     source.focus();
+    if (suggest(items, pattern) || !pattern || items.some(o => o.id === "portal")) return;
+    // A browser or desktop client may take several seconds to open after joining.
+    // No timer is active outside this brief, user-initiated search.
+    const delays = [1000, 2000, 4000, 8000, 15000];
+    const deadline = Date.now() + 35000;
+    const valid = () => ready() && Date.now() < deadline && !document.querySelector("dialog[open]");
+    async function check() {
+      if (!valid()) return;
+      let windows;
+      try {
+        windows = await call("sources");
+      } catch {
+        return;
+      }
+      if (!valid() || suggest(windows, pattern)) return;
+      if (delays.length) retry = setTimeout(check, delays.shift());
+    }
+    retry = setTimeout(check, delays.shift());
   });
   let pending;
   function changed() {
