@@ -283,6 +283,7 @@ fn main() {
             take::resume,
             ink::ink_control,
             ink::ink_cursor,
+            meetings::handoff::wait_for_meet,
             meetings::call_present,
             meetings::meeting_detection,
             meetings::meeting_action,

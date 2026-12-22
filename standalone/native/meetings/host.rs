@@ -1,5 +1,5 @@
 pub mod agenda;
-mod handoff;
+pub(crate) mod handoff;
 use ownscreen_meetings::CallSignal;
 // Commands are registered by the desktop host. Invitation URLs never enter the popup.
 use ownscreen_meetings::reminders::{Card, Decision, Reminders};
@@ -158,7 +158,7 @@ fn refresh(app: &AppHandle) -> Result<Option<i64>, String> {
     let mut builder =
         WebviewWindowBuilder::new(app, "meeting", WebviewUrl::App("meeting.html".into()))
             .title("OwnScreen")
-            .inner_size(440., 392.)
+            .inner_size(440., 448.)
             .decorations(false)
             .resizable(false)
             .always_on_top(true)
@@ -195,6 +195,8 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     check(&window, "meeting")?;
     let app = window.app_handle();
     let handle = app.clone();
+    let action_is_join = action == "join";
+    let automatic = action == "auto";
     let (decision, platform, code) = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<Meetings>();
         let mut scheduler = state.0.lock().map_err(|e| e.to_string())?;
@@ -203,8 +205,12 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
             .map(|card| card.platform)
             .unwrap_or_default();
         let code = scheduler.meet_code(id);
+        if automatic && code.is_none() {
+            return Err("Automatic start requires a scheduled Google Meet room.".to_owned());
+        }
+        let action = if automatic { "record" } else { action.as_str() };
         scheduler
-            .decide_with(id, &action, now(), |url| {
+            .decide_with(id, action, now(), |url| {
                 #[cfg(target_os = "macos")]
                 return std::process::Command::new("/usr/bin/open")
                     .arg(url)
@@ -242,19 +248,24 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     .map_err(|e| e.to_string())??;
     let arm = match decision {
         Decision::Open { arm, url } => {
-            handoff::joined(app, &url);
+            handoff::joined(app, &url, arm && automatic);
             arm
         }
         Decision::AskToRecord => true,
         Decision::Close => false,
     };
     if let Some(studio) = app.get_webview_window("main") {
+        if !arm && action_is_join {
+            let _ = studio.eval("window.dispatchEvent(new Event('ownscreen-cancel-meet'))");
+        }
         if arm && !crate::active(app.state()) {
             studio.show().map_err(|e| e.to_string())?;
             studio.unminimize().map_err(|e| e.to_string())?;
             studio.set_focus().map_err(|e| e.to_string())?;
             let detail = match code {
-                Some(code) => serde_json::json!({"platform": platform, "meetCode": code}),
+                Some(code) => {
+                    serde_json::json!({"platform": platform, "meetCode": code, "automatic": automatic})
+                }
                 None => serde_json::json!(platform),
             };
             studio

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scheduled Google Meet reminders offer automatic recording for one meeting after you confirm everyone agrees. Choose Join & record, then join in Chrome with the updated extension, meeting detection and native helper enabled. OwnScreen waits for visible in-call controls and rechecks the exact window after the countdown. Cancel in Studio, use Join only, or start manually if the room cannot be confirmed.
+
 - Desktop Join & record now waits for the invited Google Meet room when another room is already open. If the room code is missing from the title or more than one window matches, choose the window manually.
 
 - Desktop reminders still show meeting times and actions when Linux reports an invalid language tag such as C. The selected reminder language takes priority, with English as a fallback.

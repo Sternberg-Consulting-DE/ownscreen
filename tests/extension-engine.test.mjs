@@ -2758,3 +2758,26 @@ test("only an explicit date and URL header passes the page address to screenshot
     assert.deepEqual(run.savedImages, [addDateUrl ? "https://fixture.test/" : undefined]);
   }
 });
+
+test("Meeting confirmation requires the active matching top level tab and never includes credentials", async () => {
+  const calls=[];
+  const run=await background({}, {}, browser=>{
+    browser.permissions={contains:async()=>true};
+    browser.runtime.sendNativeMessage=async(host,msg)=>{calls.push(msg);return {ok:true,joined:true,record:true};};
+  });
+  run.enableMeetings();
+  const url="https://meet.google.com/abc-defg-hij?private=1";
+  const sender={id:ID,url,tab:{id:9,windowId:5,url,active:true},frameId:0};
+  assert.equal((await run.api("MEETING_DETECTED",{},sender)).watch,true);
+  const confirm=()=>run.api("MEETING_CONFIRMED",{},sender);
+  sender.tab.active=false;
+  assert.equal((await confirm()).confirmed,false);
+  sender.tab.active=true;
+  sender.tab.url="https://meet.google.com/xyz-defg-hij";
+  assert.equal((await confirm()).confirmed,false);
+  sender.tab.url=url;
+  assert.equal((await confirm()).confirmed,true);
+  assert.deepEqual(calls.map(c=>c.type),["meeting.joined","meeting.confirm"]);
+  assert.deepEqual(Object.keys(calls[1]).sort(),["digest","type"]);
+  assert.equal(calls[1].digest,calls[0].digest);
+});

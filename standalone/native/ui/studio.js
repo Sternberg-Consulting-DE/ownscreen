@@ -104,7 +104,7 @@ function live() {
 }
 el("source").onchange = () => show("idle", "Videos are saved locally as MP4.");
 el("refresh").onclick = refresh;
-async function capture(resuming = false) {
+async function capture(resuming = false, verify) {
   if (!resuming) {
     window.takeNaming.begin();
     window.automaticSpeech.begin();
@@ -126,6 +126,7 @@ async function capture(resuming = false) {
       return;
     }
     await window.facecam.prepare();
+    if (verify && !(await verify())) throw Error("Meeting window changed. Start manually.");
     const ended = new window.__TAURI__.core.Channel();
     let finished = false;
     ended.onmessage = () => {
@@ -223,7 +224,7 @@ function checkSound() {
   el("soundEnable").onclick = () => proceed(true);
   dialog.showModal();
 }
-async function start() {
+async function start(verify) {
   if (el("askStorage").checked) {
     show("loading", "Choose the recording folder…");
     try {
@@ -235,7 +236,7 @@ async function start() {
     }
   }
   let seconds = Number(el("countdown").value);
-  if (!seconds) return capture();
+  if (!seconds) return capture(false, verify);
   const tick = () => show("counting", "Recording starts in " + seconds + "…");
   tick();
   timer = setInterval(() => {
@@ -244,7 +245,7 @@ async function start() {
       return;
     }
     clearInterval(timer);
-    capture();
+    capture(false, verify);
   }, 1000);
 }
 async function finish(discard) {

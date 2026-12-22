@@ -52,6 +52,7 @@ function reminderLocale() {
   }
 }
 function display(data) {
+  if (meeting?.id !== data.id) el("autoStart").checked = false;
   meeting = data;
   const locale = reminderLocale();
   const lang = locale.split("-")[0];
@@ -71,6 +72,13 @@ function display(data) {
   el("record").querySelector("span").textContent = labels[data.joined ? 5 : 0];
   el("already").hidden = !data.possible || data.joined;
   el("already").textContent = labels[6];
+  el("autoOption").hidden = data.platform !== "Google Meet" || data.joined || !data.start;
+  el("autoOption").querySelector("span").textContent = {
+    de: "Alle stimmen zu. Nach Beitritt automatisch aufnehmen (Chrome + Helper).",
+    en: "Everyone agrees. Start automatically after joining (Chrome + helper).",
+    es: "Todos aceptan. Grabar al entrar (Chrome + helper).",
+    fr: "Tout le monde accepte. Enregistrer dès mon arrivée (Chrome + helper).",
+  }[document.documentElement.lang];
   el("join").textContent = labels[1];
   el("join").hidden = data.joined;
   el("later").hidden = data.joined;
@@ -85,6 +93,7 @@ async function choose(action) {
   el("status").textContent = "";
   for (const button of document.querySelectorAll("button")) button.disabled = true;
   try {
+    if (action === "record" && !el("autoOption").hidden && el("autoStart").checked) action = "auto";
     await invoke("meeting_action", { id: meeting.id, action });
   } catch (error) {
     busy = false;

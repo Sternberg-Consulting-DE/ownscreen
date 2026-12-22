@@ -22,7 +22,7 @@
     },
     {
       title: "Catch your next meeting",
-      text: "Open Meetings to connect a calendar or turn on call detection. Keep OwnScreen running for reminders. Join & record opens the meeting so you can check the source and start recording.",
+      text: "Open Meetings to connect a calendar or turn on call detection. Keep OwnScreen running for reminders. Join & record lets you check the source. Google Meet can start automatically with consent, the Chrome extension and helper.",
       hint: mac
         ? "Choose calendars from your Mac or connect Google or Outlook."
         : "Google Calendar uses gws. Outlook uses PowerShell and Microsoft Graph. Both require calendar read access.",

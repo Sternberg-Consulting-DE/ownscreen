@@ -156,11 +156,39 @@
     document.documentElement.append(host);
     run();
   }
+  // Only an explicit desktop record request starts this brief check. The lobby,
+  // microphone access and a URL alone are not evidence of joining a call.
+  function watchAdmission(path) {
+    const deadline = Date.now() + 120000;
+    let seen = 0;
+    async function inspect() {
+      if (location.pathname !== path || Date.now() >= deadline) return;
+      const labels = document.hidden ? [] : [...document.querySelectorAll("button[aria-label], [role=button][aria-label]")]
+        .filter(b => !b.matches(":disabled,[aria-disabled=true]") && !b.closest("[aria-hidden=true]") &&
+          b.getClientRects().length && getComputedStyle(b).visibility === "visible")
+        .map(b => b.getAttribute("aria-label").trim());
+      const leave = /^(Leave call|Anruf verlassen|Anruf beenden|Salir de la llamada|Quitter l’appel|Quitter l'appel)(?:\s*\(.*\))?$/i;
+      const people = /^(Show everyone|Show participants|Alle anzeigen|Teilnehmer anzeigen|Mostrar a todos|Afficher tous les participants)(?:\s*\(.*\))?$/i;
+      if (labels.some(s => leave.test(s)) && labels.some(s => people.test(s))) {
+        if (seen && Date.now() - seen >= 1500 && Date.now() - seen < 5000) {
+          try { if ((await send({ type: "MEETING_CONFIRMED" }))?.confirmed) return; } catch { return; }
+          seen = 0;
+        } else if (!seen || Date.now() - seen >= 5000) seen = Date.now();
+      } else seen = 0;
+      setTimeout(inspect, 1000);
+    }
+    inspect();
+  }
   async function ask() {
     if (asked) return;
     asked = true;
     try {
+      const path = location.pathname;
       const answer = await send({ type: "MEETING_DETECTED" });
+      if (answer?.watch && ROOMS[0](location) && path === location.pathname) {
+        watchAdmission(path);
+        return;
+      }
       if (answer?.prompt && answer.text) show(answer.text); else asked = false;
     } catch { asked = false; }
   }

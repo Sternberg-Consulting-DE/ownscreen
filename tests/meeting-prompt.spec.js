@@ -175,3 +175,26 @@ test("in a narrow window the notice fits and every button stays reachable", asyn
   await card.getByRole("button", { name: text.later }).click();
   await expect(card).toHaveCount(0);
 });
+
+test("Desktop automatic start waits for visible in-call controls in the same room", async ({page})=>{
+  await open(page,"https://meet.google.com/abc-defg-hij",{clock:true});
+  await page.evaluate(()=>{
+    window.ownscreenReplies=[];
+    window.chrome.runtime.sendMessage=async message=>{
+      window.ownscreenReplies.push(message.type);
+      return {watch:true,confirmed:true};
+    };
+    history.pushState({}, "", "/xyz-abcd-efg");
+    document.body.insertAdjacentHTML("beforeend",'<button aria-label="Leave call" hidden>Leave</button><button aria-label="Show everyone">People</button>');
+  });
+  await page.evaluate(()=>window.__ownscreenMeetingPrompt.close());
+  await page.addScriptTag({content:"delete window.__ownscreenMeetingPrompt"});
+  await page.addScriptTag({path:promptPath});
+  await page.clock.runFor(4000);
+  expect(await page.evaluate(()=>window.ownscreenReplies)).toEqual(["MEETING_DETECTED"]);
+  await page.evaluate(()=>document.querySelector("button[hidden]").hidden=false);
+  await page.clock.runFor(1000);
+  expect(await page.evaluate(()=>window.ownscreenReplies)).toEqual(["MEETING_DETECTED"]);
+  await page.clock.runFor(5000);
+  expect(await page.evaluate(()=>window.ownscreenReplies)).toEqual(["MEETING_DETECTED","MEETING_CONFIRMED"]);
+});

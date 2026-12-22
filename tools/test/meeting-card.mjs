@@ -223,3 +223,65 @@ test("Changing the reminder language updates the current card without another in
   await card.waitForSelector("main");
   assert.equal(await card.textContent("#join"), "Solo unirme");
 });
+
+test("Only the current Google Meet invitation can opt into automatic start, never Join only", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  for (const [locale, button, expected] of [
+    ["de", "record", "auto"],
+    ["en", "join", "join"],
+    ["fr", "record", "record"],
+    ["es", "record", "auto"],
+  ]) {
+    const page = await browser.newPage({ locale, viewport: { width: 440, height: 448 } });
+    await page.route("https://studio.test/*", route => {
+      const file = new URL(route.request().url()).pathname.slice(1);
+      const path =
+        file === "tokens.css"
+          ? "chrome-extension/tokens.css"
+          : file === "recorder.svg"
+            ? "chrome-extension/icons/recorder.svg"
+            : "standalone/native/meetings/ui/" + file;
+      return route.fulfill({ path: fileURLToPath(new URL(path, root)) });
+    });
+    await page.addInitScript(() => {
+      window.number = 1;
+      window.__TAURI__ = {
+        core: {
+          invoke: async (cmd, data) => {
+            if (cmd === "meeting_details")
+              return {
+                id: window.number,
+                title:
+                  "Company quarterly planning meeting and budget review with all department leads",
+                platform: "Google Meet",
+                start: Date.now() / 1000 + 60,
+                end: Date.now() / 1000 + 3600,
+                detail: "Calendar",
+                joined: false,
+              };
+            window.decision = data.action;
+          },
+        },
+      };
+    });
+    await page.goto("https://studio.test/meeting.html");
+    await page.waitForSelector("#autoStart");
+    assert.equal(await page.isChecked("#autoStart"), false);
+    await page.check("#autoStart");
+    if (expected === "record") {
+      await page.evaluate(() => {
+        window.number++;
+        window.dispatchEvent(new Event("ownscreen-card-refresh"));
+      });
+      await page.waitForFunction(() => !document.querySelector("#autoStart").checked);
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
+      true,
+    );
+    await page.click("#" + button);
+    assert.equal(await page.evaluate(() => window.decision), expected);
+    await page.close();
+  }
+});

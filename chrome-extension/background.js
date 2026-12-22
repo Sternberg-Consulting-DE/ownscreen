@@ -792,12 +792,16 @@ async function meetingMessage(message, sender) {
   if (sender.id !== chrome.runtime.id || !Number.isInteger(sender.tab?.id) || (sender.frameId ?? 0) !== 0 || !isMeetingUrl(sender.url) ||
       !(await meetingDetectionEnabled())) throw new Error("Meeting detection is not enabled for this page");
   const busy = state.status !== "idle" && state.status !== "error";
+  if (message.type === "MEETING_CONFIRMED") {
+    if (busy || queuedPopupStart || operation || !sender.tab.active || sender.tab.url !== sender.url) return { confirmed: false };
+    return { confirmed: await desktopJoinedRoom(sender.url, chrome, "confirm") };
+  }
   if (message.type === "MEETING_DETECTED") {
     const language = await uiLanguage();
     const text = Object.fromEntries(Object.entries(MEETING_TEXT).map(([key, value]) => [key, translateText(value, language)]));
-    const joined = !busy && !queuedPopupStart && !operation && await desktopJoinedRoom(sender.url, chrome);
+    const joined = !busy && !queuedPopupStart && !operation && await desktopJoinedRoom(sender.url, chrome, "probe");
     const available = state.status === "idle" || state.status === "error";
-    return { prompt: !joined && !busy && available && !queuedPopupStart && !operation, text };
+    return { watch: joined === "watch", prompt: !joined && !busy && available && !queuedPopupStart && !operation, text };
   }
   // Same key as the options checkbox, so the settings show it as off.
   if (message.type === "MEETING_NEVER_REMIND") {
@@ -1557,7 +1561,7 @@ async function handle(message, sender) {
       warning: "Die Seitengröße wurde geändert. Beende diese Aufnahme und wähle den Bereich erneut.", controlsHidden: false });
     return { state };
   }
-  if (["MEETING_DETECTED", "START_MEETING_RECORDING", "MEETING_NEVER_REMIND"].includes(message.type)) return meetingMessage(message, sender);
+  if (["MEETING_DETECTED", "MEETING_CONFIRMED", "START_MEETING_RECORDING", "MEETING_NEVER_REMIND"].includes(message.type)) return meetingMessage(message, sender);
   if (!internal(sender)) throw new Error("Only recorder extension pages can use this operation");
   if (message.type === "BADGE_TICK") {
     if (sender.url === chrome.runtime.getURL("controls.html") && sender.tab?.id === controlsTabId && state.status === "recording") await chrome.action.setBadgeText({ text: recordingBadge() });

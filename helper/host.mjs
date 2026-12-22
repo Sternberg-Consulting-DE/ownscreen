@@ -3,7 +3,7 @@
 // supported systems) followed by UTF-8 JSON.
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { mkdir, readdir, lstat, unlink, rmdir } from "node:fs/promises";
+import { open, mkdir, readdir, lstat, unlink, rmdir } from "node:fs/promises";
 import { createChatGPT } from "./chatgpt.mjs";
 import { CLI_ROUTES, HelperError, cliStatus, runCli } from "./cli-routes.mjs";
 
@@ -79,17 +79,39 @@ export function createHandler({ folder, chatgpt = createChatGPT({ folder, openUr
           } catch { return { ok: true, mode: null }; }
           finally { await rmdir(lock).catch(() => {}); }
         }
+        case "meeting.confirm":
         case "meeting.joined": {
           const digest = message.digest;
-          if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return { ok: true, joined: false };
+          const no = { ok: true, joined: false };
+          if (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return no;
+          const prefix = "joined-" + digest + "-";
+          let joined = false, record = false;
+          const waits = [];
           for (const name of await readdir(folder)) {
-            if (!name.startsWith("joined-" + digest + "-")) continue;
-            const info = await lstat(join(folder, name)).catch(() => null);
+            if (!name.startsWith(prefix)) continue;
+            const path = join(folder, name);
+            const info = await lstat(path).catch(() => null);
             if (!info?.isFile() || info.size !== 0) continue;
             const age = Date.now() - Math.floor(info.mtimeMs);
-            if (age >= 0 && age < 120_000) return { ok: true, joined: true };
+            if (age < 0 || age >= 120_000) continue;
+            const tail = name.slice(prefix.length);
+            if (tail.startsWith("wait-")) {
+              if (age < 90000 && /^wait-[a-zA-Z0-9_-]{6,32}$/.test(tail)) waits.push({ path, info });
+              continue;
+            }
+            joined = true;
+            if (tail.startsWith("record-")) record = true;
           }
-          return { ok: true, joined: false };
+          if (message.type === "meeting.joined") return record ? { ok: true, joined, record } : { ok: true, joined };
+          if (!record || waits.length !== 1) return no;
+          const { path, info } = waits[0];
+          const file = await open(path, "r+");
+          try {
+            const current = await file.stat();
+            if (!current.isFile() || current.nlink !== 1 || current.size || current.ino !== info.ino || current.dev !== info.dev) return no;
+            await file.write("1");
+            return { ok: true, joined: true };
+          } finally { await file.close(); }
         }
         case "status": {
           const [chatgptStatus, codex, claude] = await Promise.all([chatgpt.status(), cli.cliStatus("codex"), cli.cliStatus("claude")]);

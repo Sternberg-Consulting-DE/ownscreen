@@ -18,6 +18,9 @@ async function setup(t, platform = "Win32") {
           }
         },
         invoke: async (cmd, data) => {
+          if (cmd === "wait_for_meet")
+            return data.code ? new Promise(resolve => (window.admit = resolve)) : false;
+          if (cmd === "sources" && window.rooms) return window.rooms;
           if (cmd === "call_present") {
             window.actions.push(data.platform);
             if (window.unknown) throw Error("Lost");
@@ -127,5 +130,44 @@ test("Meeting detection without explicit opt-in never schedules a stop", async t
   const p = await begin(t, false);
   await send(p);
   await p.clock.runFor(46000);
+  assert.deepEqual(await p.evaluate(() => window.actions), ["start"]);
+});
+
+test("Automatic start requires an explicit choice, a confirmed join and the same unique window", async t => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    window.rooms = [{ id: "window-1", name: "Meet - abc-defg-hij" }];
+  });
+  const arm = async () => {
+    await p.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("ownscreen-meeting-armed", {
+          detail: { platform: "Google Meet", meetCode: "abc-defg-hij", automatic: true },
+        }),
+      ),
+    );
+    await p.waitForSelector("#cancelMeet");
+  };
+  await arm();
+  await p.click("#cancelMeet");
+  await p.evaluate(() => window.admit(true));
+  await arm();
+  await p.evaluate(() => window.admit(false));
+  await p.waitForFunction(() =>
+    document.querySelector("#status").textContent.includes("not confirmed"),
+  );
+  await arm();
+  await p.evaluate(() => {
+    window.rooms.push({ ...window.rooms[0], id: "window-3" });
+    window.admit(true);
+  });
+  await p.waitForFunction(() =>
+    document.querySelector("#status").textContent.includes("window changed"),
+  );
+  assert.deepEqual(await p.evaluate(() => window.actions), []);
+  await p.evaluate(() => window.rooms.pop());
+  await arm();
+  await p.evaluate(() => window.admit(true));
+  await p.waitForSelector("body.live");
   assert.deepEqual(await p.evaluate(() => window.actions), ["start"]);
 });

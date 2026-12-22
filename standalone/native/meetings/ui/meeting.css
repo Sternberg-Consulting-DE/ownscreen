@@ -130,3 +130,11 @@ footer {
   font-size: var(--text-sm);
   padding: 7px;
 }
+
+#autoOption:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 13px;
+}

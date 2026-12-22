@@ -99,7 +99,7 @@ export function helperSetupPrompt({ route, os, browser, language, labels }) {
 
 // Only compare an exact room. Never pass the page URL, query, or tab title
 // to the native messaging host. Older helpers leave the normal prompt intact.
-export async function desktopJoinedRoom(url, browser) {
+export async function desktopJoinedRoom(url, browser, mode = "joined") {
   if (!browser.runtime?.sendNativeMessage || !browser.permissions?.contains) return false;
   let timer;
   try {
@@ -122,7 +122,10 @@ export async function desktopJoinedRoom(url, browser) {
       if (!await browser.permissions.contains(permission)) return false;
       const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(room));
       const digest = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
-      const reply = await browser.runtime.sendNativeMessage(HELPER_HOST, { type: "meeting.joined", digest });
+      const type = mode === "confirm" ? "meeting.confirm" : "meeting.joined";
+      if (type === "meeting.confirm" && !room.startsWith("meet/")) return false;
+      const reply = await browser.runtime.sendNativeMessage(HELPER_HOST, { type, digest });
+      if (mode === "probe" && reply?.ok && reply.joined && reply.record && room.startsWith("meet/")) return "watch";
       return reply?.ok === true && reply.joined === true;
     };
     return await Promise.race([check(), new Promise(resolve => {
