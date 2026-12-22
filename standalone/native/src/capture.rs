@@ -391,6 +391,23 @@ impl Drop for Encoder {
     }
 }
 
+// Pinray can keep its clock running across sessions. CPAL timestamps here
+// are relative to the current segment. Never subtract one epoch from the other.
+struct VideoStart {
+    stream: f64,
+    local: f64,
+}
+impl VideoStart {
+    fn align(&self, system: Option<&mut Track>, microphone: Option<&mut Track>) {
+        if let Some(track) = system {
+            track.offset -= self.stream;
+        }
+        if let Some(track) = microphone {
+            track.offset -= self.local;
+        }
+    }
+}
+
 fn record(
     opts: Config,
     path: &Path,
@@ -431,7 +448,7 @@ fn record(
     let video = path.with_extension("video.mp4");
     let mut encoder = None;
     let mut system_track = None;
-    let mut first_video = 0.0;
+    let mut first_video = None;
     let mut last = None;
     while matches!(stop.try_recv(), Err(TryRecvError::Empty)) {
         if let Some(m) = mic.as_mut() {
@@ -440,7 +457,10 @@ fn record(
         match capture.next_event(Some(Duration::from_millis(50))) {
             Ok(CaptureEvent::Video(frame)) => {
                 if encoder.is_none() {
-                    first_video = frame.stream_time_ns as f64 / 1e9;
+                    first_video = Some(VideoStart {
+                        stream: frame.stream_time_ns as f64 / 1e9,
+                        local: clock.elapsed().as_secs_f64(),
+                    });
                     encoder = Some(Encoder::start(&opts, &frame, &video)?);
                 }
                 encoder.as_mut().unwrap().push(&frame)?;
@@ -455,25 +475,31 @@ fn record(
             Err(error) => return Err(error.into()),
         }
     }
+    // Stop accepting microphone samples before waiting for video finalisation.
+    let mut microphone = if let Some(mut m) = mic {
+        m.stream.pause()?;
+        m.drain()?;
+        Some(m.track)
+    } else {
+        None
+    };
     capture.stop()?;
     let mut encoder = encoder.ok_or("No frames received")?;
     if let Some(frame) = last {
         encoder.push(&frame)?;
     }
     encoder.finish()?;
+    first_video
+        .ok_or("No frames received")?
+        .align(system_track.as_mut(), microphone.as_mut());
     let mut tracks = Vec::new();
     if opts.audio {
         tracks.push(system_track.ok_or("System audio unavailable")?);
     }
-    if let Some(mut m) = mic {
-        m.stream.pause()?;
-        m.drain()?;
-        tracks.push(m.track);
-    }
+    tracks.extend(microphone);
     let mut mux = ffmpeg();
     mux.arg("-i").arg(&video);
     for t in &mut tracks {
-        t.offset -= first_video;
         t.input(&mut mux)?;
     }
     mux.args(["-map", "0:v", "-c:v", "copy"]);
@@ -661,3 +687,22 @@ fn encoder_pool_is_bounded_by_output_and_cpu_budget() {
 
 #[cfg(test)]
 mod hidpi;
+
+#[test]
+fn resumed_microphone_uses_the_segment_clock_even_if_video_time_keeps_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let track =
+        |name: &str, offset| Track::new(dir.path().join(name), "f32le", 48000, 2, offset).unwrap();
+    let video = VideoStart {
+        stream: 147.25,
+        local: 0.025,
+    };
+    let mut system = track("system", 147.31);
+    let mut mic = track("mic", 0.02);
+    video.align(Some(&mut system), Some(&mut mic));
+    assert!((system.offset - 0.06).abs() < 1e-9);
+    assert!((mic.offset + 0.005).abs() < 1e-9);
+    let mut late = track("late", 0.075);
+    video.align(None, Some(&mut late));
+    assert!((late.offset - 0.05).abs() < 1e-9);
+}

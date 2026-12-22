@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux and Windows screen recordings keep the microphone in the mix and its separate track across repeated starts and pauses, even when the screen capture clock continues between clips. The microphone stops before video finalisation.
+
 - Join only cancels a pending automatic meeting recording before opening the link, including during the countdown or when the link fails. Manual countdowns and active recordings continue.
 
 - Linux saves recordings in `~/Videos/OwnScreen` when neither Videos nor Documents is configured. A folder chosen in Settings still takes priority.
