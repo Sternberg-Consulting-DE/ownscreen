@@ -228,7 +228,12 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     check(&window, "meeting")?;
     let app = window.app_handle();
     let handle = app.clone();
-    let action_is_join = action == "join";
+    let ticket = handoff::AUTO_START.choose(&action);
+    if action == "join" {
+        if let Some(studio) = app.get_webview_window("main") {
+            let _ = studio.eval("window.dispatchEvent(new Event('ownscreen-cancel-meet'))");
+        }
+    }
     let automatic = action == "auto";
     let (decision, platform, code) = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<Meetings>();
@@ -258,16 +263,13 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
         Decision::Close => false,
     };
     if let Some(studio) = app.get_webview_window("main") {
-        if !arm && action_is_join {
-            let _ = studio.eval("window.dispatchEvent(new Event('ownscreen-cancel-meet'))");
-        }
         if arm && !crate::active(app.state()) {
             studio.show().map_err(|e| e.to_string())?;
             studio.unminimize().map_err(|e| e.to_string())?;
             studio.set_focus().map_err(|e| e.to_string())?;
             let detail = match code {
                 Some(code) => {
-                    serde_json::json!({"platform": platform, "meetCode": code, "automatic": automatic})
+                    serde_json::json!({"platform": platform, "meetCode": code, "automatic": automatic, "ticket": ticket})
                 }
                 None => serde_json::json!(platform),
             };

@@ -132,7 +132,7 @@
   window.addEventListener("pagehide", cancelSearch);
   window.addEventListener("ownscreen-cancel-meet", cancelSearch);
 
-  function suggest(items, pattern, autoCode) {
+  function suggest(items, pattern, automatic) {
     const matches = items.filter(item => item.id.startsWith("window-") && pattern?.test(item.name));
     if (matches.length === 1) {
       const { id, name } = matches[0];
@@ -152,7 +152,7 @@
     const hint = matches.length === 1 ? "verify the suggested window" : "select the meeting window";
     status.textContent =
       "After joining, " + hint + " and confirm that everyone agrees before starting.";
-    if (autoCode && matches.length === 1) window.waitForMeet(autoCode, matches[0].id, pattern);
+    if (automatic && matches.length === 1) window.waitForMeet(automatic, matches[0].id, pattern);
     return matches.length > 0;
   }
   window.addEventListener("ownscreen-meeting-armed", async event => {
@@ -184,11 +184,14 @@
                 ?.join() === code,
           }
         : platforms.get(platform);
-    const autoCode = event.detail?.automatic && platform === "Google Meet" ? code : null;
+    const automatic =
+      event.detail?.automatic && platform === "Google Meet" && code
+        ? { code, ticket: event.detail.ticket }
+        : null;
     const items = [...source.options].map(o => ({ id: o.value, name: o.textContent }));
     source.focus();
     // Preserve the permission error from refresh until a scan succeeds.
-    if (items.length > 1 && suggest(items, pattern, autoCode)) return;
+    if (items.length > 1 && suggest(items, pattern, automatic)) return;
     if (!pattern || items.some(o => o.id === "portal")) return;
     // A browser or desktop client may take several seconds to open after joining.
     // No timer is active outside this brief, user-initiated search.
@@ -212,7 +215,7 @@
       }
       if (
         windows.length &&
-        (suggest(windows, pattern, autoCode) || windows.some(o => o.id === "portal"))
+        (suggest(windows, pattern, automatic) || windows.some(o => o.id === "portal"))
       )
         return;
       if (delays.length) retry = setTimeout(check, delays.shift());

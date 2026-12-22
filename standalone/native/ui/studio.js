@@ -2,6 +2,7 @@ const el = id => document.getElementById(id);
 const invoke = window.__TAURI__.core.invoke;
 let currentChannel,
   timer,
+  automaticCountdown = false,
   startedAt,
   elapsed = 0,
   phase = "idle",
@@ -104,7 +105,7 @@ function live() {
 }
 el("source").onchange = () => show("idle", "Videos are saved locally as MP4.");
 el("refresh").onclick = refresh;
-async function capture(resuming = false, verify) {
+async function capture(resuming = false, meeting) {
   if (!resuming) {
     window.takeNaming.begin();
     window.automaticSpeech.begin();
@@ -126,7 +127,8 @@ async function capture(resuming = false, verify) {
       return;
     }
     await window.facecam.prepare();
-    if (verify && !(await verify())) throw Error("Meeting window changed. Start manually.");
+    if (meeting && !(await meeting.verify()))
+      throw Error("Meeting window changed. Start manually.");
     const ended = new window.__TAURI__.core.Channel();
     let finished = false;
     ended.onmessage = () => {
@@ -138,6 +140,7 @@ async function capture(resuming = false, verify) {
     else {
       elapsed = 0;
       await invoke("start", {
+        ...(meeting ? { meetingTicket: meeting.meetingTicket } : {}),
         ended,
         name: el("takeName").value,
         options: {
@@ -224,7 +227,10 @@ function checkSound() {
   el("soundEnable").onclick = () => proceed(true);
   dialog.showModal();
 }
-async function start(verify) {
+window.addEventListener("ownscreen-cancel-meet", () => {
+  if (phase === "counting" && automaticCountdown) cancel();
+});
+async function start(meeting) {
   if (el("askStorage").checked) {
     show("loading", "Choose the recording folder…");
     try {
@@ -236,7 +242,8 @@ async function start(verify) {
     }
   }
   let seconds = Number(el("countdown").value);
-  if (!seconds) return capture(false, verify);
+  if (!seconds) return capture(false, meeting);
+  automaticCountdown = Boolean(meeting);
   const tick = () => show("counting", "Recording starts in " + seconds + "…");
   tick();
   timer = setInterval(() => {
@@ -245,7 +252,7 @@ async function start(verify) {
       return;
     }
     clearInterval(timer);
-    capture(false, verify);
+    capture(false, meeting);
   }, 1000);
 }
 async function finish(discard) {

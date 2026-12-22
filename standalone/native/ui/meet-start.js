@@ -21,8 +21,12 @@
   for (const id of ["photo", "browse", "refresh", "calendarButton"])
     get(id).addEventListener("click", cancel, true);
 
-  window.waitForMeet = async (code, id, pattern) => {
+  window.waitForMeet = async ({ code, ticket: meetingTicket }, id, pattern) => {
     cancel();
+    if (!Number.isSafeInteger(meetingTicket) || meetingTicket <= 0) {
+      status.textContent = "Automatic start unavailable. Start manually when ready.";
+      return;
+    }
     const ticket = revision;
     const same = () =>
       ticket === revision &&
@@ -57,7 +61,10 @@
       button.hidden = true;
       const confirmedAt = Date.now();
       const limit = 5000 + 1000 * Number(get("countdown").value);
-      await window.start(async () => (await verify()) && Date.now() - confirmedAt < limit);
+      await window.start({
+        verify: async () => (await verify()) && Date.now() - confirmedAt < limit,
+        meetingTicket,
+      });
     } catch (error) {
       if (same()) status.textContent = String(error);
     } finally {

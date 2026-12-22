@@ -18,6 +18,7 @@ async function setup(t, platform = "Win32") {
           }
         },
         invoke: async (cmd, data) => {
+          if (cmd === "start") window.startTicket = data.meetingTicket;
           if (cmd === "wait_for_meet")
             return data.code ? new Promise(resolve => (window.admit = resolve)) : false;
           if (cmd === "sources" && window.rooms) return window.rooms;
@@ -142,12 +143,22 @@ test("Automatic start requires an explicit choice, a confirmed join and the same
     await p.evaluate(() =>
       window.dispatchEvent(
         new CustomEvent("ownscreen-meeting-armed", {
-          detail: { platform: "Google Meet", meetCode: "abc-defg-hij", automatic: true },
+          detail: { platform: "Google Meet", meetCode: "abc-defg-hij", automatic: true, ticket: 3 },
         }),
       ),
     );
     await p.waitForSelector("#cancelMeet");
   };
+  await p.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("ownscreen-meeting-armed", {
+        detail: { platform: "Google Meet", meetCode: "abc-defg-hij", automatic: true },
+      }),
+    ),
+  );
+  await p.waitForFunction(() =>
+    document.querySelector("#status").textContent.includes("unavailable"),
+  );
   await arm();
   await p.click("#cancelMeet");
   await p.evaluate(() => window.admit(true));
@@ -170,4 +181,46 @@ test("Automatic start requires an explicit choice, a confirmed join and the same
   await p.evaluate(() => window.admit(true));
   await p.waitForSelector("body.live");
   assert.deepEqual(await p.evaluate(() => window.actions), ["start"]);
+});
+
+test("Join only cancels a pending confirmation and automatic countdown, preserving manual controls", async t => {
+  const p = await setup(t);
+  await p.getByText("Recording name and timing", { exact: true }).click();
+  await p.selectOption("#countdown", "5");
+  const arm = async () => {
+    await p.evaluate(() => {
+      window.rooms = [{ id: "window-1", name: "Meet - abc-defg-hij" }];
+      window.dispatchEvent(
+        new CustomEvent("ownscreen-meeting-armed", {
+          detail: { platform: "Google Meet", meetCode: "abc-defg-hij", automatic: true, ticket: 7 },
+        }),
+      );
+    });
+    await p.waitForSelector("#cancelMeet");
+  };
+  const join = () => p.evaluate(() => window.dispatchEvent(new Event("ownscreen-cancel-meet")));
+  await arm();
+  await join();
+  await p.evaluate(() => window.admit(true));
+  assert.equal(await p.innerText("#record"), "Start recording");
+  await arm();
+  await p.evaluate(() => window.admit(true));
+  await p.waitForFunction(
+    () => document.querySelector("#record").textContent === "Cancel countdown",
+  );
+  await join();
+  assert.equal(await p.innerText("#record"), "Start recording");
+  assert.deepEqual(await p.evaluate(() => window.actions), []);
+  await p.click("#record");
+  await join();
+  assert.equal(await p.innerText("#record"), "Cancel countdown");
+  await p.click("#record");
+  await p.selectOption("#countdown", "0");
+  await arm();
+  await p.evaluate(() => window.admit(true));
+  await p.waitForSelector("body.live");
+  assert.equal(await p.evaluate(() => window.startTicket), 7);
+  await join();
+  assert.equal(await p.innerText("#record"), "Stop and save");
+  await p.click("#record");
 });

@@ -119,6 +119,7 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 async fn start(
     window: tauri::WebviewWindow,
     name: Option<String>,
+    meeting_ticket: Option<u64>,
     options: Config,
     ended: Channel<String>,
 ) -> Result<(), String> {
@@ -135,8 +136,12 @@ async fn start(
         if active.is_some() || devices::active() {
             return Err("Recording already active".into());
         }
+        let destination = folder(&app)?;
+        if meeting_ticket.is_some_and(|ticket| !meetings::handoff::AUTO_START.claim(ticket)) {
+            return Err("Automatic start cancelled. Start manually when ready.".into());
+        }
         *active = Some(take::Take::new(
-            folder(&app)?,
+            destination,
             options,
             name.unwrap_or_default(),
             ended,

@@ -168,3 +168,52 @@ fn chrome_helper_confirms_the_rust_request_over_native_messaging() {
     assert_eq!(answer, serde_json::json!({"ok":true,"joined":true}));
     assert!(confirmed(&wait));
 }
+
+// Odd generations authorize one automatic start. Join only must invalidate it
+// before handing the link to a potentially slow or failing system URL handler.
+#[derive(Default)]
+pub(crate) struct AutoStart(std::sync::atomic::AtomicU64);
+pub(crate) static AUTO_START: AutoStart = AutoStart(std::sync::atomic::AtomicU64::new(0));
+
+impl AutoStart {
+    pub(crate) fn choose(&self, action: &str) -> Option<u64> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if !matches!(action, "auto" | "join" | "record" | "already") {
+            return None;
+        }
+        let automatic = action == "auto";
+        let next = |n: u64| (n | 1).wrapping_add(1) + u64::from(automatic);
+        let previous = self
+            .0
+            .fetch_update(SeqCst, SeqCst, |n| Some(next(n)))
+            .unwrap();
+        automatic.then(|| next(previous))
+    }
+
+    pub(crate) fn claim(&self, ticket: u64) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        ticket % 2 == 1
+            && self
+                .0
+                .compare_exchange(ticket, ticket - 1, SeqCst, SeqCst)
+                .is_ok()
+    }
+}
+
+#[test]
+fn join_only_revokes_pending_starts_and_old_tickets_never_cancel_new_ones() {
+    let gate = AutoStart::default();
+    assert!(!gate.claim(0));
+    for action in ["join", "record", "already"] {
+        let pending = gate.choose("auto").unwrap();
+        assert_eq!(gate.choose(action), None);
+        assert!(!gate.claim(pending));
+    }
+    let old = gate.choose("auto").unwrap();
+    let new = gate.choose("auto").unwrap();
+    assert!(!gate.claim(old));
+    gate.choose("later");
+    gate.choose("dismiss");
+    assert!(gate.claim(new));
+    assert!(!gate.claim(new));
+}
