@@ -290,32 +290,39 @@ pub mod calendar;
 
 pub fn find_link(text: &str) -> Option<String> {
     text.split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '(' | '['))
-        .filter_map(|word| {
-            // A short label may be adjacent to a pasted URL. Do not search
-            // arbitrary redirect URLs or accept an embedded second scheme.
-            let word = word
-                .split_once(':')
-                .filter(|(label, link)| {
-                    matches!(
-                        label.to_ascii_lowercase().as_str(),
-                        "link"
-                            | "join"
-                            | "meeting"
-                            | "beitreten"
-                            | "teilnehmen"
-                            | "zoom"
-                            | "teams"
-                            | "webex"
-                            | "url"
-                    ) && link.starts_with("https://")
-                })
-                .map_or(word, |(_, link)| link);
-            let word = word
-                .trim_end_matches(['.', ',', ')', ']', ';'])
-                .replace("&amp;", "&");
-            Room::from_link(&word).map(|_| word)
+        .find_map(|word| {
+            // Most tokens in a long HTML invitation are ordinary text. Only
+            // parse standalone URLs and known labels, never nested redirects.
+            let (prefix, rest) = word.split_once(':')?;
+            let candidate = if prefix.eq_ignore_ascii_case("https") {
+                word
+            } else if rest.starts_with("https://")
+                && [
+                    "link",
+                    "join",
+                    "meeting",
+                    "beitreten",
+                    "teilnehmen",
+                    "zoom",
+                    "teams",
+                    "webex",
+                    "url",
+                ]
+                .iter()
+                .any(|label| prefix.eq_ignore_ascii_case(label))
+            {
+                rest
+            } else {
+                return None;
+            };
+            let candidate = candidate.trim_end_matches(['.', ',', ')', ']', ';']);
+            if candidate.contains("&amp;") {
+                let plain = candidate.replace("&amp;", "&");
+                Room::from_link(&plain).map(|_| plain)
+            } else {
+                Room::from_link(candidate).map(|_| candidate.to_owned())
+            }
         })
-        .next()
 }
 
 pub mod reminders;

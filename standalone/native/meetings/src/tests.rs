@@ -651,3 +651,20 @@ fn scheduled_webex_rejects_ambiguous_ids_and_lookalikes() {
         assert!(Room::from_link(&link).is_none(), "{link}");
     }
 }
+
+#[test]
+fn long_invite_skips_non_links_and_rejects_embedded_urls() {
+    let notes = "<p style='margin:0'>Notes: weekly sync</p>".repeat(2000);
+    for prefix in ["https://redirect.invalid/?q=", "mailto:", "unknown:"] {
+        assert!(find_link(&format!(
+            "{notes} {prefix}https://teams.microsoft.com/meet/123"
+        ))
+        .is_none());
+    }
+    let url = "HTTPS://teams.microsoft.com/meet/123?p=demo";
+    assert_eq!(find_link(&format!("{notes} {url}")).as_deref(), Some(url));
+    assert_eq!(
+        find_link("Teilnehmen:https://teams.microsoft.com/meet/456").as_deref(),
+        Some("https://teams.microsoft.com/meet/456")
+    );
+}

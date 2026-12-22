@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop reminders now find Teams links in long and forwarded Outlook invitations, including HTML buttons and protected links. Direct meeting details take priority. OwnScreen checks the full invitation locally and discards the body.
+
 - Start Google and Microsoft 365 calendar sign-in in Meetings, verify the returned address before connecting and cancel pending sign-ins. The direct connections use configured gws or Microsoft Graph PowerShell clients. On macOS, open Internet Accounts and distinguish calendars by their source. Windows also detects the native gws executable from npm.
 
 - Scheduled Google Meet reminders offer automatic recording for one meeting after you confirm everyone agrees. Choose Join & record, then join in Chrome with the updated extension, meeting detection and native helper enabled. OwnScreen waits for visible in-call controls and rechecks the exact window after the countdown. Cancel in Studio, use Join only, or start manually if the room cannot be confirmed.

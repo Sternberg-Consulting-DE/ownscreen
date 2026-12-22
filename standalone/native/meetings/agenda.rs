@@ -57,18 +57,28 @@ fn meeting_link(item: &Value) -> Option<String> {
         .into_iter()
         .flatten()
         .flat_map(|location| [&location["locationUri"], &location["displayName"]]);
-    [&item["onlineMeeting"]["joinUrl"], &item["hangoutLink"]]
-        .into_iter()
-        .chain(video)
-        .chain([
-            &item["location"]["locationUri"],
-            &item["location"]["displayName"],
-            &item["location"],
-        ])
-        .chain(locations)
-        .chain([&item["description"], &item["bodyPreview"]])
-        .filter_map(Value::as_str)
-        .find_map(find_link)
+    // A text preview can stop in the middle of a valid-looking room ID.
+    // Only consult a preview when the provider omitted the complete body.
+    let body = item["body"]["content"]
+        .as_str()
+        .or_else(|| item["bodyPreview"].as_str());
+    [
+        &item["onlineMeeting"]["joinUrl"],
+        &item["onlineMeetingUrl"],
+        &item["hangoutLink"],
+    ]
+    .into_iter()
+    .chain(video)
+    .chain([
+        &item["location"]["locationUri"],
+        &item["location"]["displayName"],
+        &item["location"],
+    ])
+    .chain(locations)
+    .chain([&item["description"]])
+    .filter_map(Value::as_str)
+    .chain(body)
+    .find_map(find_link)
 }
 
 fn event(source: Source, item: &Value) -> Option<Event> {
@@ -126,6 +136,13 @@ fn google_query(account: &str, from: &str, to: &str) -> String {
         "timeMin":from,"timeMax":to,"fields":"items(summary,start,end,status,hangoutLink,conferenceData(entryPoints(entryPointType,uri)),location,description,attendees(self,responseStatus))"}).to_string()
 }
 
+fn outlook_query(from: &str, to: &str) -> String {
+    // Fetch once per sync. A forwarded invite often has only an HTML anchor.
+    // Body content is discarded after constructing Event records.
+    let fields="subject,start,end,isCancelled,isAllDay,responseStatus,onlineMeeting,onlineMeetingUrl,location,locations,body";
+    format!("https://graph.microsoft.com/v1.0/me/calendar/calendarView?startDateTime={from}&endDateTime={to}&$top=1000&$orderby=start/dateTime&$select={fields}")
+}
+
 async fn load(source: Source, account: &str) -> Result<Vec<Event>, String> {
     let stamp = |time| {
         OffsetDateTime::from_unix_timestamp(time)
@@ -150,7 +167,7 @@ async fn load(source: Source, account: &str) -> Result<Vec<Event>, String> {
             ]);
         }
         Source::Outlook => {
-            let view=format!("https://graph.microsoft.com/v1.0/me/calendar/calendarView?startDateTime={from}&endDateTime={to}&$top=1000&$orderby=start/dateTime&$select=subject,start,end,isCancelled,isAllDay,responseStatus,onlineMeeting,location,locations,bodyPreview");
+            let view = outlook_query(&from, &to);
             cmd.env("OWNSCREEN_VIEW", view)
                 .env("OWNSCREEN_ACCOUNT", account)
                 .args(["-NoProfile", "-NonInteractive", "-Command", GRAPH]);
@@ -390,5 +407,77 @@ mod tests {
         assert!(decode(Source::Google, br#"{"items":[]}"#)
             .unwrap()
             .is_empty());
+    }
+    #[test]
+    fn outlook_prefers_authoritative_room_and_never_joins_a_cut_off_preview() {
+        let query = outlook_query("start", "end");
+        assert!(query.ends_with(",body") && !query.contains("bodyPreview"));
+        assert!(query.contains(",onlineMeetingUrl,"));
+        let mut item = json!({
+            "bodyPreview":"https://teams.microsoft.com/meet/123",
+            "body":{"contentType":"html","content":"<a href='https://teams.microsoft.com/meet/123456?p=keep&amp;ref=x'>Join</a>"}
+        });
+        assert_eq!(
+            meeting_link(&item).as_deref(),
+            Some("https://teams.microsoft.com/meet/123456?p=keep&ref=x")
+        );
+        item["body"]["content"] = json!("https://teams.microsoft.com.example.org/meet/123");
+        assert_eq!(meeting_link(&item), None);
+        item["body"] = Value::Null;
+        assert_eq!(
+            meeting_link(&item).as_deref(),
+            Some("https://teams.microsoft.com/meet/123")
+        );
+        item["onlineMeetingUrl"] = json!("https://teams.cloud.microsoft/meet/987654");
+        assert_eq!(
+            meeting_link(&item).as_deref(),
+            Some("https://teams.cloud.microsoft/meet/987654")
+        );
+        item["onlineMeeting"] = json!({"joinUrl":"https://teams.microsoft.com/meet/999999"});
+        assert_eq!(
+            meeting_link(&item).as_deref(),
+            Some("https://teams.microsoft.com/meet/999999")
+        );
+    }
+
+    #[test]
+    fn forwarded_teams_invitation_refreshes_then_cancels_before_join() {
+        use ownscreen_meetings::reminders::Reminders;
+        let link="https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F123456%3Fp%3Dkeep&data=abc";
+        let html = format!(
+            "<html><p>{}</p><a href=\"{}\">Join now</a></html>",
+            "Agenda ".repeat(512),
+            link.replace('&', "&amp;")
+        );
+        let mut item = json!({"subject":"Planning","body":{"contentType":"html","content":html},
+            "start":{"dateTime":"2027-04-15T10:30:00.0000000","timeZone":"UTC"},
+            "end":{"dateTime":"2027-04-15T11:30:00.0000000","timeZone":"UTC"}});
+        let read = |item: &Value| {
+            decode(
+                Source::Outlook,
+                &serde_json::to_vec(&json!({"value":[item]})).unwrap(),
+            )
+            .unwrap()
+        };
+        let events = read(&item);
+        assert_eq!(events[0].link, link);
+        let now = events[0].start - 120;
+        let mut reminders = Reminders::default();
+        reminders.update_source("outlook", events);
+        let first = reminders.refresh(now, false).unwrap();
+        assert_eq!(first.platform, "Microsoft Teams");
+        item["start"]["dateTime"] = json!("2027-04-15T10:45:00");
+        reminders.update_source("outlook", read(&item));
+        assert!(reminders.refresh(now, false).is_none());
+        let next = reminders.refresh(now + 900, false).unwrap();
+        assert_ne!(next.id, first.id);
+        item["isCancelled"] = json!(true);
+        reminders.update_source("outlook", read(&item));
+        assert!(reminders.refresh(now + 901, false).is_none());
+        assert!(reminders
+            .decide_with(next.id, "join", now + 901, |_| panic!(
+                "opened a cancelled call"
+            ))
+            .is_err());
     }
 }
