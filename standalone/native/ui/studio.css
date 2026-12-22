@@ -240,6 +240,12 @@ dialog h2 {
 #remoteCalendars {
   margin: 16px 0;
 }
+#remoteCalendars > button {
+  margin-bottom: 8px;
+}
+#remoteCalendars label, #remoteCalendars output, #accounts label {
+  overflow-wrap: anywhere;
+}
 #remoteCalendars summary {
   cursor: pointer;
   font-weight: 600;

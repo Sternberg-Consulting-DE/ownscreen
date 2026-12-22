@@ -4,6 +4,7 @@ use super::*;
 
 pub(super) fn npm_tool(name: &str, paths: &[PathBuf]) -> Option<Command> {
     let (scope, package) = match name {
+        "gws" => ("@googleworkspace", "cli"),
         "codex" => ("@openai", "codex"),
         "claude" => ("@anthropic-ai", "claude-code"),
         _ => return None,
@@ -14,6 +15,13 @@ pub(super) fn npm_tool(name: &str, paths: &[PathBuf]) -> Option<Command> {
             continue;
         }
         let root = dir.join("node_modules").join(scope).join(package);
+        if name == "gws" {
+            let native = root.join("node_modules").join(".bin_real").join("gws.exe");
+            if native.is_file() {
+                return Some(Command::new(native));
+            }
+            continue;
+        }
         if name == "claude" {
             let native = root.join("bin").join("claude.exe");
             if native.is_file() {
@@ -49,6 +57,22 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, b"fixture").unwrap();
         path
+    }
+
+    #[test]
+    fn google_calendar_uses_the_installed_native_cli() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = [tmp.path().to_owned()];
+        let binary = fixture(
+            tmp.path(),
+            "node_modules/@googleworkspace/cli/node_modules/.bin_real/gws.exe",
+        );
+        assert!(npm_tool("gws", &paths).is_none());
+        fixture(tmp.path(), "gws.cmd");
+        assert_eq!(
+            npm_tool("gws", &paths).unwrap().as_std().get_program(),
+            binary.as_os_str()
+        );
     }
 
     #[test]

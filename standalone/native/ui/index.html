@@ -216,16 +216,22 @@
         microphone and speakers. Speaker activity alone adds a shortcut to a matching
         reminder.</label
       >
+      <div id="macAccounts" hidden>
+        <p>For Google or Microsoft 365, add a Google or Exchange account on your Mac and enable Calendars. Then return here and choose calendars.</p>
+        <button type="button" id="internetAccounts">Open Internet Accounts</button>
+      </div>
       <details id="remoteCalendars">
-        <summary>Google Calendar and Outlook</summary>
+        <summary>Google Calendar and Outlook (Microsoft 365)</summary>
+        <p>Use an existing calendar address or sign in through the installed client. Signing in can change the account and permissions shared with other apps using that client. Disconnecting only stops reminders in OwnScreen.</p>
         <p>
           OwnScreen checks connected calendars every five minutes and again shortly before a
           reminder. Failed checks retry after 30 seconds, then less often. Only the calendar
           address is saved locally. Meeting links open in your default browser.
         </p>
+        <button type="button" id="googleLogin">Sign in with Google</button>
         <div id="googleAgenda">
           <label for="googleAddress"
-            >Google Calendar · requires gws with calendar read access</label
+            >Google Calendar · requires gws with OAuth configured and calendar read access</label
           >
           <div class="row">
             <input
@@ -239,9 +245,10 @@
           </div>
           <output aria-live="polite"></output>
         </div>
+        <button type="button" id="outlookLogin">Sign in with Microsoft</button>
         <div id="outlookAgenda">
           <label for="outlookAddress"
-            >Outlook · requires PowerShell 7 and Microsoft Graph PowerShell signed in with
+            >Outlook · requires PowerShell 7 and Microsoft Graph PowerShell with
             Calendars.Read</label
           >
           <div class="row">

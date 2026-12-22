@@ -1,4 +1,5 @@
 pub mod agenda;
+pub mod calendar_login;
 pub(crate) mod handoff;
 use ownscreen_meetings::CallSignal;
 // Commands are registered by the desktop host. Invitation URLs never enter the popup.
@@ -190,6 +191,38 @@ pub fn meeting_details(window: WebviewWindow, state: State<'_, Meetings>) -> Res
         .details()
         .ok_or_else(|| "This meeting is no longer available.".into())
 }
+fn open_verified_url(url: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("/usr/bin/open")
+        .arg(url)
+        .status()
+        .is_ok_and(|status| status.success());
+    #[cfg(target_os = "linux")]
+    return std::process::Command::new("xdg-open")
+        .arg(url)
+        .status()
+        .is_ok_and(|status| status.success());
+    #[cfg(target_os = "windows")]
+    {
+        use windows::{
+            core::HSTRING,
+            Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        };
+        // SAFETY: validated HTTPS URL only, passed directly to the system URL handler.
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                &HSTRING::from("open"),
+                &HSTRING::from(url),
+                None,
+                None,
+                SW_SHOWNORMAL,
+            )
+        };
+        result.0 as isize > 32
+    }
+}
+
 #[tauri::command]
 pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> Result<(), String> {
     check(&window, "meeting")?;
@@ -210,37 +243,7 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
         }
         let action = if automatic { "record" } else { action.as_str() };
         scheduler
-            .decide_with(id, action, now(), |url| {
-                #[cfg(target_os = "macos")]
-                return std::process::Command::new("/usr/bin/open")
-                    .arg(url)
-                    .status()
-                    .is_ok_and(|status| status.success());
-                #[cfg(target_os = "linux")]
-                return std::process::Command::new("xdg-open")
-                    .arg(url)
-                    .status()
-                    .is_ok_and(|status| status.success());
-                #[cfg(target_os = "windows")]
-                {
-                    use windows::{
-                        core::HSTRING,
-                        Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
-                    };
-                    // SAFETY: validated HTTPS room only, passed directly to the system URL handler.
-                    let result = unsafe {
-                        ShellExecuteW(
-                            None,
-                            &HSTRING::from("open"),
-                            &HSTRING::from(url),
-                            None,
-                            None,
-                            SW_SHOWNORMAL,
-                        )
-                    };
-                    result.0 as isize > 32
-                }
-            })
+            .decide_with(id, action, now(), open_verified_url)
             .map(|decision| (decision, platform, code))
             .map_err(str::to_owned)
     })

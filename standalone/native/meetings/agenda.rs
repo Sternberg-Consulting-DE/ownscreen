@@ -257,13 +257,7 @@ pub async fn agenda_set(
 ) -> Result<(), String> {
     check(&window, "main")?;
     let account = account.trim().to_owned();
-    if !account.is_empty()
-        && (!account.contains('@')
-            || account.len() > 254
-            || !account
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b".+@_-".contains(&c)))
-    {
+    if !account.is_empty() && !super::calendar_login::valid_address(&account) {
         return Err("Use a calendar email address.".into());
     }
     let app = window.app_handle().clone();

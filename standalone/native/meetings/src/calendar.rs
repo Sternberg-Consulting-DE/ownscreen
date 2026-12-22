@@ -34,10 +34,14 @@ pub fn connect() -> Result<Vec<(String, String)>, String> {
             .calendarsForEntityType(EKEntityType::Event)
             .iter()
             .map(|cal| {
-                (
-                    cal.calendarIdentifier().to_string(),
-                    cal.title().to_string(),
-                )
+                let name = cal.title().to_string();
+                let title = match cal.source().map(|source| source.title().to_string()) {
+                    Some(source) if !source.is_empty() && source != name => {
+                        format!("{source} · {name}")
+                    }
+                    _ => name,
+                };
+                (cal.calendarIdentifier().to_string(), title)
             })
             .collect())
     }

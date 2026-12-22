@@ -217,6 +217,7 @@ fn main() {
         .manage(ink::Ink::default())
         .manage(meetings::Meetings::default())
         .manage(meetings::agenda::Jobs::default())
+        .manage(meetings::calendar_login::Logins::default())
         .invoke_handler(tauri::generate_handler![
             compact::compact_controls,
             tray::desktop_info,
@@ -290,6 +291,8 @@ fn main() {
             meetings::meeting_details,
             meetings::calendar_connect,
             meetings::agenda::agenda_set,
+            meetings::calendar_login::calendar_login,
+            meetings::calendar_login::calendar_accounts,
             meetings::calendar_sync,
             meetings::meeting_refresh
         ])

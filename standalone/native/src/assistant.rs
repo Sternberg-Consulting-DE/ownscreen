@@ -65,6 +65,21 @@ fn remove_api_credentials(cmd: &mut Command) {
 }
 
 const FAILED: &str = "The selected CLI failed. Check its version, login and usage limits.";
+// Prefer the installed Google binary over its npm wrapper so cancelling a
+// sign-in also closes the process listening for the browser callback.
+#[cfg(unix)]
+fn calendar_executable(path: PathBuf) -> PathBuf {
+    if let Ok(entry) = path.canonicalize() {
+        if entry.ends_with("@googleworkspace/cli/run-gws.js") {
+            let binary = entry.with_file_name("node_modules").join(".bin_real/gws");
+            if binary.is_file() {
+                return binary;
+            }
+        }
+    }
+    path
+}
+
 pub fn program(name: &str) -> Result<Command, String> {
     let mut paths: Vec<_> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .filter(|p| p.is_absolute())
@@ -90,8 +105,16 @@ pub fn program(name: &str) -> Result<Command, String> {
         .iter()
         .filter(|p| p.is_absolute())
         .map(|p| p.join(&filename))
-        .find(|p| p.is_file())
-        .map(Command::new);
+        .find(|p| p.is_file());
+    #[cfg(unix)]
+    let native = native.map(|path| {
+        if name == "gws" {
+            calendar_executable(path)
+        } else {
+            path
+        }
+    });
+    let native = native.map(Command::new);
     #[cfg(windows)]
     let native = native.or_else(|| {
         if let Some(base) = std::env::var_os("APPDATA").map(PathBuf::from) {
@@ -363,4 +386,23 @@ mod tests {
             assert_eq!(Provider::Claude.status().await.unwrap(), "Claude.ai");
         });
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn calendar_cli_resolves_only_the_matching_npm_installation() {
+    let folder = tempfile::tempdir().unwrap();
+    let package = folder.path().join("@googleworkspace/cli");
+    std::fs::create_dir_all(package.join("node_modules/.bin_real")).unwrap();
+    let script = package.join("run-gws.js");
+    let binary = package.join("node_modules/.bin_real/gws");
+    let launcher = folder.path().join("gws");
+    std::fs::write(&script, "").unwrap();
+    std::os::unix::fs::symlink(&script, &launcher).unwrap();
+    assert_eq!(calendar_executable(launcher.clone()), launcher);
+    std::fs::write(&binary, "").unwrap();
+    assert_eq!(
+        calendar_executable(launcher),
+        binary.canonicalize().unwrap()
+    );
 }
