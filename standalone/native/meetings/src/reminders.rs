@@ -203,6 +203,14 @@ impl Reminders {
         }
         self.details()
     }
+    pub fn meet_code(&self, id: u64) -> Option<String> {
+        let (current, event, _) = self.current.as_ref()?;
+        if *current != id || self.live.is_some() {
+            return None;
+        }
+        Room::from_link(&event.link)?.meet_code().map(str::to_owned)
+    }
+
     pub fn details(&self) -> Option<Card> {
         if let Some(card) = self.live.as_ref() {
             // Never retain a calendar title in the independent audio prompt.

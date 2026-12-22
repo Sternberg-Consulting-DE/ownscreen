@@ -14,6 +14,11 @@ pub enum CallSignal {
 pub struct Room(String);
 
 impl Room {
+    // Only the public room code may be passed to Studio for title matching.
+    pub fn meet_code(&self) -> Option<&str> {
+        self.0.strip_prefix("meet/")
+    }
+
     pub fn match_key(&self) -> &str {
         &self.0
     }

@@ -540,3 +540,45 @@ test("Meeting lookup recovers from empty and failed scans with a bounded retry b
   assert.equal(await page.inputValue("#source"), "");
   assert.equal(await page.evaluate(() => !!window.started), false);
 });
+
+test("Meet waits for the invited room and leaves ambiguous windows to the user", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.titles = ["Meet - xyz-abcd-efg", "Google Meet"];
+    window.__TAURI__ = {
+      core: {
+        invoke: async cmd => {
+          if (cmd === "sources")
+            return window.titles.map((name, i) => ({ name, id: "window-" + i }));
+          if (cmd === "start") window.started = true;
+        },
+      },
+    };
+  });
+  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.waitForFunction(() => document.querySelector("#source").options.length === 3);
+  const arm = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("ownscreen-meeting-armed", {
+          detail: { platform: "Google Meet", meetCode: "abc-defg-hij" },
+        }),
+      ),
+    );
+  await arm();
+  await page.waitForFunction(() =>
+    document.querySelector("#status").textContent.includes("After joining"),
+  );
+  assert.equal(await page.inputValue("#source"), "");
+  await page.evaluate(() => window.titles.push("Meet – ABC-DEFG-HIJ - Chrome"));
+  await page.clock.fastForward(1100);
+  assert.equal(await page.inputValue("#source"), "window-2");
+  await page.evaluate(() => window.titles.push("Google Meet - abc-defg-hij"));
+  await arm();
+  await page.waitForFunction(() => document.querySelector("#source").options.length === 5);
+  assert.equal(await page.inputValue("#source"), "");
+  assert.equal(await page.evaluate(() => window.started), undefined);
+});

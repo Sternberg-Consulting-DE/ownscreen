@@ -195,13 +195,14 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
     check(&window, "meeting")?;
     let app = window.app_handle();
     let handle = app.clone();
-    let (decision, platform) = tauri::async_runtime::spawn_blocking(move || {
+    let (decision, platform, code) = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<Meetings>();
         let mut scheduler = state.0.lock().map_err(|e| e.to_string())?;
         let platform = scheduler
             .details()
             .map(|card| card.platform)
             .unwrap_or_default();
+        let code = scheduler.meet_code(id);
         scheduler
             .decide_with(id, &action, now(), |url| {
                 #[cfg(target_os = "macos")]
@@ -234,7 +235,7 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
                     result.0 as isize > 32
                 }
             })
-            .map(|decision| (decision, platform))
+            .map(|decision| (decision, platform, code))
             .map_err(str::to_owned)
     })
     .await
@@ -252,8 +253,12 @@ pub async fn meeting_action(window: WebviewWindow, id: u64, action: String) -> R
             studio.show().map_err(|e| e.to_string())?;
             studio.unminimize().map_err(|e| e.to_string())?;
             studio.set_focus().map_err(|e| e.to_string())?;
+            let detail = match code {
+                Some(code) => serde_json::json!({"platform": platform, "meetCode": code}),
+                None => serde_json::json!(platform),
+            };
             studio
-                .eval(format!("window.dispatchEvent(new CustomEvent('ownscreen-meeting-armed',{{detail:{platform:?}}}))"))
+                .eval(format!("window.dispatchEvent(new CustomEvent('ownscreen-meeting-armed',{{detail:{detail}}}))"))
                 .map_err(|e| e.to_string())?;
         }
         studio

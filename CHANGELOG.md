@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop Join & record now waits for the invited Google Meet room when another room is already open. If the room code is missing from the title or more than one window matches, choose the window manually.
+
 - Desktop reminders still show meeting times and actions when Linux reports an invalid language tag such as C. The selected reminder language takes priority, with English as a fallback.
 
 - Wrapped Studio tabs share spare width according to label length so the French screenshot label fits at 320 px with wider system fonts.

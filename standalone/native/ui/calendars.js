@@ -167,8 +167,21 @@
       mode.value === "screen" &&
       !source.value;
     if (!ready()) return;
-    window.offerCallStop(event.detail);
-    const pattern = platforms.get(event.detail);
+    const platform = event.detail?.platform ?? event.detail;
+    window.offerCallStop(platform);
+    const code = event.detail?.meetCode;
+    // A different open Meet room may be the only window until the requested tab loads.
+    const pattern =
+      platform === "Google Meet" && /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(code)
+        ? {
+            test: title =>
+              platforms.get(platform).test(title) &&
+              title
+                .toLowerCase()
+                .match(/\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b/g)
+                ?.join() === code,
+          }
+        : platforms.get(platform);
     const items = [...source.options].map(o => ({ id: o.value, name: o.textContent }));
     source.focus();
     // Preserve the permission error from refresh until a scan succeeds.

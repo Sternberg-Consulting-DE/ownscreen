@@ -1,4 +1,33 @@
 use super::*;
+
+#[test]
+fn studio_room_hint_excludes_query_parameters_and_other_platforms() {
+    for link in [
+        "https://meet.google.com/abc-defg-hij?authuser=1",
+        "https://nam01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fmeet.google.com%2Fabc-defg-hij%3Fauthuser%3D1&data=x",
+    ] {
+        assert_eq!(Room::from_link(link).unwrap().meet_code(), Some("abc-defg-hij"));
+    }
+    assert_eq!(
+        Room::from_link("https://zoom.us/j/123?pwd=x")
+            .unwrap()
+            .meet_code(),
+        None
+    );
+}
+
+#[test]
+fn studio_room_hint_only_for_the_current_invitation() {
+    let mut r = reminders::Reminders::default();
+    r.replace(vec!["a".into()], vec![invite("a")]);
+    let card = r.refresh(1100, false).unwrap();
+    assert_eq!(r.meet_code(card.id).as_deref(), Some("abc-defg-hij"));
+    assert_eq!(r.meet_code(card.id + 1), None);
+    r.replace(vec![], vec![]);
+    r.refresh(1101, false);
+    assert_eq!(r.meet_code(card.id), None);
+}
+
 fn invite(profile: &str) -> Event {
     Event {
         profile: profile.into(),
