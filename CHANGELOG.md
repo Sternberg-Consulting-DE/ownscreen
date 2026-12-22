@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux saves recordings in `~/Videos/OwnScreen` when neither Videos nor Documents is configured. A folder chosen in Settings still takes priority.
+
 - Desktop reminders now find Teams links in long and forwarded Outlook invitations, including HTML buttons and protected links. Direct meeting details take priority. OwnScreen checks the full invitation locally and discards the body.
 
 - Start Google and Microsoft 365 calendar sign-in in Meetings, verify the returned address before connecting and cancel pending sign-ins. The direct connections use configured gws or Microsoft Graph PowerShell clients. On macOS, open Internet Accounts and distinguish calendars by their source. Windows also detects the native gws executable from npm.

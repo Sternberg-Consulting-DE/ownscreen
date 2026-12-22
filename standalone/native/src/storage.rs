@@ -5,6 +5,15 @@ use std::{
 };
 use tauri::{Manager, WebviewWindow};
 
+// Minimal Linux desktops may have no XDG user directories configured.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn linux_default<E>(
+    configured: Result<PathBuf, E>,
+    home: impl FnOnce() -> Result<PathBuf, E>,
+) -> Result<PathBuf, E> {
+    configured.or_else(|_| home().map(|dir| dir.join("Videos")))
+}
+
 fn settings(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
@@ -113,6 +122,24 @@ pub async fn storage_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn linux_without_xdg_uses_home_videos_only_as_a_last_resort() {
+        let configured = PathBuf::from("/media/Filme");
+        assert_eq!(
+            linux_default::<()>(Ok(configured.clone()), || panic!()).unwrap(),
+            configured
+        );
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(
+            linux_default(Err("no XDG folders"), || Ok(home.path().to_owned())).unwrap(),
+            home.path().join("Videos")
+        );
+        assert_eq!(
+            linux_default(Err("no XDG folders"), || Err("no home")),
+            Err("no home")
+        );
+    }
+
     #[test]
     fn missing_drive_never_recreated() {
         let dir = tempfile::tempdir().unwrap();

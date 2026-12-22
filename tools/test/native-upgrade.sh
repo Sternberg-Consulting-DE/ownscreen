@@ -43,3 +43,27 @@ timeout 75 dbus-run-session -- xvfb-run -a bash -euc '
 sha256sum --check before.sha256
 ffmpeg -v error -nostdin -xerror -i "$library/Before.mp4" -map 0:v -map 0:a -f null -
 echo "Verified $mode with default and custom recording folders"
+
+# The installed app must also initialise a fresh profile without user-dirs.dirs.
+if [[ $mode == verify ]]; then
+  export HOME="$root/no-xdg"
+  mkdir -m 700 "$HOME"
+  cd "$HOME"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+  timeout 75 dbus-run-session -- xvfb-run -a bash -euc '
+    /usr/bin/ownscreen &
+    pid=$!
+    trap "kill $pid 2>/dev/null || true" EXIT
+    for attempt in {1..240}; do
+      kill -0 "$pid"
+      if [[ -d "$HOME/Videos/OwnScreen" ]]; then
+        test ! -e "$XDG_CONFIG_HOME/user-dirs.dirs"
+        echo "Verified default recording folder without XDG user directories"
+        exit 0
+      fi
+      sleep 0.25
+    done
+    echo "Default recording folder missing" >&2
+    exit 1
+  '
+fi

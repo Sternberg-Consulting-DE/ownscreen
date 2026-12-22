@@ -107,8 +107,10 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let root = app
         .path()
         .video_dir()
-        .or_else(|_| app.path().document_dir())
-        .map_err(|e| e.to_string())?;
+        .or_else(|_| app.path().document_dir());
+    #[cfg(target_os = "linux")]
+    let root = storage::linux_default(root, || app.path().home_dir());
+    let root = root.map_err(|e| e.to_string())?;
     let folder = root.join("OwnScreen");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     Ok(folder)
