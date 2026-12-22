@@ -1,12 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 test("Global recording shortcuts migrate, restore, reject conflicts and pause only live takes", async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 520, height: 550 } });
+  // A file URL has no stable storage origin across renderer changes.
+  const ui = new URL("../../standalone/native/ui/", import.meta.url);
+  await page.route("https://studio.test/**", route => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    return route.fulfill({ path: fileURLToPath(new URL(path, ui)) });
+  });
   await page.addInitScript(() => {
+    window.readShortcuts = () =>
+      ["shortcut", "shortcutKey", "pauseShortcut", "pauseShortcutKey"].map(id =>
+        localStorage.getItem("desktop." + id),
+      );
+    window.beforeRestore = window.readShortcuts();
     if (!localStorage.getItem("migrated")) {
       localStorage.setItem("desktop.shortcut", "true");
       localStorage.setItem("migrated", "true");
@@ -34,7 +46,7 @@ test("Global recording shortcuts migrate, restore, reject conflicts and pause on
   });
   const keys = () => page.evaluate(() => window.keys);
   const pause = () => page.evaluate(() => window.dispatchEvent(new Event("ownscreen-pause")));
-  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  await page.goto("https://studio.test/index.html");
   await page.click("#settingsButton");
   assert.deepEqual(await keys(), { shortcut: "Alt+Shift+R" });
   await page.selectOption("#pauseShortcutKey", "Control+Alt+M");
@@ -55,7 +67,10 @@ test("Global recording shortcuts migrate, restore, reject conflicts and pause on
     ),
     true,
   );
+  const saved = ["true", "Alt+Shift+T", "true", "Control+Alt+M"];
+  assert.deepEqual(await page.evaluate(() => window.readShortcuts()), saved);
   await page.reload();
+  assert.deepEqual(await page.evaluate(() => window.beforeRestore), saved);
   await page.click("#settingsButton");
   assert.deepEqual(await keys(), { shortcut: "Alt+Shift+T", pauseShortcut: "Control+Alt+M" });
   await page.uncheck("#shortcut");
