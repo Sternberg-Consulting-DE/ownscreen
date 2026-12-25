@@ -1,8 +1,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
+const ui = new URL("../../standalone/native/ui/", import.meta.url);
 let browser;
 before(async () => (browser = await chromium.launch()));
 after(() => browser.close());
@@ -47,7 +49,12 @@ async function open(t, { preview, sources = LIST, platform = "MacIntel" } = {}) 
     },
     [preview, sources, platform],
   );
-  await page.goto(new URL("../../standalone/native/ui/index.html", import.meta.url).href);
+  // A file URL has no stable storage origin across renderer changes.
+  await page.route("https://studio.test/**", route => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    return route.fulfill({ path: fileURLToPath(new URL(path, ui)) });
+  });
+  await page.goto("https://studio.test/index.html");
   await page.waitForSelector('body[data-status="idle"]');
   return page;
 }
@@ -77,8 +84,11 @@ test("Pictures start with a dock click, can be hidden, and stay hidden", async t
   await dock(page, "Window");
   await page.waitForSelector(".window-card");
   await page.locator(".window-card").first().click();
+  const saved = () => page.evaluate(() => localStorage.getItem("desktop.preview"));
+  assert.equal(await saved(), "off");
   await page.reload();
   await page.waitForSelector('body[data-status="idle"]');
+  assert.equal(await saved(), "off");
   await dock(page, "Screen");
   assert.deepEqual(await shots(page), []);
   await page.click("#togglePreview");
@@ -242,7 +252,6 @@ test("The save card opens the recordings folder in Settings", async t => {
 });
 
 test("Every icon the desktop interface names is declared and can be copied", () => {
-  const ui = new URL("../../standalone/native/ui/", import.meta.url);
   const sources = readdirSync(ui).filter(name => /\.(html|js)$/.test(name));
   const text = sources.map(name => readFileSync(new URL(name, ui), "utf8")).join("\n");
   const styles = readFileSync(new URL("icons.css", ui), "utf8");
