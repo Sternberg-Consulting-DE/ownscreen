@@ -206,7 +206,12 @@
     if (live) drop();
     else if (idle()) void show();
   }
-  window.stageChanged = render;
+  window.stageChanged = () => {
+    render();
+    const root = document.documentElement;
+    if (!idle() || "ready" in root.dataset) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.ready = "")));
+  };
   // Seconds left before the start, or nothing.
   window.stageCountdown = seconds => {
     get("countdownNumber").hidden = !seconds;

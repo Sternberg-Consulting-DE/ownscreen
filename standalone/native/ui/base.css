@@ -6,6 +6,10 @@
 * {
   box-sizing: border-box;
 }
+/* Until stage.js marks the first finished picture, nothing fades in from its unstyled look. */
+:root:not([data-ready]) * {
+  transition: none !important;
+}
 [hidden] {
   display: none !important;
 }

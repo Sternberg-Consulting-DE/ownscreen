@@ -261,6 +261,21 @@ test("Every icon the desktop interface names is declared and can be copied", () 
   );
 });
 
+test("The window opens finished, without controls fading in from another colour", async t => {
+  const page = await open(t);
+  await page.addInitScript(() => {
+    window.fades = [];
+    document.addEventListener("transitionrun", e =>
+      window.fades.push(e.target.id || e.target.className),
+    );
+  });
+  await page.reload();
+  await page.waitForSelector("html[data-ready]", { state: "attached" });
+  assert.deepEqual(await page.evaluate(() => window.fades), []);
+  await dock(page, "Audio");
+  await page.waitForFunction(() => window.fades.length > 0);
+});
+
 test("A Mac window can be moved by its header, never by a button", async t => {
   const mac = await open(t);
   assert.equal(await mac.getAttribute("header", "data-tauri-drag-region"), "deep");
