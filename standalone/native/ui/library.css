@@ -1,367 +1,116 @@
-#browse {
-  font-size: var(--text-sm);
-  margin-left: auto;
-}
-#calendarButton {
-  margin-left: 0;
-}
+/* Recordings, the video editor, notes, uploads and collections. */
 #library {
-  width: min(960px, 96vw);
-  max-height: 94vh;
-  overflow: auto;
+  width: min(1040px, calc(100vw - 32px));
+  height: calc(100vh - 16px - var(--dialog-top));
 }
-#libraryTitle {
-  font-size: var(--text-lg);
-  overflow-wrap: anywhere;
-}
-#find {
-  margin: 20px 0 12px;
-  background: var(--bg);
-  color: inherit;
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-  font: inherit;
-  padding: 12px;
-  width: 100%;
-}
-#results button {
-  width: 100%;
-  text-align: left;
-  margin: 4px 0;
-  padding: 14px;
-  overflow-wrap: anywhere;
-}
-#results button:hover {
-  border-color: var(--accent);
-}
-#results small {
-  display: block;
-  color: var(--muted);
-  margin-top: 6px;
-}
-#player {
-  display: block;
-  background: #101014;
-  width: 100%;
-  height: clamp(140px, 32vh, 450px);
-}
-#videoStage {
-  position: relative;
-  margin: 16px 0;
-  border-radius: 12px;
-  overflow: hidden;
-}
-#videoOverlay {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-#layers summary {
-  cursor: pointer;
-}
-#layerFields .row {
-  flex-wrap: wrap;
-  margin: 8px 0;
-}
-#layerFields input,
-#layerFields select {
-  display: block;
-  width: auto;
-}
-#layerFields input[type="number"] {
-  width: 92px;
-}
-#layerFields textarea {
-  display: block;
-  width: 100%;
-  resize: vertical;
-}
-#layerList span {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-#exportVideo {
-  background: var(--accent-bg);
-  color: var(--on-accent);
-}
-#fileMessage {
-  overflow-wrap: anywhere;
-  margin-bottom: 0;
-}
-#library .ico {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  mask: var(--icon) center/contain no-repeat;
-}
-#library .ico-trash {
-  --icon: url(shared/icons/trash-2.svg);
-}
-#library .trimmer-handle {
-  padding: 0;
-}
-#library .trimmer-bar {
-  flex-wrap: wrap;
-}
-body.live #browse {
-  display: none;
-}
-#notes {
-  width: min(720px, 94vw);
-  max-height: 92vh;
-  overflow: auto;
-  line-height: 1.5;
-}
-#notes label {
-  display: block;
-  margin: 16px 0;
-}
-#notes textarea {
-  display: block;
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-  background: var(--bg);
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
-  resize: vertical;
-  margin-top: 6px;
-}
-#notesState {
-  overflow-wrap: anywhere;
-}
-#saveNotes {
-  background: var(--accent-bg);
-  color: var(--on-accent);
-}
-@media (max-width: 600px) {
-  #edit .row {
-    flex-wrap: wrap;
-  }
-}
-#cloud {
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-#cloud label {
-  display: block;
-  margin: 14px 0;
-}
-#linkContacts input,
-#sharedUrl,
-#uploadFolder {
-  font: inherit;
-  font-weight: 400;
-  color: inherit;
-  background: var(--bg);
-  padding: 10px;
-  margin-top: 6px;
-  width: 100%;
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-}
-#linkContacts {
-  margin-top: 16px;
-}
-#linkContacts .row {
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-#linkContacts input,
-#sharedUrl {
-  box-sizing: border-box;
-  height: auto;
-}
-#createLink,
-#sendFile {
-  background: var(--accent-bg);
-  color: var(--on-accent);
-}
-#results > div {
+#library[open] {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
 }
-#results.grid {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-}
-#results.grid button {
-  height: 100%;
-}
-.fileBar {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 8px;
-}
-.fileBar select {
-  width: auto;
-  max-width: 100%;
-}
-#fileActions {
-  padding: 12px;
-  background: var(--bg);
-  border-radius: 12px;
-}
-#fileEntry {
-  margin-top: 12px;
-}
-
-#effects {
-  margin: 14px 0;
-}
-#effects summary {
-  cursor: pointer;
-}
-#effectFields input[type="number"] {
-  display: block;
-  width: 86px;
-}
-#effectFields label {
-  margin: 4px 0;
-}
-
-#exportFormat {
-  width: auto;
-  margin: 0;
+#files,
+#edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 #edit > .row {
   flex-wrap: wrap;
 }
-#retention {
-  width: min(590px, 94vw);
-  max-height: 90vh;
-  overflow: auto;
-}
-#retention p,
-#reviewList {
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-  font-size: var(--text-sm);
-}
-#reviewLocation,
-#reviewList small {
-  color: var(--muted);
-}
-#reviewList {
-  margin-block: 10px;
-  max-height: 30vh;
-  overflow: auto;
-  border-block: 1px solid var(--field);
-}
-#reviewList label {
+.fileBar {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   align-items: center;
-  padding: 9px 0;
+  gap: 8px;
 }
-#reviewList small {
-  display: block;
+.fileBar select {
+  width: auto;
+  max-width: 220px;
 }
-#reviewAge {
-  margin: 6px 0 12px;
+#gridView {
+  margin-left: auto;
 }
-#reviewApply {
-  width: 100%;
+#files:has(#results.grid) #gridView {
+  --icon: url(shared/icons/list.svg);
 }
-
-#musicSample {
-  width: 100%;
+#fileUsage {
+  font-size: var(--text-xs);
 }
-#musicName {
+#fileActions {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+#countSelected {
+  margin-right: auto;
+  font-weight: 600;
+}
+#fileEntry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+#fileEntry > :is(label, input, select) {
+  flex: 1 0 100%;
+}
+#results {
+  display: grid;
+  gap: 4px;
+}
+#results > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#results button {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px 14px;
+  justify-content: stretch;
+  align-content: center;
+  min-height: 56px;
+  padding: 7px 10px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+#results button {
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+/* Sound has no picture, so its row shows a waveform in the same place. */
+#results button:not(:has(.filePreview))::before {
+  content: "";
+  grid-row: 1 / span 2;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: var(--stage-tag);
+  -webkit-mask: url(shared/icons/audio-lines.svg) center / 24px no-repeat;
+  mask: url(shared/icons/audio-lines.svg) center / 24px no-repeat;
+}
+#results button:hover {
+  background: var(--glass);
+}
+#results strong {
+  align-self: end;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
-#musicOptions {
-  padding: 12px;
-  background: var(--bg-muted);
-  border-radius: var(--radius-card);
+#results small {
+  align-self: start;
 }
-
-#missingFile[hidden] {
-  display: none;
-}
-#fileValue:not([hidden]),
-#missingFile:not([hidden]) {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  height: auto;
-  padding: 9px 12px;
-  margin: 8px 0;
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-}
-
-#collectionShare {
-  overflow-wrap: anywhere;
-}
-#collectionShare ul {
-  max-height: 150px;
-  overflow: auto;
-  padding-left: 20px;
-}
-#collectionShare label {
-  display: block;
-  margin: 14px 0;
-}
-#collectionFolder,
-#collectionLinks {
-  box-sizing: border-box;
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: 8px;
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-  background: var(--bg);
-  color: inherit;
-  padding: 10px;
-  font: inherit;
-}
-#startCollection {
-  color: var(--on-accent);
-  background: var(--accent-bg);
-}
-#notes #apiApproval[hidden] {
-  display: none;
-}
-#apiKey {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-  background: var(--bg);
-  color: inherit;
-  font: inherit;
-}
-
 .filePreview {
-  float: left;
+  grid-row: 1 / span 2;
   display: grid;
   place-items: center;
-  width: min(96px, 32%);
   aspect-ratio: 16 / 9;
-  margin-right: 12px;
-  background: var(--bg-muted);
-  border-radius: 6px;
+  border-radius: 8px;
+  background: var(--stage-bg);
   overflow: hidden;
-}
-#results.grid .filePreview {
-  float: none;
-  width: 100%;
-  margin: 0 0 10px;
 }
 .filePreview canvas {
   width: 100%;
@@ -370,25 +119,192 @@ body.live #browse {
   min-height: 0;
   object-fit: contain;
 }
-
-#collectionRename {
-  width: min(420px, 94vw);
+#results.grid {
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
 }
-#collectionRename input {
+#results.grid > div {
+  align-items: stretch;
+}
+#results.grid button {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
+  padding: 8px 8px 12px;
+  border-color: var(--card-line);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+#results.grid .filePreview,
+#results.grid button:not(:has(.filePreview))::before {
+  grid-row: auto;
+  margin-bottom: 4px;
+}
+#results.grid input {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 1;
+}
+#fileMessage {
+  margin-top: 12px;
+}
+/* An empty list says so in the middle of the dialog. */
+#files:not([hidden]):has(#results:empty) ~ #fileMessage {
+  margin: auto;
+  padding-bottom: 40px;
+}
+
+/* Video editor */
+#videoStage {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#player {
   display: block;
   width: 100%;
-  margin-top: 6px;
-  background: var(--bg);
-  color: inherit;
-  font: inherit;
-  border: 1px solid var(--field);
-  border-radius: var(--radius-button);
-  padding: 10px;
+  height: clamp(140px, 42vh, 560px);
+  background: #101014;
 }
-#collectionRename output {
-  display: block;
-  margin: 12px 0;
+#videoOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+#library :is(.trimmer-handle, .trimmer-region) {
+  min-height: 0;
+  padding: 0;
+}
+#library .trimmer-bar {
+  flex-wrap: wrap;
+}
+#library .ico {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+#library .ico-trash {
+  --icon: url(shared/icons/trash-2.svg);
+}
+#layerFields {
+  display: grid;
+  gap: 10px;
+}
+#layerFields .row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: end;
+}
+#layerList span {
+  flex: 1;
   overflow-wrap: anywhere;
+}
+#library label > :is(input[type="number"], input[type="color"]) {
+  display: block;
+  margin-top: 5px;
+}
+#library input[type="number"] {
+  width: 92px;
+}
+#layerFields select {
+  width: 150px;
+}
+#effectFields {
+  display: grid;
+  gap: 12px;
+}
+#effectFields .fileBar {
+  align-items: end;
+}
+#effectFields label:has(> input[type="checkbox"]) {
+  padding-bottom: 8px;
+}
+#musicSample {
+  width: 100%;
+}
+#musicOptions {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+#exportFormat {
+  width: auto;
+  margin-left: auto;
+}
+
+/* Notes */
+#notes {
+  width: min(720px, calc(100vw - 32px));
+}
+#planPanel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#planPanel > p,
+#logoutConfirm {
+  flex: 1 0 100%;
+}
+
+/* Review of backed-up recordings */
+#retention {
+  width: min(600px, calc(100vw - 32px));
+}
+#reviewList {
+  max-height: 30vh;
+  margin-block: 10px;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+#reviewList label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#reviewList small {
+  display: block;
+}
+#reviewApply {
+  width: 100%;
+}
+
+/* Uploads and collections */
+:is(#cloud, #collectionShare) {
+  overflow-wrap: anywhere;
+}
+#linkContacts > * + *,
+#linkResult > * + *,
+#collectionResult > * + * {
+  margin-top: 10px;
+}
+:is(#linkResult, #collectionResult) label {
+  display: block;
+}
+#collectionShare ul {
+  max-height: 150px;
+  padding-left: 20px;
+  overflow: auto;
+}
+#collectionShare ul:empty {
+  display: none;
+}
+#collectionRename {
+  width: min(420px, calc(100vw - 32px));
+}
+#collectionRename label {
+  display: block;
 }
 #collectionRename .row {
   justify-content: flex-end;

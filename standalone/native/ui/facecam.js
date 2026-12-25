@@ -31,6 +31,10 @@
   }
   function indicator() {
     get("faceState").textContent = enabled.checked ? (clip ? "On" : "Enabled") : "";
+    // The circle shows on the stage while you set it up, never over a running recording.
+    stage.hidden =
+      !["idle", "counting"].includes(phase) || panel.hidden || !(panel.open || enabled.checked);
+    draw();
   }
   function draw() {
     const p = placement();
@@ -243,12 +247,12 @@
   };
   panel.ontoggle = () => {
     if (panel.open) {
-      draw();
       list().catch(() => {});
     } else if (phase === "idle") {
       invalidate();
       release();
     }
+    indicator();
   };
   function reset() {
     if (phase !== "idle") return;
@@ -267,8 +271,8 @@
   window.facecam = {
     phase(next) {
       phase = next;
-      panel.hidden = get("captureMode").value !== "screen";
-      get("faceControls").disabled = !["idle", "live", "paused"].includes(next);
+      panel.hidden = get("faceToggle").hidden = get("captureMode").value !== "screen";
+      get("faceControls").disabled = enabled.disabled = !["idle", "live", "paused"].includes(next);
       preview.hidden = next !== "idle";
       if (next === "idle") preview.disabled = false;
       indicator();

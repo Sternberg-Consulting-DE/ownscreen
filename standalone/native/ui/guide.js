@@ -56,11 +56,12 @@
     get("guideTitle").focus();
   }
   if (saved !== null) get("openGuide").textContent = "Continue setup";
+  const focusDock = () => document.querySelector("#dock input:checked")?.focus();
   function finish() {
     localStorage.setItem(key, "done");
     intro.hidden = true;
     dialog.close();
-    get("captureMode").focus();
+    focusDock();
   }
   get("skipGuide").onclick = finish;
   get("guideLater").onclick = () => dialog.close();
@@ -87,6 +88,7 @@
     dialog.close();
     if (current.meetings) return get("calendarButton").click();
     if (current.settings) return window.openDesktopSettings(get(current.settings));
-    get(get("deviceOptions").hidden ? current.focus : "captureMode").focus();
+    if (get("deviceOptions").hidden) get(current.focus).focus();
+    else focusDock();
   };
 })();

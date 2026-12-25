@@ -1,0 +1,339 @@
+/* Controls shared by the recorder window and every dialog. Colours come from tokens.css. */
+:root {
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --quick: 0.16s;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--studio-base);
+  color: var(--text);
+  font: var(--text-sm) / 1.4 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+h3 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.i,
+button[data-icon]::before,
+.banner::before,
+.source-pill::after,
+.quick-card::after,
+summary::before,
+#record::before {
+  content: "";
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+  pointer-events: none;
+}
+.i {
+  width: 20px;
+  height: 20px;
+}
+.i22 {
+  width: 22px;
+  height: 22px;
+}
+
+/* Buttons */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 13px;
+  border: 1px solid var(--glass-line);
+  border-radius: 9px;
+  background: var(--glass);
+  color: var(--text);
+  font: 600 var(--text-sm) / 1.25 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--quick),
+    color var(--quick),
+    border-color var(--quick);
+}
+button:hover:enabled {
+  background: var(--glass-hover);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.icon-only {
+  flex: 0 0 auto;
+  width: 34px;
+  padding: 0;
+}
+button.primary {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--on-accent);
+}
+button.primary:hover:enabled {
+  background: var(--accent-hover);
+}
+button.danger {
+  color: var(--rec);
+}
+button.danger:hover:enabled {
+  background: var(--rec-soft);
+}
+button.quiet,
+button.link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+button.quiet:hover:enabled {
+  background: var(--glass);
+  color: var(--text);
+}
+button.link {
+  min-height: 0;
+  padding: 2px 4px;
+  color: var(--accent);
+}
+button.link:hover:enabled {
+  text-decoration: underline;
+}
+
+/* Fields */
+select,
+textarea,
+input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="number"]),
+input:not([type]) {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background-color: var(--bg);
+  color: var(--text);
+  font: 400 var(--text-sm) / 1.4 var(--font);
+}
+textarea {
+  display: block;
+  resize: vertical;
+}
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 30px;
+  /* A grey chevron that reads on light and dark fields. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23838b9b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+option,
+optgroup {
+  background: var(--surface);
+  color: var(--text);
+}
+select:disabled,
+input:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+input:is([type="checkbox"], [type="radio"]) {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 auto;
+  vertical-align: -3px;
+  accent-color: var(--accent-bg);
+}
+input[type="range"] {
+  width: 100%;
+  margin: 4px 0;
+  accent-color: var(--accent-bg);
+}
+input[type="color"] {
+  width: 36px;
+  height: 34px;
+  padding: 3px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: pointer;
+}
+input.switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--field);
+  cursor: pointer;
+  transition: background-color var(--quick);
+}
+input.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform var(--quick) var(--ease);
+}
+input.switch:checked {
+  background: var(--accent-bg);
+}
+input.switch:checked::after {
+  transform: translateX(16px);
+}
+label {
+  font-weight: 600;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+.hint,
+.hint p {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.hint label {
+  color: var(--text);
+}
+.row,
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.row {
+  justify-content: space-between;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+/* Disclosures use a chevron instead of the native triangle. */
+summary {
+  --icon: url(shared/icons/chevron-right.svg);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  border-radius: 8px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  transition: transform var(--quick) var(--ease);
+}
+details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.banner::before {
+  color: var(--accent);
+}
+.banner > span {
+  flex: 1;
+  min-width: 0;
+}
+.alert {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--error-soft);
+  color: var(--text);
+}
+progress,
+meter {
+  width: 100%;
+}
+progress {
+  accent-color: var(--accent-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -4,12 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>OwnScreen</title>
-    <link href="tokens.css" rel="stylesheet" />
-    <link href="studio.css" rel="stylesheet" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shared/studio.css" />
     <link rel="stylesheet" href="shared/timeline.css" />
+    <link rel="stylesheet" href="icons.css" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="facecam.css" />
+    <link rel="stylesheet" href="dialogs.css" />
     <link rel="stylesheet" href="library.css" />
     <link rel="stylesheet" href="images.css" />
-    <link rel="stylesheet" href="facecam.css" />
     <script defer src="images.js"></script>
     <script defer src="contacts.js"></script>
     <script defer src="collection.js"></script>
@@ -30,6 +34,7 @@
     <script defer src="facecam.js"></script>
     <link rel="stylesheet" href="ink.css" />
     <script defer src="ink-controls.js"></script>
+    <script defer src="stage.js"></script>
     <script defer src="studio.js"></script>
     <script defer src="browser.js"></script>
     <script defer src="desktop.js"></script>
@@ -39,135 +44,190 @@
     <script defer src="guide.js"></script>
   </head>
   <body>
-    <header>
-      <img src="recorder.svg" width="32" height="32" alt="" />OwnScreen
-      <button id="browse" type="button">Recordings</button>
-      <button type="button" id="calendarButton" hidden>Meetings</button>
-      <button id="settingsButton" type="button" aria-label="Settings" title="Settings">⚙</button>
-      <output id="timer">00:00</output>
+    <header data-tauri-drag-region="deep">
+      <span class="brand"
+        ><span class="brand-dot" aria-hidden="true"></span
+        ><span class="brand-name" translate="no">OwnScreen</span></span
+      >
+      <button id="photo" type="button" class="nav" data-icon="camera" title="Screenshot">
+        <span>Screenshot</span>
+      </button>
+      <button id="browse" type="button" class="nav" data-icon="library" title="Recordings">
+        <span>Recordings</span>
+      </button>
+      <button
+        id="calendarButton"
+        type="button"
+        class="nav"
+        data-icon="calendar"
+        title="Meetings"
+        hidden
+      >
+        <span>Meetings</span>
+      </button>
+      <button
+        id="settingsButton"
+        type="button"
+        class="nav"
+        data-icon="settings"
+        aria-label="Settings"
+        title="Settings"
+      ></button>
     </header>
     <dialog id="desktop" aria-labelledby="settingsTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="settingsTitle">Settings</h2>
-        <button id="closeSettings">Done</button>
+        <button id="closeSettings" class="primary">Done</button>
       </div>
-      <label
-        >Appearance<select id="appearance">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select></label
-      >
-      <label><input id="background" type="checkbox" /> Keep running when I close the window</label>
-      <p>
-        Continue meeting reminders in the background. Open or quit OwnScreen from the system tray or
-        menu bar.
-      </p>
-      <label><input id="login" type="checkbox" /> Open at login</label>
-      <div class="shortcut-row">
-        <label><input id="shortcut" type="checkbox" /> Start or stop recording</label>
-        <select id="shortcutKey" aria-label="Start or stop shortcut"></select>
+      <h3>General</h3>
+      <div class="group">
+        <label class="setting"
+          ><span>Appearance</span
+          ><select id="appearance">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select></label
+        >
+        <label class="setting"
+          ><span
+            >Keep running when I close the window<small
+              >Continue meeting reminders in the background. Open or quit OwnScreen from the system
+              tray or menu bar.</small
+            ></span
+          ><input id="background" type="checkbox" class="switch"
+        /></label>
+        <label class="setting"
+          ><span>Open at login</span><input id="login" type="checkbox" class="switch"
+        /></label>
       </div>
-      <div class="shortcut-row">
-        <label><input id="pauseShortcut" type="checkbox" /> Pause or resume recording</label>
-        <select id="pauseShortcutKey" aria-label="Pause or resume shortcut"></select>
-      </div>
-      <p id="shortcutStatus" role="status" hidden></p>
-      <label
-        ><input id="autoCompact" type="checkbox" /> Switch to compact controls when recording
-        starts</label
-      >
-      <label
-        ><input id="warnAudio" type="checkbox" /> Ask before recording without microphone or system
-        audio</label
-      >
-      <details id="speechModels">
-        <summary>Local speech models</summary>
-        <p>
-          Multilingual Whisper models run on this device. Tiny is the smallest. Larger models need
-          more memory and can improve accuracy.
-        </p>
-        <label>Model and download size<select id="speechModel"></select></label>
-        <p id="modelTools"></p>
-        <p>
-          Downloads only the selected model from Hugging Face using curl. No recording is sent. The
-          model stays on this computer until removed.
-        </p>
-        <div class="row">
-          <button id="useModel">Download and use</button>
-          <button id="removeModel" hidden>Remove model</button>
-          <button id="cancelModel" hidden>Cancel download</button>
+      <h3>Shortcuts</h3>
+      <div class="group">
+        <div class="setting">
+          <label for="shortcut">Start or stop recording</label>
+          <select id="shortcutKey" aria-label="Start or stop shortcut"></select>
+          <input id="shortcut" type="checkbox" class="switch" />
         </div>
-        <p id="modelStatus" role="status"></p>
-      </details>
-      <details id="automaticSettings">
-        <summary>Automatic transcription</summary>
-        <label
-          >After saving a recording<select id="autoSpeech">
-            <option value="off">Off</option>
-            <option value="meetings">Meetings (microphone and system audio)</option>
-            <option value="all">All recordings with audio</option>
-          </select></label
-        >
-        <p>
-          Uses FFmpeg, whisper-cli and your local model. The mix is transcribed using the language
-          and timestamps selected in Notes.
-        </p>
-        <p>
-          A separate .transcript.txt file stays in the recording folder even if the video is moved
-          or deleted. A synced folder can upload both files.
-        </p>
-      </details>
-      <details id="storageSettings">
-        <summary>Recordings folder</summary>
-        <p>
-          OwnScreen uses an OwnScreen subfolder. Existing files stay where they are. Choose a local
-          folder to keep recordings off cloud storage.
-        </p>
-        <p id="storagePath" role="status"></p>
-        <div class="row">
-          <button id="chooseStorage">Choose folder</button
-          ><button id="defaultStorage">Use default</button>
+        <div class="setting">
+          <label for="pauseShortcut">Pause or resume recording</label>
+          <select id="pauseShortcutKey" aria-label="Pause or resume shortcut"></select>
+          <input id="pauseShortcut" type="checkbox" class="switch" />
         </div>
-        <label
-          ><input type="checkbox" id="askStorage" /> Choose a folder before each recording</label
-        >
-      </details>
-      <details>
-        <summary>Recording filenames</summary>
-        <label
-          >Date format<select id="filenameDate">
-            <option value="unique">Unique number (default)</option>
-            <option value="ymd">YYYY-MM-DD</option>
-            <option value="dmy">DD-MM-YYYY</option>
-            <option value="mdy">MM-DD-YYYY</option>
-          </select></label
-        >
-        <label
-          >Time with date<select id="filenameClock">
-            <option value="24">24 hours</option>
-            <option value="12">12 hours</option>
-          </select></label
-        >
-      </details>
-      <button id="feedbackButton">Feedback…</button>
-      <button id="replayGuide">Setup guide</button>
-      <button id="restoreDefaults">Restore recording defaults…</button>
+      </div>
+      <p id="shortcutStatus" class="alert" role="status" hidden></p>
+      <h3>Recording</h3>
+      <div class="group">
+        <label class="setting"
+          ><span>Switch to compact controls when recording starts</span
+          ><input id="autoCompact" type="checkbox" class="switch"
+        /></label>
+        <label class="setting"
+          ><span>Ask before recording without microphone or system audio</span
+          ><input id="warnAudio" type="checkbox" class="switch"
+        /></label>
+        <details id="storageSettings">
+          <summary>Recordings folder</summary>
+          <p>
+            OwnScreen uses an OwnScreen subfolder. Existing files stay where they are. Choose a
+            local folder to keep recordings off cloud storage.
+          </p>
+          <p id="storagePath" class="path" role="status"></p>
+          <div class="buttons">
+            <button id="chooseStorage" data-icon="folder">Choose folder</button
+            ><button id="defaultStorage" data-icon="rotate-ccw">Use default</button>
+          </div>
+          <label
+            ><input type="checkbox" id="askStorage" /> Choose a folder before each recording</label
+          >
+        </details>
+        <details>
+          <summary>Recording filenames</summary>
+          <div class="pair">
+            <label class="field"
+              >Date format<select id="filenameDate">
+                <option value="unique">Unique number (default)</option>
+                <option value="ymd">YYYY-MM-DD</option>
+                <option value="dmy">DD-MM-YYYY</option>
+                <option value="mdy">MM-DD-YYYY</option>
+              </select></label
+            >
+            <label class="field"
+              >Time with date<select id="filenameClock">
+                <option value="24">24 hours</option>
+                <option value="12">12 hours</option>
+              </select></label
+            >
+          </div>
+        </details>
+      </div>
+      <h3>Transcripts</h3>
+      <div class="group">
+        <details id="speechModels">
+          <summary>Local speech models</summary>
+          <p>
+            Multilingual Whisper models run on this device. Tiny is the smallest. Larger models need
+            more memory and can improve accuracy.
+          </p>
+          <label class="field">Model and download size<select id="speechModel"></select></label>
+          <p id="modelTools"></p>
+          <p>
+            Downloads only the selected model from Hugging Face using curl. No recording is sent.
+            The model stays on this computer until removed.
+          </p>
+          <div class="buttons">
+            <button id="useModel" data-icon="download">Download and use</button>
+            <button id="removeModel" class="danger" data-icon="trash-2" hidden>Remove model</button>
+            <button id="cancelModel" hidden>Cancel download</button>
+          </div>
+          <p id="modelStatus" role="status"></p>
+        </details>
+        <details id="automaticSettings">
+          <summary>Automatic transcription</summary>
+          <label class="field"
+            >After saving a recording<select id="autoSpeech">
+              <option value="off">Off</option>
+              <option value="meetings">Meetings (microphone and system audio)</option>
+              <option value="all">All recordings with audio</option>
+            </select></label
+          >
+          <p>
+            Uses FFmpeg, whisper-cli and your local model. The mix is transcribed using the language
+            and timestamps selected in Notes.
+          </p>
+          <p>
+            A separate .transcript.txt file stays in the recording folder even if the video is moved
+            or deleted. A synced folder can upload both files.
+          </p>
+        </details>
+      </div>
+      <h3>Help</h3>
+      <div class="group" id="settingsHelp">
+        <div class="buttons">
+          <button id="replayGuide" data-icon="lightbulb">Setup guide</button>
+          <button id="feedbackButton" data-icon="message-square">Feedback…</button>
+          <button id="restoreDefaults" data-icon="rotate-ccw">Restore recording defaults…</button>
+        </div>
+      </div>
       <p id="settingsStatus" role="status"></p>
     </dialog>
     <dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="feedbackTitle">Feedback</h2>
-        <button id="closeFeedback">Close</button>
+        <button id="closeFeedback" class="quiet">Close</button>
       </div>
       <p>Describe an issue or idea. Leave out passwords and private details.</p>
       <textarea id="feedbackText" aria-label="Your message" rows="5" maxlength="1500"></textarea>
-      <label><input id="feedbackInclude" type="checkbox" disabled /> Include app version, operating system and architecture</label>
-      <p>Draft for <span id="feedbackAddress"></span>. You decide when to send it in your mail app.</p>
+      <label
+        ><input id="feedbackInclude" type="checkbox" disabled /> Include app version, operating
+        system and architecture</label
+      >
+      <p>
+        Draft for <span id="feedbackAddress"></span>. You decide when to send it in your mail app.
+      </p>
       <textarea id="feedbackPreview" aria-label="Draft preview" rows="6" readonly></textarea>
-      <div class="row">
-        <button id="copyFeedback">Copy report</button>
-        <button id="draftFeedback">Open mail draft</button>
+      <div class="buttons end">
+        <button id="copyFeedback" data-icon="copy">Copy report</button>
+        <button id="draftFeedback" class="primary" data-icon="mail">Open mail draft</button>
       </div>
       <p role="status" id="feedbackResult"></p>
     </dialog>
@@ -182,101 +242,128 @@
         Recordings, folders, accounts, calendars, models, shortcuts and startup settings stay
         unchanged.
       </p>
-      <div class="row">
+      <div class="buttons end">
         <button id="cancelReset" autofocus>Cancel</button>
-        <button id="applyReset">Restore defaults</button>
+        <button id="applyReset" class="primary">Restore defaults</button>
       </div>
     </dialog>
     <dialog id="soundCheck" aria-labelledby="soundTitle" aria-describedby="soundHelp">
       <h2 id="soundTitle"></h2>
       <p id="soundHelp"></p>
-      <div class="row">
+      <div class="buttons end">
         <button type="button" id="soundCancel" autofocus>Cancel</button>
         <button type="button" id="soundContinue">Continue as is</button>
-        <button type="button" id="soundEnable"></button>
+        <button type="button" id="soundEnable" class="primary"></button>
       </div>
     </dialog>
-    <dialog id="calendars">
-      <h2>Meeting reminders</h2>
-      <label
-        >Reminder language<select id="reminderLanguage">
-          <option value="system">System</option>
-          <option value="de">Deutsch</option>
-          <option value="en">English</option>
-          <option value="es">Español</option>
-          <option value="fr">Français</option>
-        </select></label
-      >
+    <dialog id="calendars" aria-labelledby="calendarsTitle">
+      <div class="head">
+        <h2 id="calendarsTitle">Meeting reminders</h2>
+        <button id="apply" class="primary">Done</button>
+      </div>
       <p id="calendarHelp">
         Choose which calendars to check on this Mac. OwnScreen reads upcoming meetings locally and
         reminds you two minutes before they start.
       </p>
-      <label
-        ><input id="detectCalls" type="checkbox" /> Suggest recording when a meeting app uses the
-        microphone and speakers. Speaker activity alone adds a shortcut to a matching
-        reminder.</label
-      >
-      <div id="macAccounts" hidden>
-        <p>For Google or Microsoft 365, add a Google or Exchange account on your Mac and enable Calendars. Then return here and choose calendars.</p>
-        <button type="button" id="internetAccounts">Open Internet Accounts</button>
+      <div class="group">
+        <label class="setting"
+          ><span>Reminder language</span
+          ><select id="reminderLanguage">
+            <option value="system">System</option>
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+          </select></label
+        >
+        <label class="setting"
+          ><span
+            >Suggest recording during calls<small
+              >When a meeting app uses the microphone and speakers. Speaker activity alone adds a
+              shortcut to a matching reminder.</small
+            ></span
+          ><input id="detectCalls" type="checkbox" class="switch"
+        /></label>
       </div>
-      <details id="remoteCalendars">
-        <summary>Google Calendar and Outlook (Microsoft 365)</summary>
-        <p>Use an existing calendar address or sign in through the installed client. Signing in can change the account and permissions shared with other apps using that client. Disconnecting only stops reminders in OwnScreen.</p>
-        <p>
-          OwnScreen checks connected calendars every five minutes and again shortly before a
-          reminder. Outlook invitation text is checked locally for meeting links and discarded.
-          Failed checks retry after 30 seconds, then less often. Only the calendar
-          address is saved locally. Meeting links open in your default browser.
-        </p>
-        <button type="button" id="googleLogin">Sign in with Google</button>
-        <div id="googleAgenda">
-          <label for="googleAddress"
-            >Google Calendar · requires gws with OAuth configured and calendar read access</label
-          >
-          <div class="row">
-            <input
-              id="googleAddress"
-              required
-              type="email"
-              placeholder="Calendar email"
-              maxlength="254"
-            />
-            <button type="button">Connect</button>
-          </div>
-          <output aria-live="polite"></output>
+      <h3>Calendars</h3>
+      <div class="group">
+        <div id="macAccounts" class="block" hidden>
+          <p>
+            For Google or Microsoft 365, add a Google or Exchange account on your Mac and enable
+            Calendars. Then return here and choose calendars.
+          </p>
+          <button type="button" id="internetAccounts" data-icon="external-link">
+            Open Internet Accounts
+          </button>
         </div>
-        <button type="button" id="outlookLogin">Sign in with Microsoft</button>
-        <div id="outlookAgenda">
-          <label for="outlookAddress"
-            >Outlook · requires PowerShell 7 and Microsoft Graph PowerShell with
-            Calendars.Read</label
-          >
-          <div class="row">
-            <input
-              id="outlookAddress"
-              required
-              type="email"
-              placeholder="Signed-in email"
-              maxlength="254"
-            />
-            <button type="button">Connect</button>
+        <details id="remoteCalendars">
+          <summary>Google Calendar and Outlook (Microsoft 365)</summary>
+          <p>
+            Use an existing calendar address or sign in through the installed client. Signing in can
+            change the account and permissions shared with other apps using that client.
+            Disconnecting only stops reminders in OwnScreen.
+          </p>
+          <p>
+            OwnScreen checks connected calendars every five minutes and again shortly before a
+            reminder. Outlook invitation text is checked locally for meeting links and discarded.
+            Failed checks retry after 30 seconds, then less often. Only the calendar address is
+            saved locally. Meeting links open in your default browser.
+          </p>
+          <div id="googleAgenda" class="account">
+            <label for="googleAddress"
+              >Google Calendar<small
+                >Requires gws with OAuth configured and calendar read access</small
+              ></label
+            >
+            <div class="row">
+              <input
+                id="googleAddress"
+                required
+                type="email"
+                placeholder="Calendar email"
+                maxlength="254"
+              />
+              <button type="button">Connect</button>
+            </div>
+            <output aria-live="polite"></output>
           </div>
-          <output aria-live="polite"></output>
-        </div>
-      </details>
+          <button type="button" id="googleLogin" data-icon="external-link">
+            Sign in with Google
+          </button>
+          <div id="outlookAgenda" class="account">
+            <label for="outlookAddress"
+              >Outlook<small
+                >Requires PowerShell 7 and Microsoft Graph PowerShell with Calendars.Read</small
+              ></label
+            >
+            <div class="row">
+              <input
+                id="outlookAddress"
+                required
+                type="email"
+                placeholder="Signed-in email"
+                maxlength="254"
+              />
+              <button type="button">Connect</button>
+            </div>
+            <output aria-live="polite"></output>
+          </div>
+          <button type="button" id="outlookLogin" data-icon="external-link">
+            Sign in with Microsoft
+          </button>
+        </details>
+      </div>
       <div id="accounts"></div>
       <p id="calendarMessage" role="status"></p>
-      <div class="row">
-        <button id="connect">Choose calendars</button>
-        <button id="disconnect">Turn off</button>
-        <button id="apply">Done</button>
+      <div class="buttons end">
+        <button id="disconnect" class="danger">Turn off</button>
+        <button id="connect" data-icon="calendar">Choose calendars</button>
       </div>
     </dialog>
     <dialog id="retention" aria-labelledby="reviewTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="reviewTitle">Review backed-up recordings</h2>
-        <button id="reviewClose">Close</button>
+        <button id="reviewClose" class="quiet">Close</button>
       </div>
       <p>
         Compare older videos with same-named copies in another folder. Only identical, independent
@@ -290,7 +377,9 @@
           <option value="90">90 days ago</option>
         </select>
       </label>
-      <button id="reviewScan">Choose backup folder and compare</button>
+      <button id="reviewScan" class="primary" data-icon="folder">
+        Choose backup folder and compare
+      </button>
       <p id="reviewLocation"></p>
       <p id="reviewStatus" role="status"></p>
       <div id="reviewOptions" hidden>
@@ -301,13 +390,15 @@
           Files in OwnScreen trash can be restored and still use disk space. Backup copies stay in
           their folder.
         </p>
-        <button id="reviewApply" disabled>Move selected to trash</button>
+        <button id="reviewApply" disabled class="danger" data-icon="trash-2">
+          Move selected to trash
+        </button>
       </div>
     </dialog>
     <dialog id="library" aria-labelledby="libraryTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="libraryTitle">Recordings</h2>
-        <button id="closeLibrary">Close</button>
+        <button id="closeLibrary" class="quiet">Close</button>
       </div>
       <section id="files">
         <input
@@ -331,21 +422,21 @@
           <select id="fileCollection" aria-label="Collection">
             <option value="">All collections</option>
           </select>
-          <button id="shareCollection" hidden>Share collection…</button>
-          <button id="gridView">Grid</button>
-          <button id="reviewBackup">Review backups</button>
-          <button id="showTrash">Trash</button>
+          <button id="shareCollection" hidden data-icon="share">Share collection…</button>
+          <button id="gridView" data-icon="layout-grid">Grid</button>
+          <button id="reviewBackup" data-icon="cloud">Review backups</button>
+          <button id="showTrash" data-icon="trash-2">Trash</button>
         </div>
         <p id="fileUsage"></p>
         <div id="fileActions" hidden>
           <div class="row fileBar">
             <output id="countSelected"></output>
-            <button id="showFile">Show in folder</button>
-            <button id="renameFile">Rename</button>
-            <button id="relinkFile">Relink tags</button>
-            <button id="tagFiles">Tags</button>
-            <button id="groupFiles">Collection</button>
-            <button id="removeFiles">Move to trash</button>
+            <button id="showFile" data-icon="folder">Show in folder</button>
+            <button id="renameFile" data-icon="pen">Rename</button>
+            <button id="relinkFile" data-icon="link">Relink tags</button>
+            <button id="tagFiles" data-icon="tag">Tags</button>
+            <button id="groupFiles" data-icon="folder-plus">Collection</button>
+            <button id="removeFiles" class="danger" data-icon="trash-2">Move to trash</button>
             <button id="clearFiles">Clear</button>
           </div>
           <div id="fileEntry" hidden>
@@ -417,8 +508,8 @@
               <button id="layerNow" type="button">Start here</button>
             </div>
             <label id="motionOptions" hidden>
-              <input type="checkbox" id="followMotion" /> Track motion for up to 20 seconds.
-              Review the entire path before sharing.
+              <input type="checkbox" id="followMotion" /> Track motion for up to 20 seconds. Review
+              the entire path before sharing.
             </label>
             <div class="row">
               <button id="layerApply" type="button">Add overlay</button
@@ -467,7 +558,9 @@
                 <label><input type="checkbox" name="highpass" /> Reduce rumble</label>
               </div>
               <div class="row fileBar">
-                <button id="speedPauses" type="button" disabled>Find and speed up pauses</button>
+                <button id="speedPauses" type="button" disabled data-icon="audio-lines">
+                  Find and speed up pauses
+                </button>
                 <span role="status" id="pauseInfo"></span>
               </div>
               <p>
@@ -476,8 +569,12 @@
               </p>
               <div class="row fileBar">
                 <strong>Background music</strong>
-                <button type="button" id="pickMusic">Choose audio file</button>
-                <button type="button" id="removeMusic" hidden>Remove music</button>
+                <button type="button" id="pickMusic" data-icon="audio-lines">
+                  Choose audio file
+                </button>
+                <button type="button" id="removeMusic" hidden class="danger" data-icon="trash-2">
+                  Remove music
+                </button>
               </div>
               <div id="musicOptions" hidden>
                 <p id="musicName"></p>
@@ -521,63 +618,78 @@
                 <label
                   >Bottom<input type="number" name="bottom" value="0" min="0" step="2" required
                 /></label>
-                <button id="resetEffects" type="button">Reset effects</button>
+                <button id="resetEffects" type="button" data-icon="rotate-ccw">
+                  Reset effects
+                </button>
               </div>
             </fieldset>
           </div>
         </details>
         <div class="row">
-          <button id="back">Back</button>
-          <button id="notesButton">Notes</button>
-          <button id="cloudButton">Upload</button>
+          <button id="back" class="quiet">Back</button>
+          <button id="notesButton" data-icon="message-square">Notes</button>
+          <button id="cloudButton" data-icon="cloud">Upload</button>
           <select id="exportFormat" aria-label="Export format">
             <option value="mp4">MP4</option>
             <option value="webm">WebM</option>
           </select>
-          <button id="exportVideo" disabled>Save edited copy</button>
+          <button id="exportVideo" disabled class="primary" data-icon="save">
+            Save edited copy
+          </button>
         </div>
       </section>
       <p role="status" id="fileMessage"></p>
     </dialog>
     <dialog id="browserDialog" aria-labelledby="browserTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="browserTitle">Capture in Chrome</h2>
-        <button id="closeBrowser">Close</button>
+        <button id="closeBrowser" class="quiet">Close</button>
       </div>
-      <p>Requires the matching OwnScreen extension and helper. No tabs or addresses are sent to Desktop.</p>
-      <label>Capture<select id="browserMode">
-        <option value="tab">Record a tab</option>
-        <option value="visible">Screenshot visible page</option>
-        <option value="fullpage">Screenshot full scrolling page</option>
-      </select></label>
-      <button id="queueBrowser">Prepare in Chrome</button>
+      <p>
+        Requires the matching OwnScreen extension and helper. No tabs or addresses are sent to
+        Desktop.
+      </p>
+      <label
+        >Capture<select id="browserMode">
+          <option value="tab">Record a tab</option>
+          <option value="visible">Screenshot visible page</option>
+          <option value="fullpage">Screenshot full scrolling page</option>
+        </select></label
+      >
+      <button id="queueBrowser" class="primary">Prepare in Chrome</button>
       <button id="cancelBrowser" hidden>Cancel request</button>
       <p role="status" id="browserStatus"></p>
-      <p>Choose the tab in Chrome. Open the OwnScreen extension, then Settings → OwnScreen Desktop.
-        Confirm the highlighted action in Chrome. Files use the extension’s save settings.</p>
+      <p>
+        Choose the tab in Chrome. Open the OwnScreen extension, then Settings → OwnScreen Desktop.
+        Confirm the highlighted action in Chrome. Files use the extension’s save settings.
+      </p>
     </dialog>
     <dialog id="replaceMic" aria-labelledby="replaceMicTitle">
       <h2 id="replaceMicTitle">Reconnect microphone</h2>
-      <p>Audio is silent while the microphone is disconnected. Choose an input to continue in the same file.</p>
+      <p>
+        Audio is silent while the microphone is disconnected. Choose an input to continue in the
+        same file.
+      </p>
       <label>Microphone<select id="replacementMic"></select></label>
       <p id="replaceStatus" role="status"></p>
-      <div class="row">
-        <button type="button" id="connectMic">Connect</button>
+      <div class="buttons end">
         <button type="button" id="cancelMic">Close</button>
+        <button type="button" id="connectMic" class="primary">Connect</button>
       </div>
     </dialog>
     <dialog id="notes" aria-labelledby="notesTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="notesTitle">Meeting notes</h2>
-        <button id="closeNotes">Close</button>
+        <button id="closeNotes" class="quiet">Close</button>
       </div>
       <p>
         Transcribe the original recording locally with FFmpeg and whisper-cli, or paste a transcript
         below. Save a copy before closing.
       </p>
-      <div class="row">
-        <label
-          >Spoken language<select id="speechLanguage">
+      <div class="group">
+        <label class="setting"
+          ><span>Spoken language</span
+          ><select id="speechLanguage">
             <option value="auto">Auto-detect</option>
             <option value="de">Deutsch</option>
             <option value="en">English</option>
@@ -591,16 +703,26 @@
             <option value="zh">中文</option>
           </select></label
         >
-        <label><input id="speechSources" type="checkbox" /> Label speakers by audio source</label>
-        <p>
-          Requires an original with separate tracks and ffprobe. Me is your microphone. Others is
-          all system audio.
-        </p>
-        <label><input id="speechTimes" type="checkbox" /> Include timestamps</label>
+        <label class="setting"
+          ><span
+            >Label speakers by audio source<small
+              >Requires an original with separate tracks and ffprobe. Me is your microphone. Others
+              is all system audio.</small
+            ></span
+          ><input id="speechSources" type="checkbox" class="switch"
+        /></label>
+        <label class="setting"
+          ><span>Include timestamps</span><input id="speechTimes" type="checkbox" class="switch"
+        /></label>
       </div>
-      <button id="transcribe">Transcribe on this device</button>
-      <button id="readSpeech">Load automatic transcript</button>
-      <p>For cloud transcription, choose OpenAI, Gemini or OpenRouter API under Optional analysis below.</p>
+      <div class="buttons">
+        <button id="transcribe" data-icon="mic">Transcribe on this device</button>
+        <button id="readSpeech" data-icon="folder-input">Load automatic transcript</button>
+      </div>
+      <p>
+        For cloud transcription, choose OpenAI, Gemini or OpenRouter API under Optional analysis
+        below.
+      </p>
       <details id="captions">
         <summary>Subtitles</summary>
         <p>
@@ -612,10 +734,13 @@
           ><input type="checkbox" id="editedCaptions" /> Match current video cuts and speed</label
         >
         <div class="row">
-          <button id="saveSrt">Save SRT</button><button id="saveVtt">Save WebVTT</button>
+          <button id="saveSrt" data-icon="download">Save SRT</button
+          ><button id="saveVtt" data-icon="download">Save WebVTT</button>
         </div>
       </details>
-      <label>Transcript<textarea id="transcript" rows="6" spellcheck="false"></textarea></label>
+      <label class="field"
+        >Transcript<textarea id="transcript" rows="6" spellcheck="false"></textarea>
+      </label>
       <label><input type="checkbox" id="localOnly" /> Local AI only · block online analysis</label>
       <label
         >Optional analysis<select id="provider">
@@ -631,38 +756,51 @@
       >
       <p id="account"></p>
       <section id="apiSettings" hidden>
-        <p>API use is billed separately from subscriptions. Keys stay in memory until removed,
-          local-only mode is enabled or OwnScreen quits.</p>
-        <label>API key<input id="apiKey" type="password" autocomplete="off" maxlength="1024" spellcheck="false" /></label>
+        <p>
+          API use is billed separately from subscriptions. Keys stay in memory until removed,
+          local-only mode is enabled or OwnScreen quits.
+        </p>
+        <label
+          >API key<input
+            id="apiKey"
+            type="password"
+            autocomplete="off"
+            maxlength="1024"
+            spellcheck="false"
+        /></label>
         <div class="row">
           <button id="setApiKey">Use for this session</button>
-          <button id="forgetApiKey">Remove key</button>
+          <button id="forgetApiKey" class="danger">Remove key</button>
         </div>
         <details id="onlineSpeech" hidden>
           <summary>Transcribe original audio online</summary>
           <p id="speechFile"></p>
-          <p>Includes parts removed during editing. Only the selected audio is sent, in two-minute
-            clips. The spoken language and timestamp choices above apply. Automatic transcription stays local.</p>
-          <label>Audio to send<select id="remoteTrack">
-            <option value="mix">Main audio · may include all voices</option>
-            <option value="microphone">Microphone only · separate track required</option>
-            <option value="system">System only · separate track required</option>
-          </select></label>
+          <p>
+            Includes parts removed during editing. Only the selected audio is sent, in two-minute
+            clips. The spoken language and timestamp choices above apply. Automatic transcription
+            stays local.
+          </p>
+          <label
+            >Audio to send<select id="remoteTrack">
+              <option value="mix">Main audio · may include all voices</option>
+              <option value="microphone">Microphone only · separate track required</option>
+              <option value="system">System only · separate track required</option>
+            </select></label
+          >
           <label>Transcription model<input id="remoteModel" type="text" maxlength="160" /></label>
           <p id="remoteHelp"></p>
-          <label><input type="checkbox" id="speechConsent" /> I agree to send this audio to the
-            selected API and accept charges for all remaining clips.</label>
-          <button id="sendSpeech" disabled>Transcribe online</button>
+          <label
+            ><input type="checkbox" id="speechConsent" /> I agree to send this audio to the selected
+            API and accept charges for all remaining clips.</label
+          >
+          <button id="sendSpeech" disabled data-icon="cloud">Transcribe online</button>
           <button id="stopSpeech" hidden>Stop after this clip</button>
           <p id="remoteProgress" role="status"></p>
         </details>
       </section>
       <label
-        ><span id="modelTitle">Model (optional)</span><input
-          id="aiModel"
-          type="text"
-          maxlength="96"
-          placeholder="Use CLI default"
+        ><span id="modelTitle">Model (optional)</span
+        ><input id="aiModel" type="text" maxlength="96" placeholder="Use CLI default"
       /></label>
       <label hidden id="localModelLabel">Installed model<select id="localModel"></select></label>
       <label
@@ -681,66 +819,85 @@
         <input type="checkbox" id="apiConsent" /> Send this transcript and prompt to the selected
         API once. I accept any charges for this request.
       </label>
-      <button disabled id="summarize">Send transcript and summarize</button>
-      <label>Summary<textarea id="summary" rows="5" spellcheck="false"></textarea></label>
-      <button id="saveNotes" disabled>Save local text copy</button>
+      <button disabled id="summarize" data-icon="sparkles">Send transcript and summarize</button>
+      <label class="field"
+        >Summary<textarea id="summary" rows="5" spellcheck="false"></textarea>
+      </label>
+      <button id="saveNotes" disabled class="primary" data-icon="save">Save local text copy</button>
       <p id="notesState" role="status"></p>
     </dialog>
     <dialog id="collectionShare" aria-labelledby="collectionTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="collectionTitle">Share collection</h2>
-        <button id="closeCollection">Close</button>
+        <button id="closeCollection" class="quiet">Close</button>
       </div>
       <p id="collectionCount"></p>
       <ul id="collectionList"></ul>
-      <p>All files listed above will be uploaded, including separate audio tracks. Existing permissions stay in place. People with folder access may see uploaded files even if a link fails.</p>
+      <p>
+        All files listed above will be uploaded, including separate audio tracks. Existing
+        permissions stay in place. People with folder access may see uploaded files even if a link
+        fails.
+      </p>
       <label>Cloud account<select id="collectionAccount"></select></label>
       <label>Folder<input id="collectionFolder" type="text" maxlength="320" /></label>
       <label>View access for each file<select id="collectionAccess"></select></label>
       <p id="collectionWarning"></p>
-      <button id="startCollection" disabled>Upload and create links</button>
+      <button id="startCollection" disabled class="primary" data-icon="cloud">
+        Upload and create links
+      </button>
       <button id="stopCollection" hidden>Stop after this file</button>
       <p role="status" id="collectionStatus"></p>
       <ul id="collectionErrors"></ul>
       <div id="collectionResult" hidden>
         <label>Links to copy<textarea id="collectionLinks" rows="6" readonly></textarea></label>
-        <button id="copyCollection">Copy links</button>
+        <button id="copyCollection" data-icon="copy">Copy links</button>
       </div>
     </dialog>
     <dialog id="cloud" aria-labelledby="cloudTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="cloudTitle">Upload a copy</h2>
-        <button id="closeCloud">Close</button>
+        <button id="closeCloud" class="quiet">Close</button>
       </div>
       <p id="uploadName"></p>
       <p>Uploading an original includes any separate audio tracks.</p>
       <label>OneDrive or Google Drive<select id="destination"></select></label>
       <label>Folder<input id="uploadFolder" type="text" value="OwnScreen" maxlength="320" /></label>
       <p>
-        Accounts come from rclone. People with access to the folder may see this recording. Uploading
-        alone does not create a sharing link.
+        Accounts come from rclone. People with access to the folder may see this recording.
+        Uploading alone does not create a sharing link.
       </p>
-      <button id="sendFile" disabled>Upload original MP4</button>
+      <button id="sendFile" disabled class="primary" data-icon="cloud">Upload original MP4</button>
       <progress id="uploadProgress" max="100" hidden aria-label="Upload progress"></progress>
       <p id="uploadState" role="status"></p>
       <section id="linkOptions" hidden>
         <label>Who can view this copy?<select id="linkAccess"></select></label>
         <p id="accessInfo"></p>
-        <button type="button" id="createLink" disabled>Create view link</button>
+        <button type="button" id="createLink" disabled class="primary" data-icon="link">
+          Create view link
+        </button>
         <div id="linkResult" hidden>
           <label>View link<input id="sharedUrl" type="text" readonly /></label>
-          <button type="button" id="copyLink">Copy link</button>
+          <button type="button" id="copyLink" data-icon="copy">Copy link</button>
           <details id="linkContacts">
             <summary>Share by email</summary>
             <p>Open a draft with the link above. This does not grant extra access or send email.</p>
             <label>Saved for this account on this device<select id="linkSaved"></select></label>
-            <label>Email address<input type="email" id="linkRecipient" maxlength="254" autocomplete="off" required /></label>
-            <label>Name (optional)<input id="linkPerson" type="text" maxlength="100" autocomplete="off" /></label>
+            <label
+              >Email address<input
+                type="email"
+                id="linkRecipient"
+                maxlength="254"
+                autocomplete="off"
+                required
+            /></label>
+            <label
+              >Name (optional)<input id="linkPerson" type="text" maxlength="100" autocomplete="off"
+            /></label>
             <div class="row">
-              <button type="button" id="saveContact">Save contact</button>
-              <button type="button" id="forgetContact">Forget contact</button>
+              <button type="button" id="saveContact" data-icon="users">Save contact</button>
+              <button type="button" id="forgetContact" class="danger">Forget contact</button>
             </div>
-            <button type="button" id="draftLink">Open mail draft</button>
+            <button type="button" id="draftLink" data-icon="mail">Open mail draft</button>
             <p id="contactStatus" role="status"></p>
           </details>
         </div>
@@ -748,9 +905,9 @@
       </section>
     </dialog>
     <dialog id="imageEditor" aria-labelledby="photoTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="photoTitle">Screenshot</h2>
-        <button id="closePhoto">Close</button>
+        <button id="closePhoto" class="quiet">Close</button>
       </div>
       <div class="photoBar">
         <label
@@ -763,10 +920,23 @@
         >
         <label><input type="checkbox" id="snapDirect" /> Save PNG without editing</label>
         <button id="cancelSnap" hidden>Cancel countdown</button>
-        <button id="snap">Capture source</button>
-        <button id="importPhoto">Open image</button>
+        <button id="snap" class="primary" data-icon="camera">Capture source</button>
+        <button id="importPhoto" data-icon="image">Open image</button>
         <input id="photoFile" type="file" hidden accept="image/png,image/jpeg,image/webp" />
-        <button id="undoPhoto">Undo</button><button id="redoPhoto">Redo</button>
+        <button
+          id="undoPhoto"
+          class="icon-only"
+          data-icon="undo-2"
+          title="Undo"
+          aria-label="Undo"
+        ></button
+        ><button
+          id="redoPhoto"
+          class="icon-only"
+          data-icon="redo-2"
+          title="Redo"
+          aria-label="Redo"
+        ></button>
       </div>
       <fieldset id="photoTools" disabled>
         <div class="photoBar">
@@ -788,7 +958,8 @@
           <input id="stroke" type="range" min="1" max="24" value="6" aria-label="Thickness" />
           <label><input id="solid" type="checkbox" />Fill</label>
           <input id="caption" type="text" hidden placeholder="Your text" aria-label="Text" />
-          <button id="rotate">Rotate</button><button id="flip">Flip</button>
+          <button id="rotate" data-icon="rotate-cw">Rotate</button
+          ><button id="flip" data-icon="flip-horizontal-2">Flip</button>
           <select id="scalePhoto" aria-label="Resize">
             <option value="1">Resize</option>
             <option value=".5">50%</option>
@@ -802,31 +973,33 @@
             <option>PNG</option>
             <option>JPEG</option>
           </select>
-          <button id="savePhoto">Save copy</button><button id="copyPhoto">Copy</button
-          ><button id="printPhoto">Print</button>
+          <button id="savePhoto" class="primary" data-icon="save">Save copy</button
+          ><button id="copyPhoto" data-icon="copy">Copy</button
+          ><button id="printPhoto" data-icon="printer">Print</button>
           <select id="ocrLanguage" aria-label="Recognition language">
             <option value="eng">English</option>
             <option value="deu">Deutsch</option>
             <option value="fra">Français</option>
             <option value="spa">Español</option>
           </select>
-          <button id="readText">Recognize text</button>
-          <button id="inspectPhoto">Ask AI…</button>
+          <button id="readText" data-icon="scan-text">Recognize text</button>
+          <button id="inspectPhoto" data-icon="sparkles">Ask AI…</button>
         </div>
       </fieldset>
       <button id="cancelOcr" hidden>Cancel recognition</button>
       <section id="recognized" hidden>
         <textarea id="imageText" rows="5" aria-label="Recognized text"></textarea>
         <div class="photoBar">
-          <button id="copyText">Copy text</button><button id="saveText">Save text</button>
+          <button id="copyText" data-icon="copy">Copy text</button
+          ><button id="saveText" data-icon="save">Save text</button>
         </div>
       </section>
       <p id="photoStatus" role="status"></p>
     </dialog>
     <dialog id="vision" aria-labelledby="visionTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="visionTitle">Ask about this image</h2>
-        <button id="visionClose">Close</button>
+        <button id="visionClose" class="quiet">Close</button>
       </div>
       <img id="visionPreview" alt="Edited image to analyze" />
       <p>Review this JPEG copy. Only this image and your question go to the selected model.</p>
@@ -835,17 +1008,17 @@
       <label hidden>Model (optional)<input id="visionModel" maxlength="96" /></label>
       <label>Question<textarea id="visionQuestion" rows="3" maxlength="8000"></textarea></label>
       <p id="visionNotice"></p>
-      <button id="visionSend" disabled>Analyze image</button>
+      <button id="visionSend" disabled class="primary" data-icon="sparkles">Analyze image</button>
       <p id="visionStatus" role="status"></p>
       <section id="visionResult" hidden>
         <textarea id="visionAnswer" rows="7" aria-label="Answer" readonly></textarea>
-        <button id="visionCopy">Copy answer</button>
+        <button id="visionCopy" data-icon="copy">Copy answer</button>
       </section>
     </dialog>
     <dialog id="sourcePreview" aria-labelledby="previewTitle">
-      <div class="row">
+      <div class="head">
         <h2 id="previewTitle">Source preview</h2>
-        <button id="cancelPreview">Cancel</button>
+        <button id="cancelPreview" class="quiet">Cancel</button>
       </div>
       <p id="previewHelp" role="status"></p>
       <canvas id="previewCanvas" hidden></canvas>
@@ -855,15 +1028,15 @@
         <label>Width<input type="number" min="2" id="regionWidth" /></label>
         <label>Height<input type="number" min="2" id="regionHeight" /></label>
       </div>
-      <div class="row">
+      <div class="buttons end">
         <button id="fullSource">Use full source</button>
-        <button id="applyRegion">Use selection</button>
+        <button id="applyRegion" class="primary">Use selection</button>
       </div>
     </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
-      <div class="row">
+      <div class="head">
         <span id="guideStep"></span>
-        <button id="guideLater">Later</button>
+        <button id="guideLater" class="quiet">Later</button>
       </div>
       <div aria-live="polite">
         <h2 id="guideTitle" tabindex="-1"></h2>
@@ -873,209 +1046,404 @@
       <button id="guideAction"></button>
       <div class="row">
         <button id="guideBack">Back</button>
-        <button id="guideNext">Next</button>
+        <button id="guideNext" class="primary">Next</button>
       </div>
     </dialog>
     <main>
-      <div class="row" id="guideIntro" hidden>
-        <button id="openGuide">Set up OwnScreen</button>
-        <button id="skipGuide">Skip</button>
-      </div>
-      <div class="row">
-        <h1>Screen recorder</h1>
-        <button id="photo">Screenshot</button>
+      <h1 class="sr-only">Screen recorder</h1>
+      <div class="banner" id="guideIntro" data-icon="lightbulb" hidden>
+        <span>New here? Four short steps cover permissions, folders and meetings.</span>
+        <button id="openGuide" class="link">Set up OwnScreen</button>
+        <button id="skipGuide" class="quiet">Skip</button>
       </div>
       <form>
-        <fieldset>
-          <button type="button" id="browserButton">Chrome tab or webpage…</button>
-          <label
-            >Record<select id="captureMode">
-              <option value="screen">Screen or window</option>
-              <option value="camera">Camera</option>
-              <option value="audio">Microphone only</option>
-            </select></label
-          >
-          <div id="deviceOptions" hidden>
-            <div id="cameraOptions">
-              <label>Camera<select id="deviceCamera"></select></label>
-              <label><input type="checkbox" id="mirrorCamera" /> Mirror preview</label>
-            </div>
-            <label id="includeMic"
-              ><input type="checkbox" id="cameraMic" checked /> Include microphone</label
+        <div class="workspace">
+          <fieldset class="dock" id="dock" data-setup aria-label="What to record">
+            <label class="dock-item" title="Everything on one display"
+              ><input type="radio" name="scene" value="screen" /><span
+                class="i i22"
+                data-icon="monitor"
+              ></span
+              ><span class="dock-name">Screen</span></label
             >
-            <div id="micOptions">
-              <label>Microphone<select id="deviceMic"></select></label>
-              <label
-                ><input type="checkbox" id="cancelEcho" checked /> Request echo cancellation</label
-              >
-            </div>
-            <button type="button" id="testDevices">Preview devices</button>
-            <p>FFmpeg is required to save camera and microphone recordings.</p>
-          </div>
-          <div id="screenOptions">
-            <p hidden id="captureNotice">
-              Recording controls may appear in display recordings. Move them to another display or
-              minimize Studio.
-            </p>
-            <div class="row">
-              <label for="source">Screen or window</label
-              ><button type="button" id="previewSource" disabled>Preview</button
-              ><button type="button" id="refresh">Refresh</button>
-            </div>
-            <select id="source" required>
-              <option value="">Choose a source</option>
-            </select>
-            <div class="row pair">
-              <label
-                >Resolution<select id="height">
-                  <option value="720">720p</option>
-                  <option selected value="1080">1080p</option>
-                  <option value="2160">4K</option>
-                </select></label
-              >
-              <label
-                >Frame rate<select id="fps">
-                  <option value="30">30 fps</option>
-                  <option value="60">60 fps</option>
-                </select></label
-              >
-            </div>
-            <label
-              >Target video bitrate<select id="bitrate">
-                <option value="Auto">Automatic</option>
-                <option value="Compact">Compact · 2.5 Mbps</option>
-                <option value="Standard">Standard · 4 Mbps</option>
-                <option value="High">High · 8 Mbps</option>
-              </select></label
+            <label class="dock-item" title="One app, without the rest of your desktop"
+              ><input type="radio" name="scene" value="window" /><span
+                class="i i22"
+                data-icon="app-window"
+              ></span
+              ><span class="dock-name">Window</span></label
             >
-            <p id="rateNotice" hidden>
-              Custom targets use FFmpeg when saving on Mac. Automatic saves fastest.
-            </p>
-            <div class="row options">
-              <label><input id="mic" type="checkbox" /> Microphone</label>
-              <label><input id="audio" type="checkbox" /> System audio</label>
-              <label><input id="cursor" type="checkbox" checked /> Cursor</label>
-            </div>
-            <div hidden id="trackOption">
-              <label
-                ><input id="separate" type="checkbox" /> Keep separate microphone and system
-                tracks</label
-              >
-              <p>
-                Requires FFmpeg. The original includes the mix and both sources. Edited copies keep
-                only the mix.
+            <button
+              type="button"
+              id="areaButton"
+              class="dock-item"
+              aria-pressed="false"
+              title="Draw a frame on a display"
+            >
+              <span class="i i22" data-icon="scan"></span><span class="dock-name">Area</span>
+            </button>
+            <button
+              type="button"
+              id="browserButton"
+              class="dock-item"
+              title="Record or capture a page with the Chrome extension"
+            >
+              <span class="i i22" data-icon="panels-top-left"></span
+              ><span class="dock-name">Chrome tab</span>
+            </button>
+            <label class="dock-item" title="Microphone only, for voice notes"
+              ><input type="radio" name="scene" value="audio" /><span
+                class="i i22"
+                data-icon="audio-lines"
+              ></span
+              ><span class="dock-name">Audio</span></label
+            >
+            <label class="dock-item" title="Only you, without the screen"
+              ><input type="radio" name="scene" value="camera" /><span
+                class="i i22"
+                data-icon="webcam"
+              ></span
+              ><span class="dock-name">Camera</span></label
+            >
+          </fieldset>
+          <div id="stage" class="stage" data-scene="none">
+            <div class="scene" data-scene="none" aria-hidden="true">
+              <p class="stage-empty">
+                <span class="i i22" data-icon="mouse-pointer-click"></span>
+                <span>Choose what you want to record.</span>
               </p>
             </div>
+            <div class="scene" data-scene="screen" aria-hidden="true">
+              <div class="monitor"><i></i><i></i><i></i></div>
+            </div>
+            <div class="scene" data-scene="window" aria-hidden="true">
+              <div class="windows">
+                <div class="win"></div>
+                <div class="win"></div>
+                <div class="win front"><i></i><i></i></div>
+              </div>
+            </div>
+            <div class="scene" data-scene="audio" aria-hidden="true">
+              <div class="wave" id="stageWave"></div>
+            </div>
+            <div class="scene" data-scene="camera" aria-hidden="true">
+              <div class="camera-circle person"></div>
+            </div>
+            <div class="stage-view">
+              <div id="stageFrame">
+                <canvas id="stageShot" role="img" aria-label="Preview" hidden></canvas>
+                <div id="faceStage" hidden>
+                  <div id="faceBubble" class="person">
+                    <video id="faceView" hidden muted playsinline></video>
+                  </div>
+                </div>
+              </div>
+              <video hidden muted playsinline id="cameraView"></video>
+            </div>
+            <div id="windowPicker" role="group" aria-label="Choose a window" hidden></div>
+            <span id="stageTag" class="stage-tag"></span>
+            <button
+              type="button"
+              id="togglePreview"
+              class="glass"
+              data-icon="image"
+              hidden
+            ></button>
+            <output id="countdownNumber" aria-hidden="true" hidden></output>
+            <div class="live-panel">
+              <span class="rec-tag"
+                ><span id="recDot" class="recdot"></span><span id="recLabel">REC</span></span
+              >
+              <output id="timer" class="timer">00:00</output>
+            </div>
+            <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
+            <fieldset class="stage-bar" data-setup>
+              <label class="source-pill" data-icon="chevron-down">
+                <span class="sr-only">Screen or window</span>
+                <select id="source" required>
+                  <option value="">Choose a source</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                id="refresh"
+                class="glass"
+                data-icon="rotate-cw"
+                aria-label="Refresh"
+                title="Refresh sources and preview"
+              ></button>
+              <button type="button" id="previewSource" class="glass" data-icon="scan" disabled>
+                Preview
+              </button>
+              <button type="button" id="testDevices" class="glass" data-icon="webcam">
+                Preview devices
+              </button>
+            </fieldset>
           </div>
-          <details id="timing">
-            <summary>Recording name and timing</summary>
-            <label
-              >Name<input type="text" maxlength="100" id="takeName" placeholder="OwnScreen"
+          <div class="side">
+            <fieldset class="setup" data-setup>
+              <!-- Holds the capture mode for the recorder. The dock above is its visible control. -->
+              <select id="captureMode" class="sr-only" tabindex="-1" aria-hidden="true">
+                <option value="screen">Screen or window</option>
+                <option value="camera">Camera</option>
+                <option value="audio">Microphone only</option>
+              </select>
+              <div id="screenOptions" class="cards">
+                <label class="quick-card" data-icon="chevron-down"
+                  ><span class="quick-label">Resolution</span
+                  ><select id="height">
+                    <option value="720">720p</option>
+                    <option selected value="1080">1080p</option>
+                    <option value="2160">4K</option>
+                  </select></label
+                >
+                <label class="quick-card" data-icon="chevron-down"
+                  ><span class="quick-label">Frame rate</span
+                  ><select id="fps">
+                    <option value="30">30 fps</option>
+                    <option value="60">60 fps</option>
+                  </select></label
+                >
+                <label class="quick-card" data-icon="chevron-down"
+                  ><span class="quick-label">Video bitrate</span
+                  ><select id="bitrate">
+                    <option value="Auto">Automatic</option>
+                    <option value="Compact">Compact · 2.5 Mbps</option>
+                    <option value="Standard">Standard · 4 Mbps</option>
+                    <option value="High">High · 8 Mbps</option>
+                  </select></label
+                >
+                <button type="button" class="quick-card" id="saveFolder" data-icon="folder">
+                  <span class="quick-label">Save to</span
+                  ><span class="quick-value" id="saveFolderName">OwnScreen</span>
+                </button>
+                <p id="rateNotice" class="hint" hidden>
+                  Custom targets use FFmpeg when saving on Mac. Automatic saves fastest.
+                </p>
+                <div hidden id="trackOption" class="hint">
+                  <label
+                    ><input id="separate" type="checkbox" /> Keep separate microphone and system
+                    tracks</label
+                  >
+                  <p>
+                    Requires FFmpeg. The original includes the mix and both sources. Edited copies
+                    keep only the mix.
+                  </p>
+                </div>
+                <p hidden id="captureNotice" class="hint">
+                  Recording controls may appear in display recordings. Move them to another display
+                  or minimize Studio.
+                </p>
+              </div>
+              <div id="deviceOptions" class="cards" hidden>
+                <div id="cameraOptions" class="cards">
+                  <label class="quick-card" data-icon="chevron-down"
+                    ><span class="quick-label">Camera</span
+                    ><select id="deviceCamera"></select
+                  ></label>
+                  <label class="setting"
+                    ><span>Mirror preview</span
+                    ><input type="checkbox" id="mirrorCamera" class="switch"
+                  /></label>
+                </div>
+                <div id="micOptions" class="cards">
+                  <label class="quick-card" data-icon="chevron-down"
+                    ><span class="quick-label">Microphone</span
+                    ><select id="deviceMic"></select
+                  ></label>
+                  <label class="setting"
+                    ><span>Request echo cancellation</span
+                    ><input type="checkbox" id="cancelEcho" class="switch" checked
+                  /></label>
+                </div>
+                <p class="hint">FFmpeg is required to save camera and microphone recordings.</p>
+              </div>
+              <details id="timing">
+                <summary>Recording name and timing</summary>
+                <label class="field"
+                  >Name<input type="text" maxlength="100" id="takeName" placeholder="OwnScreen"
+                /></label>
+                <div class="pair">
+                  <label class="field"
+                    >Countdown<select id="countdown">
+                      <option value="0">Off</option>
+                      <option value="3">3 seconds</option>
+                      <option value="5">5 seconds</option>
+                      <option value="10">10 seconds</option>
+                    </select></label
+                  >
+                  <label class="field"
+                    >Stop automatically<select id="limit">
+                      <option value="0">Off</option>
+                      <option value="5">5 minutes</option>
+                      <option value="15">15 minutes</option>
+                      <option value="30">30 minutes</option>
+                      <option value="60">1 hour</option>
+                      <option value="120">2 hours</option>
+                    </select></label
+                  >
+                </div>
+              </details>
+              <label hidden id="callOption" class="hint"
+                ><input id="callStop" type="checkbox" /> <span id="callStopLabel"></span
+              ></label>
+            </fieldset>
+            <label hidden id="liveLabel" class="field"
+              >Save as<input id="liveName" type="text" maxlength="100" placeholder="OwnScreen"
             /></label>
-            <div class="row pair">
-              <label
-                >Countdown<select id="countdown">
-                  <option value="0">Off</option>
-                  <option value="3">3 seconds</option>
-                  <option value="5">5 seconds</option>
-                  <option value="10">10 seconds</option>
-                </select></label
+            <div hidden id="inkTools" role="group" aria-label="On-screen annotations">
+              <button
+                type="button"
+                id="pen"
+                data-icon="pen"
+                data-action="draw"
+                aria-pressed="false"
               >
-              <label
-                >Stop automatically<select id="limit">
-                  <option value="0">Off</option>
-                  <option value="5">5 minutes</option>
-                  <option value="15">15 minutes</option>
-                  <option value="30">30 minutes</option>
-                  <option value="60">1 hour</option>
-                  <option value="120">2 hours</option>
-                </select></label
+                Draw
+              </button>
+              <button
+                type="button"
+                id="halo"
+                data-icon="mouse-pointer-click"
+                data-action="halo"
+                aria-pressed="false"
+              >
+                Highlight cursor
+              </button>
+              <button type="button" id="undoInk" data-icon="undo-2" data-action="undo" disabled>
+                Undo
+              </button>
+              <button type="button" id="clearInk" data-icon="eraser" data-action="clear" disabled>
+                Clear
+              </button>
+              <button type="button" id="closeInk" data-icon="x" data-action="close" disabled>
+                Remove layer
+              </button>
+              <small
+                >Draw on the recorded display. Esc or right-click returns control. Ctrl/⌘ Z undoes a
+                stroke. Delete clears all. Pause removes the layer.</small
               >
             </div>
-          </details>
-          <label hidden id="callOption"
-            ><input id="callStop" type="checkbox" /><span id="callStopLabel"></span
-          ></label>
-        </fieldset>
-        <details id="facePanel">
-          <summary>Camera overlay <span id="faceState"></span></summary>
-          <fieldset id="faceControls">
-            <label
-              ><input type="checkbox" id="faceEnabled" /> Include camera in this screen
-              recording</label
-            >
-            <label
-              >Camera<select id="faceDevice">
-                <option value="">System default</option>
-              </select></label
-            >
-            <div class="row">
-              <label><input type="checkbox" id="faceMirror" /> Mirror in video</label
-              ><button type="button" id="facePreview">Preview camera</button>
-            </div>
-            <div id="faceStage">
-              <div id="faceBubble"><video id="faceView" hidden muted playsinline></video></div>
-            </div>
-            <p>
-              Drag to position. This layout shows a 16:9 example. The camera is added when saving
-              with FFmpeg and ffprobe.
-            </p>
-            <div class="row pair">
-              <label
-                >Size · <span id="faceScale"></span
-                ><input id="faceSize" type="range" min="10" max="50" value="26"
-              /></label>
-              <label
-                >Roundness · <span id="faceCurve"></span
-                ><input id="faceRadius" type="range" min="0" max="50" value="50"
-              /></label>
-            </div>
-            <div class="row pair">
-              <label
-                >Horizontal<input id="faceX" type="range" min="0" max="100" value="96"
-              /></label>
-              <label>Vertical<input id="faceY" type="range" min="0" max="100" value="94" /></label>
-            </div>
-          </fieldset>
-        </details>
-        <p id="faceNotice" hidden role="alert"></p>
-        <button type="button" id="continueCall" hidden aria-live="polite"></button>
-        <video hidden muted playsinline id="cameraView"></video>
-        <meter hidden id="micLevel" min="0" max="1" aria-label="Microphone level"></meter>
-        <p id="autoSpeechStatus" role="status" hidden></p>
-        <button type="button" id="cancelSpeech" hidden>Cancel all automatic transcripts</button>
-        <p id="spaceWarning" role="alert" hidden></p>
-        <p id="status" role="status">Select a source to start recording.</p>
-        <label hidden id="liveLabel"
-          >Save as<input id="liveName" maxlength="100" placeholder="OwnScreen"
-        /></label>
-        <div hidden id="inkTools" role="group" aria-label="On-screen annotations">
-          <button type="button" id="pen" data-action="draw" aria-pressed="false">Draw</button>
-          <button type="button" id="undoInk" data-action="undo" disabled>Undo</button>
-          <button type="button" id="clearInk" data-action="clear" disabled>Clear</button>
-          <button type="button" id="halo" data-action="halo" aria-pressed="false">
-            Highlight cursor
-          </button>
-          <button type="button" id="closeInk" data-action="close" disabled>Remove layer</button>
-          <small
-            >Draw on the recorded display. Esc or right-click returns control. Ctrl/⌘ Z undoes a
-            stroke. Delete clears all. Pause removes the layer.</small
-          >
+            <details id="facePanel">
+              <summary>Camera overlay <span id="faceState"></span></summary>
+              <fieldset id="faceControls">
+                <label class="field"
+                  >Camera<select id="faceDevice">
+                    <option value="">System default</option>
+                  </select></label
+                >
+                <div class="row">
+                  <label><input type="checkbox" id="faceMirror" /> Mirror in video</label
+                  ><button type="button" id="facePreview" data-icon="webcam">Preview camera</button>
+                </div>
+                <p>
+                  Drag the circle on the preview to place it. The camera is added when saving with
+                  FFmpeg and ffprobe.
+                </p>
+                <div class="pair">
+                  <label class="field"
+                    ><span>Size · <span id="faceScale"></span></span
+                    ><input id="faceSize" type="range" min="10" max="50" value="26"
+                  /></label>
+                  <label class="field"
+                    ><span>Roundness · <span id="faceCurve"></span></span
+                    ><input id="faceRadius" type="range" min="0" max="50" value="50"
+                  /></label>
+                  <label class="field"
+                    >Horizontal<input id="faceX" type="range" min="0" max="100" value="96"
+                  /></label>
+                  <label class="field"
+                    >Vertical<input id="faceY" type="range" min="0" max="100" value="94"
+                  /></label>
+                </div>
+              </fieldset>
+            </details>
+          </div>
         </div>
-        <div class="row" hidden id="liveActions">
-          <button type="button" hidden id="showInk" title="Open drawing tools">Draw</button>
-          <span id="compactTimer" hidden aria-label="Elapsed time">00:00</span>
-          <button type="button" hidden id="compact">Compact</button>
-          <button type="button" hidden id="moveControls" title="Move controls to the next display">
-            Next display
-          </button>
-          <button type="button" hidden id="recoverMic" aria-label="Reconnect microphone">Mic lost</button>
-          <button type="button" hidden id="muteDevice">Mute</button>
-          <button type="button" id="pause">Pause</button>
-          <button type="button" id="discard">Discard</button>
+        <div class="footer">
+          <p id="faceNotice" class="alert" hidden role="alert"></p>
+          <p id="spaceWarning" class="alert" role="alert" hidden></p>
+          <div class="actions">
+            <fieldset class="pills" data-setup>
+              <span id="screenInputs">
+                <label class="pill"
+                  ><input id="mic" type="checkbox" /><span class="pill-ico"
+                    ><span class="i" data-icon="mic"></span></span
+                  ><span class="pill-name">Microphone</span></label
+                >
+                <label class="pill"
+                  ><input id="audio" type="checkbox" /><span class="pill-ico"
+                    ><span class="i" data-icon="volume-2"></span></span
+                  ><span class="pill-name">System audio</span></label
+                >
+                <label class="pill"
+                  ><input id="cursor" type="checkbox" checked /><span class="pill-ico"
+                    ><span class="i" data-icon="mouse-pointer-2"></span></span
+                  ><span class="pill-name">Cursor</span></label
+                >
+              </span>
+              <label class="pill" id="includeMic" hidden
+                ><input type="checkbox" id="cameraMic" checked /><span class="pill-ico"
+                  ><span class="i" data-icon="mic"></span></span
+                ><span class="pill-name">Microphone</span></label
+              >
+            </fieldset>
+            <label class="pill" id="faceToggle" title="Include camera in this screen recording"
+              ><input type="checkbox" id="faceEnabled" /><span class="pill-ico"
+                ><span class="i" data-icon="webcam"></span></span
+              ><span class="pill-name">Camera</span></label
+            >
+            <div hidden id="liveActions">
+              <span id="compactTimer" hidden aria-label="Elapsed time">00:00</span>
+              <button
+                type="button"
+                hidden
+                id="recoverMic"
+                data-icon="mic-off"
+                aria-label="Reconnect microphone"
+              >
+                Mic lost
+              </button>
+              <button type="button" id="pause" data-icon="pause-filled">Pause</button>
+              <button type="button" hidden id="muteDevice" data-icon="mic">Mute</button>
+              <button type="button" hidden id="showInk" data-icon="pen" title="Open drawing tools">
+                Draw
+              </button>
+              <button
+                type="button"
+                hidden
+                id="moveControls"
+                data-icon="monitor"
+                title="Move controls to the next display"
+              >
+                Next display
+              </button>
+              <button type="button" hidden id="compact" data-icon="scaling">Compact</button>
+              <button type="button" id="discard" data-icon="trash-2">Discard</button>
+            </div>
+            <button
+              type="button"
+              id="continueCall"
+              class="primary"
+              hidden
+              aria-live="polite"
+            ></button>
+            <div class="start">
+              <button type="button" hidden id="cancelMeet">
+                Waiting for Google Meet · Cancel automatic start
+              </button>
+              <button id="record" disabled>Start recording</button>
+            </div>
+          </div>
+          <div class="status-line">
+            <p id="status" role="status">Select a source to start recording.</p>
+            <p id="autoSpeechStatus" role="status" hidden></p>
+            <button type="button" id="cancelSpeech" class="link" hidden>
+              Cancel all automatic transcripts
+            </button>
+            <span id="startShortcut" title="Start or stop from any app" hidden></span>
+          </div>
         </div>
-        <button type="button" hidden id="cancelMeet">Waiting for Google Meet · Cancel automatic start</button>
-        <button id="record" disabled>Start recording</button>
       </form>
     </main>
   </body>

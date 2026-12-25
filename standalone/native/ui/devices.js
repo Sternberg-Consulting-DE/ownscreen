@@ -41,7 +41,8 @@
     get("screenOptions").hidden = !screen();
     get("source").required = screen();
     get("cameraOptions").hidden = audio;
-    get("includeMic").hidden = audio;
+    get("includeMic").hidden = audio || screen();
+    get("screenInputs").hidden = !screen();
     get("micOptions").hidden = !audio && !get("cameraMic").checked;
     window.deviceModeChanged?.();
   }

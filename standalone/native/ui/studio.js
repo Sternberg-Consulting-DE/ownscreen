@@ -32,6 +32,17 @@ function resetDiscard() {
 }
 function show(next, message) {
   phase = next;
+  const taking = ["live", "paused"].includes(next);
+  document.body.dataset.status = next === "live" ? "recording" : next;
+  document.body.classList.toggle("live", taking);
+  // The recording layout also stays in place while a clip closes and the next one starts.
+  const between = next === "pausing" || next === "starting";
+  document.body.classList.toggle(
+    "taking",
+    taking || (between && document.body.classList.contains("taking")),
+  );
+  el("recLabel").textContent = next === "paused" ? "Paused" : "REC";
+  if (next !== "counting") window.stageCountdown();
   window.facecam.phase(next);
   window.inkPhase(next);
   window.compactPhase(next);
@@ -40,10 +51,9 @@ function show(next, message) {
   el("captureNotice").hidden =
     navigator.platform.startsWith("Mac") ||
     !(sourceId.startsWith("display-") || sourceId === "portal");
-  const taking = ["live", "paused"].includes(next);
   resetDiscard();
-  document.body.classList.toggle("live", taking);
-  document.querySelector("form fieldset").disabled = next !== "idle";
+  for (const set of document.querySelectorAll("fieldset[data-setup]"))
+    set.disabled = next !== "idle";
   window.updatePreview();
   el("photo").disabled = next !== "idle";
   el("browse").disabled = next !== "idle";
@@ -65,16 +75,25 @@ function show(next, message) {
   }[next];
   el("status").textContent = message;
 }
-async function refresh() {
+async function refresh(first = false) {
   const current = el("source").value;
   show("loading", "Checking available sources…");
   el("source").replaceChildren(new Option("Choose a source", ""));
   try {
     for (const item of await invoke("sources"))
       el("source").add(new Option(item.name, item.id, false, current === item.id));
-    show("idle", "Select a screen or window. Videos are saved locally as MP4.");
+    if (first) window.preselectSource();
+    const next = el("source").value ? "" : "Select a screen or window. ";
+    show("idle", next + "Videos are saved locally as MP4.");
   } catch (error) {
-    show("idle", String(error));
+    // macOS reports a missing permission as "The user declined TCCs …".
+    const denied = /declined TCC/i.test(String(error));
+    show(
+      "idle",
+      denied
+        ? "Allow OwnScreen in System Settings under Privacy & Security, Screen & System Audio Recording. Then reopen OwnScreen."
+        : String(error),
+    );
   }
 }
 function displayTime(ms) {
@@ -83,6 +102,8 @@ function displayTime(ms) {
     .map(n => String(n).padStart(2, "0"))
     .join(":");
   el("compactTimer").textContent = el("timer").textContent;
+  // The dot blinks with the seconds. An animation would redraw the window 60 times a second.
+  el("recDot").classList.toggle("dim", seconds % 2 === 1);
 }
 function live() {
   const start = (startedAt = performance.now());
@@ -104,7 +125,7 @@ function live() {
   show("live", "Recording. Stop and save before closing the window.");
 }
 el("source").onchange = () => show("idle", "Videos are saved locally as MP4.");
-el("refresh").onclick = refresh;
+el("refresh").onclick = () => refresh();
 async function capture(resuming = false, meeting) {
   if (!resuming) {
     window.takeNaming.begin();
@@ -244,7 +265,10 @@ async function start(meeting) {
   let seconds = Number(el("countdown").value);
   if (!seconds) return capture(false, meeting);
   automaticCountdown = Boolean(meeting);
-  const tick = () => show("counting", "Recording starts in " + seconds + "…");
+  const tick = () => {
+    show("counting", "Recording starts in " + seconds + "…");
+    window.stageCountdown(seconds);
+  };
   tick();
   timer = setInterval(() => {
     if (--seconds) {
@@ -323,7 +347,7 @@ window.deviceModeChanged = () => {
 };
 invoke("active")
   .then(async active => {
-    if (!active) return refresh();
+    if (!active) return refresh(true);
     const state = await invoke("take_state");
     if (!state) {
       // The webview restarted and the browser device stream cannot survive reload.

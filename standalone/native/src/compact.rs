@@ -33,6 +33,13 @@ fn place(window: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
     ))
 }
 
+/// The compact bar keeps a separate title bar to drag. Studio draws its header in its place.
+#[cfg(target_os = "macos")]
+fn title_bar(window: &WebviewWindow, separate: bool) -> tauri::Result<()> {
+    use tauri::TitleBarStyle::{Overlay, Transparent};
+    window.set_title_bar_style(if separate { Transparent } else { Overlay })
+}
+
 impl Studio {
     fn read(window: &WebviewWindow) -> tauri::Result<Self> {
         Ok(Self {
@@ -48,6 +55,8 @@ impl Studio {
     }
     fn restore(&self, window: &WebviewWindow) -> tauri::Result<()> {
         window.set_always_on_top(self.pinned)?;
+        #[cfg(target_os = "macos")]
+        title_bar(window, false)?;
         window.set_min_size(Some(LogicalSize::new(520., 550.)))?;
         window.set_size(self.size)?;
         if let Some(origin) = self.position {
@@ -82,6 +91,8 @@ fn shrink(window: &WebviewWindow, original: &Studio) -> tauri::Result<()> {
     if original.maximized {
         window.unmaximize()?;
     }
+    #[cfg(target_os = "macos")]
+    title_bar(window, true)?;
     let size = LogicalSize::new(420., 116.);
     window.set_min_size(Some(size))?;
     window.set_size(size)?;

@@ -25,26 +25,19 @@ body.layer,
   box-shadow: 0 0 0 1px #181c2477;
   will-change: transform;
 }
-#inkTools:not([hidden]) {
+#inkTools {
   display: flex;
-  align-items: center;
-  gap: 6px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-#inkTools button {
-  padding: 7px 11px;
+  gap: 6px;
 }
 #inkTools button[aria-pressed="true"] {
-  color: white;
-  background: #b72b44;
+  border-color: transparent;
+  color: var(--on-accent);
+  background: var(--rec-bg);
 }
 #inkTools small {
   flex: 1 0 100%;
   line-height: 1.45;
-}
-.compact #inkTools:not([hidden]) {
-  display: none;
 }
 body:not(.compact) #showInk {
   display: none;

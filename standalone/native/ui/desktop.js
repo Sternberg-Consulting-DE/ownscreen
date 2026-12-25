@@ -7,6 +7,11 @@
     get("settingsStatus").textContent = message;
   };
   const key = id => "desktop." + id;
+  if (navigator.platform.startsWith("Mac")) {
+    document.documentElement.dataset.platform = "mac";
+    // An open dialog covers the header, so the space around it moves the window instead.
+    for (const dialog of document.querySelectorAll("dialog")) dialog.dataset.tauriDragRegion = "";
+  }
   theme.value = localStorage.getItem(key("appearance")) || "system";
   document.documentElement.dataset.theme = theme.value;
   theme.onchange = () => {
@@ -70,6 +75,10 @@
         input.checked = active;
         select.value = saved;
         input.disabled = select.disabled = false;
+        if (setting === "shortcut") {
+          get("startShortcut").hidden = !active;
+          get("startShortcut").textContent = select.selectedOptions[0].textContent;
+        }
         shortcutStatus.textContent = [...errors.values()].join(" ");
         shortcutStatus.hidden = !errors.size;
         status(shortcutStatus.textContent);
@@ -95,6 +104,8 @@
     const [path, free, custom] = result;
     const size = (free / 1073741824).toFixed(1) + " GB";
     get("storagePath").textContent = path + " · " + size + " available";
+    get("saveFolderName").textContent = path.split(/[\\/]/).filter(Boolean).at(-1) || path;
+    get("saveFolder").title = path;
     const warning = get("spaceWarning");
     warning.hidden = free >= 2 * 1073741824;
     warning.textContent = warning.hidden
@@ -182,7 +193,7 @@
     }
     check.onclick = () => run(false);
     download.onclick = () => run(true);
-    get("feedbackButton").before(section);
+    get("settingsHelp").prepend(section);
   }
   window.openDesktopSettings = async section => {
     if (document.querySelector("dialog[open]")) return;

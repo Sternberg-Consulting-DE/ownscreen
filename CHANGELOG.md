@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The desktop app has a new design that matches the extension's Studio. A large stage shows the screen or window you are about to record, a dock switches between Screen, Window, Area, Chrome tab, Audio and Camera, and one wide button starts and stops. Settings, Meetings, Recordings, Screenshot and all other dialogs share the same header, grouped rows and switches, in light and dark mode. On a Mac the header takes the place of the title bar, and a missing screen recording permission is explained in plain words.
+
+- The desktop app selects the main display when it opens, so a recording starts with one click. Choosing Window in the dock shows a card with a picture for every open window. Pictures are taken only after you use the dock or Show preview. From then on the preview follows the source you choose until you select Hide preview. Pictures stay on this device.
+
+- Desktop countdowns appear large on the stage. The compact recording bar keeps all controls in one row, with icons for Draw and Next display. Settings lists Desktop updates under Help.
+
 - Linux and Windows screen recordings keep the microphone in the mix and its separate track across repeated starts and pauses, even when the screen capture clock continues between clips. The microphone stops before video finalisation.
 
 - Join only cancels a pending automatic meeting recording before opening the link, including during the countdown or when the link fails. Manual countdowns and active recordings continue.

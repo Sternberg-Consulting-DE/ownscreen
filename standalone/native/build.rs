@@ -36,6 +36,8 @@ fn main() {
         "video-timeline.js",
         "audio-windows.js",
         "capture-core.js",
+        // Stage, dock, cards and pills of the extension's Studio.
+        "studio.css",
         "icons/scissors.svg",
         "icons/volume-x.svg",
         "icons/play-filled.svg",
@@ -47,6 +49,18 @@ fn main() {
         let input = format!("../../chrome-extension/{file}");
         println!("cargo:rerun-if-changed={input}");
         std::fs::copy(input, format!("{shared}/{file}")).expect("timeline assets");
+    }
+    // Every icon named in icons.css.
+    println!("cargo:rerun-if-changed=ui/icons.css");
+    let icons = std::fs::read_to_string("ui/icons.css").unwrap();
+    for (name, _) in icons
+        .split("url(shared/icons/")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(".svg"))
+    {
+        let input = format!("../../chrome-extension/icons/{name}.svg");
+        println!("cargo:rerun-if-changed={input}");
+        std::fs::copy(&input, format!("{shared}/icons/{name}.svg")).expect("icons");
     }
     println!("cargo:rerun-if-changed=../../chrome-extension/editor.css");
     let styles = std::fs::read_to_string("../../chrome-extension/editor.css").unwrap();

@@ -1,0 +1,154 @@
+/* Lucide icons, copied from the extension by build.rs and drawn as masks in the text colour. */
+[data-icon="app-window"] {
+  --icon: url(shared/icons/app-window.svg);
+}
+[data-icon="audio-lines"] {
+  --icon: url(shared/icons/audio-lines.svg);
+}
+[data-icon="calendar"] {
+  --icon: url(shared/icons/calendar.svg);
+}
+[data-icon="camera"] {
+  --icon: url(shared/icons/camera.svg);
+}
+[data-icon="chevron-down"] {
+  --icon: url(shared/icons/chevron-down.svg);
+}
+[data-icon="chevron-right"] {
+  --icon: url(shared/icons/chevron-right.svg);
+}
+[data-icon="cloud"] {
+  --icon: url(shared/icons/cloud.svg);
+}
+[data-icon="copy"] {
+  --icon: url(shared/icons/copy.svg);
+}
+[data-icon="download"] {
+  --icon: url(shared/icons/download.svg);
+}
+[data-icon="eraser"] {
+  --icon: url(shared/icons/eraser.svg);
+}
+[data-icon="external-link"] {
+  --icon: url(shared/icons/external-link.svg);
+}
+[data-icon="flip-horizontal-2"] {
+  --icon: url(shared/icons/flip-horizontal-2.svg);
+}
+[data-icon="folder"] {
+  --icon: url(shared/icons/folder.svg);
+}
+[data-icon="folder-input"] {
+  --icon: url(shared/icons/folder-input.svg);
+}
+[data-icon="folder-plus"] {
+  --icon: url(shared/icons/folder-plus.svg);
+}
+[data-icon="image"] {
+  --icon: url(shared/icons/image.svg);
+}
+[data-icon="layout-grid"] {
+  --icon: url(shared/icons/layout-grid.svg);
+}
+[data-icon="library"] {
+  --icon: url(shared/icons/library.svg);
+}
+[data-icon="lightbulb"] {
+  --icon: url(shared/icons/lightbulb.svg);
+}
+[data-icon="link"] {
+  --icon: url(shared/icons/link.svg);
+}
+[data-icon="list"] {
+  --icon: url(shared/icons/list.svg);
+}
+[data-icon="mail"] {
+  --icon: url(shared/icons/mail.svg);
+}
+[data-icon="message-square"] {
+  --icon: url(shared/icons/message-square.svg);
+}
+[data-icon="mic"] {
+  --icon: url(shared/icons/mic.svg);
+}
+[data-icon="mic-off"] {
+  --icon: url(shared/icons/mic-off.svg);
+}
+[data-icon="monitor"] {
+  --icon: url(shared/icons/monitor.svg);
+}
+[data-icon="mouse-pointer-2"] {
+  --icon: url(shared/icons/mouse-pointer-2.svg);
+}
+[data-icon="mouse-pointer-click"] {
+  --icon: url(shared/icons/mouse-pointer-click.svg);
+}
+[data-icon="panels-top-left"] {
+  --icon: url(shared/icons/panels-top-left.svg);
+}
+[data-icon="pause-filled"] {
+  --icon: url(shared/icons/pause-filled.svg);
+}
+[data-icon="pen"] {
+  --icon: url(shared/icons/pen.svg);
+}
+[data-icon="play-filled"] {
+  --icon: url(shared/icons/play-filled.svg);
+}
+[data-icon="printer"] {
+  --icon: url(shared/icons/printer.svg);
+}
+[data-icon="redo-2"] {
+  --icon: url(shared/icons/redo-2.svg);
+}
+[data-icon="rotate-ccw"] {
+  --icon: url(shared/icons/rotate-ccw.svg);
+}
+[data-icon="rotate-cw"] {
+  --icon: url(shared/icons/rotate-cw.svg);
+}
+[data-icon="save"] {
+  --icon: url(shared/icons/save.svg);
+}
+[data-icon="scaling"] {
+  --icon: url(shared/icons/scaling.svg);
+}
+[data-icon="scan"] {
+  --icon: url(shared/icons/scan.svg);
+}
+[data-icon="scan-text"] {
+  --icon: url(shared/icons/scan-text.svg);
+}
+[data-icon="settings"] {
+  --icon: url(shared/icons/settings.svg);
+}
+[data-icon="share"] {
+  --icon: url(shared/icons/share.svg);
+}
+[data-icon="sparkles"] {
+  --icon: url(shared/icons/sparkles.svg);
+}
+[data-icon="tag"] {
+  --icon: url(shared/icons/tag.svg);
+}
+[data-icon="trash-2"] {
+  --icon: url(shared/icons/trash-2.svg);
+}
+[data-icon="undo-2"] {
+  --icon: url(shared/icons/undo-2.svg);
+}
+[data-icon="users"] {
+  --icon: url(shared/icons/users.svg);
+}
+[data-icon="volume-2"] {
+  --icon: url(shared/icons/volume-2.svg);
+}
+[data-icon="volume-x"] {
+  --icon: url(shared/icons/volume-x.svg);
+}
+[data-icon="webcam"] {
+  --icon: url(shared/icons/webcam.svg);
+}
+[data-icon="x"] {
+  --icon: url(shared/icons/x.svg);
+}

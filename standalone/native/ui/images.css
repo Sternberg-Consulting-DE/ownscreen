@@ -1,48 +1,46 @@
+/* Screenshot editor and questions about an image. */
 #imageEditor {
-  width: min(1100px, 96vw);
-  max-height: 95vh;
-  overflow: auto;
+  width: min(1100px, calc(100vw - 32px));
 }
 .photoBar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0;
+  gap: 6px;
 }
-.photoBar select {
+#photoTools {
+  display: grid;
+  gap: 12px;
+}
+.photoBar :is(select, input[type="text"]) {
   width: auto;
-  margin: 0;
+  margin: 0 !important;
 }
 .photoBar label {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-#ink {
-  width: 34px;
-  height: 34px;
-  padding: 1px;
-  background: none;
-  border: 0;
+  gap: 7px;
+  padding: 0 6px;
+  font-weight: 500;
 }
 #stroke {
-  width: 85px;
+  width: 90px;
 }
-#caption {
-  width: 160px;
-  height: 34px;
-  font: inherit;
-  background: var(--bg);
-  color: inherit;
-  border: 1px solid var(--field);
+#importPhoto,
+#rotate {
+  margin-left: auto;
+}
+#importPhoto ~ *,
+#rotate ~ * {
+  margin-left: 0;
 }
 #paper {
   position: relative;
-  margin: auto;
   max-width: 100%;
-  background: var(--bg-muted);
+  border-radius: 8px;
+  background: var(--workspace);
   line-height: 0;
+  overflow: hidden;
 }
 #drawing {
   width: 100%;
@@ -55,18 +53,22 @@
   touch-action: none;
   cursor: crosshair;
 }
-#savePhoto,
-#snap {
-  background: var(--accent-bg);
-  color: var(--on-accent);
-}
 #photoStatus {
   overflow-wrap: anywhere;
 }
+#vision {
+  width: min(620px, calc(100vw - 32px));
+}
+#visionPreview {
+  display: block;
+  max-width: 100%;
+  max-height: 32vh;
+  margin-inline: auto;
+  border-radius: 8px;
+}
 @media print {
   body:has(#imageEditor[open]) > :not(#imageEditor),
-  #imageEditor .row,
-  #imageEditor .photoBar,
+  #imageEditor :is(.head, .photoBar),
   #photoStatus,
   #draft {
     display: none;
@@ -81,44 +83,4 @@
   #imageEditor::backdrop {
     background: transparent;
   }
-}
-#imageText {
-  width: 100%;
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  padding: 12px;
-}
-#vision {
-  width: min(620px, 93vw);
-  max-height: 92vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-#visionPreview {
-  display: block;
-  max-width: 100%;
-  max-height: 32vh;
-  margin: 12px auto;
-}
-#vision textarea,
-#vision input {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  margin: 6px 0 12px;
-  padding: 10px;
-  color: inherit;
-  font: inherit;
-  border: 1px solid var(--field);
-  background: var(--bg);
-  border-radius: var(--radius-button);
-}
-#visionSend {
-  background: var(--accent-bg);
-  color: var(--on-accent);
-}
-
-.photoBar select[hidden] {
-  display: none;
 }

@@ -20,7 +20,29 @@
       region = null;
     }
     preview.disabled = !selected || selected === "portal";
-    preview.textContent = region ? "Area · " + region.width + " × " + region.height : "Preview";
+    preview.textContent = region
+      ? "Area · " + region.width + " × " + region.height
+      : (selected || "").startsWith("display-")
+        ? "Select area"
+        : "Enlarge";
+    window.stageChanged?.();
+  };
+  window.clearRegion = () => {
+    region = null;
+    window.updatePreview();
+  };
+  // One still of a source, decoded and ready to draw.
+  window.sourceStill = async id => {
+    const bytes = await window.__TAURI__.core.invoke("screenshot", { id, cursor: false });
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    const picture = new Image();
+    try {
+      picture.src = url;
+      await picture.decode();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    return picture;
   };
   window.captureRegion = () => (region && source.value === selected ? { region } : {});
   function read() {
@@ -98,15 +120,7 @@
     help.textContent = "Capturing one preview frame…";
     dialog.showModal();
     try {
-      const bytes = await window.__TAURI__.core.invoke("screenshot", { id, cursor: false });
-      const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-      const picture = new Image();
-      try {
-        picture.src = url;
-        await picture.decode();
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      const picture = await window.sourceStill(id);
       if (version !== generation || !dialog.open || id !== source.value) return;
       const width = picture.naturalWidth,
         height = picture.naturalHeight;
