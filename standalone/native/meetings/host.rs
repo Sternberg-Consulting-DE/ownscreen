@@ -191,7 +191,7 @@ pub fn meeting_details(window: WebviewWindow, state: State<'_, Meetings>) -> Res
         .details()
         .ok_or_else(|| "This meeting is no longer available.".into())
 }
-fn open_verified_url(url: &str) -> bool {
+pub(crate) fn open_verified_url(url: &str) -> bool {
     #[cfg(target_os = "macos")]
     return std::process::Command::new("/usr/bin/open")
         .arg(url)

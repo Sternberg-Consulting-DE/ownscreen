@@ -129,4 +129,11 @@ test("Image analysis sends only reviewed edited pixels and honors local-only mod
       ["codex", "ChatGPT", "demo"],
     ],
   );
+  // The connected plan is chosen already, and the image still waits for a click.
+  await page.click("#visionClose");
+  await page.evaluate(() => localStorage.setItem("ownscreen.assistant", "claude"));
+  await page.click("#inspectPhoto");
+  await page.waitForSelector("#visionSend:enabled");
+  assert.equal(await page.inputValue("#visionProvider"), "claude");
+  assert.equal(await page.evaluate(() => window.sent.length), 3);
 });

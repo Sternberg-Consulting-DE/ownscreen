@@ -136,10 +136,14 @@ export async function inspect(canvas) {
     new Option("Ollama · local", "ollama"),
   );
   if (only === false)
-    provider.append(new Option("ChatGPT via Codex", "codex"), new Option("Claude Code", "claude"));
+    provider.append(new Option("ChatGPT plan", "codex"), new Option("Claude plan", "claude"));
   else notice.textContent = "Local-only mode is active. Online providers are disabled.";
   question.value = "Describe this image and summarize its visible text.";
   preview.src = await snapshot(canvas);
   await preview.decode();
   dialog.showModal();
+  const plan = window.connections.plan();
+  if (only !== false || !plan) return;
+  provider.value = plan;
+  provider.onchange();
 }

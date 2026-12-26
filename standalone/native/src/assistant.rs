@@ -1,5 +1,6 @@
 // Use the user's own installed CLI. Never read, copy or persist provider tokens.
 pub mod api;
+pub mod login;
 pub mod plans;
 pub mod vision;
 #[cfg(any(windows, test))]

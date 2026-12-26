@@ -1,0 +1,235 @@
+/* Connection rows: one status and one next step each, the same everywhere. */
+.connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.connection:focus-visible {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.connection > .i {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  color: var(--muted);
+}
+.connection > div:not(.connection-actions) {
+  flex: 1 1 0;
+  min-width: 200px;
+}
+.connection strong {
+  display: block;
+  font-weight: 600;
+}
+.connection small {
+  display: block;
+  margin-top: 1px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.connection-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+.connection-actions button {
+  min-height: 30px;
+  padding: 4px 11px;
+}
+.connection[data-status="ready"] > .i {
+  color: var(--ok);
+}
+.connection[data-status="ready"] small::before {
+  --icon: url(shared/icons/check.svg);
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -2px;
+  background: var(--ok);
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.connection[data-status="checking"] .connection-actions::after {
+  content: "Checking…";
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.connection[data-status="busy"] > .i {
+  color: var(--accent);
+}
+.calendar-list:empty {
+  display: none;
+}
+.calendar-list,
+#accounts {
+  display: grid;
+  gap: 2px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.calendar-list label,
+#accounts label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 2px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#planLink {
+  width: 100%;
+}
+#planLink > * {
+  border: 0;
+}
+#planPanel[data-plan="codex"] [data-connection="claude"],
+#planPanel[data-plan="claude"] [data-connection="codex"] {
+  display: none;
+}
+
+/* Setup guide: the steps on the left, one step at a time on the right. */
+#guide {
+  width: min(800px, calc(100vw - 32px));
+  /* The same height for every step, so the buttons stay where they are. */
+  height: 540px;
+  padding: 0;
+  overflow: hidden;
+}
+#guide[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 200px minmax(0, 1fr);
+}
+#guideSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 12px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+#guideSteps .brand {
+  margin: 0 8px 16px;
+}
+#guideSteps button {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+#guideSteps button:hover {
+  background: var(--glass);
+  color: var(--text);
+}
+#guideSteps button[aria-current] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+#guideSteps button .i {
+  width: 18px;
+  height: 18px;
+}
+#guideSteps button[aria-current] .i {
+  color: var(--accent);
+}
+#guideSteps button[data-done="true"]::after {
+  --icon: url(shared/icons/check.svg);
+  content: "";
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  background: var(--ok);
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.guide-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 22px 20px;
+}
+#guide > .guide-page,
+.guide-page > .head {
+  margin-top: 0;
+}
+#guideStep {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+#guideTitle {
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+}
+#guideTitle:focus {
+  outline: none;
+}
+#guideText {
+  max-width: 460px;
+  margin-top: 8px;
+  font-size: var(--text-md);
+}
+#guideBody {
+  flex: 1 1 0;
+  min-height: 0;
+  /* Room for focus rings, which scrolling would cut off. */
+  margin: 14px -4px 12px;
+  padding: 4px;
+  overflow-y: auto;
+}
+#guideBody > div > * + * {
+  margin-top: 12px;
+}
+#guideBody .hint {
+  padding: 0 2px;
+}
+@media (max-width: 699px) {
+  #guide[open] {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  #guideSteps {
+    flex-direction: row;
+    padding: 8px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #guideSteps .brand {
+    display: none;
+  }
+  #guideSteps button {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: var(--text-xs);
+  }
+  #guideSteps button > .i,
+  #guideSteps button[data-done="true"]::after {
+    display: none;
+  }
+  #guideSteps button[data-done="true"] {
+    color: var(--ok);
+  }
+  .guide-page {
+    padding: 0 16px 14px;
+  }
+  .guide-page .head {
+    margin: 0 -16px;
+    padding-inline: 16px 8px;
+  }
+  #guideTitle {
+    font-size: var(--text-xl);
+  }
+}

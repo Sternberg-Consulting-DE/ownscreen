@@ -11,6 +11,8 @@
   };
   const mac = navigator.platform.startsWith("Mac");
   document.getElementById("connect").hidden = !mac;
+  if (mac)
+    document.getElementById("remoteTitle").textContent = "Connect without this Mac's calendars";
   if (!mac)
     document.getElementById("calendarHelp").textContent =
       "Detect active calls in Teams, Zoom, Slack, Webex and Discord. OwnScreen checks audio activity without listening to the call.";
@@ -48,22 +50,59 @@
     if (mac && !message.textContent) message.textContent = selected().length + " selected";
     dialog.showModal();
   };
-  document.getElementById("connect").onclick = async () => {
-    message.textContent = "Checking calendar access…";
-    try {
-      const items = await call("calendar_connect");
-      accounts.replaceChildren();
-      const current = selected();
+  // The setup guide's list. It always shows the same calendars and choice as this dialog.
+  const view = document.createElement("div");
+  view.className = "calendar-list";
+  let turnedOff = 0;
+  const announce = off =>
+    window.dispatchEvent(new CustomEvent("ownscreen-calendars", { detail: { off } }));
+  const checked = list => [...list.querySelectorAll("input:checked")].map(input => input.value);
+  // Returns nothing when reminders were turned off while macOS was asking.
+  async function load() {
+    const before = turnedOff;
+    const items = await call("calendar_connect");
+    if (before !== turnedOff) return;
+    const chosen = selected();
+    for (const list of [accounts, view]) {
+      list.replaceChildren();
       for (const [id, name] of items) {
         const label = document.createElement("label");
         const input = document.createElement("input");
         input.type = "checkbox";
         input.value = id;
-        input.checked = current.includes(id);
+        input.checked = chosen.includes(id);
         label.append(input, name);
-        accounts.append(label);
+        list.append(label);
       }
-      message.textContent = items.length
+    }
+    return items.map(([id]) => id);
+  }
+  function save(ids) {
+    localStorage.setItem(key, JSON.stringify(ids));
+    for (const list of [accounts, view])
+      for (const input of list.querySelectorAll("input")) input.checked = ids.includes(input.value);
+    announce(false);
+    sync(ids);
+  }
+  view.onchange = () => save(checked(view));
+  window.calendarChoice = {
+    view,
+    count: () => selected().length,
+    // Connecting turns on every calendar. Each one can be removed again.
+    async connect() {
+      const ids = await load();
+      if (!ids) return;
+      const kept = selected().filter(id => ids.includes(id));
+      save(kept.length ? kept : ids);
+      return ids.length;
+    },
+  };
+  document.getElementById("connect").onclick = async () => {
+    message.textContent = "Checking calendar access…";
+    try {
+      const ids = await load();
+      if (!ids) return;
+      message.textContent = ids.length
         ? "Select calendars and click Done."
         : "No calendars available.";
     } catch (error) {
@@ -89,18 +128,18 @@
       refreshTimer = setTimeout(() => sync(selected()), 15 * 60000);
   }
   document.getElementById("apply").onclick = () => {
-    if (accounts.children.length) {
-      const ids = [...accounts.querySelectorAll("input:checked")].map(input => input.value);
-      localStorage.setItem(key, JSON.stringify(ids));
-      sync(ids);
-    }
+    if (accounts.children.length) save(checked(accounts));
     dialog.close();
   };
   document.getElementById("disconnect").onclick = async () => {
+    turnedOff++;
+    announce(true);
     await window.disconnectAgendas();
     if (!(await setDetection(false))) return;
     accounts.replaceChildren();
+    view.replaceChildren();
     localStorage.removeItem(key);
+    announce(true);
     if (mac) sync([]);
     dialog.close();
   };

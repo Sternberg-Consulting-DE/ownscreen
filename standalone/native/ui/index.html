@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="studio.css" />
     <link rel="stylesheet" href="facecam.css" />
     <link rel="stylesheet" href="dialogs.css" />
+    <link rel="stylesheet" href="connect.css" />
     <link rel="stylesheet" href="library.css" />
     <link rel="stylesheet" href="images.css" />
     <script defer src="images.js"></script>
@@ -41,6 +42,7 @@
     <script defer src="agenda.js"></script>
     <script defer src="meet-start.js"></script>
     <script defer src="calendars.js"></script>
+    <script defer src="connect.js"></script>
     <script defer src="guide.js"></script>
   </head>
   <body>
@@ -180,6 +182,15 @@
               </div>
             </details>
           </div>
+        </div>
+      </section>
+      <section class="section">
+        <div>
+          <h3><span class="i" data-icon="sparkles" aria-hidden="true"></span>AI assistant</h3>
+          <p>Your own plan, without an API key</p>
+        </div>
+        <div>
+          <div class="group" id="planRows" data-connections="codex claude speech"></div>
         </div>
       </section>
       <section class="section">
@@ -329,15 +340,21 @@
       <div class="group">
         <div id="macAccounts" class="block" hidden>
           <p>
-            For Google or Microsoft 365, add a Google or Exchange account on your Mac and enable
-            Calendars. Then return here and choose calendars.
+            OwnScreen uses the calendars already on this Mac. If Google or Outlook is missing, add
+            the account once and turn on Calendars.
           </p>
-          <button type="button" id="internetAccounts" data-icon="external-link">
-            Open Internet Accounts
-          </button>
+          <div class="buttons">
+            <button type="button" id="connect" class="primary" data-icon="calendar">
+              Choose calendars
+            </button>
+            <button type="button" id="internetAccounts" data-icon="external-link">
+              Add Google or Microsoft account
+            </button>
+          </div>
+          <div id="accounts"></div>
         </div>
         <details id="remoteCalendars">
-          <summary>Google Calendar and Outlook (Microsoft 365)</summary>
+          <summary id="remoteTitle">Google Calendar and Outlook (Microsoft 365)</summary>
           <p>
             Use an existing calendar address or sign in through the installed client. Signing in can
             change the account and permissions shared with other apps using that client.
@@ -393,11 +410,9 @@
           </button>
         </details>
       </div>
-      <div id="accounts"></div>
       <p id="calendarMessage" role="status"></p>
       <div class="buttons end">
         <button id="disconnect" class="danger">Turn off</button>
-        <button id="connect" data-icon="calendar">Choose calendars</button>
       </div>
     </dialog>
     <dialog id="retention" aria-labelledby="reviewTitle">
@@ -760,8 +775,7 @@
         <button id="readSpeech" data-icon="folder-input">Load automatic transcript</button>
       </div>
       <p>
-        For cloud transcription, choose OpenAI, Gemini or OpenRouter API under Optional analysis
-        below.
+        For cloud transcription, choose OpenAI, Gemini or OpenRouter API under AI assistant below.
       </p>
       <details id="captions">
         <summary>Subtitles</summary>
@@ -783,15 +797,21 @@
       </label>
       <label><input type="checkbox" id="localOnly" /> Local AI only · block online analysis</label>
       <label
-        >Optional analysis<select id="provider">
-          <option value="">Choose a provider</option>
-          <option value="ollama">Ollama · local GGUF models</option>
-          <option value="codex">Codex CLI · ChatGPT</option>
-          <option value="claude">Claude Code</option>
-          <option value="openai" data-api>OpenAI API · metered</option>
-          <option value="anthropic" data-api>Anthropic API · metered</option>
-          <option value="gemini" data-api>Gemini API · metered</option>
-          <option value="openrouter" data-api>OpenRouter API · metered</option>
+        >AI assistant<select id="provider">
+          <option value="">Choose an assistant</option>
+          <optgroup label="Included in your plan">
+            <option value="codex">ChatGPT plan</option>
+            <option value="claude">Claude plan</option>
+          </optgroup>
+          <optgroup label="Free on this computer">
+            <option value="ollama">Ollama · local GGUF models</option>
+          </optgroup>
+          <optgroup label="API key, billed per use">
+            <option value="openai" data-api>OpenAI API · metered</option>
+            <option value="anthropic" data-api>Anthropic API · metered</option>
+            <option value="gemini" data-api>Gemini API · metered</option>
+            <option value="openrouter" data-api>OpenRouter API · metered</option>
+          </optgroup>
         </select></label
       >
       <p id="account"></p>
@@ -1074,27 +1094,38 @@
       </div>
     </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
-      <div class="head">
-        <span id="guideStep"></span>
-        <button id="guideLater" class="quiet">Later</button>
-      </div>
-      <div aria-live="polite">
-        <h2 id="guideTitle" tabindex="-1"></h2>
-        <p id="guideText"></p>
-        <p id="guideHint"></p>
-      </div>
-      <button id="guideAction"></button>
-      <div class="row">
-        <button id="guideBack">Back</button>
-        <button id="guideNext" class="primary">Next</button>
+      <nav id="guideSteps" aria-label="Setup steps">
+        <span class="brand"
+          ><span class="brand-dot" aria-hidden="true"></span
+          ><span class="brand-name" translate="no">OwnScreen</span></span
+        >
+      </nav>
+      <div class="guide-page">
+        <div class="head">
+          <span id="guideStep"></span>
+          <button id="guideLater" class="quiet">Finish later</button>
+        </div>
+        <div aria-live="polite">
+          <h2 id="guideTitle" tabindex="-1"></h2>
+          <p id="guideText"></p>
+        </div>
+        <div id="guideBody"></div>
+        <div class="buttons end">
+          <button id="guideBack" class="quiet">Back</button>
+          <button id="guideNext" class="primary">Next</button>
+        </div>
       </div>
     </dialog>
     <main>
       <h1 class="sr-only">Screen recorder</h1>
       <div class="banner" id="guideIntro" data-icon="lightbulb" hidden>
-        <span>New here? Four short steps cover permissions, folders and meetings.</span>
+        <span>Set up permissions, meeting reminders and your AI plan in two minutes.</span>
         <button id="openGuide" class="link">Set up OwnScreen</button>
         <button id="skipGuide" class="quiet">Skip</button>
+      </div>
+      <div class="banner" id="accessIntro" data-icon="monitor" hidden>
+        <span>macOS does not let OwnScreen see your screen yet.</span>
+        <button id="fixAccess" class="link">Allow screen recording</button>
       </div>
       <form>
         <div class="workspace">

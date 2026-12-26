@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The desktop app has a new setup guide with four steps: Recording, Meetings, AI assistant and Finish. Each permission and account is one row that shows its status and one button for the next step. The guide opens once on a new installation, continues after macOS asks you to reopen the app and stays available in Settings under Setup guide. Nothing is requested, opened or installed before you click.
+
+- On a Mac, one click connects the Google, Outlook and iCloud calendars already on it. If there are none, Add account opens Internet Accounts and OwnScreen looks again when you come back. Meetings now shows this way first and keeps the direct Google and Microsoft 365 connections below it.
+
+- Use your ChatGPT or Claude plan in the desktop app without the terminal. Sign in from the setup guide, Settings or Notes. The connected plan is preselected in Notes and image questions, and you can switch between both plans in Settings. Nothing is sent until you choose Summarize or Analyze image. OwnScreen never sees or stores your password or tokens.
+
+- On a Mac with Homebrew, the setup guide installs Codex, Claude Code or whisper.cpp with one click and downloads the speech model. Without Homebrew, and on Windows and Linux, it opens the official download page.
+
+- The desktop app no longer triggers the macOS screen recording question at launch. A banner explains the missing permission and leads to the setup guide.
+
 - The desktop app has a new design that matches the extension's Studio. A large stage shows the screen or window you are about to record, a dock switches between Screen, Window, Area, Chrome tab, Audio and Camera, and one wide button starts and stops. Settings, Meetings, Recordings, Screenshot and all other dialogs share the same header, grouped rows and switches, in light and dark mode. On a Mac the header takes the place of the title bar, and a missing screen recording permission is explained in plain words.
 
 - The desktop app selects the main display when it opens, so a recording starts with one click. Choosing Window in the dock shows a card with a picture for every open window. Pictures are taken only after you use the dock or Show preview. From then on the preview follows the source you choose until you select Hide preview. Pictures stay on this device.

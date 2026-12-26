@@ -11,6 +11,9 @@
 [data-icon="camera"] {
   --icon: url(shared/icons/camera.svg);
 }
+[data-icon="check"] {
+  --icon: url(shared/icons/check.svg);
+}
 [data-icon="chevron-down"] {
   --icon: url(shared/icons/chevron-down.svg);
 }

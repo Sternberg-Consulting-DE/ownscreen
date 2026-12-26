@@ -208,47 +208,8 @@ dialog label > :is(select, textarea, input:not([type="checkbox"], [type="color"]
   display: grid;
   gap: 8px;
 }
-#accounts {
-  max-height: 38vh;
-  overflow: auto;
-}
 #accounts:empty {
   display: none;
-}
-#accounts label {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 4px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-/* Setup guide */
-#guideStep {
-  color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-#guideTitle {
-  font-size: var(--text-xl);
-}
-#guideTitle:focus {
-  outline: none;
-}
-#guideText,
-#guideHint {
-  margin-top: 10px;
-}
-#guideHint {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--panel);
-  font-size: var(--text-xs);
-}
-#guideAction {
-  width: 100%;
-  min-height: 40px;
 }
 
 /* Source preview and area selection */

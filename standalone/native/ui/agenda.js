@@ -1,7 +1,8 @@
 (() => {
   const providers = ["google", "outlook"];
   const invoke = window.__TAURI__.core.invoke;
-  const controls = new Map();
+  const controls = new Map(),
+    links = new Map();
   const dialog = document.getElementById("calendars");
   const mac = navigator.platform.startsWith("Mac");
   document.getElementById("macAccounts").hidden = !mac;
@@ -22,7 +23,14 @@
     const status = group.querySelector("output");
     const key = "ownscreen.agenda." + source;
     const saved = () => localStorage.getItem(key) || "";
-    let revision = 0;
+    let revision = 0,
+      checking = false,
+      problem = "";
+    function report(active, text = "") {
+      checking = active;
+      problem = text;
+      window.dispatchEvent(new CustomEvent("ownscreen-agenda", { detail: source }));
+    }
     const login = document.getElementById(source + "Login");
     const label = login.textContent;
     function pending(active) {
@@ -51,7 +59,10 @@
         input.value = email;
         status.textContent = "Check this address, then click Connect to enable reminders.";
       } catch (error) {
-        if (id === revision) status.textContent = String(error);
+        if (id === revision)
+          status.textContent =
+            String(error) +
+            (mac ? " Easier on a Mac: choose Add Google or Microsoft account above." : "");
       } finally {
         if (id === revision) pending(false);
       }
@@ -65,11 +76,16 @@
       status.textContent = account ? "Checking calendar…" : "";
       if (account) localStorage.setItem(key, account);
       else localStorage.removeItem(key);
+      report(!!account);
       try {
         await invoke("agenda_set", { source, account });
-        if (id === revision) status.textContent = account ? "Calendar updated" : "Disconnected";
+        if (id !== revision) return;
+        status.textContent = account ? "Calendar updated" : "Disconnected";
+        report(false);
       } catch (error) {
-        if (id === revision) status.textContent = String(error);
+        if (id !== revision) return;
+        status.textContent = String(error);
+        report(false, String(error));
       }
     }
     button.onclick = () => {
@@ -77,17 +93,33 @@
       if (input.reportValidity()) return set(input.value.trim());
     };
     window.addEventListener("ownscreen-" + source + "-updated", () => {
-      if (saved()) status.textContent = "Calendar updated";
+      if (!saved()) return;
+      status.textContent = "Calendar updated";
+      report(false);
     });
     window.addEventListener("ownscreen-" + source + "-failed", () => {
-      if (saved()) status.textContent = "Refresh failed. Check your login. Retrying automatically.";
+      if (!saved()) return;
+      status.textContent = "Refresh failed. Check your login. Retrying automatically.";
+      report(false, status.textContent);
     });
     controls.set(source, () => (saved() ? set("") : cancel()));
+    links.set(source, {
+      state: () => ({ address: saved(), checking, problem }),
+      connect(address) {
+        input.value = address;
+        return set(address);
+      },
+    });
     if (saved()) {
       input.value = saved();
       set(input.value);
     }
   }
+  // The setup guide signs in and connects with one click.
+  window.agendaLink = {
+    state: source => links.get(source).state(),
+    connect: (source, address) => links.get(source).connect(address),
+  };
   window.disconnectAgendas = () =>
     Promise.all([...controls.values()].map(disconnect => disconnect()));
 })();

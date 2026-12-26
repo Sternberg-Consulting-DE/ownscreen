@@ -201,6 +201,7 @@
     if (document.querySelector("dialog[open]")) return;
     if (!get("desktopUpdates")) addUpdates();
     dialog.showModal();
+    void window.connections.check(["codex", "speech"]);
     if (section) {
       section.open = true;
       section.querySelector("summary").focus();

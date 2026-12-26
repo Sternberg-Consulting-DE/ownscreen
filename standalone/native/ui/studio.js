@@ -81,12 +81,14 @@ async function refresh(first = false) {
   window.listSources([]);
   try {
     window.listSources(await invoke("sources"), current);
+    el("accessIntro").hidden = true;
     if (first) window.preselectSource();
     const next = el("source").value ? "" : "Select a screen or window. ";
     show("idle", next + "Videos are saved locally as MP4.");
   } catch (error) {
     // macOS reports a missing permission as "The user declined TCCs …".
     const denied = /declined TCC/i.test(String(error));
+    el("accessIntro").hidden = !denied;
     show(
       "idle",
       denied

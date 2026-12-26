@@ -62,7 +62,7 @@
     get("planPanel").hidden = !plan;
     get("checkUsage").hidden = !account || provider.value !== "codex";
     get("logoutPlan").hidden = !account || !get("logoutConfirm").hidden;
-    get("retryPlan").hidden = !!account;
+    get("retryPlan").hidden = get("planLink").hidden = !!account;
     get("summarize").disabled =
       busy ||
       !account ||
@@ -246,6 +246,9 @@
       parent.append(item);
       return item;
     }
+    const link = add("div", "planLink");
+    link.className = "group";
+    link.dataset.connections = "codex claude";
     add("p", "planHint");
     add("button", "checkUsage", "Check Codex usage");
     add("button", "retryPlan", "Check sign-in again");
@@ -266,8 +269,9 @@
     get("logoutPlan").textContent = "Sign out of " + planName();
     get("planHint").textContent =
       provider.value === "codex"
-        ? "Sign in with codex login. Check usage on demand without sending your notes."
-        : "Sign in with claude auth login. In Claude Code, enter /usage to see your current limits.";
+        ? "Uses your ChatGPT plan through Codex. Checking usage does not send your notes."
+        : "Uses your Claude plan through Claude Code. There, /usage shows your current limits.";
+    get("planPanel").dataset.plan = provider.value;
     for (const option of provider.options) {
       if (option.value && option.value !== "ollama") option.disabled = only.checked;
     }
@@ -368,11 +372,21 @@
         status("");
       });
     task("Checking local sign-in…", async () => {
-      account = await invoke("assistant_status", { provider: provider.value });
+      try {
+        account = await invoke("assistant_status", { provider: provider.value });
+      } catch (error) {
+        // The row below then offers the next step.
+        await window.connections.check([provider.value]);
+        throw error;
+      }
       get("account").textContent = "Connected via " + account;
       status("");
     });
   };
+  window.addEventListener("ownscreen-connection", ({ detail: { id, status } }) => {
+    if (dialog.open && !busy && !account && status === "ready" && id === provider.value)
+      provider.onchange();
+  });
   get("retryPlan").onclick = () => provider.onchange();
   get("checkUsage").onclick = () =>
     task("Checking usage…", async () => {
@@ -515,5 +529,10 @@
     status("");
     controls();
     dialog.showModal();
+    // The connected plan is ready to use. Nothing is sent before Summarize.
+    const plan = window.connections.plan();
+    if (!plan || only.checked) return;
+    provider.value = plan;
+    provider.onchange();
   };
 })();

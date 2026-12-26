@@ -22,6 +22,7 @@ mod music;
 mod pauses;
 mod region;
 mod retention;
+mod setup;
 mod storage;
 mod take;
 mod tracks;
@@ -81,6 +82,10 @@ async fn sources(window: tauri::WebviewWindow) -> Result<Vec<Source>, String> {
     #[cfg(feature = "smoke")]
     if std::env::var_os("OWNSCREEN_EDIT_FIXTURE").is_some() {
         return Ok(vec![]);
+    }
+    #[cfg(target_os = "macos")]
+    if setup::mac::blocked_at_launch() {
+        return Err(setup::DENIED.into());
     }
     tauri::async_runtime::spawn_blocking(|| capture::sources().map_err(|e| e.to_string()))
         .await
@@ -225,6 +230,7 @@ fn main() {
         .manage(meetings::Meetings::default())
         .manage(meetings::agenda::Jobs::default())
         .manage(meetings::calendar_login::Logins::default())
+        .manage(assistant::login::Logins::default())
         .invoke_handler(tauri::generate_handler![
             compact::compact_controls,
             tray::desktop_info,
@@ -254,7 +260,13 @@ fn main() {
             local_ai::local_models,
             local_ai::local_summary,
             browser::browser_capture,
+            setup::setup_status,
+            setup::setup_allow,
+            setup::setup_restart,
+            setup::setup_install,
             assistant::assistant_status,
+            assistant::login::assistant_plans,
+            assistant::login::assistant_login,
             assistant::plans::codex_usage,
             assistant::plans::assistant_logout,
             assistant::api::api_key,
