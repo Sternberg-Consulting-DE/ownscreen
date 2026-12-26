@@ -116,7 +116,12 @@ test("Cursor highlight follows pointer events and samples the desktop only in pa
 
 test("Studio draws only during live display capture, resets on pause and preserves compact controls", async t => {
   const p = await open(t, "index.html");
-  for (const id of ["window-1", "portal", "display-1"]) {
+  for (const [id, item] of [
+    ["window-1", "Window"],
+    ["portal", "Window"],
+    ["display-1", "Screen"],
+  ]) {
+    await p.locator("#dock").getByText(item, { exact: true }).click();
     await p.selectOption("#source", id);
     await p.click("#record");
     await p.waitForSelector("body.live");

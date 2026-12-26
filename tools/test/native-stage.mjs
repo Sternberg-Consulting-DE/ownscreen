@@ -33,7 +33,7 @@ async function open(t, { preview, sources = LIST, platform = "MacIntel" } = {}) 
           Channel: class {},
           invoke: async (cmd, data) => {
             if (cmd === "sources" && typeof sources === "string") throw Error(sources);
-            if (cmd === "sources") return sources;
+            if (cmd === "sources") return window.found || sources;
             if (cmd === "start") window.starts.push(data.options.id);
             if (cmd === "stop") return "recording.mp4";
             if (cmd !== "screenshot") return false;
@@ -107,8 +107,112 @@ test("The dock follows the source list and offers each window with its picture",
   assert.ok(await page.isHidden("#windowPicker"));
   await dock(page, "Window");
   assert.ok(await page.isVisible("#windowPicker"));
+  await dock(page, "Screen");
   await page.selectOption("#source", "display-2");
   assert.ok(await page.isChecked("#dock input[value=screen]"));
+});
+
+test("Screen lists only displays and Window lists only windows", async t => {
+  const page = await open(t);
+  const names = () => page.locator("#source option").allTextContents();
+  const displays = ["Choose a source", "Display 1 · 1600 × 900", "Display 2 · 1600 × 900"];
+  const windows = ["Choose a source", "Notes · Agenda", "Safari · Report"];
+  assert.deepEqual(await names(), displays);
+  await dock(page, "Window");
+  assert.deepEqual(await names(), windows);
+  await page.selectOption("#source", "window-8");
+  await page.click("#refresh");
+  await page.waitForSelector('body[data-status="idle"]');
+  assert.equal(await page.inputValue("#source"), "window-8");
+  assert.deepEqual(await names(), windows);
+  await dock(page, "Screen");
+  assert.deepEqual(await names(), displays);
+  assert.equal(await page.inputValue("#source"), "display-1");
+  await page.click("#record");
+  await page.waitForSelector("body.live");
+  assert.deepEqual(await page.evaluate(() => window.starts), ["display-1"]);
+});
+
+test("Window opens the list of windows from Audio as well", async t => {
+  const page = await open(t);
+  await dock(page, "Audio");
+  await dock(page, "Window");
+  assert.ok(await page.isChecked("#dock input[value=window]"));
+  assert.equal(await page.locator(".window-card").count(), 2);
+});
+
+test("Without a display the list still offers every source", async t => {
+  const page = await open(t, { sources: LIST.slice(2) });
+  assert.equal(await page.locator("#source option").count(), 3);
+  await page.selectOption("#source", "window-7");
+  assert.ok(await page.isChecked("#dock input[value=window]"));
+  await dock(page, "Screen");
+  assert.ok(await page.isChecked("#dock input[value=screen]"));
+  assert.equal(await page.inputValue("#source"), "");
+  assert.equal(await page.locator("#source option").count(), 3);
+});
+
+test("A meeting search refreshes the whole list, so every source stays available", async t => {
+  const page = await open(t, { sources: [] });
+  const scan = found => page.evaluate(found => (window.found = found), found);
+  const join = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(new CustomEvent("ownscreen-meeting-armed", { detail: "Zoom" })),
+    );
+  await page.clock.install();
+  await join();
+  await scan([...LIST, { id: "window-9", name: "Zoom Meeting" }]);
+  await page.clock.runFor(1100);
+  assert.equal(await page.inputValue("#source"), "window-9");
+  await dock(page, "Screen");
+  assert.equal(await page.inputValue("#source"), "display-1");
+  await scan(LIST);
+  await join();
+  await scan([
+    ...LIST,
+    { id: "window-9", name: "Zoom Meeting" },
+    { id: "window-10", name: "Zoom Webinar" },
+  ]);
+  await page.clock.runFor(1100);
+  assert.equal(await page.locator(".window-card").count(), 4);
+  await page.selectOption("#source", "window-7");
+  assert.equal(await page.inputValue("#source"), "window-7");
+  assert.ok(await page.isEnabled("#record"));
+});
+
+test("Keyboard focus in Settings never hides behind the header", async t => {
+  const page = await open(t);
+  await page.click("#settingsButton");
+  await page.evaluate(() => {
+    for (const item of document.querySelectorAll("#desktop details")) item.open = true;
+  });
+  await page.focus("#restoreDefaults");
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Shift+Tab");
+    const hidden = await page.evaluate(() => {
+      const item = document.activeElement;
+      if (item.closest(".head")) return false;
+      const head = document.querySelector("#desktop .head").getBoundingClientRect();
+      return item.getBoundingClientRect().top < head.bottom - 1 && item.id;
+    });
+    assert.equal(hidden, false);
+  }
+});
+
+test("Settings uses the width of the window and stays in one column when narrow", async t => {
+  const page = await open(t);
+  await page.click("#settingsButton");
+  const box = selector => page.locator(selector).first().boundingBox();
+  assert.ok((await box("#desktop")).width >= 860);
+  assert.ok((await box("#desktop .group")).x > (await box("#desktop h3")).x + 180);
+  await page.setViewportSize({ width: 520, height: 550 });
+  assert.ok((await box("#desktop .group")).y > (await box("#desktop h3")).y);
+  assert.ok(
+    await page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.getElementById("desktop");
+      return scrollWidth <= clientWidth;
+    }),
+  );
 });
 
 test("Many windows are all listed, and only the visible ones are pictured", async t => {

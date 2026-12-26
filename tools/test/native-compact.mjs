@@ -46,6 +46,7 @@ async function setup(t, platform = "Win32") {
 test("Compact controls preserve the recording, timer and pause on display changes", async t => {
   const page = await setup(t);
   assert.ok(await page.isVisible("#captureNotice"));
+  await page.locator("#dock").getByText("Window", { exact: true }).click();
   await page.selectOption("#source", "window-2");
   assert.ok(await page.isHidden("#captureNotice"));
   await page.click("#record");
@@ -137,6 +138,7 @@ test("Automatic compact mode is opt-in, persists and respects manual restore on 
   assert.equal(await page.isChecked("#autoCompact"), false);
   await page.check("#autoCompact");
   await page.reload();
+  await page.locator("#dock").getByText("Window", { exact: true }).click();
   await page.selectOption("#source", "window-2");
   assert.deepEqual(await page.evaluate(() => window.actions), []);
   await page.click("#record");

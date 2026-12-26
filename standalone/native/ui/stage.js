@@ -16,6 +16,8 @@
   const KEY = "desktop.preview";
   let previews = localStorage.getItem(KEY) === "on",
     kind = "screen",
+    sources = [],
+    offered = "",
     picture,
     pictureId = "",
     revision = 0,
@@ -31,7 +33,7 @@
   const idle = () => document.body.dataset.status === "idle";
   const isDisplay = id => id.startsWith("display-");
   const isWindow = id => id.startsWith("window-");
-  const ids = () => [...source.options].map(option => option.value);
+  const ids = () => sources.map(item => item.id);
   const label = () => source.selectedOptions[0]?.textContent || "";
   const region = () => window.captureRegion().region;
 
@@ -41,11 +43,34 @@
     if (isDisplay(source.value)) return region() ? "area" : "screen";
     return kind;
   }
-  function pick(id) {
-    if (source.value === id) return;
-    source.value = id;
-    source.dispatchEvent(new Event("change", { bubbles: true }));
+  // The list offers what the dock says: displays for Screen, windows for Window. The system
+  // picker belongs to both, and a kind that does not exist here leaves nothing to separate.
+  function offer(id = source.value) {
+    const [own, other] = kind === "window" ? [isWindow, isDisplay] : [isDisplay, isWindow];
+    const items = sources.some(item => own(item.id))
+      ? sources.filter(item => !other(item.id))
+      : sources;
+    const key = JSON.stringify(items.map(item => [item.id, item.name]));
+    if (key !== offered)
+      source.replaceChildren(
+        new Option("Choose a source", ""),
+        ...items.map(item => new Option(item.name, item.id)),
+      );
+    offered = key;
+    source.value = items.some(item => item.id === id) ? id : "";
   }
+  function pick(id) {
+    const before = source.value;
+    if (isWindow(id) || isDisplay(id)) kind = isWindow(id) ? "window" : "screen";
+    offer(id);
+    if (source.value !== before) source.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  window.listSources = (items, id = "") => {
+    sources = [...items];
+    offer(id);
+    if (idle()) render();
+  };
+  window.pickSource = pick;
   function setPreviews(on) {
     previews = on;
     localStorage.setItem(KEY, on ? "on" : "off");
@@ -187,6 +212,7 @@
     const scene = current();
     const selected = source.value;
     if (selected && mode.value === "screen") kind = scene === "area" ? "screen" : scene;
+    offer();
     for (const radio of radios) radio.checked = radio.value === scene;
     area.setAttribute("aria-pressed", String(scene === "area"));
     stage.dataset.scene = scene === "area" ? "screen" : scene;
@@ -232,14 +258,14 @@
       mode.dispatchEvent(new Event("change", { bubbles: true }));
       return;
     }
-    kind = next === "area" ? "screen" : next;
     if (mode.value !== "screen") {
       mode.value = "screen";
       mode.dispatchEvent(new Event("change", { bubbles: true }));
     }
+    if (next === "screen") window.clearRegion();
+    kind = next === "area" ? "screen" : next;
     const wanted = next === "window" ? isWindow : isDisplay;
     const available = ids();
-    if (next === "screen") window.clearRegion();
     if (next === "window" || !wanted(source.value)) {
       const fallback = available.includes("portal") ? "portal" : "";
       pick(next === "window" ? fallback : available.find(isDisplay) || fallback);

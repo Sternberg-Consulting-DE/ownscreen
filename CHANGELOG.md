@@ -6,6 +6,10 @@
 
 - The desktop app selects the main display when it opens, so a recording starts with one click. Choosing Window in the dock shows a card with a picture for every open window. Pictures are taken only after you use the dock or Show preview. From then on the preview follows the source you choose until you select Hide preview. Pictures stay on this device.
 
+- The desktop source list follows the dock. Screen lists only your displays and Window lists only open windows. If your system reports only one kind, the list still shows everything. Choosing Window from Audio or Camera now opens the list of windows directly.
+
+- Desktop Settings uses the width of the window, with each section's name beside its controls. Narrow windows keep a single column.
+
 - The desktop window opens in its final colours, without controls flashing grey at launch.
 
 - Desktop countdowns appear large on the stage. The compact recording bar keeps all controls in one row, with icons for Draw and Next display. Settings lists Desktop updates under Help.

@@ -78,10 +78,9 @@ function show(next, message) {
 async function refresh(first = false) {
   const current = el("source").value;
   show("loading", "Checking available sources…");
-  el("source").replaceChildren(new Option("Choose a source", ""));
+  window.listSources([]);
   try {
-    for (const item of await invoke("sources"))
-      el("source").add(new Option(item.name, item.id, false, current === item.id));
+    window.listSources(await invoke("sources"), current);
     if (first) window.preselectSource();
     const next = el("source").value ? "" : "Select a screen or window. ";
     show("idle", next + "Videos are saved locally as MP4.");

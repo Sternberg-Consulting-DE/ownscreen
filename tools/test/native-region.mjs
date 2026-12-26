@@ -87,6 +87,7 @@ test("Preview scales reverse drag to source pixels and rejects invalid or stale 
     { x: 100, y: 150, width: 600, height: 500, sourceWidth: 1600, sourceHeight: 900 },
   );
   await page.click("#record");
+  await page.locator("#dock").getByText("Window", { exact: true }).click();
   await page.selectOption("#source", "window-1");
   await page.click("#previewSource");
   await page.waitForSelector("#previewCanvas");

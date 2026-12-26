@@ -134,21 +134,8 @@
 
   function suggest(items, pattern, automatic) {
     const matches = items.filter(item => item.id.startsWith("window-") && pattern?.test(item.name));
-    if (matches.length === 1) {
-      const { id, name } = matches[0];
-      let option = [...source.options].find(item => item.value === id);
-      if (!option) {
-        option = new Option(name, id);
-        source.add(option);
-      } else option.textContent = name;
-      source.value = id;
-      source.dispatchEvent(new Event("change"));
-    } else if (matches.length > 1) {
-      // Make late arrivals available without guessing between two meetings.
-      for (const { name, id } of matches) {
-        if (![...source.options].some(o => o.value === id)) source.add(new Option(name, id));
-      }
-    }
+    // Two meetings are both in the list, without guessing between them.
+    if (matches.length === 1) window.pickSource(matches[0].id);
     const hint = matches.length === 1 ? "verify the suggested window" : "select the meeting window";
     status.textContent =
       "After joining, " + hint + " and confirm that everyone agrees before starting.";
@@ -209,10 +196,8 @@
         return;
       }
       if (!valid()) return;
-      // A previously empty list can recover, including the Wayland portal.
-      if (source.options.length === 1) {
-        for (const { id, name } of windows) source.add(new Option(name, id));
-      }
+      // The list follows the scan, so new windows appear and an empty list can recover.
+      if (windows.length) window.listSources(windows);
       if (
         windows.length &&
         (suggest(windows, pattern, automatic) || windows.some(o => o.id === "portal"))

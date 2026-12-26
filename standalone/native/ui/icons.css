@@ -47,6 +47,9 @@
 [data-icon="image"] {
   --icon: url(shared/icons/image.svg);
 }
+[data-icon="keyboard"] {
+  --icon: url(shared/icons/keyboard.svg);
+}
 [data-icon="layout-grid"] {
   --icon: url(shared/icons/layout-grid.svg);
 }
@@ -82,6 +85,9 @@
 }
 [data-icon="mouse-pointer-click"] {
   --icon: url(shared/icons/mouse-pointer-click.svg);
+}
+[data-icon="palette"] {
+  --icon: url(shared/icons/palette.svg);
 }
 [data-icon="panels-top-left"] {
   --icon: url(shared/icons/panels-top-left.svg);
@@ -139,6 +145,9 @@
 }
 [data-icon="users"] {
   --icon: url(shared/icons/users.svg);
+}
+[data-icon="video"] {
+  --icon: url(shared/icons/video.svg);
 }
 [data-icon="volume-2"] {
   --icon: url(shared/icons/volume-2.svg);

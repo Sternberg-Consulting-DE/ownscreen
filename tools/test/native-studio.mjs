@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
+const offered = page =>
+  page.locator("#source option").evaluateAll(options => options.map(option => option.value));
+
 test("Desktop studio passes explicit selections to native capture and recovers from denial", async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -299,7 +302,8 @@ test("Joining clears a previously selected display and suggests only an unambigu
     window.options.push({ id: "window-3", name: "Microsoft Teams · Other" }),
   );
   await arm();
-  await page.waitForFunction(() => document.querySelector("#source").options.length === 4);
+  await page.waitForFunction(() => document.querySelector("#source").options.length === 3);
+  assert.deepEqual(await offered(page), ["", "window-2", "window-3"]);
   assert.equal(await page.inputValue("#source"), "");
   assert.equal(await page.isDisabled("#record"), true);
   assert.equal(await page.evaluate(() => window.calls.includes("start")), false);
@@ -432,7 +436,7 @@ test("Late meeting windows are suggested without overriding manual choices or re
   );
   await page.clock.fastForward(1100);
   assert.equal(await page.inputValue("#source"), "");
-  assert.equal(await page.locator("#source option").count(), 4);
+  assert.deepEqual(await offered(page), ["", "window-a", "window-b"]);
   await arm();
   await page.evaluate(() => (window.hold = true));
   await page.clock.fastForward(1100);
@@ -523,7 +527,7 @@ test("Meeting lookup recovers from empty and failed scans with a bounded retry b
   });
   await page.clock.runFor(2100);
   assert.equal(await page.inputValue("#source"), "window-z");
-  assert.equal(await page.locator("#source option").count(), 3);
+  assert.deepEqual(await offered(page), ["", "window-z"]);
   await page.evaluate(() => (window.fail = true));
   await arm();
   await page.clock.runFor(60000);
