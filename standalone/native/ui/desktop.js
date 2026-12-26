@@ -264,10 +264,10 @@
     if (document.body.classList.contains("live")) get("record").click();
   });
   window.addEventListener("ownscreen-toggle", () => {
-    if (document.body.classList.contains("live")) get("record").click();
-    else if (!document.querySelector("dialog[open]")) {
-      if (get("record").disabled) get("source").focus();
-      else get("record").click();
-    }
+    if (document.body.classList.contains("live")) return get("record").click();
+    window.closeGuide();
+    if (document.querySelector("dialog[open]")) return;
+    if (get("record").disabled) get("source").focus();
+    else get("record").click();
   });
 })();

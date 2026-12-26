@@ -33,6 +33,8 @@ function resetDiscard() {
 function show(next, message) {
   phase = next;
   const taking = ["live", "paused"].includes(next);
+  // The setup guide never covers the controls of a recording that begins.
+  if (taking && !document.body.classList.contains("taking")) window.closeGuide?.();
   document.body.dataset.status = next === "live" ? "recording" : next;
   document.body.classList.toggle("live", taking);
   // The recording layout also stays in place while a clip closes and the next one starts.

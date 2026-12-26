@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The desktop app has a new setup guide with four steps: Recording, Meetings, AI assistant and Finish. Each permission and account is one row that shows its status and one button for the next step. The guide opens once on a new installation, continues after macOS asks you to reopen the app and stays available in Settings under Setup guide. Nothing is requested, opened or installed before you click.
+- The desktop app has a new setup guide with four steps: Recording, Meetings, AI assistant and Finish. Each permission and account is one row that shows its status and one button for the next step. The guide opens once on a new installation, continues after macOS asks you to reopen the app and stays available in Settings under Setup guide. It makes room when a recording starts, also from the shortcut or a meeting reminder. Nothing is requested, opened or installed before you click.
 
 - On a Mac, one click connects the Google, Outlook and iCloud calendars already on it. If there are none, Add account opens Internet Accounts and OwnScreen looks again when you come back. Meetings now shows this way first and keeps the direct Google and Microsoft 365 connections below it.
 

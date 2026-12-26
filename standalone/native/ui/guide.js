@@ -177,6 +177,9 @@
     step++;
     render();
   };
+  window.closeGuide = () => dialog.close();
+  // It opens by itself only while nothing is being recorded, otherwise at the next launch.
+  const idle = () => ["idle", "loading"].includes(document.body.dataset.status);
   // macOS applies the screen permission after a restart. The guide then goes on by itself.
   window.resumeGuide = again =>
     again ? localStorage.setItem(resumeKey, "true") : localStorage.removeItem(resumeKey);
@@ -187,7 +190,7 @@
     window.__TAURI__.core
       .invoke("setup_status")
       .then(status => {
-        if (status && typeof status === "object") open();
+        if (status && typeof status === "object" && idle()) open();
       })
       .catch(() => {});
 })();

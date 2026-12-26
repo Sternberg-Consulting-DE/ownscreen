@@ -125,6 +125,45 @@ test("A new installation opens the guide once and asks macOS only after a click"
   assert.equal(await page.isVisible("#guide"), false);
 });
 
+test("The guide never covers a recording", async t => {
+  const status = { screen: null, microphone: null, installer: false };
+  const start = page =>
+    page.evaluate(() => {
+      document.getElementById("countdown").value = "0";
+      document.getElementById("record").click();
+    });
+  const early = await open(t, "Linux x86_64", { setup_status: "wait" });
+  await start(early);
+  await early.waitForSelector("body.taking");
+  await early.evaluate(status => window.pending.setup_status.resolve(status), status);
+  assert.equal(await early.isVisible("#guide"), false);
+  // It has not been seen yet, so the next launch offers it.
+  assert.equal(await early.evaluate(() => localStorage.getItem("desktop.guide")), null);
+
+  const page = await open(t, "Linux x86_64", { setup_status: status });
+  await page.waitForSelector("#guide[open]");
+  await start(page);
+  await page.waitForSelector("body.taking");
+  assert.equal(await page.isVisible("#guide"), false);
+  assert.ok(await page.isVisible("#liveActions"));
+
+  // The shortcut and a meeting chosen in a reminder also continue past the open guide.
+  const shortcut = await open(t, "Linux x86_64", { setup_status: status });
+  await shortcut.waitForSelector("#guide[open]");
+  await shortcut.evaluate(() => {
+    document.getElementById("countdown").value = "0";
+    window.dispatchEvent(new Event("ownscreen-toggle"));
+  });
+  await shortcut.waitForSelector("body.taking");
+  assert.equal(await shortcut.isVisible("#guide"), false);
+  const meeting = await open(t, "Linux x86_64", { setup_status: status });
+  await meeting.waitForSelector("#guide[open]");
+  await meeting.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("ownscreen-meeting-armed", { detail: "Zoom" })),
+  );
+  await meeting.waitForSelector("#guide", { state: "hidden" });
+});
+
 test("A refused restart does not reopen the guide, and the keyboard focus stays visible", async t => {
   const page = await open(
     t,

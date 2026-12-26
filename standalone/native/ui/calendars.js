@@ -184,6 +184,7 @@
   window.addEventListener("ownscreen-meeting-armed", async event => {
     cancelSearch();
     if (refresh.matches(":disabled")) return;
+    window.closeGuide();
     const ticket = search;
     source.value = "";
     mode.value = "screen";
