@@ -25,6 +25,7 @@
     <script defer src="retention.js"></script>
     <script defer src="feedback.js"></script>
     <script defer src="pauses.js"></script>
+    <script defer src="sync.js"></script>
     <script defer src="library.js"></script>
     <script defer src="region.js"></script>
     <script defer src="mic-recovery.js"></script>
@@ -161,6 +162,19 @@
                 ><input type="checkbox" id="askStorage" /> Choose a folder before each
                 recording</label
               >
+            </details>
+            <details id="chromeSync">
+              <summary>Sync with Chrome</summary>
+              <p>
+                See the same recordings, screenshots, tags and collections in the OwnScreen
+                extension. In Chrome, open the OwnScreen settings, go to Desktop app and choose the
+                folder shown above. Nothing is uploaded.
+              </p>
+              <p>What you delete in one app goes to the trash in Recordings for both.</p>
+              <div class="buttons">
+                <button id="copyLibraryPath" data-icon="copy">Copy folder path</button>
+              </div>
+              <p id="chromeSyncStatus" role="status"></p>
             </details>
             <details>
               <summary>Recording filenames</summary>

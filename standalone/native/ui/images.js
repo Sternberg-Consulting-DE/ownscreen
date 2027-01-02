@@ -101,16 +101,15 @@
     await load(blob, dirty);
     get("paper").hidden = false;
   };
+  window.imageType = name =>
+    name.endsWith(".png") ? "image/png" : name.endsWith(".webp") ? "image/webp" : "image/jpeg";
   window.openLibraryImage = name =>
     work(async () => {
       dialog.showModal();
       get("paper").hidden = true;
       status("Opening image…");
       const data = await invoke("library_image", { name });
-      await showImage(
-        new Blob([data], { type: name.endsWith(".png") ? "image/png" : "image/jpeg" }),
-        false,
-      );
+      await showImage(new Blob([data], { type: window.imageType(name) }), false);
     });
   let cancelTimer;
   get("cancelSnap").onclick = () => cancelTimer?.();

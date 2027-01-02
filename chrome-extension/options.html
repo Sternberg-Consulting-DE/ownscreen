@@ -55,6 +55,24 @@
           <label class="field"><span>Zeitformat</span><select id="timeFormat"><option value="24">24 Stunden</option><option value="12">12 Stunden (AM/PM)</option></select></label>
         </div>
       </section>
+      <section id="desktopSync" class="settings-section" aria-labelledby="desktopSyncHeading" data-needs="folder">
+        <div class="section-heading"><h2 id="desktopSyncHeading"><span class="i" data-icon="laptop" aria-hidden="true"></span>Desktop-App</h2><p>Gleiche Aufnahmen in Chrome und in der Desktop-App</p></div>
+        <div class="fields">
+          <div class="desktop-sync wide">
+            <p>Aufnahmen, Screenshots, Tags und Sammlungen sind dann in beiden Apps gleich. Beide nutzen dafür einen Ordner auf diesem Computer. Nichts wird hochgeladen.</p>
+            <p>Was du in einer App löschst, verschwindet in beiden. Die Datei liegt danach im OwnScreen-Papierkorb der Desktop-App und lässt sich dort wiederherstellen.</p>
+            <p class="sync-current"><span id="syncFolderLabel" hidden>Gemeinsamer Ordner:</span> <strong id="syncFolderName">Nicht eingerichtet.</strong></p>
+            <div class="folder-actions">
+              <button id="allowSyncFolder" class="primary" type="button" hidden><span class="i" data-icon="check" aria-hidden="true"></span><span>Zugriff erlauben</span></button>
+              <button id="chooseSyncFolder" type="button"><span class="i" data-icon="folder" aria-hidden="true"></span><span>Ordner der Desktop-App auswählen</span></button>
+              <button id="syncNow" type="button" hidden><span class="i" data-icon="rotate-cw" aria-hidden="true"></span><span>Jetzt abgleichen</span></button>
+              <button id="stopSync" type="button" hidden><span class="i" data-icon="x" aria-hidden="true"></span><span>Ausschalten</span></button>
+            </div>
+            <p id="syncStatus" role="status" aria-live="polite"></p>
+            <small>Der Ordner heißt „OwnScreen“ und liegt auf dem Mac unter „Filme“, sonst unter „Videos“. Den genauen Ort zeigt die Desktop-App unter Settings, Recordings folder. Wähle „Bei jedem Besuch zulassen“, damit Chrome nicht wieder fragt. Löschst du in der Desktop-App, bleiben Kopien in OneDrive und Google Drive erhalten.</small>
+          </div>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="browserStorageHeading">
         <div class="section-heading"><h2 id="browserStorageHeading"><span class="i" data-icon="hard-drive" aria-hidden="true"></span>Speicher im Browser</h2><p>Aufnahmen, die Chrome auf diesem Computer aufbewahrt.</p></div>
         <div class="fields">

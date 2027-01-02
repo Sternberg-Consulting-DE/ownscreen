@@ -595,3 +595,97 @@ test("the bot check gets the saved language and theme", async ({ page }) => {
   await expect(page.locator("#botCheck")).toHaveAttribute("src", /[#&]theme=dark(&|$)/);
   expect(new URLSearchParams(new URL(await page.locator("#botCheck").getAttribute("src")).hash.slice(1)).get("lang")).toBe("fr");
 });
+
+// The service worker's side of the sync, answering what each test sets.
+async function openSyncOptions(page) {
+  await page.addInitScript(() => {
+    window.syncCalls = [];
+    window.syncAnswers = [];
+    window.syncRuntime = { id: "test", onMessage: { addListener() {} }, sendMessage: async message => {
+      if (!/SYNC/.test(message.type)) return { ok: true, providers: {} };
+      window.syncCalls.push([message.type, ...(message.start ? ["start"] : [])]);
+      return { ok: true, ...(message.type === "SYNC_LIBRARY" ? window.syncAnswers.shift() || { on: true, count: 3, remaining: 0, desktop: true } : {}) };
+    } };
+  });
+  await openOptions(page);
+  await page.evaluate(() => { chrome.runtime = window.syncRuntime; });
+}
+
+test("the desktop app's folder is chosen once, shows its progress and can be synced again or turned off", async ({ page }) => {
+  await openSyncOptions(page);
+  const name = page.locator("#syncFolderName"), status = page.locator("#syncStatus");
+  await expect(name).toHaveText("Nicht eingerichtet.");
+  for (const id of ["syncNow", "stopSync", "allowSyncFolder"]) await expect(page.locator("#" + id)).toBeHidden();
+  await expectButtonIcon(page.locator("#chooseSyncFolder"));
+  // Cancelling the chooser changes nothing.
+  await page.evaluate(() => { window.folderToPick = ""; });
+  await page.locator("#chooseSyncFolder").click();
+  await expect(name).toHaveText("Nicht eingerichtet.");
+  await expect(status).toBeEmpty();
+  // The parent folder is fine: the app's own folder in it is used.
+  await page.evaluate(() => {
+    window.folderToPick = "Filme";
+    window.syncAnswers = [{ on: true, count: 1, remaining: 2, desktop: false }, { on: true, count: 3, remaining: 0, desktop: false }];
+  });
+  await page.locator("#chooseSyncFolder").click();
+  await expect(name).toHaveText("OwnScreen");
+  await expect(status).toHaveText("3 Aufnahmen liegen im gemeinsamen Ordner. Öffne die Aufnahmen in der Desktop-App, damit sie Tags und Sammlungen übernimmt.");
+  expect(await page.evaluate(async () => {
+    const { getSyncFolder, folderSetting } = await import("/folder-options/folder-handle.js");
+    const parent = await (await navigator.storage.getDirectory()).getDirectoryHandle("Filme");
+    return [(await getSyncFolder()).name, (await parent.resolve(await getSyncFolder())).join("/"), await folderSetting("readonly", store => store.get("directory")) ?? null, window.syncCalls];
+  })).toEqual(["OwnScreen", "OwnScreen", null, [["SYNC_LIBRARY", "start"], ["SYNC_LIBRARY"]]]);
+  for (const id of ["syncNow", "stopSync", "chooseSyncFolder"]) await expectButtonIcon(page.locator("#" + id));
+  await page.locator("#syncNow").click();
+  await expect(status).toHaveText("3 Aufnahmen sind in beiden Apps.");
+  await page.evaluate(() => { window.syncAnswers = [{ on: true, count: 3, remaining: 1, error: "Auf dem Laufwerk der Desktop-App ist zu wenig Platz." }]; });
+  await page.locator("#syncNow").click();
+  await expect(status).toHaveText("Auf dem Laufwerk der Desktop-App ist zu wenig Platz.");
+  await expect(status).toHaveAttribute("data-error", "true");
+  // Turning it off asks first.
+  await page.locator("#stopSync").click();
+  await expect(page.locator("#stopSync")).toHaveText("Wirklich ausschalten?");
+  expect(await page.evaluate(() => window.syncCalls.at(-1))).toEqual(["SYNC_LIBRARY"]);
+  await page.locator("#stopSync").click();
+  await expect(name).toHaveText("Nicht eingerichtet.");
+  await expect(status).toContainText("Die Dateien liegen weiter im Ordner.");
+  expect(await page.evaluate(() => window.syncCalls.at(-1))).toEqual(["STOP_LIBRARY_SYNC"]);
+});
+
+test("another folder first ends the sync with the old one, the same folder keeps it", async ({ page }) => {
+  await openSyncOptions(page);
+  const choose = async folder => {
+    await page.evaluate(folder => { window.folderToPick = folder; window.syncCalls = []; }, folder);
+    await page.locator("#chooseSyncFolder").click();
+    await expect.poll(() => page.evaluate(() => window.syncCalls.at(-1)?.[0])).toBe("SYNC_LIBRARY");
+    await expect(page.locator("#syncStatus")).toHaveText("3 Aufnahmen sind in beiden Apps.");
+    await expect(page.locator("#chooseSyncFolder")).toBeEnabled();
+    return page.evaluate(() => window.syncCalls.map(([type]) => type));
+  };
+  expect(await choose("OwnScreen")).toEqual(["SYNC_LIBRARY"]);
+  expect(await choose("OwnScreen")).toEqual(["SYNC_LIBRARY"]);
+  expect(await choose("Archiv")).toEqual(["STOP_LIBRARY_SYNC", "SYNC_LIBRARY"]);
+});
+
+test("without access to the shared folder the settings offer to allow it again", async ({ page }) => {
+  await openSyncOptions(page);
+  await page.evaluate(async () => {
+    const { setSyncFolder } = await import("/folder-options/folder-handle.js");
+    await setSyncFolder(await (await navigator.storage.getDirectory()).getDirectoryHandle("OwnScreen", { create: true }));
+  });
+  await page.addInitScript(() => {
+    let access = "prompt";
+    FileSystemHandle.prototype.queryPermission = async () => access;
+    FileSystemHandle.prototype.requestPermission = async () => navigator.userActivation.isActive ? (access = window.answer || "granted") : "denied";
+  });
+  await openOptions(page);
+  await page.evaluate(() => { chrome.runtime = window.syncRuntime; window.answer = "denied"; });
+  await expect(page.locator("#syncStatus")).toContainText("pausiert");
+  await expect(page.locator("#syncNow")).toBeHidden();
+  await page.locator("#allowSyncFolder").click();
+  await expect(page.locator("#syncStatus")).toContainText("nicht erteilt");
+  await page.evaluate(() => { window.answer = "granted"; });
+  await page.locator("#allowSyncFolder").click();
+  await expect(page.locator("#syncStatus")).toHaveText("3 Aufnahmen sind in beiden Apps.");
+  await expect(page.locator("#allowSyncFolder")).toBeHidden();
+});

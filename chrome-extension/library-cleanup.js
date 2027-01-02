@@ -1,5 +1,6 @@
 // "Aufräumen" on "Meine Aufnahmen": suggestions to free browser storage, chosen
 // and deleted in one dialog. Favorites and running recordings are never suggested.
+import { hasFolderCopy, inSharedFolder } from "./capture-core.js";
 import { confirmingClick } from "./confirm-button.js";
 
 const DAY = 86400000;
@@ -13,24 +14,28 @@ const GROUPS = [
   { id: "old", label: `Älter als ${OLD_DAYS} Tage`, test: (recording, now) => recording.createdAt < now - OLD_DAYS * DAY },
   { id: "large", label: "Größer als 100 MB", test: recording => recording.bytes >= LARGE_BYTES },
   // Deleting a recording also deletes its online copy, so only a folder copy counts as safe.
-  { id: "folder", label: "Schon im Aufnahmeordner", test: recording => Boolean(recording.folderSavedAt) && !online(recording) },
+  { id: "folder", label: "Schon im Aufnahmeordner", test: recording => hasFolderCopy(recording) && !online(recording) },
   { id: "interrupted", label: "Unterbrochene Aufnahmen", test: recording => recording.status === "interrupted" },
 ];
 
 export function cleanupGroups(recordings, { now = Date.now() } = {}) {
-  const candidates = recordings.filter(recording => recording.favorite !== true && !ACTIVE.has(recording.status));
+  // What is only in the folder shared with the desktop app takes no space in the browser.
+  const candidates = recordings.filter(recording => recording.favorite !== true && !recording.external && !ACTIVE.has(recording.status));
   return GROUPS.map(({ id, label, test }) => {
     const list = candidates.filter(recording => test(recording, now)).sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
     return { id, label, recordings: list, bytes: list.reduce((sum, recording) => sum + (recording.bytes || 0), 0) };
   }).filter(group => group.recordings.length);
 }
 
-// One after another; a failure does not stop the rest.
-export async function deleteRecordings(api, ids) {
+// In this group only the browser copy of a synced recording goes; it stays listed in both apps.
+const onlyCopy = (groupId, recording) => groupId === "folder" && inSharedFolder(recording);
+
+// One after another; a failure does not stop the rest. free names those that lose only their browser copy.
+export async function deleteRecordings(api, ids, free = new Set()) {
   const deleted = [];
   let failure = null;
   for (const id of ids) {
-    try { await api("DELETE_RECORDING", { id }); deleted.push(id); }
+    try { await api(free.has(id) ? "FREE_RECORDING" : "DELETE_RECORDING", { id }); deleted.push(id); }
     catch (error) { failure ||= error; }
   }
   return { deleted, failure };
@@ -129,13 +134,18 @@ export function createCleanup({ api, action, message, element, icon, showIcons, 
       const warns = picked.some(online);
       const warning = element("p", "cleanup-warning", "Auch die Kopien in OneDrive oder Google Drive werden gelöscht.");
       warning.hidden = !warns;
+      const shared = picked.filter(inSharedFolder);
+      const files = element("p", "cleanup-intro", group.id === "folder"
+        ? "Aufnahmen im Ordner der Desktop-App bleiben in der Liste. Nur ihre Kopie im Browser wird gelöscht."
+        : "Auch die Dateien im Ordner der Desktop-App werden gelöscht. Sie liegen danach im OwnScreen-Papierkorb.");
+      files.hidden = !shared.length;
       const remove = element("button", "button danger cleanup-delete", `${count(picked.length)} löschen (${size(bytesOf(picked))})`);
       remove.type = "button";
       remove.disabled = busy || !picked.length;
       remove.onclick = confirmingClick(remove, () => action(() => confirm(picked, warns)));
       const footer = element("div", "cleanup-footer");
       footer.append(warning, remove);
-      body.replaceChildren(intro, ...(notice ? [notice] : []), choices, list, footer);
+      body.replaceChildren(intro, ...(notice ? [notice] : []), choices, files, list, footer);
       showIcons(body);
     }
 
@@ -154,7 +164,7 @@ export function createCleanup({ api, action, message, element, icon, showIcons, 
           note = "Die Liste hat sich geändert. Prüfe die Auswahl.";
           return;
         }
-        const { deleted, failure } = await deleteRecordings(api, keep);
+        const { deleted, failure } = await deleteRecordings(api, keep, new Set(chosen.filter(recording => onlyCopy(groupId, recording)).map(recording => recording.id)));
         dialog.close();
         await reload();
         message(deletionMessage({ deleted: deleted.length, total: keep.length, freed: size(bytesOf(chosen.filter(recording => deleted.includes(recording.id)))), failure }, translate), Boolean(failure));

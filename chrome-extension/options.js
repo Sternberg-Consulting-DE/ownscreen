@@ -14,6 +14,7 @@ import { installGlobalErrorLogging } from "./error-log.js";
 installGlobalErrorLogging("options");
 import { cloudErrorText } from "./cloud-share.js";
 import { chooseCloudFolder, FOLDER_PICKER_PROVIDERS, renderCloudFolder } from "./cloud-folder-picker.js";
+import { initSyncSettings } from "./options-sync.js";
 import { CONTACTS_KEY, deleteContact, loadContacts, renameContact } from "./share-contacts.js";
 
 const $ = id => document.getElementById(id);
@@ -49,7 +50,7 @@ async function refreshStorageUsage() {
 }
 window.addEventListener("focus", refreshStorageUsage);
 chrome.runtime?.onMessage?.addListener((message, sender) => {
-  if (message.type === "RECORDINGS_REMOVED" && sender.id === chrome.runtime.id) void refreshStorageUsage();
+  if (["RECORDINGS_REMOVED", "RECORDINGS_CHANGED"].includes(message.type) && sender.id === chrome.runtime.id) void refreshStorageUsage();
 });
 function fill(preferences, capture = {}) {
   for (const key of Object.keys(defaultPreferences)) {
@@ -414,6 +415,7 @@ function revealFolderChooser() {
   revealFolderChooser.timer = setTimeout(() => section.classList.remove("highlight"), 5000);
   $("chooseRecordingFolder").focus({ preventScroll: true });
 }
+void initSyncSettings({ $, api });
 window.addEventListener("hashchange", revealFolderChooser);
 revealFolderChooser();
 // After setBusy(false), so unconfigured providers stay disabled.

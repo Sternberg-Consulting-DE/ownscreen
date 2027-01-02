@@ -36,6 +36,8 @@ fn main() {
         "video-timeline.js",
         "audio-windows.js",
         "capture-core.js",
+        "folder-handle.js",
+        "library-sync.js",
         // Stage, dock, cards and pills of the extension's Studio.
         "studio.css",
         "icons/scissors.svg",

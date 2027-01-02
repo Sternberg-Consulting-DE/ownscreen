@@ -13,7 +13,7 @@ import { untranslated } from './i18n.js';
 const shapeNames = { rectangle: 'Rahmen', arrow: 'Pfeil', redact: 'Schwärzung', blur: 'Unschärfe' };
 
 export function mountVideoEditor(options) {
-  const { video, recording, duration, objectUrl, openAI, uploadCopy, copyProviders, getTranscriptPanel, downloadOriginal, normalizeVideoEdit,
+  const { video, recording, duration, objectUrl, openAI, uploadCopy, onSaved, copyProviders, getTranscriptPanel, downloadOriginal, normalizeVideoEdit,
     outputSize, drawVideoOverlays, exportVideoEdit, createTrimmer, createCropper } = options;
   const host = document.getElementById('videoMain'), player = video.parentElement;
   const nativeControls = video.controls; video.controls = false;
@@ -412,6 +412,7 @@ export function mountVideoEditor(options) {
           throw error;
         }
       });
+      onSaved?.();
       savedCopy = edited; savedKey = snapshotKey;
       if (editKey(saveEdit) !== snapshotKey) {
         edited = undefined; $('videoExportResult').hidden = true;

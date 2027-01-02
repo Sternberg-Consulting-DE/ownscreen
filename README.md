@@ -15,6 +15,12 @@ In Chrome, install the extension, choose a source, and turn on **Record an area*
 
 In the browser app, choose a source through the browser and keep the recorder page open. Position the crop after sharing the source. The browser controls which sources and source audio are available. Turn on the microphone separately for narration. On desktop Safari and Firefox, use the in-page recording controls when an always-on-top controls window is unavailable.
 
+## Chrome and desktop together
+
+The Chrome extension and the desktop app can share one library on your computer. In Chrome, open **Settings → Desktop app**, choose the desktop app's `OwnScreen` folder (in Movies on a Mac, otherwise in Videos) and allow access on every visit. Recordings, screenshots, tags, collections, favorites and names are then the same in both apps. Nothing is uploaded.
+
+Deleting a recording in one app removes it from both. The file goes to the OwnScreen trash of the desktop app, where you can restore it. Details travel in the hidden folder `.OwnScreen-Sync` beside the recordings. The desktop app reads it when you open Recordings. Settings and account sign-ins stay separate in each app.
+
 ## AI
 
 Open **AI assistant** and choose the provider and model. For a video, paste its transcript or open a TXT, SRT or VTT transcript file. For an image, open the assistant from the Chrome image editor. The public app processes the selected text or image when you choose **Run**. It does not transcribe raw video.

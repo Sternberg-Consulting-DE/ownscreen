@@ -1,5 +1,5 @@
 import { imageDrawing } from './image-drawing.js';
-import { CLOUD_DESTINATIONS, ExtensionStore } from './capture-core.js';
+import { CLOUD_DESTINATIONS, ExtensionStore, hasFolderCopy } from './capture-core.js';
 import { createLocalOCR } from './editor-ocr.js';
 import { initVideoEditor } from './video-editor.js';
 import { wireAppBar } from './app-bar.js';
@@ -34,6 +34,8 @@ async function api(type, values = {}) {
   if (!response || response.ok === false) throw new Error(response?.error || 'Die Erweiterung antwortet nicht.');
   return response;
 }
+// A copy saved here appears in the desktop app as well.
+const tellSync = () => void api('RECORDING_SAVED').catch(() => {});
 // Parts become separate text nodes, so each one is translated on its own.
 function status(text, error = false) { $('editorStatus').replaceChildren(...[text].flat().flatMap((part, index) => index ? [' ', part] : [part])); $('editorStatus').classList.toggle('error', error); }
 // A message about the whole page, such as a deleted recording, shows as a toast at the bottom centre for 4 seconds.
@@ -64,12 +66,12 @@ function setInfo(...parts) { $('recordingInfo').replaceChildren(...parts.filter(
 const placeNames = { onedrive: 'OneDrive', gdrive: 'Google Drive' };
 function places(item) {
   const found = Object.keys(placeNames).filter(id => item?.cloud?.[id]?.itemId).map(id => `In ${placeNames[id]} gespeichert`);
-  if (item?.folderSavedAt) found.unshift('Im Aufnahmeordner gespeichert');
+  if (hasFolderCopy(item)) found.unshift('Im Aufnahmeordner gespeichert');
   return found.length ? found : ['Im Browser gespeichert'];
 }
 function savedSentence(item) {
   const cloudId = Object.keys(placeNames).find(id => item?.cloud?.[id]?.itemId);
-  return cloudId ? `Video in ${placeNames[cloudId]} gespeichert.` : item?.folderSavedAt ? 'Video im Aufnahmeordner gespeichert.' : 'Video im Browser gespeichert.';
+  return cloudId ? `Video in ${placeNames[cloudId]} gespeichert.` : hasFolderCopy(item) ? 'Video im Aufnahmeordner gespeichert.' : 'Video im Browser gespeichert.';
 }
 // The side panel's heading names the place, so a video has no info line under its title.
 // The status line repeats the place only after a save, as its confirmation.
@@ -174,7 +176,7 @@ async function saveCurrentCopy() {
   if (!actions.length && imageName() === recording.name) return recordingId;
   const blob = await canvasBlob();
   const saved = await ExtensionStore.putBlob({ name: imageName(), mimeType: 'image/png', kind: 'image', width: canvas.width, height: canvas.height, durationMs: 0, sourceId: recordingId, captureMode: 'edited', saveDestination: 'local' }, blob);
-  savedCopy = { signature, id: saved.id }; dirty = false; return saved.id;
+  tellSync(); savedCopy = { signature, id: saved.id }; dirty = false; return saved.id;
 }
 $('downloadButton').onclick = () => doAction(async () => {
   if (!baseImage) { await api('DOWNLOAD_RECORDING', { id: recordingId }); status('Der Download wurde gestartet.'); return; }
@@ -299,6 +301,7 @@ async function showImage(blob, name, existing) {
   actions = []; redo = []; savedCopy = null; draft = null; dirty = false;
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; context.drawImage(image, 0, 0);
   recording = existing || await ExtensionStore.putBlob({ name: name.replace(/\.[a-z0-9]+$/i, '').slice(0, 120) || 'Importiertes Bild', kind: 'image', mimeType: 'image/png', width: image.naturalWidth, height: image.naturalHeight, durationMs: 0, captureMode: 'import', saveDestination: 'local' }, await canvasBlob());
+  if (!existing) tellSync();
   recordingId = recording.id; showRecordingDate(recording); $('recordingName').value = recording.name || name || 'Screenshot'; setRecordingTitle($('recordingName').value, true);
   $('importPanel').hidden = true; $('errorPanel').hidden = true; $('videoResult').hidden = true; $('imageEditor').hidden = false; placeImageActions();
   for (const element of document.querySelectorAll('.image-action')) { element.hidden = false; element.disabled = false; }
@@ -432,6 +435,7 @@ try {
         video: $('recordedVideo'), recording, objectUrl: url, onStatus: status,
         getTranscriptPanel: () => transcriptPanel,
         downloadOriginal: () => $('downloadButton').click(),
+        onSaved: tellSync,
         copyProviders: (await configuredCloudProviders().catch(() => [])).map(provider => provider.id),
         uploadCopy: async (id, provider) => {
           const state = await connectCloudProvider(api, provider);

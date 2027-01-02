@@ -11,7 +11,7 @@ beforeEach(async () => {
   await context.route("http://localhost/**", async route => {
     const name = new URL(route.request().url()).pathname.slice(1);
     if (!name) return route.fulfill({ contentType: "text/html", body: "<title>Ordner-Test</title>" });
-    if (!["recording-folder.js", "capture-core.js"].includes(name)) return route.abort();
+    if (!["recording-folder.js", "folder-handle.js", "capture-core.js"].includes(name)) return route.abort();
     const body = await readFile(new URL(`../chrome-extension/${name}`, import.meta.url));
     return route.fulfill({ contentType: "text/javascript", body });
   });

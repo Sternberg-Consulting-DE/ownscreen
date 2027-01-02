@@ -1,6 +1,6 @@
 // The list of recordings kept in this browser, shared by the toolbar popup
 // and the "Meine Aufnahmen" page. Both pages provide the same element IDs.
-import { browserStorageEstimate, browserStorageWarning, ExtensionStore, isFinishedVideo } from "./capture-core.js";
+import { browserStorageEstimate, browserStorageWarning, ExtensionStore, hasFolderCopy, inSharedFolder, isFinishedVideo } from "./capture-core.js";
 import { confirmingClick } from "./confirm-button.js";
 import { createRecordingThumbnail, isImageRecording, needsThumbnail } from "./recording-thumbnail.js";
 import { createCloudShare } from "./cloud-share.js";
@@ -29,7 +29,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
     const copies = Object.values(recording.cloud || {});
     if (copies.some(item => item?.shareUrl)) return "shared";
     if (copies.some(item => item?.itemId)) return "online";
-    return recording.folderSavedAt ? "folder" : "local";
+    return hasFolderCopy(recording) ? "folder" : "local";
   }
   const uiLocale = () => document.documentElement.lang || "de";
   const startOfDay = time => new Date(time).setHours(0, 0, 0, 0);
@@ -315,7 +315,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
       forgetSharePanel(recording.id);
       await load();
       void onDeleted();
-      message("Aufnahme gelöscht.");
+      message(inSharedFolder(recording) ? "Aufnahme gelöscht. Die Datei liegt im OwnScreen-Papierkorb." : "Aufnahme gelöscht.");
     }));
     actions.append(remove);
     if (!cards) row.append(open);
@@ -439,6 +439,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
   }
   // WebM plays from its start alone; other formats only when small enough to read whole.
   async function previewUrl(recording) {
+    if (recording.external) return URL.createObjectURL(await ExtensionStore.blob(recording.id)); // Read from disk as it plays.
     const bytes = recording.bytes || 0;
     if (!bytes || (!/webm/i.test(recording.mimeType || "") && bytes > PREVIEW_BYTES)) return "";
     const data = await ExtensionStore.readRange(recording.id, 0, Math.min(bytes, PREVIEW_BYTES));
@@ -496,6 +497,7 @@ export function createRecordingLibrary({ $, api, action, message, resize = () =>
         const shown = thumb?.querySelector(".thumb-image");
         if (shown) shown.src = thumbnail;
         else thumb?.prepend(thumbnailImage(thumbnail));
+        if (saved.durationMs) thumb?.append(element("span", "recording-duration", recordingDuration(saved.durationMs)));
       });
     }
   }

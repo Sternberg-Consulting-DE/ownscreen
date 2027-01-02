@@ -1,5 +1,7 @@
 // Recording listing, library read tracking, and retention cleanup for the
 // extension background service worker.
+import { inSharedFolder } from "./capture-core.js";
+
 const copyReceipt = record => JSON.stringify([record.bytes, record.folderSavedAt, record.folderFile]);
 
 export function createBackgroundRetention({
@@ -20,6 +22,7 @@ export function createBackgroundRetention({
   isBusy,
   publish,
   forgetRecordingLinks,
+  freeSharedCopy = async () => false,
 }) {
   let libraryReads = 0;
   let cleaningRecordings = null;
@@ -94,12 +97,19 @@ export function createBackgroundRetention({
       const checks = {
         folderCopyExists: async record => folderCopyExists(record, await exportBlob(record)),
       };
-      const removed = new Set();
+      const removed = new Set(), freed = new Set();
       // A save receipt is history. Each video is deleted right after its own
       // copy is confirmed, and only if nothing changed or opened it meanwhile.
       for (const candidate of await ExtensionStore.list()) {
         if (!canExpireVideo(candidate, cutoff) || recordingInUse(candidate.id) || !mayCleanRecordings()) continue;
         if ((await openEditorIds()).has(candidate.id)) continue;
+        // In the folder shared with the desktop app the recording stays listed and plays from its file.
+        if (inSharedFolder(candidate)) {
+          const open = await openEditorIds();
+          if (await freeSharedCopy(candidate, ({ id }) => mayCleanRecordings() && !open.has(id) && !recordingInUse(id)).catch(() => false))
+            freed.add(candidate.id);
+          continue;
+        }
         if (!await externalCopyConfirmed(candidate, checks)) continue;
         if (days !== await recordingRetention()) break;
         const editors = await openEditorIds();
@@ -107,6 +117,10 @@ export function createBackgroundRetention({
         const ids = await ExtensionStore.removeExpiredVideos(cutoff, (id, record) => id !== candidate.id ||
           copyReceipt(record) !== receipt || !mayCleanRecordings() || editors.has(id) || recordingInUse(id));
         for (const id of ids) removed.add(id);
+      }
+      if (freed.size) {
+        chrome.runtime.sendMessage({ type: "RECORDINGS_CHANGED" }).catch(() => {});
+        await forgetRecordingLinks([...freed]);
       }
       if (!removed.size) return;
       const state = getState();

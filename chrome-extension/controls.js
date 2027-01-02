@@ -861,7 +861,7 @@ chrome.runtime.onMessage.addListener((event, sender, sendResponse) => {
   }
   // INIT_POPUP returns the current state and the session used for follow-up requests.
   if (fromBackground && event.type === "STATE_CHANGED" && event.state && (!isPopup || popupReady)) applyState(event.state);
-  if (fromBackground && event.type === "RECORDINGS_REMOVED") {
+  if (fromBackground && ["RECORDINGS_REMOVED", "RECORDINGS_CHANGED"].includes(event.type)) {
     if (libraryOpen) loadLibrary().catch(error => message(error.message, true));
     void refreshStorageNotice();
   }

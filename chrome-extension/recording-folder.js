@@ -1,24 +1,7 @@
 import { safeFilename, screenshotSaveDestination } from "./capture-core.js";
+import { folderAccess as access, folderSetting } from "./folder-handle.js";
 
-const access = { mode: "readwrite" };
 const chooseAgain = "Klicke in den Recorder-Einstellungen auf „Schreibzugriff erlauben“ oder wähle den Speicherordner erneut.";
-
-async function folderSetting(mode, operation) {
-  const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("sternberg-recorder-storage-folder", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("settings");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction("settings", mode);
-      const request = operation(tx.objectStore("settings"));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error || new Error("Chrome konnte die Ordnereinstellung nicht speichern."));
-    });
-  } finally { db.close(); }
-}
 
 export async function pickRecordingFolder() {
   if (!globalThis.showDirectoryPicker) throw new Error("Öffne die Recorder-Einstellungen in Chrome, um einen Ordner auszuwählen.");
@@ -48,9 +31,9 @@ export async function clearRecordingFolder() {
   await folderSetting("readwrite", store => store.delete("directory"));
 }
 
-function recordingFilename(record, blob) {
+export function recordingFilename(record, blob) {
   const mimeType = blob.type.split(";")[0].trim().toLowerCase();
-  if (!["video/mp4", "video/webm", "image/png", "image/jpeg", "image/webp"].includes(mimeType) || !blob.size || !record.id)
+  if (!["video/mp4", "video/webm", "audio/mp4", "audio/webm", "image/png", "image/jpeg", "image/webp"].includes(mimeType) || !blob.size || !record.id)
     throw new Error("Die Aufnahme ist unvollständig oder das Dateiformat wird nicht unterstützt.");
   const safe = safeFilename({ name: record.name, mimeType });
   const extension = safe.slice(safe.lastIndexOf("."));
@@ -68,20 +51,28 @@ function recordingFilename(record, blob) {
   return { stem: `${title || "Aufnahme"}${day}`, extension };
 }
 
-async function sameContents(file, blob) {
+// Four bytes at a time: a recording can be several gigabytes.
+function sameBytes(a, b) {
+  const words = a.byteLength >> 2, [x, y] = [a, b].map(buffer => new Uint32Array(buffer, 0, words));
+  for (let i = 0; i < words; i++) if (x[i] !== y[i]) return false;
+  const [rest, other] = [a, b].map(buffer => new Uint8Array(buffer, words * 4));
+  return a.byteLength === b.byteLength && rest.every((value, index) => value === other[index]);
+}
+export async function sameContents(file, blob) {
   if (file.size !== blob.size) return false;
-  const block = 1024 * 1024;
+  const block = 8 * 1024 * 1024;
   for (let at = 0; at < file.size; at += block) {
     const [a, b] = await Promise.all([file, blob].map(item => item.slice(at, at + block).arrayBuffer()));
-    const bytes = new Uint8Array(b);
-    if (!new Uint8Array(a).every((value, index) => value === bytes[index])) return false;
+    if (!sameBytes(a, b)) return false;
   }
   return true;
 }
 
-async function saveFile(directory, stem, extension, blob) {
+// A name in taken is skipped as if another file had it.
+export async function saveFile(directory, stem, extension, blob, taken = new Set()) {
   for (let index = 1; ; index++) {
     const name = `${stem}${index === 1 ? "" : ` (${index})`}${extension}`;
+    if (taken.has(name)) continue;
     try {
       const existing = await directory.getFileHandle(name);
       if (await sameContents(await existing.getFile(), blob)) return name;

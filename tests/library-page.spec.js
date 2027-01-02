@@ -1197,3 +1197,91 @@ test('collection sharing checks organization access before saving anything onlin
   await expect(dialog).toHaveCount(0);
 });
 
+// The sync with the desktop app, with a real folder handle and a fake service worker.
+async function syncedLibrary(page, { recordings: list = recordings, answers = [], permission = 'granted' } = {}) {
+  await page.addInitScript(({ answers, permission }) => {
+    window.__answers = answers;
+    window.__permission = permission;
+    FileSystemHandle.prototype.queryPermission = async () => window.__permission;
+    FileSystemHandle.prototype.requestPermission = async () => navigator.userActivation.isActive ? (window.__permission = 'granted') : 'denied';
+  }, { answers, permission });
+  await libraryPage(page, list);
+  await page.evaluate(async () => {
+    const { setSyncFolder } = await import('/extension-ui/folder-handle.js');
+    await setSyncFolder(await (await navigator.storage.getDirectory()).getDirectoryHandle('OwnScreen', { create: true }));
+    const send = window.chrome.runtime.sendMessage;
+    window.chrome.runtime.sendMessage = async message => {
+      if (message.type !== 'SYNC_LIBRARY') return send(message);
+      window.__messages.push(message);
+      const answer = window.__answers.shift() || { on: true, count: 2, remaining: 0, desktop: true };
+      if (answer.wait) await new Promise(resolve => { window.__continue = resolve; });
+      return { ok: true, ...answer };
+    };
+    window.dispatchEvent(new Event('focus'));
+  });
+}
+const syncCalls = page => page.evaluate(() => window.__messages.filter(message => message.type === 'SYNC_LIBRARY').length);
+
+test.describe('sync with the desktop app', () => {
+  test.beforeEach(({ browserName }) => { test.skip(browserName !== 'chromium', 'Firefox has no folder access.'); });
+
+  test('the page shows copying, stays quiet when all is done and looks again when the user comes back', async ({ page }) => {
+    await syncedLibrary(page, { answers: [{ on: true, count: 1, remaining: 12 }, { on: true, count: 13, remaining: 0, desktop: true, wait: true }] });
+    await expect(page.locator('#syncText')).toHaveText('12 Aufnahmen werden noch für die Desktop-App kopiert…');
+    await expect(page.locator('#syncAction')).toBeHidden();
+    await page.evaluate(() => window.__continue());
+    await expect(page.locator('#syncBar')).toBeHidden();
+    const before = await syncCalls(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => syncCalls(page)).toBe(before + 1);
+    await expect(page.locator('#syncBar')).toBeHidden();
+  });
+
+  test('missing access is asked for with one click, and a problem leads to the settings', async ({ page }) => {
+    await syncedLibrary(page, { permission: 'prompt', answers: [{ on: true, paused: true, remaining: 0 }, { on: true, count: 0, remaining: 1, error: 'Auf dem Laufwerk der Desktop-App ist zu wenig Platz.' }] });
+    await expect(page.locator('#syncText')).toContainText('pausiert');
+    await expect(page.locator('#syncAction')).toHaveText('Zugriff erlauben');
+    await page.locator('#syncAction').click();
+    await expect(page.locator('#syncText')).toHaveText('Auf dem Laufwerk der Desktop-App ist zu wenig Platz.');
+    expect(await page.evaluate(() => window.__permission)).toBe('granted');
+    await expect(page.locator('#syncAction')).toHaveText('Einstellungen öffnen');
+    await page.locator('#syncAction').click();
+    await expect.poll(() => page.evaluate(() => window.__messages.find(message => message.type === 'OPEN_OPTIONS')?.section)).toBe('desktopSync');
+  });
+
+  test('a page without a shared folder asks for nothing', async ({ page }) => {
+    await libraryPage(page, recordings);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('.recording-item')).toHaveCount(recordings.length);
+    expect(await syncCalls(page)).toBe(0);
+    await expect(page.locator('#syncBar')).toBeHidden();
+  });
+
+  test('synced recordings are marked as in the folder, and clean-up frees only their browser copy', async ({ page }) => {
+    const syncFile = { name: 'Demo.mp4', size: 4_000_000, modified: 1 };
+    const list = [
+      { id: 'both', name: 'Beides', kind: 'video', status: 'finished', bytes: 200 * 1024 * 1024, createdAt: now, syncFile, thumbnail: recordings[0].thumbnail },
+      { id: 'there', name: 'Nur Desktop', kind: 'video', status: 'finished', external: true, bytes: 300 * 1024 * 1024, createdAt: now, syncFile, thumbnail: recordings[0].thumbnail },
+      { id: 'here', name: 'Nur hier', kind: 'video', status: 'finished', bytes: 1000, createdAt: now, syncFile: { ...syncFile, missing: true }, thumbnail: recordings[0].thumbnail },
+    ];
+    await syncedLibrary(page, { recordings: list });
+    const place = id => page.locator(`.recording-item[data-id=${id}] .location-pill`);
+    await expect(place('both')).toHaveText('Im Ordner');
+    await expect(place('there')).toHaveText('Im Ordner');
+    await expect(place('here')).toHaveText('Nur im Browser');
+    await page.locator('#cleanupButton').click();
+    await page.locator('.cleanup-group[data-group=large]').click();
+    await expect(page.locator('.cleanup-row')).toHaveCount(1);
+    await expect(page.locator('.cleanup-body')).toContainText('Sie liegen danach im OwnScreen-Papierkorb.');
+    await page.locator('.cleanup-group[data-group=folder]').click();
+    await expect(page.locator('.cleanup-row')).toHaveText(/Beides/);
+    await expect(page.locator('.cleanup-body')).toContainText('Nur ihre Kopie im Browser wird gelöscht.');
+    await page.locator('.cleanup-delete').click();
+    await page.locator('.cleanup-delete').click();
+    await expect(page.locator('dialog.cleanup-dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__messages.filter(message => ['FREE_RECORDING', 'DELETE_RECORDING'].includes(message.type)).map(({ type, id }) => [type, id]))).toEqual([['FREE_RECORDING', 'both']]);
+    await page.locator('.recording-item[data-id=both] .row-delete').click();
+    await page.locator('.recording-item[data-id=both] .row-delete').click();
+    await expect(page.locator('#libraryMessage')).toHaveText('Aufnahme gelöscht. Die Datei liegt im OwnScreen-Papierkorb.');
+  });
+});

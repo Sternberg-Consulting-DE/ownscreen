@@ -53,6 +53,8 @@ async function diskPlaybackFile(recording) {
 
 export async function openPlaybackFile(recording) {
   const { id, mimeType, durationMs, kind } = recording;
+  // Already a file on disk, so it needs no temporary copy.
+  if (recording.external) return { blob: await ExtensionStore.blob(id) };
   if (kind !== "image" && !mimeType?.startsWith("image/") &&
       globalThis.navigator?.storage?.getDirectory && globalThis.FileSystemFileHandle?.prototype.createWritable) {
     try {

@@ -24,6 +24,7 @@ mod region;
 mod retention;
 mod setup;
 mod storage;
+mod sync;
 mod take;
 mod tracks;
 mod transcript;
@@ -235,6 +236,8 @@ fn main() {
             compact::compact_controls,
             tray::desktop_info,
             storage::storage_folder,
+            sync::sync_read,
+            sync::sync_write,
             tray::desktop_setting,
             devices::device_begin,
             facecam::face_begin,

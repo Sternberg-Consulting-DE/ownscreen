@@ -22,6 +22,9 @@
     (removed ? "ownscreen.trash." : "ownscreen.media.") + window.libraryKey() + name;
   const metadata = name =>
     JSON.parse(localStorage.getItem(annotationKey(name)) || '{"tags":"","group":""}');
+  const sync = window.setupLibrarySync(annotationKey);
+  // A recording from Chrome is older than its file here.
+  const time = item => (item.created ? item.created / 1000 : item.modified);
   const kind = item =>
     item.name.endsWith(".mp4") || item.name.endsWith(".webm")
       ? "video"
@@ -107,8 +110,7 @@
           media.onloadeddata = render;
           media.src = convertFileSrc(source);
         } else {
-          const type = name.endsWith(".png") ? "image/png" : "image/jpeg";
-          url = URL.createObjectURL(new Blob([source], { type }));
+          url = URL.createObjectURL(new Blob([source], { type: window.imageType(name) }));
           media.onload = render;
           media.src = url;
         }
@@ -325,6 +327,7 @@
         (!collection || item.group === collection) &&
         [item.name, item.tags, item.group].some(value => value.toLocaleLowerCase().includes(query)),
     );
+    if (order === "date") matches.sort((a, b) => time(b) - time(a));
     if (order === "name") matches.sort((a, b) => a.name.localeCompare(b.name));
     if (order === "size") matches.sort((a, b) => b.size - a.size);
     get("fileUsage").textContent =
@@ -342,7 +345,7 @@
       name.textContent = item.name;
       const info = document.createElement("small");
       info.textContent =
-        new Date(item.modified * 1000).toLocaleString() +
+        new Date(time(item) * 1000).toLocaleString() +
         " · " +
         (item.size / 1048576).toFixed(1) +
         " MB";
@@ -510,6 +513,17 @@
     get("timeline").replaceChildren();
     save.disabled = true;
   }
+  function fill(list) {
+    items = list.map(item => ({ ...item, ...metadata(item.name) }));
+    const dropdown = get("fileCollection"),
+      previous = dropdown.value;
+    const groups = [...new Set(items.map(item => item.group).filter(Boolean))].sort();
+    dropdown.replaceChildren(
+      new Option("All collections", ""),
+      ...groups.map(group => new Option(group, group, false, group === previous)),
+    );
+    display();
+  }
   async function browse() {
     release();
     const request = version;
@@ -528,21 +542,30 @@
     get("find").focus();
     try {
       await window.storageReady;
-      const list = await invoke(trash ? "trash_items" : "recordings");
+      let problem = "";
+      const synced = await sync().catch(error => {
+        problem = "Could not match the details with Chrome. " + error;
+      });
+      const list = trash
+        ? await invoke("trash_items")
+        : synced?.files || (await invoke("recordings"));
       if (request !== version) return;
-      items = list.map(item => ({ ...item, ...metadata(item.name) }));
-      const dropdown = get("fileCollection"),
-        previous = dropdown.value;
-      const groups = [...new Set(items.map(item => item.group).filter(Boolean))].sort();
-      dropdown.replaceChildren(
-        new Option("All collections", ""),
-        ...groups.map(group => new Option(group, group, false, group === previous)),
-      );
-      display();
+      fill(list);
+      if (problem) status(problem);
     } catch (error) {
       if (request === version) status(String(error));
     }
   }
+  // Back from Chrome with the list open: show what changed there.
+  window.addEventListener("focus", async () => {
+    const idle = () => dialog.open && !trash && !busy && !selection.size && !get("files").hidden;
+    if (!idle()) return;
+    const request = version;
+    const synced = await sync().catch(() => null);
+    if (!synced || request !== version || !idle()) return;
+    const names = list => list.map(item => item.name).join("\n");
+    if (synced.changed || names(synced.files) !== names(items)) fill(synced.files);
+  });
   async function open(name) {
     release();
     const request = version;

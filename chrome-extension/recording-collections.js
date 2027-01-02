@@ -8,10 +8,10 @@ import { cleanName } from "./names.js";
 import { applyTags, tagRequest } from "./recording-tags.js";
 
 const STORAGE_KEY = "recordingCollections";
-const NAME_LENGTH = 60;
+export const COLLECTION_NAME_LENGTH = 60;
 const MOVE_LIMIT = 10000;
 
-const collectionName = value => cleanName(value, NAME_LENGTH);
+const collectionName = value => cleanName(value, COLLECTION_NAME_LENGTH);
 
 export function normalizeCollections(input) {
   if (!Array.isArray(input)) return [];
@@ -108,5 +108,22 @@ export function createCollectionStore({ storage = chrome.storage.local, records 
         return { moved: await records.updateMany(ids, { collectionId }) };
       });
     },
+    // Takes over collections from the desktop app, which knows them only by name:
+    // a map from recording ID to collection name ("" for none).
+    assign: names => serial(async () => {
+      let list = await loadCollections(storage);
+      const all = await records.list();
+      const members = new Map(all.map(recording => [recording.id, collectionOf(recording, list)]));
+      for (const name of new Set(names.values())) {
+        if (!name || list.some(item => item.name === name)) continue;
+        // All recordings of one collection got the same new name, so it was renamed there.
+        const from = new Set([...names].filter(([, value]) => value === name).map(([id]) => members.get(id)));
+        const [old] = from;
+        const renamed = old && from.size === 1 && all.every(({ id }) => members.get(id) !== old || names.get(id) === name);
+        list = renamed ? renameCollection(list, old, name) : createCollection(list, name);
+      }
+      await saveCollections(list, storage);
+      return records.updateMany([...names.keys()], ({ id }) => ({ collectionId: list.find(item => item.name === names.get(id))?.id || "" }));
+    }),
   };
 }

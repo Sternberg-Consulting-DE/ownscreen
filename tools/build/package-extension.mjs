@@ -73,7 +73,7 @@ const required = [
   "floatingbar.html", "floatingbar.js", "floatingbar.css", "bar-host.js", "page-bar.js",
   "audio-warning.html", "audio-warning.js", "audio-warning.css", "audio-only-info.html", "audio-only-info.js", "meeting-probe.js", "meeting-prompt.js",
   "recording-countdown.js", "recording-links.js",
-  "background-cloud.js", "background-screenshots.js", "background-retention.js",
+  "background-cloud.js", "background-screenshots.js", "background-retention.js", "background-sync.js", "library-sync.js", "folder-handle.js",
   "editor.html", "editor.js", "image-drawing.js", "editor.css", "editor-ocr.js", "video-editor.js", "video-fast-export.js",
   "options.html", "options.js", "options.css", "preferences.js", "theme.js", "recording-overlay.js", "recording-folder.js", "error-log.js", "bug-report.css",
   "feedback.html", "feedback-page.js", "feedback.css", "feedback.js", "setup-page.css",
@@ -88,7 +88,7 @@ const required = [
   "assist-panel.js", "assist-panel.css", "ai-providers.js", "ai-settings.js", "ai-helper.js", "ai-models.js", "ai-setup.js",
   "audio-windows.js", "vendor/mediabunny/mediabunny.min.mjs", "vendor/mediabunny/LICENSE", "vendor/mediabunny/README.txt", "ai-transcribe.js", "transcript-core.js", "transcriber.js", "transcript-settings.js", "transcript-panel.js", "whisper-worker.js", "i18n-transcript.js", "ai-access.js", "speaker-tracks.js",
   "vendor/whisper/transformers.min.js", "vendor/whisper/ort-wasm-simd-threaded.asyncify.mjs", "vendor/whisper/ort-wasm-simd-threaded.asyncify.wasm",
-  "vendor/whisper/LICENSE-transformers.txt", "vendor/whisper/LICENSE-onnxruntime.txt", "vendor/whisper/README.txt", "i18n.js", "i18n-capture.js", "i18n-editing.js", "i18n-studio.js",
+  "vendor/whisper/LICENSE-transformers.txt", "vendor/whisper/LICENSE-onnxruntime.txt", "vendor/whisper/README.txt", "i18n.js", "i18n-capture.js", "i18n-editing.js", "i18n-studio.js", "i18n-sync.js", "library-sync-ui.js", "options-sync.js",
   ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
 ].filter(Boolean);
 for (const icons of [manifest.icons, manifest.action?.default_icon]) {

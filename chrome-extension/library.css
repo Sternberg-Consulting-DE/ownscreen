@@ -203,6 +203,12 @@
 .query-search input{width:150px;border:0;background:transparent;color:var(--text);font-size:13px;outline:0}
 .query-button,.query-reset{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
 .query-button:hover,.query-button[aria-expanded=true],.query-reset:hover{background:var(--panel);color:var(--text)}
+/* The sync with the desktop app: only while copying or when it needs the user. */
+.sync-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px;padding:8px 12px;border-radius:12px;background:var(--accent-soft);font-size:13px;line-height:18px}
+.sync-bar>.i{color:var(--accent)}
+.sync-bar[data-tone=warn]{background:var(--warn-soft)}.sync-bar[data-tone=warn]>.i{color:var(--warn)}
+.sync-bar[data-tone=error]{background:var(--rec-soft)}.sync-bar[data-tone=error]>.i{color:var(--rec)}
+.sync-bar #syncText{flex:1 1 260px;min-width:0}
 .query-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
 .query-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .query-chip{display:inline-flex;align-items:center;height:30px;border:1px solid var(--accent);border-radius:15px;background:var(--accent-soft);color:var(--text);overflow:hidden}

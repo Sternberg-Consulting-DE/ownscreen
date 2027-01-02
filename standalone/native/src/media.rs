@@ -8,7 +8,7 @@ use std::{
 use tauri::{ipc::Response, WebviewWindow};
 
 pub fn picture(name: &str) -> bool {
-    [".png", ".jpg", ".jpeg"].iter().any(|ext| {
+    [".png", ".jpg", ".jpeg", ".webp"].iter().any(|ext| {
         name.strip_suffix(ext)
             .is_some_and(|stem| valid(&format!("{stem}.mp4")))
     })
@@ -110,7 +110,7 @@ pub async fn library_image(window: WebviewWindow, name: String) -> Result<Respon
     let dir = root(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         if !picture(&name) {
-            return Err("Select a PNG or JPEG".into());
+            return Err("Select an image".into());
         }
         let path = file(&dir, &name)?;
         if path.metadata().map_err(|e| e.to_string())?.len() > 100_000_000 {
@@ -149,6 +149,7 @@ fn recover_files_without_overwrite() {
     assert!(!picture("../x.png"));
     assert!(!picture(".png"));
     assert!(!picture("file.svg"));
+    assert!(picture("From Chrome.webp"));
 }
 
 // Apply the display name only after the original is safely published. A name

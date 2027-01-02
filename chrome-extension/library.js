@@ -5,6 +5,7 @@ import { configuredCloudProviders } from "./cloud-share.js";
 import { getRecordingFolder } from "./recording-folder.js";
 import { sentByBackground } from "./capture-core.js";
 import { createRecordingLibrary, showIcons } from "./recording-library.js";
+import { createSyncBar } from "./library-sync-ui.js";
 import { installGlobalErrorLogging } from "./error-log.js";
 installGlobalErrorLogging("library");
 
@@ -43,9 +44,11 @@ await reload();
 let lastRecordingId = "";
 chrome.runtime.onMessage.addListener((event, sender) => {
   if (!sentByBackground(sender)) return;
-  if (event.type === "RECORDINGS_REMOVED") reload();
+  if (["RECORDINGS_REMOVED", "RECORDINGS_CHANGED"].includes(event.type)) reload();
   if (event.type === "STATE_CHANGED" && event.state?.status === "idle" && event.state.recordingId && event.state.recordingId !== lastRecordingId) {
     lastRecordingId = event.state.recordingId;
     reload();
   }
 });
+// Last, so changes it finds reach the listener above.
+void createSyncBar({ $, api }).run();

@@ -1,6 +1,7 @@
 // The filter on "Meine Aufnahmen", built like a Notion view: a search, a list of
 // rules joined by "all" (and) or "any" (or), one sort and a grid or list layout. Rules and sort are kept
 // in extension storage; the search starts empty on every visit.
+import { hasFolderCopy } from "./capture-core.js";
 import { collectionOf } from "./recording-collections.js";
 import { isImageRecording } from "./recording-thumbnail.js";
 import { normalizeTags, tagKey } from "./recording-tags.js";
@@ -39,7 +40,7 @@ export const FIELDS = {
     get: (recording, { collections }) => collectionOf(recording, collections),
   },
   online: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => Object.values(recording.cloud || {}).some(copy => copy?.itemId) },
-  folder: { ops: yesNo, valid: value => typeof value === "boolean", get: recording => Boolean(recording.folderSavedAt) },
+  folder: { ops: yesNo, valid: value => typeof value === "boolean", get: hasFolderCopy },
   tag: {
     ops: { has: (tags, value) => tags.includes(tagKey(value)), hasNot: (tags, value) => !tags.includes(tagKey(value)) },
     valid: value => typeof value === "string" && Boolean(value.trim()),

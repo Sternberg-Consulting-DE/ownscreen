@@ -13,6 +13,7 @@ import { installGlobalErrorLogging, recordDiagnostic } from "./error-log.js";
 import { createBackgroundCloud } from "./background-cloud.js";
 import { createBackgroundScreenshots } from "./background-screenshots.js";
 import { createBackgroundRetention } from "./background-retention.js";
+import { createBackgroundSync } from "./background-sync.js";
 import "./media-permission-opener.js";
 installGlobalErrorLogging("background");
 const WELCOME_PAGE = "welcome.html";
@@ -1375,7 +1376,10 @@ function finishCaptureUI(recordingId, published, inStep = null) {
     await openEditor(recordingId, undefined, { finished }).catch(() => {});
   })().then(async () => {
     if (recordingId) await publish({ lastFinishedRecordingId: recordingId });
-  }).finally(() => { if (finishingCapture === job) finishingCapture = null; });
+  }).finally(() => {
+    if (finishingCapture === job) finishingCapture = null;
+    if (recordingId) librarySync.soon().catch(() => {});
+  });
   finishingCapture = job;
   return job;
 }
@@ -1481,6 +1485,17 @@ async function clearRecordingAnnotations() {
 function assertNotBusy() {
   if (operation || queuedPopupStart) throw new Error("Es läuft bereits eine Aufnahme oder ein Screenshot.");
 }
+// The same recordings here and in the desktop app.
+const librarySync = createBackgroundSync({
+  ExtensionStore,
+  storage: chrome.storage.local,
+  exportBlob,
+  collections,
+  forgetRecordingLinks,
+  isIdle: () => terminalStates.includes(state.status) && !operation && !queuedPopupStart && !finishingCapture && !folderWrites.size,
+  inUse: async id => recordingInUse(id) || (await openEditorIds()).has(id),
+  changed: () => chrome.runtime.sendMessage({ type: "RECORDINGS_CHANGED" }).catch(() => {}),
+});
 const {
   listRecordings,
   withLibraryRead,
@@ -1509,6 +1524,7 @@ const {
   isBusy: () => operation || queuedPopupStart || Boolean(finishingCapture),
   publish,
   forgetRecordingLinks,
+  freeSharedCopy: librarySync.free,
 });
 const {
   downloadRecording,
@@ -1522,7 +1538,7 @@ const {
   delay,
   getState: () => state,
   assertNotBusy,
-  setOperation: value => { operation = value; },
+  setOperation: value => { operation = value; if (!value) librarySync.soon().catch(() => {}); },
   beginStep,
   syncState,
   publish,
@@ -1550,6 +1566,10 @@ const {
   ensureOffscreen,
   captureTabImage,
 });
+// A change the desktop app should see as well.
+function synced(change) {
+  return Promise.resolve(change).finally(() => librarySync.soon().catch(() => {}));
+}
 async function handle(message, sender) {
   await ready;
   if (message.type === "REGION_VIEWPORT_CHANGED") {
@@ -1716,19 +1736,30 @@ async function handle(message, sender) {
     case "CREATE_CLOUD_LINK": return shareFromCloud(message.id, message.provider, message.scope, { expiresAt: message.expiresAt, blockDownload: message.blockDownload });
     case "CLOUD_INVITE": return inviteFromCloud(message.id, cloudProvider(message.provider), message);
     case "CLOUD_SHARING_FEATURES": return { features: await cloud().sharingFeatures(cloudProvider(message.provider)) };
-    case "RENAME_RECORDING": return renameRecording(ExtensionStore, message.id, message.name);
-    case "MOVE_RECORDINGS": return collections().move(message);
-    case "SET_FAVORITE": return collections().favorite(message);
-    case "SET_TAGS": return collections().tags(message);
-    case "EDIT_COLLECTIONS": return collections().edit(message.edit);
+    case "RENAME_RECORDING": return synced(renameRecording(ExtensionStore, message.id, message.name));
+    case "MOVE_RECORDINGS": return synced(collections().move(message));
+    case "SET_FAVORITE": return synced(collections().favorite(message));
+    case "SET_TAGS": return synced(collections().tags(message));
+    case "EDIT_COLLECTIONS": return synced(collections().edit(message.edit));
+    case "SYNC_LIBRARY": return librarySync.run({ start: message.start === true });
+    case "RECORDING_SAVED": await librarySync.soon(); return {};
+    case "STOP_LIBRARY_SYNC": await librarySync.stop(); return {};
+    case "FREE_RECORDING": {
+      const editors = await openEditorIds();
+      if (!await librarySync.free(await ExtensionStore.get(message.id), ({ id }) => !editors.has(id) && !recordingInUse(id)))
+        throw new Error("Die Datei im Ordner der Desktop-App konnte nicht geprüft werden oder die Aufnahme ist gerade offen. Sie bleibt im Browser.");
+      await forgetRecordingLinks([message.id]);
+      return {};
+    }
     case "DELETE_RECORDING":
       if (state.recordingId === message.id && ["recording", "paused", "stopping"].includes(state.status)) throw new Error("Beende diese Aufnahme, bevor du sie löschst.");
       await forgetRecordingLinks([message.id]);
       await trashCloudCopies(message.id);
-      await ExtensionStore.remove(message.id); return {};
+      await librarySync.deleted(await ExtensionStore.get(message.id));
+      await synced(ExtensionStore.remove(message.id)); return {};
     case "OPEN_IMAGE_WORKSPACE": return { tab: await normalTab(chrome.runtime.getURL("editor.html?mode=import")) };
     case "OPEN_OPTIONS": {
-      const section = message.section === "recordingFolder" ? "#recordingFolder"
+      const section = ["recordingFolder", "desktopSync"].includes(message.section) ? `#${message.section}`
         : message.section === "cloudFolder" ? `#cloudFolder-${cloudProvider(message.provider)}` : message.section === "ai" ? "#ai" : "";
       return { tab: await normalTab(chrome.runtime.getURL(`options.html${section}`)) };
     }

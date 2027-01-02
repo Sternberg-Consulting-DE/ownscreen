@@ -33,6 +33,8 @@ pub(crate) fn kind(data: &[u8]) -> Result<&'static str, String> {
         Ok(".png")
     } else if data.starts_with(b"\xff\xd8\xff") {
         Ok(".jpg")
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        Ok(".webp")
     } else {
         Err("Choose a PNG or JPEG image".into())
     }
@@ -139,5 +141,7 @@ mod tests {
         assert!(super::kind(b"<script>").is_err());
         assert_eq!(super::kind(b"\x89PNG\r\n\x1a\n").unwrap(), ".png");
         assert_eq!(super::kind(b"\xff\xd8\xff").unwrap(), ".jpg");
+        assert_eq!(super::kind(b"RIFF\x04\0\0\0WEBP").unwrap(), ".webp");
+        assert!(super::kind(b"RIFF\x04\0\0\0WAVE").is_err());
     }
 }

@@ -1,3 +1,4 @@
+import { sharedFile } from "./folder-handle.js";
 // Shared extension-origin storage. Chunk writes commit before memory is released.
 const DATABASE = "sternberg-recorder-extension";
 let database;
@@ -108,6 +109,7 @@ export const ExtensionStore = {
     const record = await this.get(id);
     if (!record) throw new Error("Recording not found");
     const size = record.bytes;
+    if (record.external) return (await sharedFile(record)).slice(0, size, record.mimeType);
     if (!Number.isSafeInteger(size) || size < 0) throw new Error("Die Aufnahme ist unvollständig.");
     // Keep the recorded byte count fixed if capture continues. Only one batch
     // of raw bytes is needed at a time; the browser manages the immutable Blobs.
@@ -137,7 +139,34 @@ export const ExtensionStore = {
       };
       return () => chunks;
     });
+    if (!parts.length) {
+      const record = await this.get(id);
+      if (record?.external) return new Uint8Array(await (await sharedFile(record)).slice(start, end).arrayBuffer());
+    }
     return new Uint8Array(await new Blob(parts).arrayBuffer());
+  },
+  // Recordings that are only in the folder shared with the desktop app: listed here like any
+  // other, but read from their file, so nothing is stored twice.
+  async addExternal(list) {
+    const records = list.map(metadata => ({ durationMs: 0, ...metadata, id: crypto.randomUUID(), nextSeq: 0, status: "finished", external: true }));
+    await transaction(["recordings"], "readwrite", tx => { for (const record of records) tx.objectStore("recordings").add(record); });
+    return records;
+  },
+  // Frees the browser copy of a recording whose file in the shared folder was just confirmed.
+  // isCurrent sees the stored record inside the transaction and can still say no.
+  async release(id, isCurrent = () => true) {
+    return transaction(["recordings", "chunks"], "readwrite", tx => {
+      const store = tx.objectStore("recordings"), request = store.get(id);
+      let released = false;
+      request.onsuccess = () => {
+        const record = request.result;
+        if (!record?.syncFile || record.external || !isCurrent(record)) return;
+        tx.objectStore("chunks").delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+        store.put({ ...record, external: true, bytes: record.syncFile.size, nextSeq: 0 });
+        released = true;
+      };
+      return () => released;
+    });
   },
   async remove(id) {
     await transaction(["recordings", "chunks"], "readwrite", tx => {
@@ -184,11 +213,14 @@ export function normalizeRecordingRetention(value) {
   if (value === 0 || value === "0") return 0;
   return [7, 30, 90].includes(Number(value)) ? Number(value) : 30;
 }
+// Whether a recording has a file in the folder for videos or in the one shared with the desktop app.
+export const inSharedFolder = record => Boolean(record?.syncFile && !record.syncFile.missing);
+export const hasFolderCopy = record => Boolean(record?.folderSavedAt) || inSharedFolder(record);
 export function canExpireVideo(record, cutoff) {
-  if (!isFinishedVideo(record) || !(record.createdAt > 0 && record.createdAt < cutoff)) return false;
+  if (!isFinishedVideo(record) || record.external || !(record.createdAt > 0 && record.createdAt < cutoff)) return false;
   // Only a folder receipt counts, also after a later manual save. Videos kept
   // only in the browser or only online are never deleted automatically.
-  return Boolean(record.folderSavedAt);
+  return hasFolderCopy(record);
 }
 // A receipt only says a copy was made once; it may have been deleted since.
 // Auto-delete needs the folder check to answer exactly true. An error, a

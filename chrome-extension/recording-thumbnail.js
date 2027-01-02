@@ -34,7 +34,7 @@ async function videoThumbnail(blob) {
       video.onerror = () => { clearTimeout(timer); reject(new Error("Video preview failed")); };
       video.src = url;
     });
-    return draw(video, video.videoWidth, video.videoHeight);
+    return { thumbnail: draw(video, video.videoWidth, video.videoHeight), durationMs: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0 };
   } finally {
     video.removeAttribute("src");
     video.load();
@@ -44,17 +44,22 @@ async function videoThumbnail(blob) {
 
 export const needsThumbnail = recording => !recording.thumbnail || recording.thumbnailVersion !== THUMBNAIL_VERSION;
 
-// Makes a small JPEG from a stored recording and saves it on the record,
-// so the library reads the recording only once.
-export async function createRecordingThumbnail(recording, store = ExtensionStore) {
-  const image = isImageRecording(recording);
+async function storedBlob(recording, image, store) {
   const end = image ? recording.bytes : Math.min(recording.bytes, VIDEO_HEAD_BYTES);
   if (!(end > 0)) throw new Error("Recording is empty");
   const bytes = await store.readRange(recording.id, 0, end);
   if (bytes.byteLength !== end) throw new Error("Recording data is missing");
-  const blob = new Blob([bytes], { type: recording.mimeType || (image ? "image/png" : "video/webm") });
-  const thumbnail = image ? await imageThumbnail(blob) : await videoThumbnail(blob);
-  const saved = { thumbnail, thumbnailVersion: THUMBNAIL_VERSION };
+  return new Blob([bytes], { type: recording.mimeType || (image ? "image/png" : "video/webm") });
+}
+
+// Makes a small JPEG from a stored recording and saves it on the record,
+// so the library reads the recording only once.
+export async function createRecordingThumbnail(recording, store = ExtensionStore) {
+  const image = isImageRecording(recording);
+  const blob = recording.external ? await store.blob(recording.id) : await storedBlob(recording, image, store);
+  const { thumbnail, durationMs } = image ? { thumbnail: await imageThumbnail(blob) } : await videoThumbnail(blob);
+  // A file from the desktop app came without its length.
+  const saved = { thumbnail, thumbnailVersion: THUMBNAIL_VERSION, ...(recording.external && !recording.durationMs && durationMs && { durationMs }) };
   await store.update(recording.id, saved);
   return saved;
 }

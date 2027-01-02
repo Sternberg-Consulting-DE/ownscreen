@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The Chrome extension and the desktop app can show the same recordings and screenshots. In Chrome, open Settings, Desktop app and choose the desktop app's OwnScreen folder once. Recordings made in Chrome are copied there and appear in the desktop app, and desktop recordings appear in Chrome, where they play and open in the editor from that folder. Tags, collections, favorites and names follow in both directions. Everything stays on this computer and nothing is uploaded. Without a chosen folder nothing changes.
+
+- With the shared folder, deleting a recording in one app removes it from both. The file goes to the OwnScreen trash in the desktop app, where you can restore it. Copies in OneDrive and Google Drive stay when you delete in the desktop app. A file that is merely missing never deletes the copy in the browser.
+
+- Automatic cleanup and Clean up free only the browser copy of a recording that is in the shared folder. It stays in the list and plays from the folder.
+
+- My recordings in Chrome shows what is still being copied, asks for access with one click when Chrome needs it again and explains problems. Desktop Settings shows under Sync with Chrome how to connect and whether it is set up.
+
+- The desktop Recordings list shows when a recording was made in Chrome instead of when its file was copied, refreshes when you come back to the window and opens WebP images.
+
 - The desktop app has a new setup guide with four steps: Recording, Meetings, AI assistant and Finish. Each permission and account is one row that shows its status and one button for the next step. The guide opens once on a new installation, continues after macOS asks you to reopen the app and stays available in Settings under Setup guide. It makes room when a recording starts, also from the shortcut or a meeting reminder. Nothing is requested, opened or installed before you click.
 
 - On a Mac, one click connects the Google, Outlook and iCloud calendars already on it. If there are none, Add account opens Internet Accounts and OwnScreen looks again when you come back. Meetings now shows this way first and keeps the direct Google and Microsoft 365 connections below it.
