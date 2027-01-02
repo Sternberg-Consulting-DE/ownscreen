@@ -6,16 +6,6 @@
   const dialog = document.getElementById("calendars");
   const mac = navigator.platform.startsWith("Mac");
   document.getElementById("macAccounts").hidden = !mac;
-  document.getElementById("internetAccounts").onclick = async () => {
-    const message = document.getElementById("calendarMessage");
-    try {
-      await invoke("calendar_accounts");
-      message.textContent = "When Calendars is enabled, click Choose calendars.";
-    } catch (error) {
-      message.textContent = String(error);
-    }
-    message.scrollIntoView({ block: "nearest" });
-  };
   for (const source of providers) {
     const group = document.getElementById(source + "Agenda");
     const input = group.querySelector("input");

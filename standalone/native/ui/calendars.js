@@ -57,26 +57,97 @@
   const announce = off =>
     window.dispatchEvent(new CustomEvent("ownscreen-calendars", { detail: { off } }));
   const checked = list => [...list.querySelectorAll("input:checked")].map(input => input.value);
+  let known; // The last list, unset before the first one.
+  function fill(list, items, chosen) {
+    list.replaceChildren();
+    for (const [id, name] of items) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = id;
+      input.checked = chosen.includes(id);
+      label.append(input, name);
+      list.append(label);
+    }
+  }
   // Returns nothing when reminders were turned off while macOS was asking.
-  async function load() {
+  // Looking again leaves ticks alone that were not saved with Done yet.
+  async function load(again = false) {
     const before = turnedOff;
     const items = await call("calendar_connect");
     if (before !== turnedOff) return;
-    const chosen = selected();
-    for (const list of [accounts, view]) {
-      list.replaceChildren();
-      for (const [id, name] of items) {
-        const label = document.createElement("label");
-        const input = document.createElement("input");
-        input.type = "checkbox";
-        input.value = id;
-        input.checked = chosen.includes(id);
-        label.append(input, name);
-        list.append(label);
-      }
+    if (!again || JSON.stringify(items) !== JSON.stringify(known)) {
+      fill(accounts, items, again && known ? checked(accounts) : selected());
+      fill(view, items, selected());
     }
+    known = items;
     return items.map(([id]) => id);
   }
+  // Call this before an account is added. macOS lists its calendars one by one, for Microsoft
+  // up to minutes later. The returned function looks again for a while and reports new ones.
+  // It answers true when the time is up, and nothing when a dialog was closed or reminders were
+  // turned off before that.
+  let looking = 0;
+  function expect() {
+    const off = turnedOff;
+    const earlier = known
+      ? Promise.resolve(known.map(([id]) => id))
+      : selected().length
+        ? load().catch(() => {})
+        : Promise.resolve();
+    return async found => {
+      const run = ++looking;
+      let before = await earlier;
+      for (const seconds of [0, 2, 3, 5, 10, 20, 30, 60]) {
+        await new Promise(done => setTimeout(done, seconds * 1000));
+        if (run !== looking || off !== turnedOff) return;
+        const ids = await load(true);
+        if (!ids || run !== looking) return;
+        const added = before ? ids.filter(id => !before.includes(id)) : [];
+        before = [...new Set([...(before || []), ...ids])];
+        if (added.length) found(added);
+      }
+      return true;
+    };
+  }
+  for (const closing of [dialog, document.getElementById("guide")])
+    closing.addEventListener("close", () => looking++);
+  // In this dialog new calendars are only ticked. Done saves them.
+  document.getElementById("internetAccounts").onclick = async () => {
+    const say = text => {
+      message.textContent = text;
+      message.scrollIntoView({ block: "nearest" });
+    };
+    try {
+      const first = !known && !selected().length;
+      const look = expect();
+      await call("calendar_accounts");
+      say(
+        "Turn on Calendars there and come back. New calendars appear here by themselves, or click Choose calendars.",
+      );
+      await new Promise(back => window.addEventListener("focus", back, { once: true }));
+      if (!dialog.open) return;
+      say("Looking for new calendars. This can take a few minutes.");
+      let count = 0;
+      const finished = await look(ids => {
+        for (const input of accounts.querySelectorAll("input"))
+          if (ids.includes(input.value)) input.checked = true;
+        count += ids.length;
+        say(
+          (count === 1 ? "1 new calendar" : count + " new calendars") +
+            " selected. Click Done to save.",
+        );
+      });
+      if (finished && !count)
+        say(
+          first && accounts.children.length
+            ? "Select calendars and click Done."
+            : "No new calendars yet. Check that Calendars is turned on for the account, then click Choose calendars.",
+        );
+    } catch (error) {
+      say(String(error));
+    }
+  };
   function save(ids) {
     localStorage.setItem(key, JSON.stringify(ids));
     for (const list of [accounts, view])
@@ -96,6 +167,8 @@
       save(kept.length ? kept : ids);
       return ids.length;
     },
+    expect,
+    add: ids => save([...new Set([...selected(), ...ids])]),
   };
   document.getElementById("connect").onclick = async () => {
     message.textContent = "Checking calendar access…";

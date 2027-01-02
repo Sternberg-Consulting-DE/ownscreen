@@ -157,13 +157,19 @@
   }
   let returning;
   async function addAccount() {
-    returning = listCalendars;
+    const look = window.calendarChoice.expect();
+    const back = async () => {
+      await listCalendars();
+      if (!get("guide").open) return;
+      await look(window.calendarChoice.add).catch(() => {});
+    };
+    returning = back;
     const next = "Add Google or Microsoft, turn on Calendars and come back here.";
     try {
       await invoke("calendar_accounts");
-      set("calendars", "todo", next, [["Done", listCalendars, true]]);
+      set("calendars", "todo", next, [["Done", back, true]]);
     } catch (error) {
-      set("calendars", "todo", String(error), [["Done", listCalendars, true]]);
+      set("calendars", "todo", String(error), [["Done", back, true]]);
     }
   }
   function agenda(source, problem = "") {

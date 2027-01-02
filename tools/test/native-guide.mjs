@@ -267,6 +267,30 @@ test("The guide and Meetings show the same calendar choice, and an empty choice 
   assert.match(await row(page, "calendars").innerText(), /2 calendars/);
 });
 
+test("Calendars that arrive after adding an account join the earlier choice", async t => {
+  const page = await open(
+    t,
+    "MacIntel",
+    { calendar_connect: [["a", "iCloud · Work"]] },
+    { "ownscreen.calendars": '["a"]' },
+  );
+  await page.click("#openGuide");
+  await page.click("#guideNext");
+  await row(page, "calendars").getByText("Add account").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForSelector('#guide [data-connection=calendars][data-status="ready"]');
+  await page.evaluate(
+    () =>
+      (window.backend.calendar_connect = [
+        ["a", "iCloud · Work"],
+        ["b", "Exchange · Calendar"],
+      ]),
+  );
+  await page.waitForSelector(".calendar-list input[value=b]:checked");
+  assert.match(await row(page, "calendars").innerText(), /2 calendars/);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ownscreen.calendars")), '["a","b"]');
+});
+
 test("Turning reminders off ends a calendar connection that is still pending", async t => {
   const turnOff = async page => {
     await page.click("#guideLater");
@@ -295,6 +319,40 @@ test("Turning reminders off ends a calendar connection that is still pending", a
   assert.equal(await row(windows, "google").getAttribute("data-status"), "todo");
   assert.ok((await calls(windows, ["calendar_login"])).some(c => c.data.cancel));
   assert.deepEqual(await calls(windows, ["agenda_set"]), []);
+});
+
+test("Turning reminders off also ends the search for calendars of a new account", async t => {
+  const page = await open(
+    t,
+    "MacIntel",
+    { calendar_connect: [["a", "iCloud · Work"]] },
+    { "ownscreen.calendars": '["a"]' },
+  );
+  await page.click("#openGuide");
+  await page.click("#guideNext");
+  await row(page, "calendars").getByText("Add account").click();
+  await page.waitForFunction(() => window.calls.some(c => c.cmd === "calendar_connect"));
+  await page.evaluate(() => {
+    window.backend.calendar_connect = "wait";
+    window.dispatchEvent(new Event("focus"));
+  });
+  await page.waitForFunction(() => window.pending.calendar_connect);
+  await page.click("#guideLater");
+  await page.click("#calendarButton");
+  await page.click("#disconnect");
+  await page.waitForFunction(() => !document.getElementById("calendars").open);
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    window.backend.calendar_connect = [
+      ["a", "iCloud · Work"],
+      ["b", "Exchange · Calendar"],
+    ];
+    window.before = window.calls.length;
+    window.pending.calendar_connect.resolve([["a", "iCloud · Work"]]);
+  });
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => window.calls.slice(window.before)), []);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ownscreen.calendars")), null);
 });
 
 test("A calendar that cannot be read is not shown as connected", async t => {

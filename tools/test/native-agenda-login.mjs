@@ -29,10 +29,12 @@ async function setup(t, platform) {
             if (window.fail) throw Error("Open Settings manually");
           }
           if (cmd === "calendar_connect")
-            return [
-              ["a", "Google · Team"],
-              ["b", "Exchange · Team"],
-            ];
+            return structuredClone(
+              window.macCalendars || [
+                ["a", "Google · Team"],
+                ["b", "Exchange · Team"],
+              ],
+            );
           if (cmd === "agenda_set") window.requests.push(data);
           return false;
         },
@@ -108,4 +110,56 @@ test("Mac Internet Accounts is separate from calendar selection and never opts i
   ]);
   assert.equal(await p.locator("#accounts input:checked").count(), 0);
   assert.deepEqual(await p.evaluate(() => window.requests), ["accounts", "accounts"]);
+});
+test("Calendars of an account added on the Mac appear by themselves and are saved with Done", async t => {
+  const p = await setup(t, "MacIntel");
+  await p.evaluate(() => {
+    localStorage.setItem("ownscreen.calendars", '["a"]');
+    window.macCalendars = [
+      ["a", "iCloud · Work"],
+      ["b", "iCloud · Home"],
+    ];
+  });
+  const ticked = () => p.locator("#accounts input:checked").evaluateAll(i => i.map(x => x.value));
+  await p.click("#connect");
+  await p.click("#internetAccounts");
+  // Microsoft calendars arrive only after the user is back, one by one.
+  await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await p.waitForFunction(() => /Looking/.test(calendarMessage.textContent));
+  await p.locator("#accounts input[value=b]").check();
+  await p.evaluate(() => window.macCalendars.push(["c", "Exchange · Calendar"]));
+  await p.waitForSelector("#accounts input[value=c]");
+  assert.deepEqual(await ticked(), ["a", "b", "c"]);
+  assert.match(await p.textContent("#calendarMessage"), /1 new calendar selected/);
+  assert.equal(await p.evaluate(() => localStorage.getItem("ownscreen.calendars")), '["a"]');
+  await p.evaluate(() => window.macCalendars.push(["d", "Exchange · Team"]));
+  await p.waitForSelector("#accounts input[value=d]", { timeout: 8000 });
+  assert.match(await p.textContent("#calendarMessage"), /2 new calendars selected/);
+  await p.click("#apply");
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("ownscreen.calendars")),
+    '["a","b","c","d"]',
+  );
+  // Closing ends the search.
+  await p.evaluate(() => window.macCalendars.push(["e", "Exchange · Late"]));
+  await p.waitForTimeout(5500);
+  assert.equal(await p.locator("#accounts input[value=e]").count(), 0);
+});
+test("The search for new calendars ends with the right next step", async t => {
+  for (const [saved, next] of [
+    [null, /^Select calendars and click Done\.$/],
+    ['["a"]', /^No new calendars yet\./],
+  ]) {
+    const p = await setup(t, "MacIntel");
+    await p.evaluate(saved => {
+      if (saved) localStorage.setItem("ownscreen.calendars", saved);
+      const wait = window.setTimeout;
+      window.setTimeout = (run, ms) => wait(run, ms / 1000);
+    }, saved);
+    await p.click("#internetAccounts");
+    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await p.waitForFunction(() => /^(No new|Select)/.test(calendarMessage.textContent));
+    assert.match(await p.textContent("#calendarMessage"), next);
+    assert.equal(await p.locator("#accounts input").count(), 2);
+  }
 });

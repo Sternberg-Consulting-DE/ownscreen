@@ -6,6 +6,8 @@
 
 - On a Mac, one click connects the Google, Outlook and iCloud calendars already on it. If there are none, Add account opens Internet Accounts and OwnScreen looks again when you come back. Meetings now shows this way first and keeps the direct Google and Microsoft 365 connections below it.
 
+- Calendars of an account you add on the Mac now appear in the desktop app by themselves. macOS can need a few minutes to load a Microsoft 365 account, so OwnScreen keeps looking for a while after you come back. Meetings ticks the new calendars and saves them with Done, the setup guide adds them directly.
+
 - Use your ChatGPT or Claude plan in the desktop app without the terminal. Sign in from the setup guide, Settings or Notes. The connected plan is preselected in Notes and image questions, and you can switch between both plans in Settings. Nothing is sent until you choose Summarize or Analyze image. OwnScreen never sees or stores your password or tokens.
 
 - On a Mac with Homebrew, the setup guide installs Codex, Claude Code or whisper.cpp with one click and downloads the speech model. Without Homebrew, and on Windows and Linux, it opens the official download page.
